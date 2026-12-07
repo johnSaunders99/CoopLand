@@ -1,19 +1,26 @@
 # CoopLand · 碼嶼
 
-CoopLand brings Codex, Claude Code, Antigravity and other coding agents into one Windows desktop app. Each agent is a pixel-art island.
+CoopLand brings Claude Code, Codex, Antigravity, DeepSeek and other coding agents into one Windows desktop app. Each agent is a pixel-art island with a room of its own. Chat with one island at a time, or open the full workbench to run several agents together.
 
 [Download for Windows x64](https://github.com/johnSaunders99/CoopLand/releases/latest) · [繁體中文](#繁體中文)
 
 ![The island view shows Codex, Claude and Antigravity around a shared dock.](docs/images/pixel-islands.png)
 
+![Island mode: Claude Code's room on the left, a plain chat on the right.](docs/images/island-chat.png)
+
 ### First run
 
-1. On Windows 10 or 11 **x64**, install and sign in to Codex (the CLI bundled with the ChatGPT desktop app) or Claude Code. CoopLand does not read or store keys or sign-in credentials.
-2. Download `CoopLand-1.0.1-win-x64.zip` from the [latest release](https://github.com/johnSaunders99/CoopLand/releases/latest). Compare its SHA-256 with the release notes, extract the **whole folder**, then open `CoopLand.exe`. The executable is unsigned; Windows SmartScreen may warn on first launch.
-3. Add a project folder, choose an island and start a thread. If a CLI is not detected, set its executable path in **Island settings**. Conversations and settings live in `%APPDATA%\CoopLand` by default, not beside the executable.
+1. On Windows 10 or 11 **x64**, install and sign in to Claude Code, Codex (the CLI bundled with the ChatGPT desktop app) or Antigravity. CoopLand does not read or store keys or sign-in credentials.
+2. Download `CoopLand-1.1.0-win-x64.zip` from the [latest release](https://github.com/johnSaunders99/CoopLand/releases/latest). Compare its SHA-256 with the release notes, extract the **whole folder**, then open `CoopLand.exe`. The executable is unsigned; Windows SmartScreen may warn on first launch.
+3. On first launch CoopLand opens on the islands and checks which agents are installed. It only runs `--version`. Pick the ones you want, and each becomes an island.
+4. Click an island to open its room and chat beside it. The first message asks for a project folder. If a CLI is not detected, set its executable path in **Island settings**. Conversations and settings live in `%APPDATA%\CoopLand` by default, not beside the executable.
 
 ### At your desk
 
+- **Island mode and AGENT mode.** A switch at the top changes between a plain chat with one island beside its room, and the full workbench with projects, threads, the assignment board and statistics. Switching keeps the conversation you have open.
+- **Rooms.** Subagents walk into the island's room, work at a desk, hand their report to the main character and leave. Background commands run as machines. Click a character or machine to see what it is doing, open its card or stop it. Rooms follow the island's theme, or you can pick one.
+- **Background work and subagents.** Claude and Codex subagents and background commands show as live cards, with their own tokens and a stop button where the CLI supports it.
+- **Featured agents.** Claude Code, Codex, Antigravity and DeepSeek. DeepSeek runs through Claude Code with your own API key.
 - **More agents.** **+ Add island** lists Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code and Grok Build over ACP, plus DeepSeek, GLM and Kimi through Claude Code. CoopLand checks the installed version and links to the official install steps; it never installs a CLI for you.
 - **Conversations.** Keep threads from different CLIs under the same project. Resume a thread, review a proposed action, or stop a turn without switching terminals.
 - **Assignment board.** Split a task across islands and set dependencies before dispatch. Watch live token counts per assignment and for the task as a whole.
@@ -48,16 +55,21 @@ CoopLand is [MIT licensed](LICENSE). The islands and characters were generated w
 
 ## 繁體中文
 
-碼嶼讓 Codex、Claude Code、Antigravity 和其他寫程式的 agent 在同一個 Windows 桌面 App 裡協同工作。每個 agent 都是一座像素浮島。
+碼嶼讓 Claude Code、Codex、Antigravity、DeepSeek 和其他寫程式的 agent 在同一個 Windows 桌面 App 裡協同工作。每個 agent 都是一座像素浮島，島上有自己的房間。平常可以跟一座島聊天，需要時再打開完整工作台，讓多個 agent 一起做事。
 
 ### 第一次開啟
 
-1. 使用 Windows 10／11 **x64**。先在本機安裝並登入 Codex（ChatGPT 桌面 App 隨附的 CLI）或 Claude Code。碼嶼不讀取、不保存金鑰或登入資料。
-2. 從[最新發佈頁](https://github.com/johnSaunders99/CoopLand/releases/latest)下載 `CoopLand-1.0.1-win-x64.zip`，比對發佈說明的 SHA-256，**完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時，Windows SmartScreen 可能會提醒你。
-3. 新增專案資料夾、選一座島，開始第一個對話串。若找不到 CLI，可在「島設定」指定執行檔路徑。對話與設定預設存在 `%APPDATA%\CoopLand`，不在執行檔旁邊。
+1. 使用 Windows 10／11 **x64**。先在本機安裝並登入 Claude Code、Codex（ChatGPT 桌面 App 隨附的 CLI）或 Antigravity。碼嶼不讀取、不保存金鑰或登入資料。
+2. 從[最新發佈頁](https://github.com/johnSaunders99/CoopLand/releases/latest)下載 `CoopLand-1.1.0-win-x64.zip`，比對發佈說明的 SHA-256，**完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時，Windows SmartScreen 可能會提醒你。
+3. 第一次開啟時，碼嶼會先進島嶼，檢查本機裝了哪些 agent（只執行 `--version`）。勾選想要的，每個都會變成一座島。
+4. 點一座島，打開它的房間，就能在旁邊聊天。第一則訊息會請你選工作資料夾。若找不到 CLI，可在「島設定」指定執行檔路徑。對話與設定預設存在 `%APPDATA%\CoopLand`，不在執行檔旁邊。
 
 ### 工作時能做什麼
 
+- **島嶼模式和 AGENT 模式。** 視窗頂端的切換鈕：一邊是在房間旁跟一座島普通地聊天，另一邊是完整工作台，包括專案、對話列表、分工看板和統計。切換時會保留目前的對話。
+- **房間。** 子代理會走進島上的房間，在桌前工作，把回報交給主代理再離開。背景指令變成房裡運轉的機器。點角色或機器，可以看它在做什麼、打開它的卡片或停止它。房間跟著島的主題，也可以自己挑。
+- **背景工作和子代理。** Claude 和 Codex 的子代理、背景指令都會即時顯示成工作卡，有自己的 token。CLI 支援停止的話，也有停止鈕。
+- **主打四家。** Claude Code、Codex、Antigravity、DeepSeek。DeepSeek 經 Claude Code 接入，用你自己的 API key。
 - **更多 agent。** 「＋ 新增島」列出 Gemini CLI、Qwen Code、OpenCode、Kiro、Kimi Code、Grok Build（走 ACP），以及經 Claude Code 接入的 DeepSeek、GLM、Kimi。碼嶼只檢查本機安裝的版本，並附上官方安裝說明；不會替你安裝任何 CLI。
 - **統一對話。** 不同 CLI 的對話串都歸在同一個專案下。不必切換終端機，就能接續對話、審閱操作或停止回合。
 - **蜂群分工看板。** 把任務拆給多座島，先指定哪些分工要等前一項完成，再派工。看板即時顯示各分工與整個任務的 token 用量。
@@ -69,6 +81,8 @@ CoopLand is [MIT licensed](LICENSE). The islands and characters were generated w
 - **統計與時間軸。** 從每日用量、各島和各模型的統計找出 token 花在哪裡；任務時間軸則顯示每份分工何時執行、何時等待。
 - **回報只送一次。** 若重開後無法確認回報或接力是否送達，碼嶼不會自動補送。先查看回執，再決定是否重送。
 - **五種介面語言。** 可在設定切換繁體中文、簡體中文、英文、法文與德文。
+
+![島嶼模式：左邊是 Claude Code 的房間，右邊直接聊天。](docs/images/island-chat.png)
 
 ![統計頁：每日用量、各島與模型的 token 分布。](docs/images/usage-statistics.png)
 
