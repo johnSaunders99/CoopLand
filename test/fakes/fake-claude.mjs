@@ -21,8 +21,26 @@ const terminal = (stop, failed = false) => {
     approval = null;
     send({ type: 'result', session_id: session, subtype: failed ? 'error_during_execution' : 'success', is_error: failed, terminal_reason: stop, total_cost_usd: cost, usage: { input_tokens: 2, output_tokens: 1 } });
 };
+const controls=new Map(),jobs=new Map(); let interject;
+const waitMs=()=>Math.max(120,Number(process.env.COOPLAND_MINUTE_MS)||1500);
+function fakeWork(mode){const agent=['bgagent','bgapprove','bgquestion'].includes(mode),task_id=uid(),tool_use_id=uid(),description=agent?'inspect fixture':'fixture command';
+    const system=(subtype,data)=>send({type:'system',subtype,session_id:session,...data});
+    const say=(content,parent=null)=>send({type:'assistant',session_id:session,parent_tool_use_id:parent,message:{id:uid(),content}});
+    system('init',{});
+    if(mode==='steer'){interject=text=>{interject=null;clearTimeout(burn);say([{type:'text',text:'one '+text}]);terminal('completed')};burn=setTimeout(()=>interject?.(''),waitMs()*5);return}
+    say([{type:'tool_use',id:tool_use_id,name:agent?'Agent':'Bash',input:{description,command:description,run_in_background:true}}]);
+    system('task_started',{task_id,tool_use_id,task_type:agent?'local_agent':'local_bash',is_backgrounded:true,description});terminal('completed');
+    if(agent){say([{type:'tool_use',id:uid(),name:'Read',input:{file_path:'fixture.txt'}}],tool_use_id);system('task_progress',{task_id,tool_use_id,last_tool_name:'Read',usage:{total_tokens:12,tool_uses:1}})}
+    let timer;const finish=status=>{clearTimeout(timer);jobs.delete(task_id);system('task_notification',{task_id,tool_use_id,status,summary:agent?'beta':'fixture (exit code 0)'});if(status==='completed'){system('init',{});burn=setTimeout(()=>{say([{type:'text',text:'background complete'}]);terminal('completed')},Math.max(350,waitMs()/4))}};
+    jobs.set(task_id,finish);
+    if(mode==='bgapprove'||mode==='bgquestion'){
+        const request_id=uid();controls.set(request_id,res=>finish(res.behavior==='allow'?'completed':'stopped'));
+        send({type:'control_request',parent_tool_use_id:tool_use_id,request_id,request:{subtype:'can_use_tool',tool_name:mode==='bgapprove'?'Read':'AskUserQuestion',input:mode==='bgapprove'?{file_path:'fixture.txt'}:{questions:[{header:'Fixture',question:'Continue?',options:[{label:'Yes'}]}]}}});
+    }else timer=setTimeout(()=>finish('completed'),waitMs()*3);
+}
 function play(prompt) {
-    const opt=options(prompt,fallback);scenario=opt.mode;
+    if(interject)return interject(prompt);
+    const opt=options(prompt,fallback);scenario=opt.mode;if(['bg','bgagent','steer','bgapprove','bgquestion'].includes(scenario))return fakeWork(scenario);
     if(scenario==='endpoint-auth'){send({type:'result',subtype:'error_during_execution',is_error:true,errors:['401 Authentication required'],usage:{input_tokens:1,output_tokens:0},total_cost_usd:1});return}
     const name = scenario==='preview'?'edit':scenario==='subagent'?'subagent':scenario==='ask'?'ask':scenario === 'approval' ? 'approvalWrite' : scenario === 'tool' ? 'approval' : 'plain', src = rows(scenario === 'interrupt' ? 'claude-app-interrupt-late' : 'claude-stream-' + name);
     interruptId = undefined;
@@ -86,10 +104,12 @@ function play(prompt) {
 listen(m => {
     if (m.type === 'control_request') {
         if(m.request.subtype==='get_usage')return reply(m.request_id,true,claudeQuota());
+        if(m.request.subtype==='get_task_output')return reply(m.request_id,true,{output:'fixture output'});
+        if(m.request.subtype==='stop_task'){const finish=jobs.get(m.request.task_id);if(!finish)return reply(m.request_id,false);reply(m.request_id,true);finish('stopped');return}
         if (m.request.subtype === 'initialize')
             return reply(m.request_id, true);
         if (m.request.subtype === 'interrupt') {
-            clearTimeout(burn);if (scenario === 'interrupt') {
+            interject=null;clearTimeout(burn);if (scenario === 'interrupt') {
                 interruptId = m.request_id;
                 if (waitingForInterrupt) {
                     waitingForInterrupt = false;
@@ -111,6 +131,7 @@ listen(m => {
     }
     if (m.type === 'user')
         return play(typeof m.message.content==='string'?m.message.content:(m.message.content||[]).map(x=>x.text||'').join('\n'));
+    if(m.type==='control_response'&&controls.has(m.response.request_id)){const cb=controls.get(m.response.request_id);controls.delete(m.response.request_id);cb(m.response.response);return}
     if (m.type === 'control_response' && approval && m.response.request_id === approval.request_id) {
         const a = approval;
         approval = null;

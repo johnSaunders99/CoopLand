@@ -1,3 +1,4 @@
+import {workCounts} from '../shared/work';
 import {quotaBand,quotaPercent,type Band} from '../shared/island-art';
 import {trayTip} from '../shared/i18n';
 import { tr,tn,language } from '../shared/i18n';
@@ -20,6 +21,7 @@ export class DesktopShell {
     private tip = '';
     private labels: string[] = [];
     private previous = '';
+    private confirming=false;
     private quitting = false;
     private startup:NodeJS.Timeout;private timer: NodeJS.Timeout;
     readonly notices: NoticeQueue;
@@ -33,7 +35,7 @@ export class DesktopShell {
         }
         win.on('close', e => {
             const prefs=s.db.settings.notify;
-            if (this.quitting || !prefs.closeToTray) return;
+            if(this.quitting)return;if(!prefs.closeToTray){if(workCounts(this.s.work()).n){e.preventDefault();void this.requestQuit()}return}
             e.preventDefault();
             win.hide();
             if (!prefs.trayHintShown && !prefs.dnd) {
@@ -49,6 +51,7 @@ export class DesktopShell {
         });
         let ticks=0;const tick=()=>{s.monitor.tick();ticks++};this.startup=setTimeout(tick,5000);this.timer = setInterval(tick, s.monitor.minute / 4);
         this.update();
+        if(fake())Object.defineProperty(globalThis,'coopTestTrayQuit',{value:()=>this.requestQuit(),configurable:true});
         if (fake())
             Object.defineProperty(globalThis, 'coopTest', { value: () => ({ ticks, revealed:[...s.revealed], floatIgnoresMouse:ignoresMouse(), tooltip: this.tip, labels: [...this.labels] }), configurable: true });
     }
@@ -61,11 +64,12 @@ export class DesktopShell {
     }
     private async requestQuit() {
         const count=this.s.active.size;
-        if(count){
-            const result=await dialog.showMessageBox({type:'question', message:tn(language(),'tray.confirmQuit',count), buttons:[tr("tray.quit"),tr("tray.cancel")],defaultId:1,cancelId:1});
-            if(result.response!==0)return;
+        if(this.confirming)return;const jobs=workCounts(this.s.work());
+        if(count||jobs.n){this.confirming=true;try{
+            const result=await dialog.showMessageBox({type:'question', message:[count?tn(language(),'tray.confirmQuit',count):'',jobs.n?tr('work.quitList',{list:[jobs.agents&&tr('work.agents',{n:jobs.agents}),jobs.commands&&tr('work.commands',{n:jobs.commands})].filter(Boolean).join(' · ')}):''].filter(Boolean).join('\n'), buttons:[tr("tray.quit"),tr("tray.cancel")],defaultId:1,cancelId:1});
+            if(result.response!==0)return;}finally{this.confirming=false}
         }
-        app.quit();
+        this.quitting=true;app.quit();
     }
     update() {
         if(this.notices.pending.length)this.notices.pending=this.notices.pending.filter(i=>this.s.monitor.box.items.includes(i));

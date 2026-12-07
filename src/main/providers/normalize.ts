@@ -5,7 +5,7 @@ import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
 import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
 // Cached input and reasoning are subsets of Codex's input/output. Store disjoint buckets.
 export const codexCounts = (v: TokenUsageBreakdown): Counts => ({ input: Math.max(0, (v.inputTokens||0) - (v.cachedInputTokens||0) - (v.cacheWriteInputTokens || 0)), cacheRead: v.cachedInputTokens, cacheWrite: v.cacheWriteInputTokens || 0, output: Math.max(0, (v.outputTokens||0) - (v.reasoningOutputTokens||0)), reasoning: v.reasoningOutputTokens });
-const clCounts = (v: any): Counts => ({ input: v?.input_tokens || 0, cacheRead: v?.cache_read_input_tokens || 0, cacheWrite: v?.cache_creation_input_tokens || 0, output: Math.max(0, (v?.output_tokens || 0) - (v?.output_tokens_details?.thinking_tokens || 0)), reasoning: v?.output_tokens_details?.thinking_tokens || 0 });
+export const clCounts = (v: any): Counts => ({ input: v?.input_tokens || 0, cacheRead: v?.cache_read_input_tokens || 0, cacheWrite: v?.cache_creation_input_tokens || 0, output: Math.max(0, (v?.output_tokens || 0) - (v?.output_tokens_details?.thinking_tokens || 0)), reasoning: v?.output_tokens_details?.thinking_tokens || 0 });
 export function mergeRate(prev: any, next: any): any {
     const r = { ...prev };
     for (const [k, v] of Object.entries(next || {})) {
@@ -43,7 +43,7 @@ function tool(id: string, name: string, input: any, cwd: string) {
     const paths: string[] = candidates.filter((p: unknown) => typeof p === 'string' && p.length > 0);
     const target = (type === 'agent' && input?.description) || commands(input) || input?.command || paths.map(p => pathLabel(cwd, p)).join(tr("punct.list")) || input?.pattern || input?.url || input?.tool || name;
     const change=preview(name,input,cwd);
-    return { id, type, target,...(change?{preview:change}:{}), ...(paths.length ? { fullPaths: paths.map(p => cwd ? win32.resolve(cwd, p) : p), ...(cwd ? {relativePaths:paths.map(p=>win32.relative(cwd,win32.resolve(cwd,p)).replace(/\\/g,'/'))} : {}) } : {}), ...(name === 'commandExecution' && input.command ? { rawCommand: input.command } : {}), ...fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'mcp'|'agent'|'other'}`,{target})) };
+    return { id, type, target,...(type==='agent'&&typeof input?.prompt==='string'?{prompt:input.prompt}:{}),...(change?{preview:change}:{}), ...(paths.length ? { fullPaths: paths.map(p => cwd ? win32.resolve(cwd, p) : p), ...(cwd ? {relativePaths:paths.map(p=>win32.relative(cwd,win32.resolve(cwd,p)).replace(/\\/g,'/'))} : {}) } : {}), ...(name === 'commandExecution' && input.command ? { rawCommand: input.command } : {}), ...fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'mcp'|'agent'|'other'}`,{target})) };
 }
 // All usage events are replacement snapshots for one turn, never increments.
 export class Normalizer {
@@ -54,6 +54,13 @@ export class Normalizer {
         const names=codex?[v?.inputTokens,v?.cachedInputTokens,v?.cacheWriteInputTokens,v?.outputTokens,v?.reasoningOutputTokens]:[v?.input_tokens,v?.cache_read_input_tokens,v?.cache_creation_input_tokens,v?.output_tokens,v?.output_tokens_details?.thinking_tokens];
         (Object.keys(zero()) as (keyof Counts)[]).forEach((k,i)=>{if(Number.isFinite(names[i]))this.known.add(k)});
     }
+    private extra=new Map<string,Counts>(); private finalCost?:number;
+    costEstimated=false;includesBackground=false;costShare=0;
+    hasFinalCost(){return this.finalCost!==undefined}
+    allocateCost(share:number){this.finalCost=(this.finalCost??0)+share;this.costEstimated=true}
+    childUsage(id:string,value:Counts){this.extra.set(id,value);this.usage(!this.official,this.ended,this.ended?this.finalCost:undefined)}
+    steer(text:string){this.steerEstimate+=estimate(text);this.usage(true)}
+    private steerEstimate=0;
     official = false;
     tail = '';
     thought = '';
@@ -63,12 +70,19 @@ export class Normalizer {
     messageId = '';
     limit = false;
     lastTotal?: Counts;
-    ended = false;
+    ended = false;private finishing=false;
     seenTools = new Set<string>();
+    private childStreams=new Map<string,string>();
     private childCalls = new Set<string>();
     private agents = new Set<string>();
     private childLastText = new Map<string,string>();
     private startedItems = new Map<string, any>();
+    private batches=new Map<string,{chunks:string[];timer?:NodeJS.Timeout}>();
+    batchOutput(id:string){this.batches.set(id,{chunks:[]})}
+    private output(id:string,text:string){const b=this.batches.get(id);if(!b){this.emit('tool.output',{id,text});return}
+        b.chunks.push(text);b.timer??=setTimeout(()=>{b.timer=undefined;this.emit('tool.output',{id,text:b.chunks.join(''),workOutput:true});b.chunks=[]},1000);
+    }
+    flushOutput(id:string){const b=this.batches.get(id);if(!b)return;clearTimeout(b.timer);this.batches.delete(id);if(b.chunks.length)this.emit('tool.output',{id,text:b.chunks.join(''),workOutput:true})}
     approvalCommand(p:any):string|undefined{
         const command=p.command??this.startedItems.get(p.itemId)?.command;
         return typeof command==='string'?command:undefined;
@@ -86,8 +100,13 @@ export class Normalizer {
         this.usage(true);
     }
     usage(estimated: boolean, final = false, costUsd?: number) {
-        const live=this.liveCounts(), select=(c:Counts,isLive:boolean)=>Object.fromEntries((Object.keys(c) as (keyof Counts)[]).filter(k=>this.known.has(k)||isLive&&((!this.official&&k==='input')||(k==='output'&&this.tail)||(k==='reasoning'&&this.thought))).map(k=>[k,c[k]]));
-        this.emit('usage', { ...select(live,true), source: estimated || this.partial ? 'estimate' : final ? 'cli-final' : 'cli-live', ...(this.partial ? { reported: select(this.counts,false) } : {}), estimated: estimated || !!this.partial, scope: final ? 'final' : 'live', ...(costUsd === undefined ? {} : { costUsd }) });
+        const extra=[...this.extra.values()].reduce((a,b)=>plus(a,b),zero());
+        const live=plus(this.liveCounts(),extra);live.input+=this.steerEstimate;const select=(c:Counts,isLive:boolean)=>Object.fromEntries((Object.keys(c) as (keyof Counts)[]).filter(k=>this.known.has(k)||extra[k]>0||isLive&&((!this.official&&k==='input')||(k==='output'&&this.tail)||(k==='reasoning'&&this.thought))).map(k=>[k,c[k]]));
+        const approximate=estimated||!!this.partial||this.steerEstimate>0;
+        // A child can report exact counts before the parent has reported any. Keep the estimate out of the ledger.
+        const reported=this.official?select(plus(this.counts,extra),false):this.extra.size?extra:undefined;
+        this.emit('usage',{...select(live,true),source:approximate?'estimate':final?'cli-final':'cli-live',
+            ...(approximate&&reported?{reported}:{}),estimated:approximate,scope:final?'final':'live',...(costUsd===undefined?{}:{costUsd,...(this.costEstimated?{costEstimated:true}:{}),...(this.includesBackground?{includesBackground:true}:{})})});
     }
     private liveCounts() {
         return plus(this.counts, { ...zero(), output: (this.partial?.output || 0) + estimate(this.tail), reasoning: (this.partial?.reasoning || 0) + estimate(this.thought) });
@@ -109,22 +128,22 @@ export class Normalizer {
         const live = this.liveCounts();
         // Keep only the estimate not already covered by the new snapshot.
         this.partial = partial ? { output: Math.max(0, live.output - c.output), reasoning: Math.max(0, live.reasoning - c.reasoning) } : undefined;
-        this.counts = c;
+        this.steerEstimate=0;this.counts = c;
         this.official = true;
         this.tail = this.thought = '';
         this.usage(false);
     }
     end(status: string, err?: any, cat?: string, cost?: number, approximate = false, reason?:string|Msg) {
-        if (this.ended)
-            return;
-        this.ended = true;
+        if (this.ended||this.finishing)return;
+        this.finishing=true;this.finalCost=cost;
         if (err)
             this.emit('error', { ...fields('message',isAuthored(err)?err:String(err.message??err)), category: cat || category(err), willRetry: false });
-        if (!this.official)
+        if(!this.official&&this.extra.size)this.usage(true,true,cost);
+        else if (!this.official)
             this.emit('usage', { scope: 'final', unreported: true, ...(cost === undefined ? {} : { costUsd: cost }) });
         else
             this.usage(approximate || !!(this.tail || this.thought), true, cost);
-        this.emit('turn.ended', { status, ...(reason?fields('reason',reason):{}) });
+        this.ended=true;this.emit('turn.ended', { status, ...(reason?fields('reason',reason):{}) });
     }
     codex(m: any) {
         const p = m.params || {}, i = p.item || {}, k = m.method;
@@ -150,7 +169,7 @@ export class Normalizer {
             }
         }
         else if (/\/outputDelta$/.test(k))
-            this.emit('tool.output', { id: p.itemId, text: p.delta });
+            this.output(p.itemId,p.delta);
         else if (k === 'thread/tokenUsage/updated') {
             this.emit('call', {});
             const {last,modelContextWindow:size}=p.tokenUsage;
@@ -174,6 +193,7 @@ export class Normalizer {
         const parent = typeof m.parent_tool_use_id === 'string' ? m.parent_tool_use_id : undefined;
         const owner = parent ? {parent} : {};
         if (m.type === 'stream_event') {
+            if(parent){if(e.type==='message_start')this.childStreams.set(parent,e.message.id);const id=this.childStreams.get(parent);if(id&&d.type==='text_delta')this.emit('message.delta',{...owner,role:'assistant',id,text:d.text});return}
             if (e.type === 'message_start') {
                 this.emit('call', owner);
                 this.messageId = e.message.id;
@@ -237,7 +257,7 @@ export class Normalizer {
             const failed = !stopped && (m.is_error || m.subtype !== 'success');
             const cumulative = m.total_cost_usd;
             const cost = typeof cumulative === 'number' && this.costBase !== null
-                ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) : undefined;
+                ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) - this.costShare : undefined;
             this.end(stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed', failed ? (endpointAuth ? msg('agents.checkKey') : m.errors?.join(tr("provider.separator")) || m.result || msg("provider.providerReportedAFailure")) : undefined, this.limit ? 'limit' : endpointAuth ? 'auth' : category(m.errors), cost, stopped);
         }
     }

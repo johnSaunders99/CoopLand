@@ -140,12 +140,12 @@ export class Wire {
             }
         });
     }
-    write(owner: string, m: any) {
+    write(owner: string, m: any,flushed?:(error?:Error|null)=>void) {
         if (this.dead)
             throw new MessageError(msg("provider.processExited"));
         if(this.i.provider==='acp') m={jsonrpc:'2.0',...m};
         this.raw(owner, 'out', m);
-        this.child.stdin.write(JSON.stringify(m) + '\n');
+        this.child.stdin.write(JSON.stringify(m) + '\n',flushed);
     }
     ask(owner: string, m: any, key = m.id,onReply?:(success:boolean)=>void) {
         return new Promise<any>((resolve, reject) => {

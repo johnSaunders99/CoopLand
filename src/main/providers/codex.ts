@@ -1,15 +1,34 @@
-import { version } from '../../../package.json';
+﻿import { version } from '../../../package.json';
 import { tr, fields, msg } from '../../shared/i18n';
 import { Wire } from './wire';
 import { approval, type Hooks, type Run, type ProviderAdapter } from './types';
-import { codexRate, mergeRate } from './normalize';
+import type {WorkItem} from '../../shared/work';
+import {plus,zero,type Counts} from '../../shared/types';
+import { Normalizer,codexCounts,codexRate, mergeRate } from './normalize';
 import type { SandboxMode } from './codex/protocol/SandboxMode';
 const policies = { read: ['read-only', 'on-request'], ask: ['workspace-write', 'untrusted'], full: ['danger-full-access', 'never'] } as const satisfies Record<string, readonly [
     SandboxMode,
     string
 ]>;
 export class Codex implements ProviderAdapter {
-    forget(id:string){this.loaded.delete(id);this.models.delete(id);for(const [remote,owner] of this.byRemote)if(owner===id)this.byRemote.delete(remote)}
+    private children=new Map<string,{r:Run;w:WorkItem;n:Normalizer;turn?:string;base:Counts;total?:Counts}>();
+    
+    private commands=new Map<string,{r:Run;w:WorkItem;n:Normalizer}>();
+    private commandKey(p:any){return JSON.stringify([p.threadId,p.turnId,p.item?.id??p.itemId])}
+    private child(id:string,r:Run,origin:string,item:any,at:number,parent?:string){
+        let c=this.children.get(id);if(!c||c.r!==r&&item.tool==='spawnAgent'){
+            const w:WorkItem={id,type:'subagent',origin,turnId:r.localTurn!,title:item.prompt||id,background:true,startedAt:at,status:'running',parent};
+            const n=new Normalizer((k,d)=>{if(k==='tool.started'){w.activity=d.name??d.type;r.n.emit('work.updated',{...w})}if(['call','message.done','message.delta','tool.started','tool.updated','tool.done','tool.output'].includes(k))r.n.emit(k,{...d,parent:id})},r.island.id,zero(),0,r.cwd);
+            c={r,w,n,base:c?.total??zero()};this.children.set(id,c);this.byRemote.set(id,r.thread.id);
+        }
+        if(item.tool==='spawnAgent'){Object.assign(c.w,{origin,title:item.prompt||c.w.title,model:item.model??undefined,effort:item.reasoningEffort??undefined})}
+        return c;
+    }
+    flushOutputs(){for(const {n,w} of this.commands.values())n.flushOutput(w.id)}
+    private lose(){this.flushOutputs();for(const {r,w} of [...this.commands.values(),...this.children.values()])if(w.status==='running'&&(w.background||w.type==='subagent'))r.n.emit('work.updated',{...w,status:'lost',endedAt:Date.now()});this.commands.clear();this.children.clear()}
+    async steer(r:Run,text:string){if(!this.wire||!r.remoteTurn||this.live.get(r.thread.id)!==r)throw Error(tr('thread.noActiveTurn'));await this.wire.rpc(r.thread.id,'turn/steer',{threadId:r.thread.remote,expectedTurnId:r.remoteTurn,input:[{type:'text',text,text_elements:[]}]})}
+    async workAction(thread:string,id:string,action:'stop'|'output'){const c=this.children.get(id);if(action!=='stop'||!this.wire||c?.r.thread.id!==thread||!c.turn||c.w.status!=='running')throw Error(tr('work.refused'));await this.wire.rpc(thread,'turn/interrupt',{threadId:id,turnId:c.turn});return ''}
+    forget(id:string){for(const [cid,c] of this.children)if(c.r.thread.id===id)this.children.delete(cid);this.loaded.delete(id);this.models.delete(id);for(const [remote,owner] of this.byRemote)if(owner===id)this.byRemote.delete(remote)}
 
     wire?: Wire;
     ready?: Promise<void>;
@@ -33,7 +52,7 @@ export class Codex implements ProviderAdapter {
         }, m => this.byRemote.get(m.params?.threadId || m.params?.thread?.id), m => this.message(m), s => {
             for (const t of this.live.values())
                 t.n.end('failed', s, 'crash');
-            this.live.clear();
+            this.lose();this.live.clear();
         });
         this.initializing = true;
         this.ready = (async () => {
@@ -60,7 +79,37 @@ export class Codex implements ProviderAdapter {
             this.h.quota?.(this.islandId,'codex-updated',{...p,mainId:this.mainId});if(!p.rateLimits?.limitId||p.rateLimits.limitId===this.mainId)this.rate(p.rateLimits);
             return;
         }
-        const local = this.byRemote.get(p.threadId) || '', r = this.live.get(local);
+        const method=m.method,item=p.item??{},at=m.emittedAtMs??Date.now();let child=this.children.get(p.threadId);
+        if(method==='turn/started'&&p.turn?.rootTurnId&&p.turn.rootTurnId!==p.turn.id){const root=[...this.live.values()].find(v=>v.remoteTurn===p.turn.rootTurnId);if(root)child=this.child(p.threadId,root,child?.w.origin??p.threadId,{},at)}
+        const key=this.commandKey(p),command=this.commands.get(key),local=child?.r.thread.id??this.byRemote.get(p.threadId)??'',active=this.live.get(local),r=command?.r??child?.r??active;
+        if(r&&item.type==='collabAgentToolCall')for(const cid of item.receiverThreadIds??[]){
+            const c=this.child(cid,r,item.id,item,item.startedAtMs??at,child?.w.id),state=item.agentsStates?.[cid];
+            if(state){const status=({completed:'completed',errored:'failed',failed:'failed',shutdown:'stopped',interrupted:'stopped',running:'running'} as const)[state.status as 'running'];if(status){c.w.status=status;if(status!=='running')c.w.endedAt??=at}if(state.message)c.w.summary=state.message}
+            c.r.n.emit('work.updated',{...c.w});
+        }
+        if(r&&method==='item/started'&&item.type==='commandExecution'){
+            const w:WorkItem={id:item.id,type:'command',origin:item.id,parent:child?.w.id,turnId:r.localTurn!,title:(child?.n??r.n).approvalTarget({...item,itemId:item.id}),background:false,status:'running',startedAt:at};this.commands.set(key,{r,w,n:child?.n??r.n});
+        }
+        if(command&&(method==='item/commandExecution/outputDelta'||method==='item/completed')){
+            const {w,n}=command;
+            if(method==='item/completed'){
+                n.flushOutput(w.id);this.commands.delete(key);
+                Object.assign(w,{status:item.status==='failed'||item.exitCode?'failed':'completed',endedAt:at,exitCode:item.exitCode});
+                if(typeof item.aggregatedOutput==='string')w.outputTail=item.aggregatedOutput.slice(-2000);
+                if(w.background)r!.n.emit('work.updated',{...w});
+            }else w.outputTail=((w.outputTail??'')+(p.delta??'')).slice(-2000);
+            n.codex(m);return;
+        }
+        if(r&&method==='turn/completed')for(const c of this.commands.values())if(c.r===r&&c.w.parent===child?.w.id&&!c.w.background){
+            c.w.background=true;r.n.emit('work.updated',{...c.w});
+            c.n.batchOutput(c.w.id);
+        }
+        if(child&&r){
+            if(m.id!=null&&method?.endsWith('/requestApproval')&&active!==r){this.wire!.write(local,{id:m.id,result:{decision:p.availableDecisions&&!p.availableDecisions.includes('decline')?'cancel':'decline'}});this.h.workIssue?.(r,child.w.id);return}
+            if(method==='turn/started'||method==='turn/completed'){const ended=method==='turn/completed';child.turn=p.turn.id;Object.assign(child.w,{status:!ended?'running':p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'stopped':'failed',endedAt:ended?at:undefined});r.n.emit('work.updated',{...child.w});return}
+            if(method==='thread/tokenUsage/updated'){child.total=codexCounts(p.tokenUsage.total);const counts=plus(child.total,child.base,-1);child.w.usage={total:Object.values(counts).reduce((a,b)=>a+b,0)};r.n.childUsage(child.w.id,counts);r.n.emit('work.updated',{...child.w});r.n.emit('call',{parent:child.w.id});return}
+            if(m.id==null&&method!=='serverRequest/resolved'){child.n.codex(m);return}
+        }
         if (!r) {
             if (m.method && m.id != null)
                 this.wire!.write(this.wire!.first, { id: m.id, error: { code: -32601, message: 'Unsupported request' } });
@@ -73,7 +122,7 @@ export class Codex implements ProviderAdapter {
         if (m.id != null && m.method) {
             if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(m.method)) {
                 // JSON-RPC IDs belong to a process, not to a persisted conversation.
-                approval(r, `${r.localTurn}:${m.id}`, r.n.approvalTarget(p), p.reason || msg("provider.providerAsksYouToConfirmThisOperation"), d => this.wire!.write(local, { id: m.id, result: { decision: { allow: 'accept', session: 'acceptForSession', deny: Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('decline') ? 'cancel' : 'decline' }[d] } }), !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),r.n.approvalCommand(p),r.n.approvalPreview(p.itemId));
+                approval(r, `${r.localTurn}:${m.id}`, child?`${child.w.title} · ${child.n.approvalTarget(p)}`:r.n.approvalTarget(p), p.reason || msg("provider.providerAsksYouToConfirmThisOperation"), d => this.wire!.write(local, { id: m.id, result: { decision: { allow: 'accept', session: 'acceptForSession', deny: Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('decline') ? 'cancel' : 'decline' }[d] } }), !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),(child?.n??r.n).approvalCommand(p),(child?.n??r.n).approvalPreview(p.itemId),{origin:p.itemId,...(child?{workId:child.w.id}:{})});
             }
             else
                 this.wire!.write(local, { id: m.id, error: { code: -32601, message: 'Unsupported request' } });
@@ -89,7 +138,7 @@ export class Codex implements ProviderAdapter {
             r.thread.baseline = r.n.lastTotal;
             this.h.save();
         }
-        if (r.n.ended)
+        if (r.n.ended&&this.live.get(local)===r)
             this.live.delete(local);
     }
     async send(r: Run) {
@@ -132,5 +181,5 @@ export class Codex implements ProviderAdapter {
         if (r.remoteTurn && !r.n.ended)
             await (r.interrupting ??= this.wire!.rpc(r.thread.id, 'turn/interrupt', { threadId: r.thread.remote, turnId: r.remoteTurn }).then(() => undefined).catch(e => {r.interrupting = undefined; throw e}));
     }
-    close() { this.wire?.close(); }
+    close() { this.lose();this.wire?.close(); }
 }

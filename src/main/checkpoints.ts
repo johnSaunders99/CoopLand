@@ -59,7 +59,7 @@ export class Checkpoints {
     }>();
     forget(thread:string){for(const [k,p] of this.plans)if(p.thread===thread)this.plans.delete(k)}
     pending() { return [...this.queue.keys()]; }
-    private busy(p: string) { return [...this.s.active.values()].some(r => r.thread.project === p); }
+    private busy(p: string) { return [...this.s.active.values()].some(r => r.thread.project === p)||this.s.db.state.threads.some(t=>t.project===p&&this.s.work(t.id).some(w=>w.status==='running')); }
     private idle(p: string) {
         check(!this.busy(p), tr("restore.aTurnIsStillRunningInThis"));
         check(!this.queue.has(p), tr("restore.aCheckpointOperationIsInProgressIn"));
@@ -95,7 +95,7 @@ export class Checkpoints {
             if ((e.kind === 'tool.started' || e.kind === 'tool.done') && e.data.type === 'fileChange')
                 for (const n of e.data.relativePaths ?? (e.data.fullPaths ?? []).map((p: string) => path.relative(g.cwd, p)))
                     tools.add(n.replace(/\\/g, '/').toLowerCase());
-        const since=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='before')!.at,until=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='after')!.at;
+        const before=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='before')!,since=before.data.sourceAt??before.at,until=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='after')!.at;
         const overlap=new Set<string>();
         for(const other of this.s.db.state.threads.filter(x=>x.project===t.project)){
             const events=this.s.db.logs[other.id]||[], name=this.s.island(other.island).name, ends=new Map(events.filter(e=>e.kind==='turn.ended').map(e=>[e.turnId,e.at]));

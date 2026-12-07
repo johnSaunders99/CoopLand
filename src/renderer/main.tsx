@@ -1,3 +1,5 @@
+import {WorkCard,WorkOverview,Working,countLabel} from './work';
+import type {WorkItem} from '../shared/work';
 import {ThreadMenu,type Anchor} from './thread-menu';
 import {StatsPage} from './stats';
 import type {Card} from './view';
@@ -52,7 +54,7 @@ const badge = (i?: Island) => i?.provider === 'claude' ? '✳' : i?.provider==='
 import {ChangesPreview,Reveal,ReceiptLabel} from './flow';
 function ToolCard({card:c,lang,thread}:{thread:string;card:Card;lang:Snapshot['settings']['language']}) {
     const d=c.d;
-    return <details key={c.key} className="tool"><summary>{localText(lang,d,'title') || tr("chat.toolOutput")}</summary>{d.fullPaths?.length > 0 && <><small>{tr("chat.fullPath")}</small>{d.fullPaths.map((p:string,i:number)=><div key={i}><code>{p}</code><Reveal thread={thread} path={p}/></div>)}</>}<ChangesPreview value={d.preview} thread={thread}/>{d.rawCommand && <><small>{tr("chat.originalCommand")}</small><pre>{d.rawCommand}</pre></>}{c.children?.map(child=>child.kind==='tool'?<ToolCard key={child.key} card={child} lang={lang} thread={thread}/>:<p className="child-message" key={child.key}>{child.d.text}</p>)}{d.type==='agent'&&c.children?.length?<details><summary>{tr('chat.toolOutput')}</summary><pre>{d.output || tr("chat.noOutputYet")}</pre></details>:<pre>{d.output || tr("chat.noOutputYet")}</pre>}{d.exitCode != null && <small>{tr("chat.exitCode")} {d.exitCode}</small>}</details>
+    return <details key={c.key} className="tool"><summary>{localText(lang,d,'title') || tr("chat.toolOutput")}</summary>{d.fullPaths?.length > 0 && <><small>{tr("chat.fullPath")}</small>{d.fullPaths.map((p:string,i:number)=><div key={i}><code>{p}</code><Reveal thread={thread} path={p}/></div>)}</>}<ChangesPreview value={d.preview} thread={thread}/>{d.prompt&&<pre>{d.prompt}</pre>}{d.rawCommand && <details><summary>{tr("chat.originalCommand")}</summary><pre>{d.rawCommand}</pre></details>}{c.children?.map(child=>child.kind==='tool'?<ToolCard key={child.key} card={child} lang={lang} thread={thread}/>:<p className="child-message" key={child.key}>{child.d.text}</p>)}{d.type==='agent'&&c.children?.length?<details><summary>{tr('chat.toolOutput')}</summary><pre>{d.output || tr("chat.noOutputYet")}</pre></details>:<pre>{d.output || tr("chat.noOutputYet")}</pre>}{d.exitCode != null && <small>{tr("chat.exitCode")} {d.exitCode}</small>}</details>
 }
 function App() {
     const [s, set] = useState<Snapshot | null>(null), [pid, P] = useState(''), [tid, T] = useState(''), [island, I] = useState(''), [settings, S] = useState(false), [error, err] = useState(''), [drafts, setDrafts] = useState<Record<string, string>>({}), [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }), [now, clock] = useState(Date.now), [rename, R] = useState('');
@@ -144,15 +146,15 @@ function App() {
         return result;
     };
     const send = () => act(async () => {
-        if (editing.current || !draft.trim() || v.busy)
+        if (editing.current || !draft.trim() || v.busy&&isl?.provider==='acp')
             return;
         editing.current = true;
         try {
             const pending = creating.current?.key === draftKey ? creating.current.result : undefined;
-            if (!s || !isl || !await permit(s, isl.id, opts.effort, t?.role ?? (t?.assignment ? 'assignment' : 'chat'))) return;
+            if (!s || !isl || !v.busy&&!await permit(s, isl.id, opts.effort, t?.role ?? (t?.assignment ? 'assignment' : 'chat'))) return;
             const id = tid || await (pending ?? start());
             if (id) {
-                await api.send(id, draft, opts);
+                if(v.busy&&!v.auto)await api.steer(id,v.turn,draft);else await api.send(id, draft, opts);
                 setDrafts(prev => {
                     if (prev[id] !== draft) return prev;
                     const next = { ...prev };
@@ -177,6 +179,24 @@ function App() {
         I(key);
     };
     const openThread=(x:NonNullable<typeof t>)=>{P(x.project);T(x.id);I(x.island);S(false);Q('')};
+    const requestCard=(c:Card)=>{const d=c.d;
+                if(c.kind==='input'){
+                    const i=s.inbox.find(i=>i.thread===tid&&i.turn===d.turn&&i.request===d.id&&i.kind==='question');
+                    return <section key={c.key} className="approval"><small>{i?.state==='open'?tr("chat.awaitingYourAnswer"):tr("chat.questionHistory")}</small>{i?.state==='open'?<RequestForm i={i} s={s} act={act}/>:<>{d.questions?.map((q:{question:string})=><p key={q.question}><b>{q.question}</b> · {d.resolved?.answers?.[q.question]||(d.resolved?.skipped?tr("chat.skipped"):i?.state==='expired'?tr("chat.expired"):tr("chat.requestEnded"))}</p>)}</>}</section>;
+                }
+                if (c.kind === 'approval') {
+                    const active = !d.decision&&(v.busy&&d.turn===v.turn||s.inbox.some(i=>i.thread===tid&&i.turn===d.turn&&i.request===d.id&&i.kind==='approval'&&i.state==='open'));
+                    return <section key={c.key} className="approval">
+                    <small>{tr("chat.approvalRequired")}</small>
+                    <b>{localText(s.settings.language,d,'title')}</b>
+                    <p>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
+                        {active ? <div className="row">
+                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr("inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
+                        </div> : <small>{({ allow: tr("chat.allowed"), session: tr("chat.allowedForThisThread"), deny: tr("chat.denied") } as Record<string, string>)[String(d.decision)] || tr("chat.requestClosed")}</small>}
+                    </section>;
+                }
+    };
+    const workCard=(c:Card):React.ReactNode=><WorkCard key={c.key} w={c.d as WorkItem} thread={tid} now={now} provider={isl.provider}>{c.children?.map(k=>k.kind==='work'?workCard(k):k.kind==='approval'||k.kind==='input'?requestCard(k):k.kind==='tool'?<ToolCard key={k.key} card={k} lang={s.settings.language} thread={tid}/>:<p className="child-message" key={k.key}>{k.d.text}</p>)}</WorkCard>;
     const launchMenu=(id:string,el:HTMLElement,x?:number,y?:number)=>{const r=el.getBoundingClientRect();M({id,el,x:x??r.left,y:y??r.bottom})};
     const actions=(id:string)=>({'aria-haspopup':'menu' as const,onContextMenu:(e:React.MouseEvent<HTMLButtonElement>)=>{e.preventDefault();launchMenu(id,e.currentTarget,e.clientX,e.clientY)},onKeyDown:(e:React.KeyboardEvent<HTMLButtonElement>)=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();launchMenu(id,e.currentTarget)}}});
     const subject=s.state.threads.find(x=>x.id===menu?.id);
@@ -184,6 +204,7 @@ function App() {
     <aside>
     <div className="brand"><Mark /><div><strong>{tr("provider.coopland")}</strong><small>COOPLAND</small></div></div>
     <button className="inboxlink" onClick={()=>{S(false);T('');Q('inbox');F('')}}>{tr("inbox.needsAttention")} <b className={s.inbox.some(i=>i.state==='open')?'has-items':''}>{s.inbox.filter(i=>i.state==='open').length}</b></button>
+    <WorkOverview s={s} now={now} open={openThread}/>
     <div className="cap">{tr("chat.workspace")} <span>{tr('chat.local')}</span></div>
     <button className="addProject" onClick={add}>{tr("chat.addProject")}</button>
     <nav>
@@ -193,7 +214,7 @@ function App() {
                 T('');
                 S(false);
             }}>{tr('project.icon')}{p.name}</button></div>
-            {!folded[p.id]&&<div className="tasknav"><button aria-label={tr("chat.newThread")+tr("punct.dot")+p.name} data-testid="sidebar-new-chat" onClick={()=>act(()=>start(isl.id,p))}>{tr("chat.newThread")}</button><button onClick={()=>{P(p.id);T('');S(false);Q('new')}}>{tr("chat.newTask")}</button>{s.state.tasks.filter(q=>q.project===p.id).map(q=><div key={q.id}><button onClick={()=>{P(p.id);T('');S(false);Q(q.id)}}>{countText('chat.taskProgress',q.assignments.length,{title:q.title,done:q.assignments.filter(done).length})}</button><details><summary>{tr("chat.taskThreads")}</summary>{s.state.threads.filter(x=>x.task===q.id).map(x=><button key={x.id} {...actions(x.id)} onClick={()=>{P(p.id);T(x.id);I(x.island);Q('');S(false)}}>{threadTitle(s.settings.language,s.state,x)}<small> ● {threadWatch(s,x,now).label}</small></button>)}</details></div>)}</div>}
+            {!folded[p.id]&&<div className="tasknav"><button aria-label={tr("chat.newThread")+tr("punct.dot")+p.name} data-testid="sidebar-new-chat" onClick={()=>act(()=>start(isl.id,p))}>{tr("chat.newThread")}</button><button onClick={()=>{P(p.id);T('');S(false);Q('new')}}>{tr("chat.newTask")}</button>{s.state.tasks.filter(q=>q.project===p.id).map(q=><div key={q.id}><button onClick={()=>{P(p.id);T('');S(false);Q(q.id)}}>{countText('chat.taskProgress',q.assignments.length,{title:q.title,done:q.assignments.filter(done).length})}</button><details><summary>{tr("chat.taskThreads")}</summary>{s.state.threads.filter(x=>x.task===q.id).map(x=><button key={x.id} {...actions(x.id)} onClick={()=>{P(p.id);T(x.id);I(x.island);Q('');S(false)}}>{threadTitle(s.settings.language,s.state,x)}<small> ● {threadWatch(s,x,now).label}</small><small>{countLabel(s.work?.[x.id]??[])}</small></button>)}</details></div>)}</div>}
             {!folded[p.id] && s.state.threads.filter(x => (!x.archivedAt||removalPending(s.state,x.id))&&!x.task&&x.project === p.id).map(x => {
                 const i = s.settings.islands.find(i => i.id === x.island), {label:activity,state} = threadWatch(s,x,now);
                 if(removalPending(s.state,x.id))return <button key={x.id} className="thread pending-removal" {...actions(x.id)} onClick={e=>launchMenu(x.id,e.currentTarget)}><span>{threadTitle(s.settings.language,s.state,x)}<small>{tr('polish.removalPending')}</small></span></button>;
@@ -204,7 +225,7 @@ function App() {
                         S(false);
                     }}>
                 <b>{badge(i)}</b>
-                <span>{threadTitle(s.settings.language,s.state,x)}<small><i className={['failed','stuck','loop','limit'].includes(state)?'failed':['approval','question'].includes(state)?'waiting':''}>●</i> {i?.name} · {activity}</small></span>
+                <span>{threadTitle(s.settings.language,s.state,x)}<small><i className={['failed','stuck','loop','limit'].includes(state)?'failed':['approval','question'].includes(state)?'waiting':''}>●</i> {i?.name} · {activity}</small><small>{countLabel(s.work?.[x.id]??[])}</small></span>
                 </button>;
             })}
             {!folded[p.id]&&archived.length>0&&<details className="archive-list"><summary>{tr('polish.archived',{n:archived.length})}</summary>{archived.map(x=><button key={x.id} className="thread" {...actions(x.id)} onClick={()=>openThread(x)}>{threadTitle(s.settings.language,s.state,x)}</button>)}</details>}
@@ -240,7 +261,7 @@ function App() {
         {t&&!t.relayTo&&threadWatch(s,t,now).state==='limit'&&<Pause key={t.id} s={s} t={t} act={act} go={id=>N({type:'thread',id})}/>}
         {t && <small>{ledger(rows).ctx}</small>}
         {agyWarning(isl,s.acp?.[isl.id]?.version)}{t && <details className="rules"><summary>{isl.provider==='acp'?tr("chat.noRuleFilesReportedByThisIsland"):countText('count.ruleFiles',v.sources.length)}</summary>{v.sources.join('\n') || tr("chat.noRecordedRuleFiles")}</details>}
-        </header>{t && <section className="meter">
+        </header>{t&&<Working s={s} t={t} now={now}/>} {t && <section className="meter">
             <div className="meterHead"><b>{tr("chat.usageHistory")}</b><span>{fmt(v.rate)} {tr("chat.outputTokensMin")}</span></div>
             <div className="grid">
             <strong>Token</strong>
@@ -262,30 +283,17 @@ function App() {
             {!project && <button className="primary" onClick={add}>{tr('polish.addProject')}</button>}
             </div> : v.cards.map(c => {
                 const d = c.d;
+                if(c.kind==='work')return workCard(c);if(c.kind==='auto')return <div className="auto-divider" key={c.key}>{tr('work.auto')}</div>;
                 if (c.kind === 'message')
                     return <article key={c.key} data-turn={c.key.split(':')[0]} className={'bubble ' + d.role}>
-                    <small>{d.auto==='resume'?tr("chat.sentAutomaticallyByCoopland"):d.auto==='relay'?tr("chat.relayHandoff"):d.role === 'user' ? tr("chat.you") : isl.name}</small>
+                    <small>{d.steer?tr('work.steer')+(d.state==='failed'?' · '+tr('work.failed'):''):d.auto==='resume'?tr("chat.sentAutomaticallyByCoopland"):d.auto==='relay'?tr("chat.relayHandoff"):d.role === 'user' ? tr("chat.you") : isl.name}</small>
                     <Markdown skipHtml components={{ a: ({ children }: {
                             children?: React.ReactNode;
                         }) => <span>{children}</span>, img: () => null }}>{d.text || ''}</Markdown>{d.role==='user'&&<ReceiptLabel value={s.state.receipts?.find(r=>r.thread===tid&&r.turn===c.key.split(':')[0])}/>}
                     </article>;
                 if (c.kind === 'tool')
                     return <ToolCard key={c.key} card={c} lang={s.settings.language} thread={tid!}/>;
-                if(c.kind==='input'){
-                    const i=s.inbox.find(i=>i.thread===tid&&i.turn===d.turn&&i.request===d.id&&i.kind==='question');
-                    return <section key={c.key} className="approval"><small>{i?.state==='open'?tr("chat.awaitingYourAnswer"):tr("chat.questionHistory")}</small>{i?.state==='open'?<RequestForm i={i} s={s} act={act}/>:<>{d.questions?.map((q:{question:string})=><p key={q.question}><b>{q.question}</b> · {d.resolved?.answers?.[q.question]||(d.resolved?.skipped?tr("chat.skipped"):i?.state==='expired'?tr("chat.expired"):tr("chat.requestEnded"))}</p>)}</>}</section>;
-                }
-                if (c.kind === 'approval') {
-                    const active = v.busy && d.turn === v.turn && !d.decision;
-                    return <section key={c.key} className="approval">
-                    <small>{tr("chat.approvalRequired")}</small>
-                    <b>{localText(s.settings.language,d,'title')}</b>
-                    <p>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
-                        {active ? <div className="row">
-                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr("inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
-                        </div> : <small>{({ allow: tr("chat.allowed"), session: tr("chat.allowedForThisThread"), deny: tr("chat.denied") } as Record<string, string>)[String(d.decision)] || tr("chat.requestClosed")}</small>}
-                    </section>;
-                }
+                if(c.kind==='input'||c.kind==='approval')return requestCard(c);
                 if (c.kind === 'error')
                     return <div key={c.key} className="alert">{tr("chat.error")}{tr(categories[d.category]??categories.other)} · {localText(s.settings.language,d,'message')}{d.resume && t&&!t.role&&!t.relayTo&&!v.busy&&<button onClick={()=>act(()=>handoff(s,t,id=>N({type:'thread',id})))}>{tr("chat.openANewThreadWithTheHandoff")}</button>}</div>;
                 return <React.Fragment key={c.key}><div className="receipt">{(d.reason==='budget'?budgetLabel(d.budget):localText(s.settings.language,d,'reason')) || ({ completed: tr("chat.done"), interrupted: tr("inbox.stopped"), failed: tr("chat.error380"), limit: tr("chat.errorQuota") } as Record<string, string>)[d.status]} · {d.usage.unreported ? tr("chat.cliDidNotReportUsage") : tokens(sum(d.usage),(d.usage.estimated?'≈':'')+fmt(sum(d.usage)))}{costs.get(c.key.slice(4))&&!(d.usage.unreported&&costNotReported.has(c.key.slice(4)))&&' · '+costs.get(c.key.slice(4))}</div>{t&&<Changes api={api.checkpoints} s={s} t={t} u={c.key.slice(4)}/>}</React.Fragment>;
@@ -311,7 +319,7 @@ function App() {
             <option value="full">{tr("chat.fullAccess")}</option>
             </select>}
             <Cap value={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget} change={budget=>O({...opts,budget})}/>
-            {v.busy ? <button className="stop" onClick={() => act(() => api.stop(tid))}>{tr("chat.stop")}</button> : <button className="primary" disabled={!draft.trim()} onClick={send}>{tr("chat.send")}</button>}
+            {v.busy&&<button className="primary" title={isl.provider==='acp'?tr('work.noSteer'):undefined} disabled={!draft.trim()||isl.provider==='acp'} onClick={send}>{tr(v.auto?'work.queued':'work.steer')}</button>}{v.busy ? <button className="stop" onClick={() => act(() => api.stop(tid))}>{tr("chat.stop")}</button> : <button className="primary" disabled={!draft.trim()} onClick={send}>{tr("chat.send")}</button>}
             </div>
             <div className="send-hint">{isl.provider==='acp'&&(!isl.preset||isl.preset==='antigravity')&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}<br/>{tr("chat.antigravityReportsUsageOnlyAtTheEnd")}</small>}<small>{forecast(s,isl.id,opts.effort,t?.role??(t?.assignment?'assignment':'chat'))}</small><Meter used={officialTokens(ledger(rows).turns.get(v.turn)??{})} cap={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget}/>{isl.provider==='codex'&&<small>{tr("chat.codexReportsUsageAfterToolsFinishApproval")}</small>}</div>
             </div>

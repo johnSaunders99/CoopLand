@@ -12,7 +12,7 @@ export type TurnRow = {
     provider: Provider;
     model: string;
     effort: string;
-    kind: 'assignment' | 'coordinator' | 'chat';
+    kind: 'assignment' | 'coordinator' | 'chat' | 'auto';
     task?: string;
     project: string;
     startedAt: number;
@@ -20,7 +20,7 @@ export type TurnRow = {
     status: string;
     counts?: Values;
     unreported: boolean;
-    cliCostUsd?: number;
+    cliCostUsd?: number;costEstimated?:boolean;includesBackground?:boolean;
 };
 const historyCache = new WeakMap<Snapshot['logs'][string], {
     seq: number;
@@ -51,6 +51,7 @@ export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs' | 'remov
             }
             if (!r)
                 continue;
+            if(e.kind==='usage'&&e.data.costUsd!=null){r.costEstimated=e.data.costEstimated;r.includesBackground=e.data.includesBackground}
             if (e.kind === 'model')
                 r.model = e.data.name;
             if (e.kind === 'turn.ended') {
@@ -94,7 +95,7 @@ export function priceFor(ps: Price[], model: string, provider: Provider) {
 }
 export function money(r: TurnRow, prices: Price[]) {
     if (r.provider === 'claude' && r.cliCostUsd != null)
-        return { cli: r.cliCostUsd };
+        return r.costEstimated?{priced:r.cliCostUsd}:{cli:r.cliCostUsd};
     if (!r.counts)
         return { missing: true };
     const p = priceFor(prices, r.model, r.provider);
@@ -136,5 +137,5 @@ export function book(rows: TurnRow[], prices: Price[], days: number, group: 'isl
 }
 export function turnCost(r: TurnRow, prices: Price[]) {
     const m = money(r, prices);
-    return m.cli != null ? tr("usage.usValue1CliReported", {value1: m.cli.toFixed(5)}) : m.priced != null ? tr("usage.usValue1Estimated", {value1: m.priced.toFixed(5)}) : m.unpriced ? tr("ledger.unpriced") : tr("chat.cliDidNotReportUsage");
+    return m.cli != null ? tr("usage.usValue1CliReported", {value1: m.cli.toFixed(5)})+(r.includesBackground?' · '+tr('work.includesBackground'):'') : m.priced != null ? tr("usage.usValue1Estimated", {value1: m.priced.toFixed(5)}) : m.unpriced ? tr("ledger.unpriced") : tr("chat.cliDidNotReportUsage");
 }

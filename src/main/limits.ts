@@ -142,7 +142,7 @@ export class Limits {
     exhausted(t: Task, a?: Assignment) { return this.s.db.settings.budgetAction === 'stop' && !!(t.budget && this.totals(t) > t.budget || a?.budget && this.totals(t, a) > a.budget); }
     preflight(t: Task, a?: Assignment) { check(!this.exhausted(t, a), tr("limit.budgetExhaustedRaiseTheLimitFirst")); }
     usage(t: Thread, turn: string, d: Event['data']) {
-        if (!['cli-final', 'cli-live'].includes(d.source) || d.estimated || d.unreported)
+        if ((!['cli-final', 'cli-live'].includes(d.source) || d.estimated)&&!d.reported || d.unreported)
             return;
         const task = t.task ? this.s.tasks.task(t.task) : undefined, a = task?.assignments.find(a => a.id === t.assignment);
         if (!task?.budget && !a?.budget && !t.options.budget)
@@ -165,7 +165,8 @@ export class Limits {
                 continue;
             if(this.s.island(t.island).provider==='acp')continue; // Final-only accounting: gate future dispatch, never cancel after the fact.
             for (const r of this.s.active.values()) {
-                if ((scope === 'task' ? r.thread.task !== task?.id : r.thread.id !== t.id) || r.budget)
+                if (scope==='turn'&&r.localTurn!==turn)continue;
+                    if ((scope === 'task' ? r.thread.task !== task?.id : r.thread.id !== t.id) || r.budget)
                     continue;
                 r.budget = b;
                 if (!r.n.ended)

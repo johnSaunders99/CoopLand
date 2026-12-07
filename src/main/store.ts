@@ -1,3 +1,4 @@
+import {applyWork,changesWork,replayWork,type WorkItem} from '../shared/work';
 import {readRemovedLedger} from './removed-ledger';
 import {pendingRemovals,removalPending} from '../shared/types';
 import {appendLog} from '../shared/log-memory';
@@ -65,6 +66,7 @@ export class Store {
     settings: Settings;
     removedUsage:TurnRow[];
     ledgerRecovery?:{file:string;blocked:boolean};
+    work:Record<string,import('../shared/work').WorkItem[]>={};
     logs: Record<string, Event[]> = {};
     constructor(public root: string, systemLanguages:()=>string[]=()=>[]) {
         for (const d of ['threads', 'raw'])
@@ -125,6 +127,8 @@ export class Store {
             }
             if (lines.at(-1))
                 fs.appendFileSync(f, '\n');
+            this.work[t.id]=replayWork(logs);
+            for(const w of this.work[t.id])if(w.status==='running')this.add(t.id,w.turnId,'work.updated',{...w,status:'lost',endedAt:Date.now()});
             if (unreadable && !logs.some(e => e.kind === 'error' && e.data.code === 'unreadable-log-lines'))
                 this.add(t.id, undefined, 'error', { code: 'unreadable-log-lines', ...fields('message',msg("store.skippedUnreadableLogLinesUnreadable", {unreadable: unreadable})) });
             const last = [...logs].reverse().find(e => e.kind === 'turn.started' || e.kind === 'turn.ended');
@@ -209,7 +213,7 @@ export class Store {
         const rows = this.logs[threadId] ??= [];
         const e = { seq: (rows.at(-1)?.seq ?? 0) + 1, at: Date.now(), threadId, turnId, kind, data };
         fs.appendFileSync(this.file('threads', threadId), JSON.stringify(e) + '\n');
-        appendLog(rows,e);
+        appendLog(rows,e);if(changesWork(e))this.work[threadId]=applyWork(this.work[threadId]??[],e);
         return e;
     }
     raw(key: string, dir: string, msg: unknown) {

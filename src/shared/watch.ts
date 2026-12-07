@@ -109,4 +109,6 @@ export function threadWatch(s: Snapshot, t: Thread, now: number) { const w=watch
         const island = s.settings.islands.find(i => i.id === dest?.island);
         return { ...w, state: 'relayed', label: tr("watch.relayedToValue1", {value1: island?.name ?? tr("watch.anotherIsland")}) };
     }
+    const pending=s.inbox?.find(i=>i.thread===t.id&&i.state==='open'&&(i.kind==='approval'||i.kind==='question'));
+    if(pending)return {...w,state:pending.kind,label:tr(pending.kind==='approval'?'activity.awaitingYourApproval':'activity.awaitingYourAnswer')+text(s.settings.language,pending,'detail')};
     return {...w,label:w.state==='limit'?pauseLabel(s.quota?.[t.island],now):say(s.settings.language,w.label)}; }

@@ -2,7 +2,8 @@ import { tr, fields, type Msg } from '../../shared/i18n';
 import { type Decision, type Island, type Options, type Thread, type Snapshot } from '../../shared/types';
 import { Normalizer } from './normalize';
 export interface Run {
-    fixtureHold?:boolean;handoff?:()=>void;accepted?:()=>void;
+    afterPoint?:Promise<{data:Record<string,any>;at:number}>;
+    backgroundAuto?:boolean;fixtureHold?:boolean;handoff?:()=>void;accepted?:()=>void;
     thread: Thread;
     island: Island;
     cwd: string;
@@ -17,6 +18,8 @@ export interface Run {
     approvals: Map<string, (d: Decision) => void>;
 }
 export interface Hooks {
+    prices?:()=>import('../../shared/quota').Price[];
+    auto?:(previous:Run)=>Run; workIssue?:(r:Run,id:string)=>void;
     serverChanged?:()=>void;
     refresh?:(id:string)=>Promise<unknown>;quota?:(id:string,source:import('../../shared/quota').Quota['source'],raw:any)=>void;
     raw: (id: string, d: string, m: any) => void;
@@ -24,12 +27,14 @@ export interface Hooks {
     models: (id: string, list: Snapshot['models'][string]) => void;
 }
 export interface ProviderAdapter {
+    steer?(r:Run,text:string):Promise<void>;
+    workAction?(thread:string,id:string,action:'stop'|'output'):Promise<string>;
     alive?():boolean;
     send(r: Run): Promise<void>;
     stop(r: Run): Promise<void>;
     close(): void;
 }
-export function approval(r: Run, id: string, title: string|Msg, reason: string|Msg, answer: (d: Decision) => void, session = true, rawCommand?:string,preview?:import('../../shared/flow').Preview) {
+export function approval(r: Run, id: string, title: string|Msg, reason: string|Msg, answer: (d: Decision) => void, session = true, rawCommand?:string,preview?:import('../../shared/flow').Preview,context:Record<string,string>={}) {
     r.approvals.set(id, (d) => {
         if (d === 'session' && !session)
             throw Error(tr("provider.cannotGrantThreadWidePermissionForThis"));
@@ -37,5 +42,5 @@ export function approval(r: Run, id: string, title: string|Msg, reason: string|M
         r.approvals.delete(id);
         r.n.emit('approval.resolved', { id, decision: d, by: 'user' });
     });
-    r.n.emit('approval.requested', { id, ...fields('title',title),...fields('reason',reason), session,...(preview?{preview}:{}), ...(rawCommand&&rawCommand!==title?{rawCommand}:{}) });
+    r.n.emit('approval.requested', { id,...context, ...fields('title',title),...fields('reason',reason), session,...(preview?{preview}:{}), ...(rawCommand&&rawCommand!==title?{rawCommand}:{}) });
 }

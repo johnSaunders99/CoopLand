@@ -21,8 +21,18 @@ function reportTotal(f) {
     const total = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 0, ...sums.get(f.threadId) };
     send({method:'account/rateLimits/updated',params:{rateLimits:codexQuota().rateLimits}});send({ method: 'thread/tokenUsage/updated', params: { threadId: f.threadId, turnId: f.turnId, tokenUsage: { total } } });
 }
+function workTurn(f,mode){const delay=Math.max(120,Number(process.env.COOPLAND_MINUTE_MS)||1500),id=uid();
+    const event=(method,params)=>send({method,params:{threadId:f.threadId,turnId:f.turnId,...params}});
+    event('turn/started',{turn:{id:f.turnId,status:'inProgress'}});
+    const reply=text=>{event('item/completed',{item:{type:'agentMessage',id:uid(),text}});reportTotal(f);end(f,'completed')};
+    if(mode==='steer'){f.steer=text=>reply('one '+text);f.burn=setTimeout(()=>reply('one'),delay*5);return}
+    if(mode==='subagent'){const child={threadId:uid(),turnId:uid()},spawn={type:'collabAgentToolCall',id,tool:'spawnAgent',prompt:'fixture child',model:'fixture',reasoningEffort:'low',receiverThreadIds:[child.threadId],agentsStates:{[child.threadId]:{status:'running'}}};
+        event('item/completed',{item:spawn});frames.set(child.threadId,child);event('turn/started',{threadId:child.threadId,turn:{id:child.turnId,rootTurnId:f.turnId}});
+        child.burn=setTimeout(()=>{event('item/completed',{threadId:child.threadId,turnId:child.turnId,item:{type:'agentMessage',id:uid(),text:'beta'}});sums.set(child.threadId,{inputTokens:11,outputTokens:2,totalTokens:13});reportTotal(child);end(child,'completed')},delay);f.burn=setTimeout(()=>{sums.set(f.threadId,{inputTokens:20,outputTokens:5,totalTokens:25});reply('parent only')},delay*2);return}
+    const command={id,type:'commandExecution',command:'fixture command',processId:'123',source:'unifiedExecStartup'};event('item/started',{item:{...command,status:'inProgress'}});const output=mode==='longfg'?'BEGIN\n'+'fixture line\n'.repeat(260)+'END':'done';if(mode==='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:output});if(mode==='bgleave')reply('launched');setTimeout(()=>{if(mode!=='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:'done'});event('item/completed',{item:{...command,aggregatedOutput:output,exitCode:0,status:'completed'}});if(mode!=='bgleave')reply('complete')},delay*3);
+}
 function play(f) {
-    const scenario=f.opt.mode;
+    const scenario=f.opt.mode;if(['subagent','bg','bgleave','steer','longfg'].includes(scenario))return workTurn(f,scenario);
     const mode = ['preview','preview-external'].includes(scenario)?'edit':scenario === 'approval' ? 'approval' : scenario === 'interrupt' ? 'interrupt' : 'plain';
     const source = rows('codex-appserver-' + mode);
     const slice = source.slice(source.findIndex(x => x.msg?.method === 'turn/started')).filter(x => x.dir === 'in' && x.msg.method);
@@ -140,6 +150,7 @@ listen(m => {
             play(f);
             break;
         }
+        case 'turn/steer':{const f=frames.get(p.threadId);if(!f||p.expectedTurnId!==f.turnId)return bad();ok({turnId:f.turnId});send({method:'item/completed',params:{threadId:f.threadId,turnId:f.turnId,item:{type:'userMessage',id:uid(),content:p.input}}});f.steer?.(p.input[0].text);return}
         case 'turn/interrupt': {
             const f = frames.get(p.threadId);
             if (!f || p.turnId !== f.turnId)

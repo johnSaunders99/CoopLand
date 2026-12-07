@@ -1,0 +1,19 @@
+import type {Event,Snapshot,Thread} from './types';
+import {pose} from './pose';
+export interface WorkItem {
+ id:string; type:'command'|'subagent'; origin:string; turnId:string; parent?:string;
+ background:boolean; title:string; status:'running'|'completed'|'failed'|'stopped'|'lost';
+ startedAt:number; endedAt?:number; model?:string; effort?:string; agentType?:string;
+ usage?:{total:number;toolUses?:number}; activity?:string; summary?:string; outputTail?:string; command?:string; controlError?:string; exitCode?:number;
+}
+export function replaceWork(rows:WorkItem[],w:WorkItem){return rows.some(i=>i.id===w.id)?rows.map(i=>i.id===w.id?w:i):[...rows,w]}
+export const changesWork=(e:Event)=>e.kind==='work.updated'||e.kind==='tool.output'&&e.data.workOutput===true;
+export function applyWork(rows:WorkItem[],e:Event){
+ if(e.kind==='work.updated')return replaceWork(rows,e.data as WorkItem);
+ return rows.map(w=>w.id===e.data.id&&w.turnId===e.turnId?{...w,outputTail:((w.outputTail??'')+e.data.text).slice(-2000)}:w);
+}
+export function replayWork(events:Event[]){return events.filter(changesWork).reduce(applyWork,[] as WorkItem[]).filter(visibleWork)}
+export const visibleWork=(w:WorkItem)=>w.type==='subagent'||w.background;
+export const runningWork=(w:WorkItem)=>visibleWork(w)&&w.status==='running';
+export function workCounts(items:WorkItem[]){let agents=0,commands=0;for(const w of items)if(runningWork(w)){if(w.type==='subagent')agents++;else commands++}return {agents,commands,n:agents+commands}}
+export function workers(s:Snapshot,t:Thread,now:number){const rows=s.logs[t.id]??[],work=s.work?.[t.id]??replayWork(rows),main=pose(s,t,now,s.islandFirstSeen?.[t.island]??0);return {main:{...main,action:main.anim},agents:work.filter(w=>w.type==='subagent'&&w.status==='running').map(w=>({...w,action:/bash|powershell|command|test/i.test(w.activity??'')?'test':/edit|write|patch|fileChange/i.test(w.activity??'')?'type':'think'})),commands:work.filter(w=>w.type==='command'&&runningWork(w)),departures:work.filter(w=>visibleWork(w)&&w.endedAt!=null).map(({id,startedAt,endedAt})=>({id,startedAt,endedAt}))}}

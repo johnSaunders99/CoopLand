@@ -55,14 +55,14 @@ export class Monitor {
             const k = kind === 'input.requested' ? 'question' : 'approval';
             const detail = k === 'approval' ? d.titleMsg??d.title
                 : (d.questions.length === 1 && d.questions[0].header?.trim()) || counted('count.questions',d.questions.length);
-            dirty = this.add({ ...base, kind: k, key: this.s.island(t.island).provider==='acp'?`${k}:${thread}:${turn}:${d.id}`:`${k}:${thread}:${d.id}`, request: d.id, ...fields('detail',detail) }) || dirty;
+            dirty = this.add({ ...base,...(d.workTitle?fields('title',concat(base.titleMsg??base.title,' · ',d.workTitle)):{}), kind: k, key: this.s.island(t.island).provider==='acp'?`${k}:${thread}:${turn}:${d.id}`:`${k}:${thread}:${d.id}`, request: d.id, ...fields('detail',detail) }) || dirty;
         }
         if (kind === 'approval.resolved' || kind === 'input.resolved')
             dirty = this.box.close(i => i.thread === thread && i.request === d.id && i.kind === (kind === 'input.resolved' ? 'question' : 'approval'), d.by === 'user' ? 'user' : 'auto') || dirty;
         if (kind === 'tool.done')
             dirty = this.signal(t, turn, Date.now()) || dirty;
         if (kind === 'turn.ended') {
-            dirty = this.box.close(i => i.thread === thread && i.turn === turn && ['loop', 'approval', 'question'].includes(i.kind)) || dirty;
+            dirty = this.box.close(i => i.thread === thread && i.turn === turn && ['loop', 'approval', 'question'].includes(i.kind)&& !this.s.retainsRequest(thread,turn,i.request)) || dirty;
             const k = d.status === 'completed' ? 'done' : d.status === 'failed' ? 'failed' : d.status === 'limit' ? 'limit' : null;
             if (k && !t.task)
                 dirty = this.add({ ...base, kind: k, key: `${k}:${thread}:${turn}`, ...fields('detail', k==='limit'?this.s.limits.detail(t):this.derived(t,Date.now()).label) }) || dirty;

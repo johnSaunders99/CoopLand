@@ -2,6 +2,7 @@ import type {Event,Snapshot} from './types';
 // Only the final event owns the text. Preserve where the card first appeared and
 // the heartbeat times needed by an unfinished turn; neither is written to JSONL.
 export function appendLog(rows:Event[],event:Event){
+    if(event.kind==='work.updated'){let first=false;for(let i=0;i<rows.length;i++)if(rows[i].kind==='work.updated'&&rows[i].data.id===event.data.id){if(first){rows.splice(i,1);break}first=true}}
     const msg=event.kind==='message.done'&&event.data.text?.trim();
     const tool=event.kind==='tool.done'&&typeof event.data.output==='string';
     if((msg||tool)&&event.turnId&&event.data.id){

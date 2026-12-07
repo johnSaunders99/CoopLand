@@ -9,7 +9,7 @@ const object=(v:unknown):v is Record<string,unknown>=>v!==null&&typeof v==='obje
 const amount=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
 function valid(v:unknown):v is TurnRow{
     return object(v)&&Object.keys(v).every(k=>allowed.has(k))&&strings.every(k=>typeof v[k]==='string')&&
-        ['codex','claude','acp'].some(p=>p===v.provider)&&['chat','assignment','coordinator'].some(k=>k===v.kind)&&
+        ['codex','claude','acp'].some(p=>p===v.provider)&&['chat','assignment','coordinator','auto'].some(k=>k===v.kind)&&
         (v.task===undefined||typeof v.task==='string')&&amount(v.startedAt)&&(v.endedAt===undefined||amount(v.endedAt))&&
         typeof v.unreported==='boolean'&&(v.cliCostUsd===undefined||amount(v.cliCostUsd))&&
         (v.counts===undefined||object(v.counts)&&Object.entries(v.counts).every(([k,n])=>countKeys.some(c=>c===k)&&amount(n)));

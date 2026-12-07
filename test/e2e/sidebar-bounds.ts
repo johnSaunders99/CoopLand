@@ -12,3 +12,8 @@ export function sidebarOverflow(){
 
 
 
+
+export function visibleThreadCount(){
+ const nav=document.querySelector('aside nav')!,b=nav.getBoundingClientRect();
+ return Array.from(nav.querySelectorAll('button.thread')).filter(el=>{const r=el.getBoundingClientRect();return r.height>0&&r.top>=Math.max(0,b.top)&&r.bottom<=Math.min(innerHeight,b.bottom)&&r.left>=b.left&&r.right<=b.right}).length;
+}

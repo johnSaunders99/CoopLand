@@ -23,8 +23,12 @@ for (const file of fs.readdirSync(dir)) {
         }
         let n: Normalizer | undefined, cost = 0, previous = zero(), turn = 0;
         const events: Event[] = [];
+        let mainThread='';
         for (const { dir, msg: m } of items) {
-            if (dir === 'out' && (m.method === 'turn/start' || m.type === 'user')) {
+            if(m.method==='turn/start')mainThread=m.params.threadId;
+            // This test isolates a single main Normalizer; cross-thread routing is replayed in visible-work.test.
+            if(codex&&m.params?.threadId&&mainThread&&m.params.threadId!==mainThread)continue;
+            if (dir === 'out' && (m.method === 'turn/start' || m.type === 'user'&&(!n||n.ended)) || dir==='in'&&m.type==='system'&&m.subtype==='init'&&n?.ended) {
                 turn++;
                 n = new Normalizer((kind, data) => events.push({ seq: events.length + 1, threadId: 'local', turnId: String(turn), at: events.length, kind, data }), 'island', previous, cost);
                 n.start('測試');
@@ -44,7 +48,7 @@ for (const file of fs.readdirSync(dir)) {
                 expect(u.kind).toBe('usage');
                 expect(u.data.scope).toBe('final');
                 if (codex) {
-                    const total = items.filter(x => x.msg.method === 'thread/tokenUsage/updated').at(-1)?.msg.params.tokenUsage.total;
+                    const total = items.filter(x => x.msg.method === 'thread/tokenUsage/updated'&&x.msg.params.threadId===mainThread).at(-1)?.msg.params.tokenUsage.total;
                     if (total) {
                         expect(u.data).toMatchObject(codexCounts(total));
                         expect(Object.keys(zero()).reduce((s, k) => s + u.data[k], 0)).toBe(total.totalTokens);
@@ -71,11 +75,11 @@ for (const file of fs.readdirSync(dir)) {
                 if (done >= 0 && ds >= 0)
                     expect(ds).toBeLessThan(done);
                 const tool = batch.findIndex(e => e.kind === 'tool.started');
-                if (tool >= 0)
+                if (tool >= 0 && file!=='codex-appserver-bgleave.jsonl')
                     expect(batch.findIndex(e => e.kind === 'tool.done')).toBeGreaterThan(tool);
             }
         }
-        expect(turn).toBe(file === 'claude-get-usage.jsonl'?0:file === 'claude-stream-plain.jsonl' ? 2 : 1);
+        expect(turn).toBe(file === 'claude-get-usage.jsonl'?0:['claude-stream-plain.jsonl','claude-stream-bgagent.jsonl','claude-stream-background.jsonl'].includes(file) ? 2 : 1);
     });
 }
 test('批准優先於工具，結束清除所有活動', () => {

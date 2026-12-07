@@ -21,7 +21,7 @@ function read(rows: Event[]) {
         at: number;
         delta: number;
     }[] = [];
-    let ctx = '', live: Values = {}, estimated = false, activity = tr("activity.idle"), changedAt = 0;
+    let latestTurn:string|undefined,ctx = '', live: Values = {}, estimated = false, activity = tr("activity.idle"), changedAt = 0;
     const changes: Event[] = [], writes = new Set<string>();
     let busy = false;
     const ticks: {
@@ -45,7 +45,7 @@ function read(rows: Event[]) {
         if (e.kind === 'activity')
             activity = say(activeLang(),activityMessage({label:d.label,labelMsg:d.labelMsg}));
         if (e.kind === 'turn.started') {
-            live = {};
+            latestTurn=k;live = {};
             estimated = false;
         }
         if (e.kind === 'turn.ended' && !turns.has(k)) {
@@ -55,9 +55,9 @@ function read(rows: Event[]) {
         }
         if (e.kind !== 'usage')
             continue;
-        live = d.unreported ? (d.costUsd == null ? {} : {costUsd:d.costUsd}) : d;
+        if(!latestTurn||k===latestTurn){live = d.unreported ? (d.costUsd == null ? {} : {costUsd:d.costUsd}) : d;
         estimated = !!d.estimated;
-        changedAt = e.at;
+        changedAt = e.at;}
         if (d.output != null)
             ticks.push({ at: e.at, turn: k, out: d.output });
         const v = d.reported ?? (!d.estimated && !d.unreported ? d : undefined);

@@ -67,7 +67,7 @@ export const keys = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] 
 export type Counts = Record<typeof keys[number], number>;
 export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
 export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
-export type Kind = 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
+export type Kind = 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
 export interface Event {
     folded?:number[]; foldedCount?:number;
     seq: number;
@@ -85,6 +85,8 @@ export interface AcpInfo {
     models: Snapshot['models'][string];
 }
 export interface Snapshot {
+    // Always present in Service snapshots; optional for older snapshots and offline projections.
+    work?:Record<string,import('./work').WorkItem[]>;
     removedUsage?:import('./history').TurnRow[];
     islandFirstSeen?:Record<string,number>;
     acp?: Record<string,AcpInfo>;
@@ -108,6 +110,8 @@ export type Update = {float:'shown'|'hidden'} | {clock:number} | {navigate:Targe
 };
 export type FloatTarget={type:'thread';id:string}|{type:'inbox'};
 export interface Api {
+    steer(thread:string,turn:string,text:string):Promise<void>;
+    workAction(thread:string,id:string,action:'stop'|'output'):Promise<string>;
     receipt(id:string,action:import('./flow').ReceiptAction):Promise<void>;
     reveal(thread:string,fullPath:string):Promise<{revealed:'file'|'parent'}>;
     floatOpen(target:FloatTarget):Promise<void>;

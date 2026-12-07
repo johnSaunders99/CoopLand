@@ -1,3 +1,4 @@
+import {countLabel} from '../work';
 import React,{useState,useRef,useEffect,useLayoutEffect,useMemo} from 'react';
 import {t} from '../../shared/i18n';
 import {duration} from '../../shared/i18n/format';
@@ -85,6 +86,7 @@ export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
                 const label=a?.pose.label??t(lang,'tray.inbox',{n:pending}), aria=[name,persona,label].filter(Boolean).join(' · ');
                 const notice=notes.filter(f=>(f.from===pier?f.to:f.from)===spot.id).at(-1);
                 const caption=notice?.kind==='relay'?t(lang,'arch.handed',{island:snapshot.settings.islands.find(i=>i.id===notice.to)?.name??''}):notice?t(lang,'arch.sent'):'';
+                const jobs=a?countLabel(s.state.threads.filter(t=>t.island===a.island.id).flatMap(t=>s.work?.[t.id]??[])):'';
                 const jump=()=>isDock?go({type:'inbox'}):open(a?.pose.thread?.id);
                 const cards=(a?.cards??[]).filter(c=>!dismissed.has(c.key));
                 return <div className="arch-spot" key={spot.id} style={{left:spot.x*scale,top:spot.y*scale,width:128*scale,height:spot.terrain.size[1]*scale}}>
@@ -94,8 +96,8 @@ export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
                         style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
                     <span className="arch-tag">{name}</span>
                     {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
-                    <div className={'arch-bubble'+(caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} style={{bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
-                        <span>{shorten(label)}</span>{caption&&<strong role="status">{caption}</strong>}
+                    <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} style={{bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
+                        <span>{shorten(label)}</span>{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
                     </div>
                     {cards.length>0&&<div className="arch-cards">{cards.map(c=><button key={c.key} onClick={()=>{
                         const ack=new Set(dismissed);ack.add(c.key);dismiss(ack);try{localStorage.setItem('islands.ack',JSON.stringify([...ack]))}catch{}open(c.thread);

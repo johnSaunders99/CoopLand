@@ -11,6 +11,7 @@ export interface Card {
 export function view(events: Event[], now = Date.now()) {
     const official = new Map<string, Counts>(), missing = new Set<string>();
     const cards: Card[] = [], items = new Map<string, Card>(), usages = new Map<string, Counts>(), before = new Map<string, Counts>();
+    let auto=false;
     let turn = '', busy = false, activity = tr("activity.idle"), sources: string[] = [], current: any = zero();
     const add = (key: string, kind: string, d: Card['d']) => {
         let c = items.get(key);
@@ -27,12 +28,16 @@ export function view(events: Event[], now = Date.now()) {
         switch (e.kind) {
             case 'turn.started':
                 turn = e.turnId!;
+                auto=d.kind==='auto';if(auto)add('auto:'+turn,'auto',{});
                 busy = true;
                 activity = tr("provider.waitingForResponse");
                 current = zero();
                 break;
+            case 'steer':add(k+':steer','message',{...d,role:'user',steer:true});break;
+            case 'work.updated':if(d.type==='command'&&!d.background)break;add(k+':work','work',{...d,turn:e.turnId});break;
             case 'usage':
-                current = d;
+                if(e.turnId===turn)current = d;
+                {const end=items.get('end:'+e.turnId);if(end&&d.scope==='final')end.d.usage=d}
                 if (d.unreported) {
                     missing.add(e.turnId!);
                     usages.delete(e.turnId!);
@@ -56,6 +61,7 @@ export function view(events: Event[], now = Date.now()) {
                 add(k, 'tool', d);
                 break;
             case 'tool.output': {
+                const work=d.workOutput&&items.get(k+':work');if(work)work.d.outputTail=((work.d.outputTail??'')+d.text).slice(-2000);
                 const c = add(k, 'tool', {});
                 c.d.output = (c.d.output || '') + d.text;
                 break;
@@ -99,11 +105,15 @@ export function view(events: Event[], now = Date.now()) {
     for (const [t, c] of usages) {
         rate += Math.max(0, (c.output??0) - (before.get(t)?.output || 0));
     }
+    const owners=new Map<string,Card>(),replaced=new Set<Card>();
+    for(const c of cards)if(c.kind==='work'){const k=c.d.turn+':',tool=items.get(k+c.d.origin);owners.set(k+c.d.origin,c);owners.set(k+c.d.id,c);if(tool?.kind==='tool'&&!replaced.has(tool)){replaced.add(tool);(c.children??=[]).push(tool);if(tool.d.target&&c.d.type==='command')c.d.command=c.d.title=tool.d.target}}
     const roots = cards.filter(c => {
+        if(replaced.has(c))return false;
+        if(c.kind==='approval'||c.kind==='input'){const owner=owners.get(c.d.turn+':'+(c.d.workId??c.d.origin));if(owner){(owner.children??=[]).push(c);return false}}
         if (!c.d.parent) return true;
-        const owner = items.get(c.key.split(':')[0] + ':' + c.d.parent);
-        if (owner?.kind === 'tool') (owner.children ??= []).push(c);
+        const key=c.key.split(':')[0]+':'+c.d.parent,owner=owners.get(key)??items.get(key);
+        if (owner&&owner!==c&&(owner.kind==='tool'||owner.kind==='work')) (owner.children ??= []).push(c);
         return false; // Never promote a child message to a main-thread reply.
     });
-    return { turn, busy, activity, sources, current, total, hasOfficialUsage: official.size > 0, unreportedTurns: missing.size, rate, cards: roots.filter(c => c.kind !== 'message' || c.d.text?.trim()) };
+    return { turn, auto, busy, activity, sources, current, total, hasOfficialUsage: official.size > 0, unreportedTurns: missing.size, rate, cards: roots.filter(c => c.kind !== 'message' || c.d.text?.trim()) };
 }

@@ -1,72 +1,10 @@
-import {t} from '../../shared/i18n';
-import {duration} from '../../shared/i18n/format';
-import {resetAt} from '../../shared/quota';
 import {current,status} from '../../shared/tasks';
-import {threadWatch} from '../../shared/watch';
-import {categories,type Event,type Snapshot,type State,type Thread} from '../../shared/types';
+import {type Event,type Snapshot,type State} from '../../shared/types';
 import {outfits, quotaBand, quotaPercent} from '../../shared/island-art';
 
-export type Anim = 'idle'|'wave'|'test'|'type'|'think'|'sleep'|'confused'|'cheer';
-export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:number; at:number; thread?:Thread; flair?:'think'|'wave'};
-export type LongTurn = {key:string; thread:string; ms:number};
+import {pose,summary,type LongTurn,type Pose} from '../../shared/pose';
+export {pose,type LongTurn,type Pose,type Anim} from '../../shared/pose';
 const empty:Event[]=[];
-function summarize(rows:Event[]) {
-    let start:Event|undefined, model='', category='other', activityAt=0;
-    const cards:LongTurn[]=[], commands=new Map<string, number>();
-    for(const e of rows) {
-        if(e.kind==='turn.started'){start=e;commands.clear();model='';category='other'}
-        if(e.kind==='model' && e.data.name)model=e.data.name;
-        if(e.turnId!==start?.turnId)continue;
-        if(!['activity','checkpoint','restore'].includes(e.kind))activityAt=e.at;
-        if(e.kind==='tool.started' && e.data.type==='command')commands.set(e.data.id,e.at);
-        if(e.kind==='error')category=e.data.category;
-        if(e.kind==='tool.done')commands.delete(e.data.id);
-        if(e.kind==='turn.ended' && start && e.data.status==='completed' && e.at-start.at>600000)
-            cards.push({key:e.threadId+':'+e.seq,thread:e.threadId,ms:e.at-start.at});
-    }
-    return {cards, category, command:[...commands.values()].at(-1), activityAt, model};
-}
-const summaries=new WeakMap<Event[],ReturnType<typeof summarize>>();
-function summary(rows:Event[]){let v=summaries.get(rows);if(!v){v=summarize(rows);summaries.set(rows,v)}return v}
-
-export function pose(s:Snapshot, th:Thread|undefined, now:number, idleSince:number, missing=false):Pose {
-    const rows=th?s.logs[th.id]??empty:empty, info=summary(rows), lang=s.settings.language;
-    const at=rows.at(-1)?.at??idleSince, w=th?threadWatch(s,th,now):undefined;
-    let next=Infinity;
-    const due=(ts:number)=>{if(ts>now)next=Math.min(next,ts)};
-    const result=(rank:number,anim:Anim,sign='',label=w?.label??t(lang,'activity.idle')):Pose=>({rank,anim,sign,label,next,at:rows.at(-1)?.at??-Infinity,thread:th});
-    if(w?.state==='approval')return result(0,'wave','!');
-    if(w?.state==='question')return result(1,'wave','?');
-    if(missing)return result(2,'confused','!',t(lang,'arch.missing'));
-    if(w?.state==='failed')return result(2,'confused','×',t(lang,'chat.error')+t(lang,categories[info.category]??categories.other));
-    if(w?.state==='stuck')due(info.activityAt+(Math.floor((now-info.activityAt)/s.minuteMs)+1)*s.minuteMs);
-    if(w && ['stuck','loop'].includes(w.state))return result(2,'confused','!');
-    if(w && th && ['running','quiet'].includes(w.state)){
-        const i=s.settings.islands.find(i=>i.id===th.island)!;
-        due(info.activityAt+s.minuteMs);
-        due(Math.max(info.activityAt+(i.quietMinutes[th.options.effort]??i.quietMinutes.high)*s.minuteMs,s.waits[th.id]??0));
-        if(w.state==='quiet')return result(3,'think','…',t(lang,'activity.thinking'));
-        switch(w.code){
-            case 'activity.running': case 'activity.runningTests': {
-                const slow=(info.command??Infinity)+30000;due(slow);
-                return result(3,'test',now>=slow?'⧗':'');
-            }
-            case 'activity.thinking':case 'provider.waitingForResponse':case 'activity.checkpoint':return result(3,'think','…',t(lang,'activity.thinking'));
-            case 'activity.editing':case 'activity.replying':return result(3,'type');
-            default:return result(3,'think');
-        }
-    }
-    if(w?.state==='limit' && th){
-        const reset=resetAt(s.quota?.[th.island]);if(reset){
-            due(reset);if(reset>now)due(reset-(Math.ceil((reset-now)/60000)-1)*60000);
-            return result(4,'sleep','z',t(lang,'arch.reset',{remaining:duration(lang,reset-now)}));
-        }
-        return result(4,'sleep','z');
-    }
-    if(w?.state==='done' && now<w.since+3000){due(w.since+3000);return result(5,'cheer')}
-    due(at+600000);return result(6,now>=at+600000?'sleep':'idle','',t(lang,'activity.idle'));
-}
-
 export function projectScene(s:Snapshot, now:number, opened:number, firstSeen?:ReadonlyMap<string,number>){
     const missing=new Set(s.state.tasks.flatMap(task=>task.assignments.filter(a=>status(task,a)==='missing').map(a=>current(a)?.thread)));
     const winners=new Map<string,Pose>(), models:Record<string,string>={}, cards=new Map<string,LongTurn[]>();
