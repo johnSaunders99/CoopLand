@@ -30,7 +30,7 @@ const plane=[
 function pixels(ctx:CanvasRenderingContext2D,lines:string[],x:number,y:number,colors:string[]){
     lines.forEach((line,dy)=>{for(let dx=0;dx<line.length;dx++){const color=colors[Number(line[dx])];if(color){ctx.fillStyle=color;ctx.fillRect(x+dx,y+dy,1,1)}}});
 }
-function sign(ctx:CanvasRenderingContext2D,mark:string,x:number,y:number,time:number,moving:boolean){
+export function sign(ctx:CanvasRenderingContext2D,mark:string,x:number,y:number,time:number,moving:boolean){
     const glyph=shapes[mark];if(!glyph)return;
     if(mark==='z'){
         if(moving)y-=Math.floor(time/280)%5;
@@ -108,7 +108,7 @@ function route(ctx:CanvasRenderingContext2D,img:Atlas,f:Flight,a:Spot,b:Spot,age
     else{const ship=img[manifest.props.airship.frames[Math.floor(age/120)%2]];ctx.drawImage(ship,-32,-46)}
     ctx.restore();
 }
-export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeof layout>,view:{width:number;height:number},scale:number,dpr:number,scroll:Point,t:number,moving:boolean,motions:Motions,flights:Flight[],wall:number,{sky:showSky=true}={}){
+export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeof layout>,view:{width:number;height:number},scale:number,dpr:number,scroll:Point,t:number,moving:boolean,motions:Motions,flights:Flight[],wall:number,{sky:showSky=true,arrivals}:{sky?:boolean;arrivals?:ReadonlyMap<string,number>}={}){
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;
     if(!showSky)ctx.clearRect(0,0,view.width,view.height);
     else {
@@ -129,6 +129,7 @@ export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeo
     const live=map.spots.map((s,n)=>moving?{...s,y:s.y+bob(n,t)}:s);
     for(const s of live){
         if(s.y+130<scroll.y/scale||s.y-44>(scroll.y+view.height)/scale)continue;
+        const birth=arrivals?.get(s.id);ctx.globalAlpha=moving&&birth!==undefined?Math.max(0,Math.min(1,(wall-birth)/600)):1;
         ctx.drawImage(img[s.terrain.image],s.x,s.y);sprite(ctx,img,s,t,moving,motions);
     }
     ctx.globalAlpha=.32;

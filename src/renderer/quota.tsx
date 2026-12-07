@@ -59,7 +59,7 @@ export function QuotaNav({ s, open }: {
     s: Snapshot;
     open: () => void;
 }) {
-    return <div className="quota-nav"><button onClick={open}>{tr("quota.quotaAndUsage")}</button>{s.settings.islands.map(i => {
+    return <div className="quota-nav"><button className="quota-open" aria-label={tr('quota.quotaAndUsage')} onClick={open}><span>{tr('quota.quotaAndUsage').replace(/\s*→$/,'')}</span><span aria-hidden="true">→</span></button>{s.settings.islands.map(i => {
             const q = s.quota?.[i.id];
             if(isEndpoint(i))return <button key={i.id} onClick={open}><b>{i.name}</b><small>{tr('agents.na')}</small></button>;
             if(i.provider==='acp'&&i.preset!=='antigravity')return <button key={i.id} onClick={open}><b>{i.name}</b><small>{acpQuota(s,i.id)}</small></button>;

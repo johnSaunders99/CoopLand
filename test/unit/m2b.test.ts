@@ -37,7 +37,7 @@ function fixture(){
         {id:'plan',project:'p',island:'isle',title:'協調',task:'t',role:'coordinator',options}];
     const usage=(threadId:string,turnId:string,seq:number,data:Event['data']):Event=>({kind:'usage',threadId,turnId,seq,at:from+seq*1000,data});
     const s:Snapshot={inbox:[],waits:{},minuteMs:60000,state:{tasks:[t],threads,projects:[{id:'p',name:'專案',path:'X:/project'}]},models:{},
-        settings:{float:{enabled:false,when:'hidden'},islandView:{scale:2},language:'zh-TW',checkpoints:checkpointDefaults,loopRepeats:3,notify:notifyDefaults,rawDays:7,islands:[{id:'isle',provider:'claude',name:'Claude 島',args:[],home:'',exe:'',model:'',effort:'low',quietMinutes:quietDefaults,idleMinutes:15}]},
+        settings:{onboarded:true,mode:'agent',float:{enabled:false,when:'hidden'},islandView:{scale:2},language:'zh-TW',checkpoints:checkpointDefaults,loopRepeats:3,notify:notifyDefaults,rawDays:7,islands:[{id:'isle',provider:'claude',name:'Claude 島',args:[],home:'',exe:'',model:'',effort:'low',quietMinutes:quietDefaults,idleMinutes:15}]},
         logs:{work:[usage('work','old',1,{unreported:true}),usage('work','w',2,{input:10,cacheRead:20,cacheWrite:30,output:4,reasoning:5,costUsd:.0951}),
             usage('work','w',3,{input:10,cacheRead:20,cacheWrite:30,output:6,reasoning:5,estimated:true}),
             {kind:'context',threadId:'work',turnId:'w',at:from+3000,seq:4,data:{used:63277,size:258400}}],

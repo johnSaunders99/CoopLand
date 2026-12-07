@@ -12,7 +12,7 @@ export interface Options {
 }
 export interface Island {
     preset?: string;
-    character?: string; theme?: string;
+    character?: string; theme?: string; room?: string;
     id: string;
     name: string;
     provider: Provider;
@@ -26,6 +26,7 @@ export interface Island {
     idleMinutes: number;
 }
 export interface Settings {
+    onboarded:boolean; mode:'island'|'agent';
     float:{enabled:boolean;when:'hidden'|'always';x?:number;y?:number};
     islandView: {scale: 1|2|3};
     language:import('./i18n').Lang;
@@ -41,6 +42,7 @@ export interface Project {
     path: string;
     name: string;
 }
+export const firstThreadTitle=(prompt:string)=>Array.from(prompt.trim()).slice(0,40).join('');
 export interface Thread {
     archivedAt?:number;
     id: string;
@@ -127,7 +129,7 @@ export interface Api {
     files(task:string,assignment:string):Promise<boolean[]>;
     snapshot(): Promise<Snapshot>;
     project(): Promise<string | null>;
-    create(project: string, island: string): Promise<string>;
+    create(project: string, island: string, options?: Options): Promise<string>;
     archive(thread:string,archived:boolean):Promise<void>;
     remove(thread:string):Promise<void>;
     rename(thread: string, title: string): Promise<void>;

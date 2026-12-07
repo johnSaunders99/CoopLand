@@ -81,5 +81,5 @@ test('recorded child reply and Read belong to the Agent disclosure, not the main
     await expect(agent.locator(':scope > summary')).toContainText('Read notes.txt first line');
     await expect(p.locator('.conversation > .bubble.assistant')).toHaveCount(1);await expect(p.locator('.bubble.assistant p')).toHaveText('beta');
     await expect(agent.locator('.child-message')).toBeHidden();await agent.locator(':scope > summary').click();
-    await expect(agent.locator('.child-message')).toHaveText('beta');await expect(agent.locator('details.tool summary')).toContainText('notes.txt');
+    await expect(agent.locator('.child-message')).toHaveText('beta');await expect(agent.locator('details[data-tool-type="agent"] > summary')).toHaveText('呼叫內容');await expect(agent.locator('details[data-tool-type="read"] > summary')).toContainText('notes.txt');
 });

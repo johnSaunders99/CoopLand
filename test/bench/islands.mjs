@@ -3,10 +3,11 @@ import path from 'node:path';
 import fs from 'node:fs';
 import {build} from 'vite';
 import {chromium} from 'playwright';
-const root=process.cwd(), out=path.resolve('.cache/build-m6-islands/bench');
+const rooms=process.argv.includes('--rooms');
+const root=process.cwd(), out=path.resolve(rooms?'.cache/build-rooms/bench':'.cache/build-m6-islands/bench');
 fs.mkdirSync(out,{recursive:true});
 for(const k of ['TMP','TEMP','TMPDIR'])process.env[k]=out;
-const result=await build({root,configFile:false,cacheDir:path.join(out,'vite'),logLevel:'warn',define:{'process.env.NODE_ENV':'"production"'},build:{write:false,lib:{entry:path.resolve('test/bench/islands.tsx'),name:'IslandBench',formats:['iife']}}});
+const result=await build({root,configFile:false,cacheDir:path.join(out,'vite'),logLevel:'warn',define:{'process.env.NODE_ENV':'"production"'},build:{write:false,rollupOptions:{output:{inlineDynamicImports:true}},lib:{entry:path.resolve(rooms?'test/bench/rooms.tsx':'test/bench/islands.tsx'),name:'IslandBench',formats:['iife']}}});
 const files=(Array.isArray(result)?result[0]:result).output;
 const context=await chromium.launchPersistentContext(fs.mkdtempSync(path.join(out,'profile-')),{executablePath:process.argv[2],headless:true,viewport:{width:1770,height:1100},deviceScaleFactor:1,offline:true,timeout:20000,args:['--disable-background-networking','--disable-component-update','--no-first-run']});
 try{
@@ -17,7 +18,8 @@ try{
     await page.addScriptTag({content:files.find(f=>f.type==='chunk').code});
     await page.waitForFunction(()=>document.body.dataset.result,null,{timeout:25000});
     const result=await page.evaluate(()=>JSON.parse(document.body.dataset.result));
-    console.log(JSON.stringify(result));await page.screenshot({path:path.join(out,'ten-idle.png')});
+    console.log(JSON.stringify(result));await page.screenshot({path:path.join(out,rooms?'room-full.png':'ten-idle.png')});
+    if(!rooms){
     const destination=path.join(out,'states');fs.mkdirSync(destination,{recursive:true});
     await page.setViewportSize({width:1024,height:740});
     for(const name of await page.evaluate(()=>window.islandSamples)){
@@ -26,5 +28,5 @@ try{
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
         await page.screenshot({path:path.join(destination,name+'.png')});
     }
-    console.log('State renders: '+fs.readdirSync(destination).length);
+    console.log('State renders: '+fs.readdirSync(destination).length);}
 }finally{await context.close()}

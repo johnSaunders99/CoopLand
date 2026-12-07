@@ -5,7 +5,7 @@ import type { Service } from './service';
 import { Inbox, seen, type Entry } from './inbox';
 import { watch } from '../shared/watch';
 import { current, status, signature } from '../shared/tasks';
-import { removalPending,kindLabels, type Event, type InboxItem, type Thread, type Target } from '../shared/types';
+import { firstThreadTitle,removalPending,kindLabels, type Event, type InboxItem, type Thread, type Target } from '../shared/types';
 import { check, id } from './store';
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 export class Monitor {
@@ -25,7 +25,7 @@ export class Monitor {
             return localText(language(),i,'title');
         // M1 seeds unnamed threads with the first 40 characters of the prompt.
         const prompt = this.s.db.logs[t.id]?.find(e => e.kind === 'message.done' && e.data.role === 'user')?.data.text;
-        return typeof prompt === 'string' && t.title === prompt.trim().slice(0, 40) ? this.s.island(t.island).name + tr("inbox.generalThread") : localText(language(),i,'title');
+        return typeof prompt === 'string' && (t.title===firstThreadTitle(prompt)||t.title===prompt.trim().slice(0,40)) ? this.s.island(t.island).name + tr("inbox.generalThread") : localText(language(),i,'title');
     }
     derived(t: Thread, now: number) { return watch(this.s.db.logs[t.id] || [], now, this.minute, true, { effort: t.options.effort, quietMinutes: this.s.island(t.island).quietMinutes, loopRepeats: this.s.db.settings.loopRepeats, waitUntil: this.waits[t.id] }); }
     signal(t: Thread, turn: string, now: number) {

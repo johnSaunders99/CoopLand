@@ -15,7 +15,7 @@ function endpoint(id:string,name:string,character:string,source:string,keys?:str
 }
 export const agents:Agent[]=[
     entry('codex','Codex','codex','codex',[],'astra','https://github.com/openai/codex','https://developers.openai.com/codex/cli','npm install -g @openai/codex'),
-    entry('claude','Claude Code','claude','claude',[],'opus',claudeDocs,claudeDocs,claudeInstall),
+    entry('claude','Claude Code','claude','claude',[],'fable',claudeDocs,claudeDocs,claudeInstall),
     {...entry('antigravity','Antigravity','acp','agy',['acp'],'gemini','https://antigravity.google/docs/ide/extensions/acp/','https://antigravity.google/docs/cli/tutorial','irm https://antigravity.google/cli/install.ps1 | iex','settings.runsOfficialAgyOverAcpUsingYour'),minimum:'1.5.1'},
     entry('gemini','Gemini CLI','acp','gemini',['--acp'],'gemini','https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/acp-mode.md','https://github.com/google-gemini/gemini-cli','npm install -g @google/gemini-cli'),
     entry('qwen','Qwen Code','acp','qwen',['--acp'],'qwen','https://github.com/QwenLM/qwen-code/blob/main/docs/users/qwen-serve.md','https://qwenlm.github.io/qwen-code-docs/en/developers/development/npm/','npm install -g @qwen-code/qwen-code'),

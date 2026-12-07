@@ -81,7 +81,7 @@ else {
                     }
                     const result = await dialog.showOpenDialog(win!, { title: tr("app.addProjectFolder"), properties: ['openDirectory'] });
                     return result.canceled ? null : svc.project(fs.realpathSync.native(result.filePaths[0]));
-                }], create: [2, svc.create.bind(svc)], archive:[2,svc.archive.bind(svc)],remove:[1,svc.remove.bind(svc)],rename: [2, svc.rename.bind(svc)], send: [3, svc.interactive.bind(svc)], stop: [1, svc.stop.bind(svc)], decide: [3, svc.decide.bind(svc)], settings: [1, async(value:Parameters<Service['settings']>[0])=>{const ids=svc.affectedWork(value);if(ids.length&&(await dialog.showMessageBox(win!,{type:'warning',message:tr('work.settings',{n:ids.length}),buttons:[tr('work.apply'),tr('tray.cancel')],defaultId:1,cancelId:1})).response!==0)throw Error(tr('tray.cancel'));svc.settings(value,ids)}], detect: [1, svc.detect.bind(svc)] } as const;
+                }], create: [3, svc.create.bind(svc)], archive:[2,svc.archive.bind(svc)],remove:[1,svc.remove.bind(svc)],rename: [2, svc.rename.bind(svc)], send: [3, svc.interactive.bind(svc)], stop: [1, svc.stop.bind(svc)], decide: [3, svc.decide.bind(svc)], settings: [1, async(value:Parameters<Service['settings']>[0])=>{const ids=svc.affectedWork(value);if(ids.length&&(await dialog.showMessageBox(win!,{type:'warning',message:tr('work.settings',{n:ids.length}),buttons:[tr('work.apply'),tr('tray.cancel')],defaultId:1,cancelId:1})).response!==0)throw Error(tr('tray.cancel'));svc.settings(value,ids)}], detect: [1, svc.detect.bind(svc)] } as const;
         for (const [name, [count, fn]] of Object.entries(actions))
             ipcMain.handle('coop:' + name, (event, ...args) => {
                 const frame = event.senderFrame;

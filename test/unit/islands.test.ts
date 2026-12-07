@@ -14,7 +14,7 @@ test('named characters override family, reserved and custom outfits precede rota
     const o=outfits(islands);
     expect(o.map(x=>x.character.key)).toEqual(['opus','fable','astra','gemini','deepseek','sol','gemini_s']);
     expect(o.map(x=>x.terrain.key)).toEqual(['meadow','blossom','dunes','skybridge','oldtown','glacier','forest']);
-    expect(outfits(s0.islands).map(x=>[x.character.key,x.terrain.key])).toEqual([['astra','stonecircle'],['opus','canyon']]);
+    expect(outfits(s0.islands).map(x=>[x.character.key,x.terrain.key])).toEqual([['astra','stonecircle'],['fable','canyon']]);
     expect(outfits([s0.islands[1]],{[s0.islands[1].id]:'fable'} )[0].character.key).toBe('fable');
 });
 test('only the first automatic island in each family takes its default terrain',()=>{
@@ -24,10 +24,10 @@ test('only the first automatic island in each family takes its default terrain',
     expect(themes([{...codex,theme:'forest'},second])).toEqual(['forest','stonecircle']);
     expect(themes([{...codex,theme:'forest'},{...second,theme:'forest'}])).toEqual(['forest','forest']);
     expect(themes(Array.from({length:9},(_,n)=>({...codex,id:String(n)})))).toEqual(
-        ['stonecircle','meadow','blossom','glacier','dunes','oldtown','forest','meadow','blossom']);
+        ['stonecircle','meadow','blossom','glacier','dunes','oldtown','forest','techlab','reef']);
 });
 test('settings restrict character/theme/scale; the dock cannot be assigned',()=>{
-    for(const patch of [{theme:'dock'},{theme:'custom'},{character:'../../x'},{character:null}])expect(()=>validSettings({...s0,islands:[{...s0.islands[0],...patch} as Island]})).toThrow();
+    for(const patch of [{theme:'dock'},{theme:'custom'},{room:'shared'},{room:'unknown'},{character:'../../x'},{character:null}])expect(()=>validSettings({...s0,islands:[{...s0.islands[0],...patch} as Island]})).toThrow();
     for(const scale of [0,1.5,4])expect(()=>validSettings({...s0,islandView:{scale} as any})).toThrow();
     const q={windows:[{usedPct:50},{usedPct:91}]} as any;expect(quotaPercent(island({args:['acp']}),q)).toBe(0);expect(quotaPercent(island({}),q)).toBe(91);
     expect([69,70,89,90].map(quotaBand)).toEqual(['normal','yellow','yellow','red']);

@@ -1,7 +1,7 @@
 import {workCounts,type WorkItem} from '../shared/work';
 import {isEndpoint} from '../shared/agents';
 import {concat} from '../shared/i18n';
-import {pendingRemovals,removalPending} from '../shared/types';
+import {firstThreadTitle,pendingRemovals,removalPending} from '../shared/types';
 import { tr, fields,msg,errorValue,MessageError } from '../shared/i18n';
 import fs from 'node:fs';
 import {Acp} from './providers/acp';
@@ -27,6 +27,10 @@ import { detect,fake } from './providers/wire';
 import {TaskEngine} from './task-engine';
 import {Deliveries,settle} from './receipts';
 import type {Receipt} from '../shared/flow';
+// A missing cap inherits the island setting; an explicit null means no cap.
+function turnOptions(i:Island,o:Options):Options {
+    return {...o,budget:o.budget===undefined ? i.turnBudget?.[o.effort]??null : o.budget};
+}
 export class Service {
     deliveries=new Deliveries(this); revealed:string[]=[];
     limits:Limits; monitor:Monitor;tasks:TaskEngine;
@@ -154,10 +158,11 @@ export class Service {
         this.changed();
         return key;
     }
-    create(project: string, island: string) {
+    create(project: string, island: string, options?: Options) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
-        const t: Thread = { id: uuid(), project, island, title: '', options: { model: i.model, effort: i.effort, permission: 'ask' } };
+        if (options !== undefined) validOptions(options, i.provider);
+        const t: Thread = { id: uuid(), project, island, title: '', options: options ? turnOptions(i,options) : { model: i.model, effort: i.effort, permission: 'ask' } };
         this.db.state.threads.push(t);this.db.work[t.id]=[];
         this.db.save();
         this.changed();
@@ -223,7 +228,7 @@ export class Service {
         validOptions(o,this.island(t.island).provider);
         const i = this.island(t.island);
         if(auto!=='background'&&t.task){const task=this.tasks.task(t.task);this.limits.preflight(task,task.assignments.find(a=>a.id===t.assignment))}
-        if(o.budget===undefined)o={...o,budget:i.turnBudget?.[o.effort]??null};
+        o=turnOptions(i,o);
         const model = this.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);
         if (auto!=='background'&&model?.efforts.length && o.effort)
             check(model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));
@@ -267,7 +272,7 @@ export class Service {
         const r: Run = { backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted')},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
         delete t.archivedAt; t.options = o;
         if (!t.title && t.role!=='coordinator')
-            t.title = prompt.trim().slice(0, 40);
+            t.title = firstThreadTitle(prompt);
         this.db.save();
         this.changed();
         this.idleClaude.delete(key);this.active.set(key, r);
@@ -349,7 +354,7 @@ export class Service {
         input.answer(answers);
     }
     affectedWork(s:Settings){return this.db.settings.islands.flatMap(prev=>{const next=s.islands.find(i=>i.id===prev.id);return this.configChanged(prev,next)?this.db.state.threads.filter(t=>t.island===prev.id).flatMap(t=>this.work(t.id).filter(w=>w.status==='running').map(w=>`${t.id}:${w.turnId}:${w.id}`)):[]})}
-    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined});return config(prev)!==config(next)}
+    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined,room:undefined});return config(prev)!==config(next)}
     settings(s: Settings,confirmed:string[] = []) {
         s=prepareSettings(this.db.root,s);
         check(this.affectedWork(s).every(id=>confirmed.includes(id)),tr('work.wait'));

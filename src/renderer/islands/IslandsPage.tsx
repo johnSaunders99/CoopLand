@@ -10,8 +10,8 @@ import {projectScene,idleFlourishes,type IdleTimes,transitions,shorten,pier} fro
 import {characterName} from './names';
 import './islands.css';
 
-type Props={s:Snapshot;go:(target:Target)=>void;watch:Api['watch'];firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void};
-export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
+type Props={enter?:(id:string,reports:Record<string,number>)=>void;s:Snapshot;go:(target:Target)=>void;watch:Api['watch'];firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void};
+export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     const opened=useRef(Date.now());
     const canvas=useRef<HTMLCanvasElement>(null),scroll=useRef<HTMLDivElement>(null);
     const [atlas,loaded]=useState<Atlas>(),[failed,fail]=useState(false),[size,resize]=useState({width:0,height:0});
@@ -56,6 +56,10 @@ export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
         const timer=setTimeout(()=>wake(n=>n+1),Math.max(1,next-Date.now()));return()=>clearTimeout(timer);
     },[next,env.front,revision]);
     const moving=env.front&&!env.reduce,ready=!!atlas&&!!size.width&&!!size.height;
+    const births=useRef(new Map<string,number>()),previousIds=useRef(new Set(s.settings.islands.map(i=>i.id)));
+    useLayoutEffect(()=>{const ids=new Set(snapshot.settings.islands.map(i=>i.id)),at=Date.now();for(const [id,born] of births.current)if(!ids.has(id)||at-born>=600)births.current.delete(id);
+        if(snapshot.settings.mode==='island')for(const id of ids)if(!previousIds.current.has(id))births.current.set(id,at);
+        previousIds.current=ids},[snapshot.settings.islands,snapshot.settings.mode]);
     const drawing=useRef({map,flights});drawing.current={map,flights};
     useLayoutEffect(()=>{
         if(!ready||!env.front)return;const el=canvas.current!,ctx=el.getContext('2d',{alpha:false}),pan=scroll.current!;
@@ -65,7 +69,7 @@ export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
         let request=0;
         const paint=(ts:number)=>{
             const start=sample?performance.now():0;
-            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now());
+            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now(),{arrivals:births.current});
             if(sample)sample(performance.now()-start);
         };
         const frame=(ts:number)=>{paint(ts);request=requestAnimationFrame(frame)};
@@ -87,12 +91,12 @@ export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
                 const notice=notes.filter(f=>(f.from===pier?f.to:f.from)===spot.id).at(-1);
                 const caption=notice?.kind==='relay'?t(lang,'arch.handed',{island:snapshot.settings.islands.find(i=>i.id===notice.to)?.name??''}):notice?t(lang,'arch.sent'):'';
                 const jobs=a?countLabel(s.state.threads.filter(t=>t.island===a.island.id).flatMap(t=>s.work?.[t.id]??[])):'';
-                const jump=()=>isDock?go({type:'inbox'}):open(a?.pose.thread?.id);
+                const jump=()=>enter?enter(spot.id,isDock?Object.fromEntries(flights.filter(f=>f.kind==='report'&&f.to===pier&&now-f.at<10000).map(f=>[f.from,f.at])):{}):isDock?go({type:'inbox'}):open(a?.pose.thread?.id);
                 const cards=(a?.cards??[]).filter(c=>!dismissed.has(c.key));
                 return <div className="arch-spot" key={spot.id} style={{left:spot.x*scale,top:spot.y*scale,width:128*scale,height:spot.terrain.size[1]*scale}}>
-                    <button className="arch-hit" data-testid={'island-'+spot.id} aria-label={aria} onClick={jump} aria-disabled={!isDock&&!a?.pose.thread}
+                    <button className="arch-hit" data-testid={'island-'+spot.id} aria-label={aria} onClick={jump} aria-disabled={!enter&&!isDock&&!a?.pose.thread}
                         data-character={a?.character.key} data-theme={spot.terrain.key} data-anim={a?.pose.anim} data-sign={a?.pose.sign??''}/>
-                    {a&&<button className="arch-person" aria-label={aria} onClick={jump} aria-disabled={!a.pose.thread}
+                    {a&&<button className="arch-person" aria-label={aria} onClick={jump} aria-disabled={!enter&&!a.pose.thread}
                         style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
                     <span className="arch-tag">{name}</span>
                     {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}

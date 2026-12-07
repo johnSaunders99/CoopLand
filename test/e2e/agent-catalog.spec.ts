@@ -6,6 +6,7 @@ import {languages,t} from '../../src/shared/i18n';
 for(const lang of languages)test(`catalog / ${lang}: local version states and screenshot`,async({desktop})=>{
     const root=fs.mkdtempSync(path.join(base,'catalog-')),p=await desktop.open(root,'catalog-old',true,{language:lang});
     await p.locator('.prefs').click();await p.getByRole('button',{name:t(lang,'settings.addIsland'),exact:true}).click();
+    await expect(p.locator('.catalog-more')).not.toHaveAttribute('open','');await p.locator('.catalog-more > summary').click();
     for(const [id,state] of [['codex','installed'],['antigravity','old'],['qwen','missing'],['deepseek','setup']]){
         const row=p.getByTestId('agent-'+id);await expect(row).toHaveAttribute('data-state',state);await expect(row.locator('summary')).toContainText(t(lang,'agents.'+state));
     }

@@ -47,7 +47,8 @@ export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, pre
         C({ ...choices, [q.question]: [] }); }}/></label></fieldset>)}<div className="actions"><button className="primary" disabled={busy || Object.values(answers).some(a => !a || a.length > 2000)} onClick={() => submit(() => window.coop.answer(i.thread!, i.request!, answers))}>{tr("inbox.send")}</button><button disabled={busy} onClick={() => submit(() => window.coop.answer(i.thread!, i.request!, null))}>{tr("inbox.skip")}</button>{onOpenThread && <button onClick={onOpenThread}>{tr("inbox.openThread")}</button>}</div></div>;
 }
 const groups = () => ([[tr("inbox.yourDecision"), 'approval', 'question', 'draft', 'review', 'missing', 'budget','delivery'], [tr("inbox.potentialIssues"), 'stuck', 'loop', 'failed', 'limit', 'interrupted','quota','removal','ledgerRecovery'], [tr("inbox.completed"), 'done', 'taskDone']]);
-export function InboxPage({ s, act, go, focus, now }: {
+export function InboxPage({ s, act, go, focus, now,pendingOnly=false }: {
+    pendingOnly?:boolean;
     s: Snapshot;
     act: Act;
     go: (t: Target) => void;
@@ -80,5 +81,5 @@ export function InboxPage({ s, act, go, focus, now }: {
         </article>;
     };
     const items = [...s.inbox].reverse();
-    return <section className="taskpage inboxpage"><small className="eyebrow">{tr("inbox.workspaceInbox")}</small><h1>{tr("inbox.needsAttention")}</h1>{groups().map(([name, ...k]) => { const xs = items.filter(i => i.state === 'open' && k.includes(i.kind)); return <section key={name}><h2>{name} <small>{xs.length}</small></h2>{xs.length ? xs.map(row) : <p>{tr("inbox.noItems")}</p>}</section>; })}<details><summary>{tr("inbox.handled")}</summary>{items.filter(i => i.state !== 'open').sort((a, b) => b.closedAt! - a.closedAt!).map(row)}</details></section>;
+    return <section className="taskpage inboxpage"><small className="eyebrow">{tr("inbox.workspaceInbox")}</small><h1>{tr("inbox.needsAttention")}</h1>{groups().map(([name, ...k]) => { const xs = items.filter(i => i.state === 'open' && k.includes(i.kind)); return <section key={name}><h2>{name} <small>{xs.length}</small></h2>{xs.length ? xs.map(row) : <p>{tr("inbox.noItems")}</p>}</section>; })}{!pendingOnly&&<details><summary>{tr("inbox.handled")}</summary>{items.filter(i => i.state !== 'open').sort((a, b) => b.closedAt! - a.closedAt!).map(row)}</details>}</section>;
 }

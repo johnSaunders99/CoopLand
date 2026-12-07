@@ -23,12 +23,13 @@
     "astra"
    ],
    "defaultFor": "codex",
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": "sol"
   },
   {
-   "key": "opus",
-   "sheet": "characters/opus.png",
-   "meta": "characters/opus.json",
+   "key": "fable",
+   "sheet": "characters/fable.png",
+   "meta": "characters/fable.json",
    "cell": [
     48,
     48
@@ -37,16 +38,15 @@
     24,
     47.0
    ],
-   "figureHeight": 43,
+   "figureHeight": 44,
    "match": [
     "claude",
-    "opus",
-    "sonnet",
-    "haiku",
-    "anthropic"
+    "anthropic",
+    "fable"
    ],
    "defaultFor": "claude",
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": "opus"
   },
   {
    "key": "gemini",
@@ -68,7 +68,8 @@
     "google"
    ],
    "defaultFor": "antigravity",
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": "gemini_s"
   },
   {
    "key": "sol",
@@ -85,12 +86,13 @@
    "figureHeight": 44,
    "match": [],
    "defaultFor": null,
-   "alternateOf": "astra"
+   "alternateOf": "astra",
+   "sub": null
   },
   {
-   "key": "fable",
-   "sheet": "characters/fable.png",
-   "meta": "characters/fable.json",
+   "key": "opus",
+   "sheet": "characters/opus.png",
+   "meta": "characters/opus.json",
    "cell": [
     48,
     48
@@ -99,12 +101,15 @@
     24,
     47.0
    ],
-   "figureHeight": 44,
+   "figureHeight": 43,
    "match": [
-    "fable"
+    "opus",
+    "sonnet",
+    "haiku"
    ],
    "defaultFor": null,
-   "alternateOf": "opus"
+   "alternateOf": "fable",
+   "sub": null
   },
   {
    "key": "gemini_s",
@@ -121,7 +126,8 @@
    "figureHeight": 44,
    "match": [],
    "defaultFor": null,
-   "alternateOf": "gemini"
+   "alternateOf": "gemini",
+   "sub": null
   },
   {
    "key": "grok",
@@ -141,7 +147,8 @@
     "xai"
    ],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": null
   },
   {
    "key": "glm",
@@ -162,7 +169,8 @@
     "chatglm"
    ],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": null
   },
   {
    "key": "deepseek",
@@ -180,8 +188,27 @@
    "match": [
     "deepseek"
    ],
+   "defaultFor": "deepseek",
+   "alternateOf": null,
+   "sub": "deepseek_s"
+  },
+  {
+   "key": "deepseek_s",
+   "sheet": "characters/deepseek_s.png",
+   "meta": "characters/deepseek_s.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": "deepseek",
+   "sub": null
   },
   {
    "key": "kimi",
@@ -201,7 +228,8 @@
     "moonshot"
    ],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": null
   },
   {
    "key": "qwen",
@@ -221,7 +249,8 @@
     "tongyi"
    ],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": null
   },
   {
    "key": "mimo",
@@ -241,7 +270,8 @@
     "xiaomi"
    ],
    "defaultFor": null,
-   "alternateOf": null
+   "alternateOf": null,
+   "sub": null
   }
  ],
  "islands": [
@@ -454,6 +484,48 @@
     48
    ],
    "defaultFor": null
+  },
+  {
+   "key": "reef",
+   "image": "islands/reef.png",
+   "size": [
+    128,
+    115
+   ],
+   "stand": [
+    56,
+    74
+   ],
+   "bridgeLeft": [
+    0,
+    54
+   ],
+   "bridgeRight": [
+    127,
+    56
+   ],
+   "defaultFor": "deepseek"
+  },
+  {
+   "key": "techlab",
+   "image": "islands/techlab.png",
+   "size": [
+    127,
+    113
+   ],
+   "stand": [
+    64,
+    62
+   ],
+   "bridgeLeft": [
+    0,
+    53
+   ],
+   "bridgeRight": [
+    126,
+    52
+   ],
+   "defaultFor": null
   }
  ],
  "dock": "dock",
@@ -463,7 +535,9 @@
   "glacier",
   "dunes",
   "oldtown",
-  "forest"
+  "forest",
+  "techlab",
+  "reef"
  ],
  "props": {
   "bridge": {
@@ -662,6 +736,30 @@
      24,
      47.0
     ]
+   },
+   "deepseek": {
+    "sheet": "characters/deepseek_life.png",
+    "meta": "characters/deepseek_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "deepseek_s": {
+    "sheet": "characters/deepseek_s_life.png",
+    "meta": "characters/deepseek_s_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
    }
   }
  },
@@ -674,6 +772,7 @@
     195
    ],
    "defaultFor": "claude",
+   "island": "canyon",
    "door": [
     28,
     166
@@ -735,6 +834,7 @@
     192
    ],
    "defaultFor": "codex",
+   "island": "stonecircle",
    "door": [
     24,
     168
@@ -796,6 +896,7 @@
     191
    ],
    "defaultFor": "antigravity",
+   "island": "skybridge",
    "door": [
     26,
     170
@@ -857,6 +958,7 @@
     189
    ],
    "defaultFor": null,
+   "island": "dock",
    "door": [
     28,
     164
@@ -903,6 +1005,300 @@
     [
      62,
      178
+    ]
+   ]
+  },
+  {
+   "key": "forest",
+   "image": "rooms/forest.png",
+   "size": [
+    288,
+    207
+   ],
+   "defaultFor": null,
+   "island": "forest",
+   "door": [
+    32,
+    160
+   ],
+   "main": [
+    150,
+    130
+   ],
+   "subs": [
+    [
+     96,
+     140
+    ],
+    [
+     196,
+     140
+    ],
+    [
+     124,
+     160
+    ],
+    [
+     176,
+     162
+    ],
+    [
+     80,
+     180
+    ],
+    [
+     224,
+     178
+    ]
+   ],
+   "machines": [
+    [
+     116,
+     118
+    ],
+    [
+     248,
+     150
+    ],
+    [
+     56,
+     150
+    ]
+   ]
+  },
+  {
+   "key": "glacier",
+   "image": "rooms/glacier.png",
+   "size": [
+    288,
+    207
+   ],
+   "defaultFor": null,
+   "island": "glacier",
+   "door": [
+    36,
+    176
+   ],
+   "main": [
+    150,
+    120
+   ],
+   "subs": [
+    [
+     96,
+     140
+    ],
+    [
+     204,
+     140
+    ],
+    [
+     124,
+     166
+    ],
+    [
+     178,
+     168
+    ],
+    [
+     84,
+     186
+    ],
+    [
+     224,
+     186
+    ]
+   ],
+   "machines": [
+    [
+     76,
+     124
+    ],
+    [
+     250,
+     172
+    ],
+    [
+     62,
+     150
+    ]
+   ]
+  },
+  {
+   "key": "blossom",
+   "image": "rooms/blossom.png",
+   "size": [
+    289,
+    207
+   ],
+   "defaultFor": null,
+   "island": "blossom",
+   "door": [
+    34,
+    172
+   ],
+   "main": [
+    140,
+    114
+   ],
+   "subs": [
+    [
+     92,
+     136
+    ],
+    [
+     188,
+     142
+    ],
+    [
+     116,
+     162
+    ],
+    [
+     166,
+     166
+    ],
+    [
+     216,
+     168
+    ],
+    [
+     72,
+     176
+    ]
+   ],
+   "machines": [
+    [
+     64,
+     116
+    ],
+    [
+     244,
+     162
+    ],
+    [
+     60,
+     176
+    ]
+   ]
+  },
+  {
+   "key": "reef",
+   "image": "rooms/reef.png",
+   "size": [
+    288,
+    199
+   ],
+   "defaultFor": "deepseek",
+   "island": "reef",
+   "door": [
+    32,
+    168
+   ],
+   "main": [
+    150,
+    112
+   ],
+   "subs": [
+    [
+     100,
+     132
+    ],
+    [
+     200,
+     136
+    ],
+    [
+     124,
+     160
+    ],
+    [
+     178,
+     162
+    ],
+    [
+     84,
+     172
+    ],
+    [
+     226,
+     168
+    ]
+   ],
+   "machines": [
+    [
+     74,
+     118
+    ],
+    [
+     244,
+     150
+    ],
+    [
+     262,
+     178
+    ]
+   ]
+  },
+  {
+   "key": "techlab",
+   "image": "rooms/techlab.png",
+   "size": [
+    289,
+    196
+   ],
+   "defaultFor": null,
+   "island": "techlab",
+   "door": [
+    26,
+    150
+   ],
+   "main": [
+    96,
+    110
+   ],
+   "subs": [
+    [
+     60,
+     136
+    ],
+    [
+     136,
+     134
+    ],
+    [
+     180,
+     128
+    ],
+    [
+     84,
+     164
+    ],
+    [
+     132,
+     168
+    ],
+    [
+     212,
+     146
+    ]
+   ],
+   "machines": [
+    [
+     186,
+     112
+    ],
+    [
+     200,
+     170
+    ],
+    [
+     240,
+     172
+    ],
+    [
+     56,
+     168
     ]
    ]
   }

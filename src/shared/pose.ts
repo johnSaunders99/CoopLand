@@ -35,6 +35,7 @@ export function pose(s:Snapshot, th:Thread|undefined, now:number, idleSince:numb
     if(w?.state==='approval')return result(0,'wave','!');
     if(w?.state==='question')return result(1,'wave','?');
     if(missing)return result(2,'confused','!',t(lang,'arch.missing'));
+    if(w?.state==='failed'&&info.category==='auth'&&s.settings.islands.find(i=>i.id===th?.island)?.preset==='deepseek')return result(2,'wave','!',t(lang,'modes.keyNeeded'));
     if(w?.state==='failed')return result(2,'confused','×',t(lang,'chat.error')+t(lang,categories[info.category]??categories.other));
     if(w?.state==='stuck')due(info.activityAt+(Math.floor((now-info.activityAt)/s.minuteMs)+1)*s.minuteMs);
     if(w && ['stuck','loop'].includes(w.state))return result(2,'confused','!');

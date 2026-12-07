@@ -1,4 +1,5 @@
 import manifest from '../renderer/assets/island/island-manifest.json';
+import {isEndpoint} from './agents';
 import type { Island } from './types';
 import type { Quota } from './quota';
 
@@ -8,23 +9,29 @@ export const characterKeys = characters.map(c => c.key);
 export const themeKeys = terrains.map(t => t.key);
 export const dock = manifest.islands.find(t => t.key === manifest.dock)!;
 export const providerKind = (i: Island) => i.provider === 'acp' && (i.preset ? i.preset==='antigravity' : i.args[0] === 'acp') ? 'antigravity' : i.provider;
+export const artKind=(i:Island)=>isEndpoint(i)&&i.preset==='deepseek'?'deepseek':providerKind(i);
+export const rooms=manifest.rooms;
+export const roomKeys=rooms.filter(r=>r.key!=='shared').map(r=>r.key);
+export const subCharacter=(character:typeof characters[number])=>characters.find(c=>c.key===character.sub)??character;
+export const roomFor=(island:Island,theme:string)=>rooms.find(r=>r.key===island.room)??rooms.find(r=>r.island===theme)??rooms.find(r=>r.defaultFor===artKind(island))??rooms.find(r=>r.key==='shared')!;
 export function quotaPercent(i: Island, q?: Quota) {
     return providerKind(i) === 'antigravity'&&i.preset!=='antigravity' ? 0 : Math.max(0, ...(q?.windows ?? []).filter(w=>!w.inactive).map(w => w.usedPct));
 }
 export const quotaBand = (pct: number):'red'|'yellow'|'normal' => pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : 'normal';
 export type Band = ReturnType<typeof quotaBand>;
 
-// An explicitly matched alternate supersedes its parent (Claude Fable).
+// An explicitly matched alternate supersedes its parent when both match.
 // Otherwise use the longest keyword. Reserve definite matches before filling gaps.
 function matched(i: Island, model: string) {
     if (i.character) return characters.find(c => c.key === i.character);
+    if(artKind(i)==='deepseek')return characters.find(c=>c.defaultFor==='deepseek');
     const words = (i.name+' '+i.provider+' '+model).toLowerCase();
     const hits = characters.flatMap(c => c.match.filter(k => words.includes(k)).map(k => ({
         c, k
     })));
     const superseded = new Set(hits.map(h=>h.c.alternateOf));
     return hits.filter(h=>!superseded.has(h.c.key)).sort((a,b) => b.k.length-a.k.length)[0]?.c
-        ?? characters.find(c => c.defaultFor === providerKind(i));
+        ?? characters.find(c => c.defaultFor === artKind(i));
 }
 export function outfits(islands: Island[], models: Record<string,string> = {}) {
     const chosen = islands.map(i => matched(i, models[i.id] || i.model));
@@ -33,7 +40,7 @@ export function outfits(islands: Island[], models: Record<string,string> = {}) {
     const fixed = islands.map(i => {
         const manual = terrains.find(t => t.key === i.theme);
         if (manual) return manual;
-        const kind = providerKind(i);
+        const kind = artKind(i);
         if (defaultsTaken.has(kind)) return;
         defaultsTaken.add(kind);
         return terrains.find(t => t.defaultFor === kind);

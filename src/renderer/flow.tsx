@@ -13,7 +13,7 @@ export function Reveal({thread,path}:{thread:string;path:string}) {
         } catch { setNote(tr('flow.outside')); }
     }
     const title=tr('flow.reveal',{path});
-    return <><button type="button" className="reveal-file" aria-label={title} title={title} onClick={show}>↗</button>
+    return <><button type="button" className="reveal-file" aria-label={title} title={title} onClick={show}><span aria-hidden="true">↗</span></button>
         {note&&<small role="status">{note}</small>}</>;
 }
 

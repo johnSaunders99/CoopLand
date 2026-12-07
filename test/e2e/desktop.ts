@@ -1,3 +1,5 @@
+import {defaults} from '../../src/main/store';
+import {pickLanguage} from '../../src/shared/i18n/system';
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -6,7 +8,7 @@ import {test as baseTest, expect, _electron as electron, type ElectronApplicatio
 export const base=path.resolve('.cache/e2e'), screens=path.join(base,'screens');
 fs.mkdirSync(screens,{recursive:true});
 interface Desktop {
-    open(root:string,scenario:string,resize?:boolean, clock?:{minuteMs?:number;unfocused?:boolean;language?:string}):Promise<Page>;
+    open(root:string,scenario:string,resize?:boolean, clock?:{minuteMs?:number;unfocused?:boolean;language?:string;firstRun?:boolean}):Promise<Page>;
     crash():Promise<void>;
     application():ElectronApplication;
     close():Promise<void>;
@@ -34,12 +36,14 @@ export const test=baseTest.extend<{desktop:Desktop}>({
                 await active.close();
             }
         }
-        async function open(root:string,scenario:string,resize=false,clock:{minuteMs?:number;unfocused?:boolean;language?:string}={}){
+        async function open(root:string,scenario:string,resize=false,clock:{minuteMs?:number;unfocused?:boolean;language?:string;firstRun?:boolean}={}){
             if(app)throw Error('請先關閉前一個測試視窗');
             // Director fix 2026-12-07: m5.spec.ts keeps its git fixtures under .cache/test.
             if(![base,path.resolve('.cache/test')].includes(path.dirname(path.resolve(root)))||path.resolve(root)===screens)throw Error('Unsafe test root');
             roots.add(root);dataRoot=root;const cwd=path.join(root,'project');
             fs.mkdirSync(cwd,{recursive:true});
+            const cfg=path.join(root,'settings.json');
+            if(!clock.firstRun&&!fs.existsSync(cfg))fs.writeFileSync(cfg,JSON.stringify({...defaults(pickLanguage((clock.language??'zh-TW').split(','))),onboarded:true,mode:'agent'}));
             const env={...process.env,COOPLAND_LANG:clock.language??'zh-TW',COOPLAND_DATA:root,COOPLAND_TEST_PROJECT:cwd,COOPLAND_FAKE:'1',COOPLAND_SCENARIO:scenario,CODEX_HOME:path.join(root,'codex'),CLAUDE_CONFIG_DIR:path.join(root,'claude')} as Record<string,string>;
             if(clock.minuteMs)env.COOPLAND_MINUTE_MS=String(clock.minuteMs);if(clock.unfocused)env.COOPLAND_NOTIFY_UNFOCUSED='1';
             delete env.ELECTRON_RUN_AS_NODE;delete env.ELECTRON_RENDERER_URL;
