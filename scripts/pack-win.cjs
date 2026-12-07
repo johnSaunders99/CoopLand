@@ -10,7 +10,7 @@ const pkg = require('../package.json');
 const dist = path.join(root, 'node_modules/electron/dist');
 const release = path.join(root, 'release');
 const locales = ['de', 'en-GB', 'en-US', 'fr', 'zh-CN', 'zh-TW'].map(s => s + '.pak');
-const notes = path.join(root, 'docs/release-1.0.md');
+const notes = path.join(root, `docs/release-${pkg.version}.md`);
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 function validateOutput(dir) {
@@ -22,7 +22,7 @@ function validateOutput(dir) {
 }
 
 async function pack() {
-  check(process.platform === 'win32' && pkg.version === '1.0.0', 'Expected Windows and the 1.0.0 release manifest');
+  check(process.platform === 'win32' && /^\d+\.\d+\.\d+$/.test(pkg.version), 'Expected Windows and a release version');
   const base = `CoopLand-${pkg.version}-win-x64`;
   const folder = path.join(release,base), zip = folder + '.zip';
   const pe = fs.openSync(path.join(dist,'electron.exe'),'r');
@@ -63,7 +63,7 @@ async function pack() {
   const {name,productName,version,description,main,license} = pkg;
   fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name,productName,version,description,main,license},null,2)+'\n');
   fs.writeFileSync(path.join(folder,'README.txt'), [
-    'CoopLand 1.0.0 | Windows x64', '',
+    `CoopLand ${pkg.version} | Windows x64`, '',
     'Extract the entire ZIP to one folder and open CoopLand.exe. Keep its neighboring files together.',
     'CoopLand stores your data in %APPDATA%\\CoopLand, not beside the executable.',
     'This release is unsigned. Windows SmartScreen may warn on first launch.',

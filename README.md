@@ -1,19 +1,20 @@
 # CoopLand · 碼嶼
 
-CoopLand brings Codex, Claude Code and ACP agents such as Antigravity into one Windows desktop app. Each agent is a pixel-art island.
+CoopLand brings Codex, Claude Code, Antigravity and other coding agents into one Windows desktop app. Each agent is a pixel-art island.
 
-[Download for Windows x64](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.0.0) · [繁體中文](#繁體中文)
+[Download for Windows x64](https://github.com/johnSaunders99/CoopLand/releases/latest) · [繁體中文](#繁體中文)
 
 ![The island view shows Codex, Claude and Antigravity around a shared dock.](docs/images/pixel-islands.png)
 
 ### First run
 
 1. On Windows 10 or 11 **x64**, install and sign in to Codex (the CLI bundled with the ChatGPT desktop app) or Claude Code. CoopLand does not read or store keys or sign-in credentials.
-2. Download `CoopLand-1.0.0-win-x64.zip` from the release. Compare its SHA-256 with the release notes, extract the **whole folder**, then open `CoopLand.exe`. The executable is unsigned; Windows SmartScreen may warn on first launch.
+2. Download `CoopLand-1.0.1-win-x64.zip` from the [latest release](https://github.com/johnSaunders99/CoopLand/releases/latest). Compare its SHA-256 with the release notes, extract the **whole folder**, then open `CoopLand.exe`. The executable is unsigned; Windows SmartScreen may warn on first launch.
 3. Add a project folder, choose an island and start a thread. If a CLI is not detected, set its executable path in **Island settings**. Conversations and settings live in `%APPDATA%\CoopLand` by default, not beside the executable.
 
 ### At your desk
 
+- **More agents.** **+ Add island** lists Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code and Grok Build over ACP, plus DeepSeek, GLM and Kimi through Claude Code. CoopLand checks the installed version and links to the official install steps; it never installs a CLI for you.
 - **Conversations.** Keep threads from different CLIs under the same project. Resume a thread, review a proposed action, or stop a turn without switching terminals.
 - **Assignment board.** Split a task across islands and set dependencies before dispatch. Watch live token counts per assignment and for the task as a whole.
 - **Attention inbox.** Quiet thinking, a slow command and a possible stall are different states. The inbox and Windows notifications surface approvals, questions and work that needs a look.
@@ -29,7 +30,7 @@ CoopLand brings Codex, Claude Code and ACP agents such as Antigravity into one W
 
 ### Privacy and limits
 
-CoopLand runs locally with no telemetry. It starts your installed CLIs and reads their output; each CLI still uses its own provider connection. CoopLand reads the project’s Git repository without writing to it. Applying a restore changes the working files you approve.
+CoopLand runs locally with no telemetry. It starts your installed CLIs and reads their output; each CLI still uses its own provider connection. A DeepSeek, GLM or Kimi island gets its own Claude Code settings file; you paste the key there, and CoopLand never reads it. CoopLand reads the project’s Git repository without writing to it. Applying a restore changes the working files you approve.
 
 Windows x64 is the only supported platform. The executable retains the Electron icon, and there is no automatic updater. The app flags a potential terms-of-service risk when signing in to Antigravity with AI Pro.
 
@@ -47,16 +48,17 @@ CoopLand is [MIT licensed](LICENSE). The islands and characters were generated w
 
 ## 繁體中文
 
-碼嶼讓 Codex、Claude Code 和使用 ACP 協定的 agent（例如 Antigravity）在同一個 Windows 桌面 App 裡協同工作。每個 agent 都是一座像素浮島。
+碼嶼讓 Codex、Claude Code、Antigravity 和其他寫程式的 agent 在同一個 Windows 桌面 App 裡協同工作。每個 agent 都是一座像素浮島。
 
 ### 第一次開啟
 
 1. 使用 Windows 10／11 **x64**。先在本機安裝並登入 Codex（ChatGPT 桌面 App 隨附的 CLI）或 Claude Code。碼嶼不讀取、不保存金鑰或登入資料。
-2. 從[發佈頁](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.0.0)下載 `CoopLand-1.0.0-win-x64.zip`，比對發佈說明的 SHA-256，**完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時，Windows SmartScreen 可能會提醒你。
+2. 從[最新發佈頁](https://github.com/johnSaunders99/CoopLand/releases/latest)下載 `CoopLand-1.0.1-win-x64.zip`，比對發佈說明的 SHA-256，**完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時，Windows SmartScreen 可能會提醒你。
 3. 新增專案資料夾、選一座島，開始第一個對話串。若找不到 CLI，可在「島設定」指定執行檔路徑。對話與設定預設存在 `%APPDATA%\CoopLand`，不在執行檔旁邊。
 
 ### 工作時能做什麼
 
+- **更多 agent。** 「＋ 新增島」列出 Gemini CLI、Qwen Code、OpenCode、Kiro、Kimi Code、Grok Build（走 ACP），以及經 Claude Code 接入的 DeepSeek、GLM、Kimi。碼嶼只檢查本機安裝的版本，並附上官方安裝說明；不會替你安裝任何 CLI。
 - **統一對話。** 不同 CLI 的對話串都歸在同一個專案下。不必切換終端機，就能接續對話、審閱操作或停止回合。
 - **蜂群分工看板。** 把任務拆給多座島，先指定哪些分工要等前一項完成，再派工。看板即時顯示各分工與整個任務的 token 用量。
 - **等待、卡住與收件匣。** 安靜思考、指令耗時與疑似卡住會分開標示。需要批准、回答或查看時，可從「需要你」收件匣與 Windows 通知得知。
@@ -74,7 +76,7 @@ CoopLand is [MIT licensed](LICENSE). The islands and characters were generated w
 
 ### 隱私與已知限制
 
-碼嶼在本機執行，沒有遙測。它啟動已安裝的 CLI 並讀取輸出；各 CLI 仍會連線至自己的供應者。碼嶼對專案的 Git 儲存庫只讀；只有在你確認還原時，才會改動選定的工作檔案。
+碼嶼在本機執行，沒有遙測。它啟動已安裝的 CLI 並讀取輸出；各 CLI 仍會連線至自己的供應者。DeepSeek、GLM、Kimi 島各有一份自己的 Claude Code 設定檔，金鑰由你貼進去，碼嶼不會讀取。碼嶼對專案的 Git 儲存庫只讀；只有在你確認還原時，才會改動選定的工作檔案。
 
 目前只支援 Windows x64。執行檔沿用 Electron 圖示，沒有自動更新。Antigravity 使用 AI Pro 登入可能有服務條款風險，App 內有提醒。
 
