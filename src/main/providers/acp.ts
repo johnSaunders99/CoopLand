@@ -1,3 +1,4 @@
+import {agentFor} from '../../shared/agents';
 import { version } from '../../../package.json';
 import { tr, msg, fields, concat, errorValue, MessageError } from '../../shared/i18n';
 import fs from 'node:fs';
@@ -62,7 +63,10 @@ export class Acp implements ProviderAdapter {
     private config(s: Session, v: any) {
         if (!Array.isArray(v.configOptions))
             return;
-        s.options = v.configOptions;
+        // ACP select options may be grouped, and non-select controls need not have options at all.
+        s.options = v.configOptions.filter((o:any)=>o && categories.includes(o.category) && Array.isArray(o.options)).map((o:any)=>({...o,
+            options:o.options.flatMap((item:any)=>Array.isArray(item?.options)?item.options:[item]).filter((item:any)=>typeof item?.value==='string'&&typeof item.name==='string')
+        }));
         if (v.models)
             s.combos = v.models.availableModels;
         s.defaults ??= Object.fromEntries(s.options.map(o => [o.category, o.currentValue]));
@@ -172,7 +176,7 @@ export class Acp implements ProviderAdapter {
                     category?: string;
                 };
                 if (err.code === -32000 || /Authentication required/i.test(err.message))
-                    r.n.end('failed', msg("provider.antigravityIsNotSignedInRunAgy"), 'auth');
+                    r.n.end('failed', r.island.preset&&r.island.preset!=='antigravity'?msg('agents.acpLogin',{name:agentFor(r.island.preset)?.bin||r.island.name}):msg('provider.antigravityIsNotSignedInRunAgy'), 'auth');
                 // 撞額度的訊息規則未驗證（僅有假供應者案例）。
                 else if (stage === 'prompt' && /quota|rate limit|RESOURCE_EXHAUSTED|exhausted|credits/i.test(err.message))
                     r.n.end('limit', err.message, 'limit');

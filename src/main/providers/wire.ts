@@ -4,29 +4,26 @@ import path from 'node:path';
 import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Island } from '../../shared/types';
-const file = (p: string) => { try {
-    return fs.statSync(p).isFile();
-}
-catch {
-    return false;
-} };
-// Ported from jiechi/server/providers/cli.mjs: locate().
-export function locate(i: Island) {
-    if (i.exe)
-        return file(i.exe) ? i.exe : null;
-    if (i.provider === 'acp') {
-        if(i.args[0] !== 'acp') return null;
-        const dirs=[path.join(process.env.LOCALAPPDATA||'', 'agy','bin'), ...(process.env.PATH||'').split(path.delimiter)];
-        return dirs.map(d=>d.replace(/^"|"$/g,'')).filter(d=>path.isAbsolute(d)).map(d=>path.join(d,'agy.exe')).find(file)||null;
+import {agentFor,isEndpoint} from '../../shared/agents';
+import {launchArgs,pathDirs,regular as file} from './shim';
+export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
+    if(i.exe)return file(i.exe)?i.exe:null;
+    const preset=agentFor(i.preset);
+    const name=preset?.bin ?? (i.provider==='acp'?(i.args[0]==='acp'?'agy':''):i.provider);
+    if(!name)return null;
+    const dirs=pathDirs(),local=process.env.LOCALAPPDATA,home=process.env.USERPROFILE||process.env.HOME;
+    const lookup=preset?.lookup??name;
+    if(lookup==='codex'&&local){
+        const base=path.join(local,'OpenAI','Codex','bin');
+        if(fs.existsSync(base)){
+            const found=fs.readdirSync(base,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>path.join(base,d.name)).filter(d=>file(path.join(d,'codex-code-mode-host.exe'))&&file(path.join(d,'codex.exe'))).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs||a.localeCompare(b))[0];
+            if(found)return path.join(found,'codex.exe');
+        }
     }
-    if (i.provider === 'claude') {
-        const dirs = [path.join(process.env.USERPROFILE || '', '.local', 'bin'), ...(process.env.PATH || '').split(path.delimiter)].map(d => d.replace(/^"|"$/g, '')).filter(d => path.isAbsolute(d));
-        return dirs.map(d => path.join(d, 'claude.exe')).find(file) || null;
-    }
-    const base = path.join(process.env.LOCALAPPDATA || '', 'OpenAI', 'Codex', 'bin');
-    if (!fs.existsSync(base))
-        return null;
-    return fs.readdirSync(base, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => path.join(base, d.name)).filter(d => file(path.join(d, 'codex-code-mode-host.exe')) && file(path.join(d, 'codex.exe'))).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs || a.localeCompare(b)).map(d => path.join(d, 'codex.exe'))[0] || null;
+    if(!preset&&i.provider==='codex')return null; // Preserve the native desktop discovery contract for existing islands.
+    if((lookup==='agy'||lookup==='claude')&&home)dirs.unshift(path.join(home,'.local','bin'));
+    if(lookup==='agy'&&local)dirs.unshift(path.join(local,'agy','bin'));
+    return dirs.flatMap(d=>(process.platform==='win32'?(!preset&&i.provider==='claude'?['.exe']:['.exe','.cmd','.bat']):['']).map(ext=>path.join(d,name+ext))).find(file)||null;
 }
 // Ported from jiechi/server/providers/process.mjs: stopTree(), using only our live child.
 function stopTree(c: ChildProcessWithoutNullStreams) {
@@ -69,11 +66,13 @@ function command(i: Island, args: string[], fixtureScenario?:string) {
     const exe = locate(i);
     if (!exe)
         throw Error(tr("provider.executableNotFoundSetItsPathIn"));
-    return { exe, args, env };
+    if(i.preset==='antigravity'||(!i.preset&&i.provider==='acp'&&i.args[0]==='acp'))env.AGY_CLI_DISABLE_AUTO_UPDATE='true';
+    if(isEndpoint(i))for(const k of Object.keys(env))if(/^ANTHROPIC_|^CLAUDE_CODE_OAUTH_TOKEN$/i.test(k))delete env[k];
+    return { ...launchArgs(exe,args), env };
 }
 export async function detect(i: Island) {
     const { exe, args, env } = command(i, ['--version']);
-    return new Promise<string>((resolve, reject) => execFile(exe, args, { env, timeout: 10000, maxBuffer: 65536, windowsHide: true }, (e, out) => e ? reject(e) : resolve(`${fake() ? tr("provider.simulatedProvider") : exe} · ${out.trim()}`)));
+    return new Promise<string>((resolve, reject) => execFile(exe, args, { env, shell:false, timeout: 5000, maxBuffer: 65536, windowsHide: true }, (e, out) => e ? reject(e) : resolve(`${fake() ? tr("provider.simulatedProvider") : exe} · ${out.trim()}`)));
 }
 export class Wire {
     child: ChildProcessWithoutNullStreams;

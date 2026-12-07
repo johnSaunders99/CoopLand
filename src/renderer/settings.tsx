@@ -1,3 +1,5 @@
+import {AgentCatalog} from './agent-catalog';
+import {isEndpoint,agentFor,nodeDocs} from '../shared/agents';
 import {Appearance,ArtCredits} from './islands/Appearance';
 import {useT} from './language';
 import { tr, resumeMessage,languages,languageNames,type Lang } from '../shared/i18n';
@@ -13,6 +15,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
 }) {
     const tr=useT();
     const [s, set] = useState<Settings>(() => structuredClone(initial)), [id, choose] = useState(initial.islands[0].id), [note, msg] = useState('');
+    const [catalog,showCatalog]=useState(false);
     const i = s.islands.find(x => x.id === id)!;
     const [detected,setDetected]=useState<Record<string,string>>({});
     const [shortcut,link]=useState({exists:false,valid:false});
@@ -32,17 +35,14 @@ export function SettingsPane({ snapshot, initial, api, done }: {
                 choose(x.id);
                 msg('');
             }}>{x.name}</button>)}
-    <button onClick={() => {
-            const x = { ...i, id: crypto.randomUUID(), character:'',theme:'',name: tr("settings.newIsland"), exe: '', home: '', model: '', effort: '' };
-            set({ ...s, islands: [...s.islands, x] });
-            choose(x.id);
-        }}>{tr("settings.addIsland")}</button>
-    {[tr("settings.addAntigravityIsland"),tr("settings.addAnotherAcpIslandUnverified")].map((label,k)=><button key={label} onClick={()=>{const x:Island={...initial.islands[0],id:crypto.randomUUID(),character:'',theme:'',provider:'acp',name:k?tr("settings.acpIsland"):tr("settings.antigravityIsland"),exe:'',args:k?[]:['acp'],home:'',model:'',effort:''};set({...s,islands:[...s.islands,x]});choose(x.id);msg('')}}>{label}</button>)}
+    <button aria-expanded={catalog} onClick={()=>showCatalog(!catalog)}>{tr('settings.addIsland')}</button>
     </div>
+    {catalog&&<AgentCatalog api={api} close={()=>showCatalog(false)} add={v=>{const x={...initial.islands[0],...v};set(prev=>({...prev,islands:[...prev.islands,x]}));choose(x.id);showCatalog(false);msg('')}}/>}
+    {isEndpoint(i)&&<p>{tr(agentFor(i.preset)!.account)} <code>{i.home}</code> <button onClick={()=>api.revealEndpoint(i.id).catch(e=>msg(String(e)))}>{tr('agents.showFile')}</button> {agentFor(i.preset)?.keys&&<button onClick={()=>api.agentLink(agentFor(i.preset)!.keys!).catch(e=>msg(String(e)))}>{tr('agents.keys')} ↗</button>}</p>}
     {i.provider==='acp'&&<p>{isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
-    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
+    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
     <Appearance s={s} i={i} edit={edit}/>
     <label className="wide">{tr("settings.executablePath")}<input placeholder={tr("settings.leaveBlankToDetectAutomatically")} value={i.exe} onChange={e => edit({ exe: e.target.value })}/></label>
     <button onClick={async () => { try {
@@ -51,7 +51,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     catch (e) {
         msg(String(e));
     } }}>{tr("settings.detectExecutableAndVersion")}</button>
-    {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
+    {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} readOnly={isEndpoint(i)} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
     <label>{tr("chat.defaultModel")}<input value={i.model} placeholder={tr("settings.providerDefault")} onChange={e => edit({ model: e.target.value })}/></label>
     <label>{tr("chat.defaultEffort")}<select value={i.effort} onChange={e => edit({ effort: e.target.value })}><option value="">{tr("settings.providerDefault")}</option>{efforts.filter(x=>i.provider!=='acp'||x!=='max').map(x => <option key={x}>{x}</option>)}</select></label>
     {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
@@ -68,7 +68,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
             <option value="hidden">{tr('float.hidden')}</option><option value="always">{tr('float.always')}</option></select></label>
     </section>
     <h2>{tr("settings.windowsNotifications")}</h2>{(['sound','dnd','closeToTray'] as const).map((k,n)=><label key={k}><input type="checkbox" checked={s.notify[k]} onChange={e=>set({...s,notify:{...s.notify,[k]:e.target.checked}})}/>{[tr("settings.notificationSound"),tr("tray.dnd"),tr("settings.minimizeToTrayOnClose")][n]}</label>)}<p>{shortcut.valid?tr("settings.systemNotificationsAvailable"):tr("settings.windowsNeedsAStartMenuShortcutTo")}</p><div className="actions">{!shortcut.valid&&<button onClick={()=>shortcutAction('create')}>{tr("settings.createStartMenuShortcut")}</button>}{shortcut.exists&&<button onClick={()=>shortcutAction('remove')}>{tr("settings.removeShortcut")}</button>}<button onClick={()=>shortcutAction('test')}>{tr("settings.sendTestNotification")}</button></div>
-    <p role="status">{note}</p>
+    <p role="status">{note}{note.includes(tr('agents.node'))&&<button onClick={()=>api.agentLink(nodeDocs).catch(e=>msg(String(e)))}>Node.js ↗</button>}</p>
     <div className="row"><button onClick={done}>{tr("tray.cancel")}</button><button className="primary" onClick={async () => {
             try {
                 await api.settings({...s,float:initial.float});
@@ -82,5 +82,5 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     </section>;
 }
 
-function isAgy(i:Island){return i.provider==='acp'&&i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy\.exe$/i.test(i.exe))}
+function isAgy(i:Island){return i.provider==='acp'&&(i.preset?i.preset==='antigravity':i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy\.exe$/i.test(i.exe)))}
 export function agyWarning(i:Island,v?:string){if(!isAgy(i)||!v)return '';const [a,b,c]=v.split('.').map(Number);return a<1||a===1&&(b<5||b===5&&c<16)?tr("settings.olderAgyVersionVRunAgyUpdate", {v: v}):''}

@@ -7,7 +7,7 @@ export const terrains = manifest.islands.filter(t => t.key !== manifest.dock);
 export const characterKeys = characters.map(c => c.key);
 export const themeKeys = terrains.map(t => t.key);
 export const dock = manifest.islands.find(t => t.key === manifest.dock)!;
-export const providerKind = (i: Island) => i.provider === 'acp' && i.args[0] === 'acp' ? 'antigravity' : i.provider;
+export const providerKind = (i: Island) => i.provider === 'acp' && (i.preset ? i.preset==='antigravity' : i.args[0] === 'acp') ? 'antigravity' : i.provider;
 export function quotaPercent(i: Island, q?: Quota) {
     return providerKind(i) === 'antigravity' ? 0 : Math.max(0, ...(q?.windows ?? []).map(w => w.usedPct));
 }

@@ -1,6 +1,9 @@
+import {agentFor,allowedAgentLink} from '../shared/agents';
+import {probeCatalog} from './agent-catalog';
+import {createEndpoint,endpointFile} from './endpoints';
 import {pickLanguage} from '../shared/i18n/system';
 import { tr, setLanguage } from '../shared/i18n';
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, clipboard, ipcMain, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -51,15 +54,19 @@ else {
         desktop=new DesktopShell(svc,win,focused,()=>float?.ignoring??true);early.filter(i=>i.kind!=='delivery').forEach(i=>desktop!.notices.add(i));
         win.removeMenu();
         win.webContents.setWindowOpenHandler(({url}) => {
-            if(url==='https://github.com/chen-006/meow-ai-arena')void shell.openExternal(url).catch(()=>{});
+            if(allowedAgentLink(url))void shell.openExternal(url).catch(()=>{});
             return {action:'deny'};
         });
         win.webContents.on('will-navigate', (e, url) => { if (url !== page)
             e.preventDefault(); });
         win.webContents.on('will-attach-webview', e => e.preventDefault());
-        const actions = {receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
+        const showFile=(file:string)=>{
+            if(fake()){svc.revealed.push(file);svc.revealed=svc.revealed.slice(-10)}
+            else shell.showItemInFolder(file);
+        };
+        const actions = {copyAgentCommand:[1,(id:string)=>{const cmd=agentFor(id)?.command;check(cmd);clipboard.writeText(cmd)}],agentCatalog:[0,probeCatalog],agentLink:[1,(url:unknown)=>{check(allowedAgentLink(url));if(!fake())return shell.openExternal(url)}],endpoint:[1,(preset:string)=>{const v=createEndpoint(root,preset);showFile(endpointFile(root,v.id));return v}],revealEndpoint:[1,(id:unknown)=>showFile(endpointFile(root,id))],receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
             const th=svc.thread(thread),project=svc.db.state.projects.find(p=>p.id===th.project)!;const target=revealTarget(project.path,file);
-            if(fake()){svc.revealed.push(target.path);svc.revealed=svc.revealed.slice(-10)}else shell.showItemInFolder(target.path);return {revealed:target.revealed};
+            showFile(target.path);return {revealed:target.revealed};
         }],floatOpen:[1,(target:FloatTarget)=>{
             check(target&&typeof target==='object'&&!Array.isArray(target));
             if(target.type==='thread'){check(Object.keys(target).length===2);svc.thread(target.id)}

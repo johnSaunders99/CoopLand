@@ -1,3 +1,4 @@
+import {agentFor,isEndpoint} from '../shared/agents';
 import {characterKeys,themeKeys} from '../shared/island-art';
 import {migrateState} from '../shared/i18n/legacy';
 import {pickLanguage} from '../shared/i18n/system';
@@ -16,7 +17,7 @@ export const text = (v: unknown, max: number) => typeof v === 'string' && v.leng
 const only = (v: unknown, fields: string[]) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every(k => fields.includes(k));
 const location = (s: unknown) => typeof s === 'string' && text(s, 4096) && (!s || path.isAbsolute(s));
 export function validIsland(i: Island) {
-    check(only(i, ['id', 'name', 'provider', 'args', 'exe', 'home', 'model', 'effort', 'idleMinutes','quietMinutes','turnBudget','character','theme']) && (i.character===undefined||i.character===''||characterKeys.includes(i.character)) && (i.theme===undefined||i.theme===''||themeKeys.includes(i.theme)) && only(i.turnBudget,efforts) && efforts.every(k=>validCap(i.turnBudget?.[k])) && only(i.quietMinutes,efforts) && efforts.every(k=>Number.isInteger(i.quietMinutes[k]) && i.quietMinutes[k]>=1 && i.quietMinutes[k]<=240) && id(i.id) && ['codex', 'claude','acp'].includes(i.provider) && Array.isArray(i.args) && (i.provider==='acp' ? i.home==='' && (i.exe!=='' || i.args[0]==='acp') && i.args.length<=16 && i.args.every(a=>text(a,200) && !a.includes('--dangerously-skip-permissions')) : !i.args.length) && text(i.name, 80) && i.name.trim() && location(i.exe) && (!i.exe || /\.exe$/i.test(i.exe)) && location(i.home) && text(i.model, 150) && text(i.effort, 20) && (!i.effort || [...efforts, 'none', 'minimal'].includes(i.effort)) && (i.provider!=='acp'||['','low','medium','high','xhigh'].includes(i.effort)) && Number.isInteger(i.idleMinutes) && i.idleMinutes >= 1 && i.idleMinutes <= 1440, tr("store.invalidIslandSettings"));
+    check(only(i, ['id', 'name', 'provider', 'args', 'exe', 'home', 'model', 'effort', 'idleMinutes','quietMinutes','turnBudget','character','theme','preset']) && (i.preset===undefined || (agentFor(i.preset)?.kind===(isEndpoint(i)?'claude-endpoint':i.provider))) && (i.character===undefined||i.character===''||characterKeys.includes(i.character)) && (i.theme===undefined||i.theme===''||themeKeys.includes(i.theme)) && only(i.turnBudget,efforts) && efforts.every(k=>validCap(i.turnBudget?.[k])) && only(i.quietMinutes,efforts) && efforts.every(k=>Number.isInteger(i.quietMinutes[k]) && i.quietMinutes[k]>=1 && i.quietMinutes[k]<=240) && id(i.id) && ['codex', 'claude','acp'].includes(i.provider) && Array.isArray(i.args) && (i.provider==='acp' ? i.home==='' && (i.exe!=='' || (i.preset?!!agentFor(i.preset)?.bin:i.args[0]==='acp')) && i.args.length<=16 && i.args.every(a=>text(a,200) && !a.includes('--dangerously-skip-permissions')) : !i.args.length) && text(i.name, 80) && i.name.trim() && location(i.exe) && (!i.exe || /\.(?:exe|cmd|bat)$/i.test(i.exe)) && (isEndpoint(i)||location(i.home)) && text(i.model, 150) && text(i.effort, 20) && (!i.effort || [...efforts, 'none', 'minimal'].includes(i.effort)) && (i.provider!=='acp'||['','low','medium','high','xhigh'].includes(i.effort)) && Number.isInteger(i.idleMinutes) && i.idleMinutes >= 1 && i.idleMinutes <= 1440, tr("store.invalidIslandSettings"));
 }
 export function validSettings(s: Settings) {
     check(languages.includes(s.language) && only(s, ['language','rawDays', 'islands','notify','loopRepeats','quota','prices','budgetAction','checkpoints','islandView','float']) && only(s.islandView,['scale']) && [1,2,3].includes(s.islandView.scale) && ['stop','warn'].includes(s.budgetAction!) && only(s.quota,Object.keys(quotaDefaults)) && typeof s.quota?.alerts==='boolean' && typeof s.quota?.autoResume==='boolean' && text(s.quota?.resumeText,2000) && s.quota.resumeText.trim() && Array.isArray(s.prices) && new Set(s.prices.map(p=>p?.id)).size===s.prices.length && s.prices.every(p=>only(p,['id','provider','model','input','output','cacheRead','cacheWrite'])&&id(p.id)&&['any','codex','claude','acp'].includes(p.provider)&&text(p.model,150)&&/^[^*]*\*?$/.test(p.model)&&p.model.trim()&&[p.input,p.output,p.cacheRead,p.cacheWrite].every(n=>Number.isFinite(n)&&n>=0&&n<=10000&&Number(n.toFixed(6))===n)) && Number.isInteger(s.loopRepeats) && s.loopRepeats>=2 && s.loopRepeats<=20 && only(s.notify,Object.keys(notifyDefaults)) && Object.keys(notifyDefaults).every(k=>typeof s.notify[k as keyof Settings['notify']]==='boolean') && Array.isArray(s.islands) && s.islands.length > 0 && s.islands.length <= 64 && Number.isInteger(s.rawDays) && s.rawDays >= 0 && s.rawDays <= 3650, tr("store.invalidSettings"));
@@ -26,6 +27,20 @@ export function validSettings(s: Settings) {
     check(only(c,Object.keys(checkpointDefaults))&&typeof c.enabled==='boolean'&&location(c.git)&&(!c.git||/\.exe$/i.test(c.git))&&text(c.exclude,20000)&&range(c.maxFileMB,1,100)&&range(c.maxFiles,100,200000)&&range(c.maxTotalMB,10,5000),tr("store.invalidCheckpointSettings"));
     s.islands.forEach(validIsland);
     check(new Set(s.islands.map(i => i.id)).size === s.islands.length, tr("store.duplicateIslandId"));
+}
+export function endpointHome(root:string,key:unknown){
+    check(id(key),tr('store.invalidIslandSettings'));
+    return path.join(root,'endpoints',key);
+}
+export function canonicalIsland(root:string,i:Island){
+    if(!isEndpoint(i))return i;
+    const home=endpointHome(root,i.id);
+    return i.home===home?i:{...i,home};
+}
+export function prepareSettings(root:string,s:Settings){
+    validSettings(s);
+    const islands=s.islands.map(i=>canonicalIsland(root,i));
+    return islands.some((i,n)=>i!==s.islands[n])?{...s,islands}:s;
 }
 export function validOptions(o: Options, provider?: Island['provider']) {
     check(only(o, ['permission', 'effort', 'model','budget','mode']) && (provider==='acp' ? o.permission==='ask' && ['','low','medium','high','xhigh'].includes(o.effort) && (o.mode===undefined||text(o.mode,200)) : o.mode===undefined) && (o.budget===undefined||validCap(o.budget)) && ['read', 'ask', 'full'].includes(o.permission) && text(o.model, 150) && text(o.effort, 20) && (!o.effort || [...efforts, 'none', 'minimal'].includes(o.effort)), tr("store.invalidTurnSettings"));
@@ -57,6 +72,7 @@ export class Store {
         this.state = read('state.json', () => ({ projects: [], threads: [], tasks: [], receipts: [] }));
         const detect=()=>pickLanguage(process.env.COOPLAND_FAKE==='1'&&process.env.COOPLAND_LANG?process.env.COOPLAND_LANG.split(','):systemLanguages());
         this.settings = read('settings.json', ()=>defaults(detect()));
+        // No preset is inferred on migration: old islands keep their native account and launch behavior.
         // Migrate only absent fields; malformed saved values still fail validation.
         const old=this.settings;
         this.settings={float:{enabled:false,when:'hidden'},islandView:{scale:2},language:old.language??detect(),checkpoints:{...checkpointDefaults},quota:{...quotaDefaults},budgetAction:"stop",prices:[],loopRepeats:3,notify:{...notifyDefaults},...(old as Partial<Settings>),islands:old.islands.map(i=>({character:'',theme:'',args:[],turnBudget:budgets(),quietMinutes:{...quietDefaults},...(i as Partial<Island>)} as Island))} as Settings;
@@ -65,8 +81,9 @@ export class Store {
         if(only(old.quota,Object.keys(quotaDefaults)))this.settings.quota={...quotaDefaults,...old.quota};
         for(const i of this.settings.islands)if(only(i.turnBudget,efforts))i.turnBudget={...budgets(),...i.turnBudget};
         if(only(old.checkpoints,Object.keys(checkpointDefaults)))this.settings.checkpoints={...checkpointDefaults,...old.checkpoints};
-        validSettings(this.settings);setLanguage(this.settings.language);
-        if(!Object.hasOwn(old,'float') || !Object.hasOwn(old,'language') || !Object.hasOwn(old,'islandView') || old.islands.some(i=>i.character===undefined||i.theme===undefined))atomic(path.join(root,'settings.json'),this.settings);
+        const migrated=this.settings;
+        this.settings=prepareSettings(root,migrated);setLanguage(this.settings.language);
+        if(this.settings!==migrated || !Object.hasOwn(old,'float') || !Object.hasOwn(old,'language') || !Object.hasOwn(old,'islandView') || old.islands.some(i=>i.character===undefined||i.theme===undefined))atomic(path.join(root,'settings.json'),this.settings);
         check(only(this.state,['projects','threads','tasks','receipts']));
         const missingReceipts=!Object.hasOwn(this.state,'receipts');
         if(missingReceipts)this.state.receipts=[];
@@ -157,7 +174,7 @@ export class Store {
         this.settings=s;
     }
     configure(s: Settings) {
-        validSettings(s);
+        s=prepareSettings(this.root,s);
         atomic(path.join(this.root, 'settings.json'), s);
         this.settings = s;setLanguage(s.language);
         this.expire();

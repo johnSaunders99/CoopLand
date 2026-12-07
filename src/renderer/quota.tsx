@@ -1,3 +1,4 @@
+import {isEndpoint} from '../shared/agents';
 import {tokens,countText} from '../shared/i18n';
 import {useT} from './language';
 import {text as localText,language} from '../shared/i18n';
@@ -51,7 +52,7 @@ export function Meter({ used, cap }: {
     used?: number;
     cap?: number | null;
 }) { return cap ? <small className={'quota-line q' + (used != null && used >= cap * .8 ? 80 : '')}>{tr('quota.usedTokens',{used:used==null?'—':amount(used),tokens:tokens(cap,amount(cap))})} <progress value={used ?? undefined} max={cap}/></small> : null; }
-function acpQuota(s:Snapshot,id:string){const tier=s.acp?.[id]?.tier;return (tier?tr("quota.plan")+tier+' · ':'')+tr("quota.quotaUnavailableEnterUsageInAgy")}
+function acpQuota(s:Snapshot,id:string){const i=s.settings.islands.find(x=>x.id===id);if(i?.preset&&i.preset!=='antigravity')return tr('agents.na');const tier=s.acp?.[id]?.tier;return (tier?tr("quota.plan")+tier+' · ':'')+tr("quota.quotaUnavailableEnterUsageInAgy")}
 function windows(q?: Quota) { return q?.windows.map(w => `${localText(language(),w,'label')} ${Number(w.usedPct.toFixed(1))}%${w.resetsAt ? ' · ' + tr('quota.resetWindow',{date:stamp(w.resetsAt),remaining:countdown(w.resetsAt)}) : ''}`).join(tr("quota.separator")) || '—'; }
 export function QuotaNav({ s, open }: {
     s: Snapshot;
@@ -59,6 +60,7 @@ export function QuotaNav({ s, open }: {
 }) {
     return <div className="quota-nav"><button onClick={open}>{tr("quota.quotaAndUsage")}</button>{s.settings.islands.map(i => {
             const q = s.quota?.[i.id];
+            if(isEndpoint(i))return <button key={i.id} onClick={open}><b>{i.name}</b><small>{tr('agents.na')}</small></button>;
             if(i.provider==='acp')return <button key={i.id} onClick={open}><b>{i.name}</b><small>{acpQuota(s,i.id)}</small></button>;
             return <button key={i.id} onClick={open} className={'q' + (q?.allowed === false ? 95 : level(Math.max(...q?.windows.map(w => w.usedPct) ?? [])))}><b>{i.name}</b><small>{q?.allowed === false ? tr("quota.quotaExhausted") : ''}{windows(q)}{q && Date.now() - q.observedAt > 1800000 ? ' · ' + age(q) : ''}</small></button>;
         })}</div>;
@@ -112,7 +114,7 @@ export function Pause({ s, t, act, go }: {
             finally { setSaving(false); }
         });
     };
-    return <section className="pause"><b>{pauseLabel(s.quota?.[t.island])}</b>{t.resumeHold&&<p>{localText(s.settings.language,s.inbox.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit')??{},'detail')||tr("quota.resumeManually")}</p>}{s.settings.islands.find(i=>i.id===t.island)?.provider!=='acp'&&<label><input type="checkbox" checked={value} disabled={saving} onChange={e => toggle(e.currentTarget.checked)}/>{tr("limit.resumeAutomaticallyAtReset")}</label>}<div><button onClick={() => act(() => resumeNow(s, t))}>{tr("inbox.resumeNow")}</button> {s.settings.islands.find(i=>i.id===t.island)?.provider!=='acp'&&<button onClick={() => act(() => window.coop.quota(t.island, 'refresh'))}>{tr("quota.refreshQuota")}</button>} {!t.role && <button onClick={() => act(() => handoff(s, t, go))}>{tr("inbox.relay")}</button>}</div></section>; }
+    return <section className="pause"><b>{pauseLabel(s.quota?.[t.island])}</b>{t.resumeHold&&<p>{localText(s.settings.language,s.inbox.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit')??{},'detail')||tr("quota.resumeManually")}</p>}{!isEndpoint(s.settings.islands.find(i=>i.id===t.island))&&s.settings.islands.find(i=>i.id===t.island)?.provider!=='acp'&&<label><input type="checkbox" checked={value} disabled={saving} onChange={e => toggle(e.currentTarget.checked)}/>{tr("limit.resumeAutomaticallyAtReset")}</label>}<div><button onClick={() => act(() => resumeNow(s, t))}>{tr("inbox.resumeNow")}</button> {!isEndpoint(s.settings.islands.find(i=>i.id===t.island))&&s.settings.islands.find(i=>i.id===t.island)?.provider!=='acp'&&<button onClick={() => act(() => window.coop.quota(t.island, 'refresh'))}>{tr("quota.refreshQuota")}</button>} {!t.role && <button onClick={() => act(() => handoff(s, t, go))}>{tr("inbox.relay")}</button>}</div></section>; }
 type Draft = Omit<Price, 'input' | 'output' | 'cacheRead' | 'cacheWrite'> & Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number | ''>;
 function Prices({ s, rows }: {
     s: Snapshot;
@@ -164,12 +166,13 @@ export function UsagePage({ s }: {
     };
     useEffect(() => {
         for (const i of s.settings.islands)
-            if (i.provider!=='acp' && Date.now() - (s.quota?.[i.id]?.observedAt ?? 0) > 1800000 && (i.provider === 'claude' || s.activeServers?.includes(i.id)))
+            if (!isEndpoint(i) && i.provider!=='acp' && Date.now() - (s.quota?.[i.id]?.observedAt ?? 0) > 1800000 && (i.provider === 'claude' || s.activeServers?.includes(i.id)))
                 void refresh(i.id);
     }, []);
     const rows = history(s), b = book(rows, s.settings.prices ?? [], days, group), name = (id: string) => [...s.settings.islands, ...s.state.projects].find(i => i.id === id)?.name ?? s.state.tasks.find(t => t.id === id)?.title ?? id;
     return <section className="taskpage quota-page"><small className="eyebrow">{tr("ledger.workspaceUsageManagement")}</small><h1>{tr("ledger.quotaAndUsage")}</h1><div className="quota-cards">{s.settings.islands.map(i => {
             const q = s.quota?.[i.id];
+            if(isEndpoint(i))return <p key={i.id}>{i.name} · {tr('agents.na')}</p>;
             if(i.provider==='acp')return <article className="panel" key={i.id}><h2>{i.name}</h2><p>{acpQuota(s,i.id)}</p></article>;
             return <article className="panel" key={i.id}><h2>{i.name}</h2><p>{q?.allowed === true ? tr("ledger.available") : q?.allowed === false ? tr("relay.quotaExhausted") : tr("ledger.notConfirmed")} · {q?.plan ?? tr("ledger.unknownPlan")}</p>{q?.windows.length ? q.windows.map(w => <div className={'quota-line q' + level(w.usedPct)} key={w.id}><b>{localText(language(),w,'label')}　{Number(w.usedPct.toFixed(1))}%</b><progress max="100" value={w.usedPct}/><small>{w.resetsAt ? tr("ledger.resetsValue1InValue2", {value1: stamp(w.resetsAt), value2: countdown(w.resetsAt)}) : tr("limit.unknownResetTime")}</small></div>) : <p>—</p>}{q?.resetCredits != null && <p>{countText('count.freeResets',q.resetCredits)}</p>}<small>{q ? `${age(q)} · ${tr(quotaSource[q.source])}` : tr("ledger.notReadYet")}</small>{q?.error && <p role="alert">{tr("ledger.readFailed")}{localText(language(),q,'error')}</p>} <button disabled={busy.includes(i.id)} onClick={() => refresh(i.id)}>{busy.includes(i.id) ? tr("checkpoint.loading") : tr("ledger.refresh")}</button></article>;
         })}</div>{err}<section className="panel"><h2>{tr("ledger.usageLedger")}</h2><select aria-label={tr("ledger.dateRange")} value={days} onChange={e => D(+e.target.value)}>{[1, 7, 30, 0].map((n, i) => <option key={n} value={n}>{[tr("ledger.today"), tr("ledger.last7Days"), tr("ledger.last30Days"), tr("ledger.all")][i]}</option>)}</select> <select aria-label={tr("ledger.groupBy")} value={group} onChange={e => G(e.target.value as typeof group)}>{['island', 'project', 'task', 'model', 'day'].map((x, i) => <option key={x} value={x}>{[tr("chat.island"), tr("ledger.project"), tr("ledger.task"), tr("chat.model"), tr("ledger.date")][i]}</option>)}</select><div className="scrollbook"><table><thead><tr>{[tr("ledger.groupBy"), tr("ledger.turn"), tr("usage.input"), tr("usage.cacheRead"), tr("usage.cacheWrite"), tr("usage.output"), tr("usage.reasoning"), tr("ledger.totalTokens"), tr("ledger.cliReportedUs"), tr("ledger.estimatedUs"), tr("ledger.unpriced"), tr("relay.notReported")].map(x => <th key={x}>{x}</th>)}</tr></thead><tbody>{[...b.groups, { ...b.total, key:'total',label:tr('ledger.total') }].map(g => <tr key={g.key}><th>{name(g.label)}</th>{[g.n, ...keys.map(k => g.counts[k]?.toLocaleString(locale(activeLang()))), tokenSum(g.counts)?.toLocaleString(locale(activeLang())), g.cli?.toFixed(5), g.priced?.toFixed(5), g.unpriced, g.missing].map((v, i) => <td key={i}>{v ?? '—'}</td>)}</tr>)}</tbody></table></div></section><Prices s={s} rows={rows}/></section>;

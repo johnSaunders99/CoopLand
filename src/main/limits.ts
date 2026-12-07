@@ -1,3 +1,4 @@
+import {isEndpoint} from '../shared/agents';
 import {legacyQuotaWindow} from '../shared/i18n/legacy';
 import {pauseMessage} from '../shared/quota';
 import { tr, errorValue, resumeMessage, fields, msg as makeMsg, concat, type Msg } from '../shared/i18n';
@@ -42,7 +43,7 @@ export class Limits {
     }
     private file() { return path.join(this.s.db.root, 'quota.json'); }
     update = (id: string, source: Quota['source'], raw: any) => {
-        if (this.s.closing)
+        if (this.s.closing || isEndpoint(this.s.db.settings.islands.find(i=>i.id===id)))
             return;
         const wasHeld = this.held(id), q = normalizeQuota(id, source, raw, this.values[id]);
         if (source === 'codex-read' || source === 'claude-usage')
@@ -89,7 +90,7 @@ export class Limits {
     }
     refresh(id: string, force = false): Promise<Quota> {
         const i = this.s.island(id), pending = this.reads.get(id);
-        if (i.provider==='acp')return Promise.resolve(this.values[id]??{island:id,provider:'acp',windows:[],allowed:null,observedAt:0,source:'turn-limit'});
+        if (isEndpoint(i)||i.provider==='acp')return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
         if (pending)
             return pending;
         const old = this.values[id];
@@ -169,7 +170,7 @@ export class Limits {
     }
     last(t:Thread){const rows=this.s.db.logs[t.id]??[];for(let i=rows.length-1;i>=0;i--)if(rows[i].kind==='turn.ended'||rows[i].kind==='turn.started')return rows[i]}
     waiting(t: Thread) { return !t.relayTo && this.last(t)?.data.status === 'limit'; }
-    detail(t:Thread){if(this.s.island(t.island).provider==='acp')return makeMsg('limit.quotaUnconfirmedResumeManually');return concat(pauseMessage(this.values[t.island]),' · ',(t.autoResume??this.s.db.settings.quota?.autoResume)?makeMsg('limit.resumeAutomaticallyAtReset'):makeMsg('limit.autoResumeIsOff'))}
+    detail(t:Thread){if(isEndpoint(this.s.island(t.island))||this.s.island(t.island).provider==='acp')return makeMsg('limit.quotaUnconfirmedResumeManually');return concat(pauseMessage(this.values[t.island]),' · ',(t.autoResume??this.s.db.settings.quota?.autoResume)?makeMsg('limit.resumeAutomaticallyAtReset'):makeMsg('limit.autoResumeIsOff'))}
     resume(t: Thread, auto = false) {
         check(this.waiting(t) && !this.s.active.has(t.id), tr("limit.thisThreadIsNotPausedForQuota"));
         const msg = resumeMessage(this.s.db.settings.language,this.s.db.settings.quota?.resumeText ?? resumeText);
@@ -203,7 +204,7 @@ export class Limits {
                 return q;
             };
             for (const t of this.s.db.state.threads.filter(t => this.waiting(t)).sort((a, b) => this.last(a)!.at - this.last(b)!.at)) {
-                if (this.s.island(t.island).provider==='acp'|| !(t.autoResume ?? this.s.db.settings.quota?.autoResume))
+                if (isEndpoint(this.s.island(t.island))||this.s.island(t.island).provider==='acp'|| !(t.autoResume ?? this.s.db.settings.quota?.autoResume))
                     continue;
                 const e = this.last(t)!, key = e.turnId!, at = resets.get(t.island), item = this.s.monitor.box.items.find(i => i.kind === 'limit' && i.thread === t.id && i.turn === key);
                 if (t.resumeHold?.turn===key)
@@ -250,7 +251,7 @@ export class Limits {
                     continue;
                 const ids = new Set([...(task.autoDispatch ? task.assignments.filter(a => !current(a)).map(a => a.island) : []), ...(task.reportToCoordinator && task.coordinator && this.s.tasks.finished(task) ? [task.coordinator.island] : [])]);
                 for (const id of ids) {
-                    if(this.s.island(id).provider==='acp')continue;
+                    if(isEndpoint(this.s.island(id))||this.s.island(id).provider==='acp')continue;
                     const q = this.values[id], at = resetAt(q), key = 'queue:' + id;
                     if (!this.held(id) || now < Math.max(at ? at + min : 0, this.due.get(key) ?? (at ? 0 : q.observedAt + 30 * min), this.boot + 5000))
                         continue;

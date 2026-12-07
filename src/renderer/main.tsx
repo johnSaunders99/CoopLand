@@ -304,7 +304,7 @@ function App() {
             <Cap value={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget} change={budget=>O({...opts,budget})}/>
             {v.busy ? <button className="stop" onClick={() => act(() => api.stop(tid))}>{tr("chat.stop")}</button> : <button className="primary" disabled={!draft.trim()} onClick={send}>{tr("chat.send")}</button>}
             </div>
-            <div className="send-hint">{isl.provider==='acp'&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}<br/>{tr("chat.antigravityReportsUsageOnlyAtTheEnd")}</small>}<small>{forecast(s,isl.id,opts.effort,t?.role??(t?.assignment?'assignment':'chat'))}</small><Meter used={officialTokens(ledger(rows).turns.get(v.turn)??{})} cap={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget}/>{isl.provider==='codex'&&<small>{tr("chat.codexReportsUsageAfterToolsFinishApproval")}</small>}</div>
+            <div className="send-hint">{isl.provider==='acp'&&(!isl.preset||isl.preset==='antigravity')&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}<br/>{tr("chat.antigravityReportsUsageOnlyAtTheEnd")}</small>}<small>{forecast(s,isl.id,opts.effort,t?.role??(t?.assignment?'assignment':'chat'))}</small><Meter used={officialTokens(ledger(rows).turns.get(v.turn)??{})} cap={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget}/>{isl.provider==='codex'&&<small>{tr("chat.codexReportsUsageAfterToolsFinishApproval")}</small>}</div>
             </div>
             </footer>}</>}
     </main>

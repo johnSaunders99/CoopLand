@@ -1,3 +1,4 @@
+import {isEndpoint} from '../../shared/agents';
 import { tr,fields,msg } from '../../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,6 +75,14 @@ export class Claude implements ProviderAdapter {
         const r = this.run;
         if (!r)
             return;
+        let endpointAuth=false;
+        if(isEndpoint(r.island)){
+            if(m.type==='rate_limit_event')return;
+            if(m.type==='result'){
+                m={...m,total_cost_usd:undefined};
+                if((m.is_error||m.subtype!=='success')&&/auth|unauthori[sz]ed|401|invalid.api.key/i.test(JSON.stringify([m.errors,m.result])))endpointAuth=true;
+            }
+        }
         if(m.type==='rate_limit_event')this.h.quota?.(r.island.id,'claude-event',m.rate_limit_info);
         if (m.type === 'system' && m.subtype === 'init') {
             if(m.model)r.n.emit('model',{name:m.model});
@@ -111,7 +120,7 @@ export class Claude implements ProviderAdapter {
             r.thread.lastCostUsd = m.total_cost_usd;
             this.h.save();
         }
-        r.n.claude(m);
+        r.n.claude(m,endpointAuth);
         if (r.n.ended) {
             this.run = undefined;
             this.timer = setTimeout(() => this.close(), r.island.idleMinutes * 60000);
@@ -133,6 +142,7 @@ export class Claude implements ProviderAdapter {
 }
 
 export async function readClaude(i:Run['island'],cwd:string,h:Hooks,signal?:AbortSignal){
+ if(isEndpoint(i))return;
  const w=new Wire(i,['-p','--input-format','stream-json','--output-format','stream-json','--verbose','--no-session-persistence'],cwd,'quota',()=>{},()=>undefined,()=>{},()=>{});
  const ask=(subtype:string)=>{const key=randomUUID();return w.ask('quota',{type:'control_request',request_id:key,request:{subtype,...(subtype==='initialize'?{hooks:null}:{})}},key)};
  const cancel=()=>w.close();signal?.addEventListener('abort',cancel,{once:true});

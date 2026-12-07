@@ -11,6 +11,7 @@ export interface Options {
     permission: Permission;
 }
 export interface Island {
+    preset?: string;
     character?: string; theme?: string;
     id: string;
     name: string;
@@ -123,6 +124,11 @@ export interface Api {
     stop(thread: string): Promise<void>;
     decide(thread: string, id: string, decision: Decision): Promise<void>;
     settings(value: Settings): Promise<void>;
+    copyAgentCommand(id:string):Promise<void>;
+    agentCatalog(): Promise<Record<string,import('./agents').AgentStatus>>;
+    revealEndpoint(id:string):Promise<void>;
+    endpoint(preset:string):Promise<{id:string;home:string}>;
+    agentLink(url:string):Promise<void>;
     detect(island: Island): Promise<string>;
     watch(fn: (update: Update) => void): () => void;
 }

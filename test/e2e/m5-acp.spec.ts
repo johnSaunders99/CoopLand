@@ -5,7 +5,8 @@ import { test, base, screens, type Desktop } from './desktop';
 async function setup(d: Desktop, mode = 'plain') {
     const root = fs.mkdtempSync(path.join(base, 'm5-acp-')), p = await d.open(root, mode, true);
     await p.locator('.prefs').click();
-    await p.getByRole('button', { name: '加入 Antigravity 島', exact: true }).click();
+    await p.getByRole('button',{name:/新增島/}).click();
+    await p.getByTestId('agent-antigravity').locator('.agent-add').click();
     await expect(p.getByText(/用你在 agy 登入的帳號/)).toBeVisible();
     await p.getByRole('button', { name: '偵測執行檔與版本' }).click();
     await expect(p.getByRole('status')).toContainText('fixture 1.0');

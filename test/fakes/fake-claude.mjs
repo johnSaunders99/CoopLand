@@ -16,6 +16,7 @@ const terminal = (stop, failed = false) => {
 };
 function play(prompt) {
     const opt=options(prompt,fallback);scenario=opt.mode;
+    if(scenario==='endpoint-auth'){send({type:'result',subtype:'error_during_execution',is_error:true,errors:['401 Authentication required'],usage:{input_tokens:1,output_tokens:0},total_cost_usd:1});return}
     const name = scenario==='preview'?'edit':scenario==='subagent'?'subagent':scenario==='ask'?'ask':scenario === 'approval' ? 'approvalWrite' : scenario === 'tool' ? 'approval' : 'plain', src = rows(scenario === 'interrupt' ? 'claude-app-interrupt-late' : 'claude-stream-' + name);
     interruptId = undefined;
     waitingForInterrupt = false;

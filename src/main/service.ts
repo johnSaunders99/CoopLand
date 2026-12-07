@@ -1,3 +1,4 @@
+import {isEndpoint} from '../shared/agents';
 import {concat} from '../shared/i18n';
 import { tr, fields,msg,errorValue } from '../shared/i18n';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ import type {InboxItem} from '../shared/types';
 import path from 'node:path';
 import type { Update, Snapshot, Thread, Island, Settings, Decision, Options } from '../shared/types';
 import { Activity } from '../shared/activity';
-import { Store, uuid, check, id, text, validIsland, validSettings, validOptions } from './store';
+import { Store, uuid, check, id, text, validIsland, prepareSettings, canonicalIsland, validOptions } from './store';
 import { Codex } from './providers/codex';
 import { Claude } from './providers/claude';
 import { Normalizer, category } from './providers/normalize';
@@ -143,7 +144,7 @@ export class Service {
             if(kind==='turn.started'){delete t.resumeHold;Object.assign(data,{effort:o.effort,kind:t.role??(t.assignment?'assignment':'chat'),task:t.task});this.monitor.box.close(i=>i.thread===key&&i.kind==='limit',auto==='resume'?'auto':'user')}
             if(kind==='message.done'&&data.role==='user'&&auto)data.auto=auto;
             if(kind==='turn.ended'&&data.status==='interrupted'&&r.budget){data.reason='budget';data.budget=r.budget}
-            if(kind==='turn.ended'&&data.status==='limit'){if(i.provider==='acp'){t.resumeHold={turn,reason:'unknown'};this.db.save()}this.hooks.quota?.(i.id,'turn-limit',{provider:i.provider})}
+            if(kind==='turn.ended'&&data.status==='limit'){if(isEndpoint(i)||i.provider==='acp'){t.resumeHold={turn,reason:'unknown'};this.db.save()}this.hooks.quota?.(i.id,'turn-limit',{provider:i.provider})}
             if(kind==='turn.ended'&&t.role==='coordinator'&&t.task&&this.tasks.task(t.task).coordinator?.planning)data.planning=true;
             const write = (k: typeof kind, d: typeof data) => this.notify({ event: this.db.add(key, turn, k, d) });
             if (kind !== 'activity') write(kind, data);
@@ -222,7 +223,7 @@ export class Service {
         input.answer(answers);
     }
     settings(s: Settings) {
-        validSettings(s);
+        s=prepareSettings(this.db.root,s);
         for (const prev of this.db.settings.islands) {
             const next = s.islands.find(i => i.id === prev.id);
             const threads = this.db.state.threads.filter(t => t.island === prev.id);
@@ -238,7 +239,7 @@ export class Service {
                 delete this.models[prev.id];
             }
         }
-        const previous=this.db.settings;this.db.configure(s);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
+        const previous=this.db.settings;this.db.configure(s);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.preset!==prev.preset||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
         this.changed();
     }
     sendContinuation(t:Thread,prompt:string,o:Options,auto?:'resume'){
@@ -255,10 +256,10 @@ export class Service {
     }
     relayDraft(id:string){return relayDraft(this,id)}
     relay(id:string,island:string,msg:string,o:Options){return relay(this,id,island,msg,o)}
-    resume(id:string,p:{auto?:boolean;now?:true}){const t=this.thread(id);check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===1&&this.limits.waiting(t));if(Object.hasOwn(p,'now')){check(p.now===true);this.limits.resume(t)}else{check(typeof p.auto==='boolean');check(this.island(t.island).provider!=='acp'||!p.auto,tr("thread.acpIslandsCanOnlyResumeManually"));t.autoResume=p.auto;const item=this.monitor.box.items.find(i=>i.thread===id&&i.kind==='limit'&&i.state==='open');if(item&&!t.resumeHold){Object.assign(item,fields('detail',this.limits.detail(t)));this.monitor.box.save()}this.db.save();this.pushIndex()}}
+    resume(id:string,p:{auto?:boolean;now?:true}){const t=this.thread(id);check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===1&&this.limits.waiting(t));if(Object.hasOwn(p,'now')){check(p.now===true);this.limits.resume(t)}else{check(typeof p.auto==='boolean');check((!isEndpoint(this.island(t.island))&&this.island(t.island).provider!=='acp')||!p.auto,tr("thread.acpIslandsCanOnlyResumeManually"));t.autoResume=p.auto;const item=this.monitor.box.items.find(i=>i.thread===id&&i.kind==='limit'&&i.state==='open');if(item&&!t.resumeHold){Object.assign(item,fields('detail',this.limits.detail(t)));this.monitor.box.save()}this.db.save();this.pushIndex()}}
     detect(i: Island) {
         validIsland(i);
-        return detect(i);
+        return detect(canonicalIsland(this.db.root,i));
     }
     close() {
         this.closing = true;if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();

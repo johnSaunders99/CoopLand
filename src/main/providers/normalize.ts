@@ -169,7 +169,7 @@ export class Normalizer {
             this.end(err?.codexErrorInfo === 'usageLimitExceeded' ? 'limit' : p.turn.status, err, c);
         }
     }
-    claude(m: any) {
+    claude(m: any, endpointAuth=false) {
         const e = m.event || {}, d = e.delta || {};
         const parent = typeof m.parent_tool_use_id === 'string' ? m.parent_tool_use_id : undefined;
         const owner = parent ? {parent} : {};
@@ -238,7 +238,7 @@ export class Normalizer {
             const cumulative = m.total_cost_usd;
             const cost = typeof cumulative === 'number' && this.costBase !== null
                 ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) : undefined;
-            this.end(stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed', failed ? (m.errors?.join(tr("provider.separator")) || m.result || msg("provider.providerReportedAFailure")) : undefined, this.limit ? 'limit' : category(m.errors), cost, stopped);
+            this.end(stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed', failed ? (endpointAuth ? msg('agents.checkKey') : m.errors?.join(tr("provider.separator")) || m.result || msg("provider.providerReportedAFailure")) : undefined, this.limit ? 'limit' : endpointAuth ? 'auth' : category(m.errors), cost, stopped);
         }
     }
 }
