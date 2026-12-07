@@ -31,13 +31,13 @@ export function FloatBar(){
             queue=[];
             void window.coop.snapshot().then(fresh=>{
                 if(n!==generation)return;
-                set(queue!.reduce(apply,fresh));queue=undefined;
+                set(queue!.reduce((s,u)=>apply(s,u,true),fresh));queue=undefined;
             }).catch(e=>{if(n===generation){queue=undefined;fail(String(e))}});
         };
         const off=window.coop.watch(u=>{
             if('float' in u){shown=u.float==='shown';reconcile();return}
             if(!active||document.hidden||'clock' in u||'navigate' in u)return;
-            if(queue)queue.push(u);else set(prev=>prev&&apply(prev,u));
+            if(queue)queue.push(u);else set(prev=>prev&&apply(prev,u,true));
         });
         document.addEventListener('visibilitychange',reconcile);
         return ()=>{generation++;off();document.removeEventListener('visibilitychange',reconcile)};

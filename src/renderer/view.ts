@@ -1,3 +1,4 @@
+import {withMarkers} from '../shared/log-memory';
 import {activityMessage} from '../shared/i18n/legacy';
 import { tr, say,language } from '../shared/i18n';
 import { plus, zero, type Counts, type Event } from '../shared/types';
@@ -21,7 +22,7 @@ export function view(events: Event[], now = Date.now()) {
         Object.assign(c.d, d);
         return c;
     };
-    for (const e of events) {
+    for (const e of withMarkers(events)) {
         const d = e.data, k = e.turnId + ':' + d.id;
         switch (e.kind) {
             case 'turn.started':

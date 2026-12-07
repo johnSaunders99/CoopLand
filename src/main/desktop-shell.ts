@@ -56,6 +56,7 @@ export class DesktopShell {
         if(this.win.isMinimized()) this.win.restore();
         this.win.show();
         this.win.focus();
+        if(target?.type==='thread'){const id=target.id;if(!this.s.db.state.threads.some(t=>t.id===id))target={type:'inbox'}}
         if(target && target.type!=='other') this.win.webContents.send('coop:update',{navigate:target});
     }
     private async requestQuit() {
@@ -67,6 +68,7 @@ export class DesktopShell {
         app.quit();
     }
     update() {
+        if(this.notices.pending.length)this.notices.pending=this.notices.pending.filter(i=>this.s.monitor.box.items.includes(i));
         const n = this.s.monitor.box.items.filter(i => i.state === 'open').length, m = this.s.active.size, d = this.s.db.settings.notify.dnd;
         if (d)
             this.notices.clear();

@@ -9,6 +9,8 @@ const policies = { read: ['read-only', 'on-request'], ask: ['workspace-write', '
     string
 ]>;
 export class Codex implements ProviderAdapter {
+    forget(id:string){this.loaded.delete(id);this.models.delete(id);for(const [remote,owner] of this.byRemote)if(owner===id)this.byRemote.delete(remote)}
+
     wire?: Wire;
     ready?: Promise<void>;
     private reading?:Promise<void>;initializing = false;

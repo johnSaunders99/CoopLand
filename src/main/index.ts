@@ -1,3 +1,4 @@
+import {floatSnapshot} from '../shared/log-memory';
 import {agentFor,allowedAgentLink} from '../shared/agents';
 import {probeCatalog} from './agent-catalog';
 import {createEndpoint,endpointFile} from './endpoints';
@@ -80,13 +81,14 @@ else {
                     }
                     const result = await dialog.showOpenDialog(win!, { title: tr("app.addProjectFolder"), properties: ['openDirectory'] });
                     return result.canceled ? null : svc.project(fs.realpathSync.native(result.filePaths[0]));
-                }], create: [2, svc.create.bind(svc)], rename: [2, svc.rename.bind(svc)], send: [3, (t:string,text:string,o:Options)=>{svc.send(t,text,o)}], stop: [1, svc.stop.bind(svc)], decide: [3, svc.decide.bind(svc)], settings: [1, svc.settings.bind(svc)], detect: [1, svc.detect.bind(svc)] } as const;
+                }], create: [2, svc.create.bind(svc)], archive:[2,svc.archive.bind(svc)],remove:[1,svc.remove.bind(svc)],rename: [2, svc.rename.bind(svc)], send: [3, (t:string,text:string,o:Options)=>{svc.send(t,text,o)}], stop: [1, svc.stop.bind(svc)], decide: [3, svc.decide.bind(svc)], settings: [1, svc.settings.bind(svc)], detect: [1, svc.detect.bind(svc)] } as const;
         for (const [name, [count, fn]] of Object.entries(actions))
             ipcMain.handle('coop:' + name, (event, ...args) => {
                 const frame = event.senderFrame;
                 const source=event.sender===win?.webContents?'main':event.sender===float?.window?.webContents?'float':'unknown';
                 check(frame&&allowedAction(source,frame.parent===null,frame.url,page,name),tr("app.unauthorizedSource"));
                 check(args.length === count);
+                if(source==='float'&&name==='snapshot')return floatSnapshot(svc.snapshot());
                 return (fn as Function)(...args);
             });
         await win.loadURL(page);desktop.notices.recovered(early);

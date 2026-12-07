@@ -5,7 +5,7 @@ import type { Service } from './service';
 import { Inbox, seen, type Entry } from './inbox';
 import { watch } from '../shared/watch';
 import { current, status, signature } from '../shared/tasks';
-import { kindLabels, type Event, type InboxItem, type Thread, type Target } from '../shared/types';
+import { removalPending,kindLabels, type Event, type InboxItem, type Thread, type Target } from '../shared/types';
 import { check, id } from './store';
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 export class Monitor {
@@ -18,7 +18,7 @@ export class Monitor {
     title(t:Thread){return this.titleFields(t).title}
     titleFields(t: Thread) { const task = this.s.db.state.tasks.find(x => x.id === t.task), a = task?.assignments.find(x => x.id === t.assignment); return fields('title',msg('inbox.threadTitle',{island:this.s.island(t.island).name,thread:task?concat(task.title,' ',a?.key||msg('inbox.coordinator')):t.titleMsg??(t.title||msg('thread.new'))})); }
     notificationTitle(i: InboxItem) {
-        if (!i.thread)
+        if (!i.thread||removalPending(this.s.db.state,i.thread))
             return localText(language(),i,'title');
         const t = this.s.thread(i.thread);
         if (t.task)
@@ -109,6 +109,7 @@ export class Monitor {
         }
         if(dirty)this.s.pushIndex();else this.s.pushClock(now);
     }
+    forget(thread:string,receipts:Set<string>){delete this.waits[thread];this.episodes.delete(thread);if(this.target.type==='thread'&&this.target.id===thread)this.target={type:'other'};this.box.forget(thread,receipts)}
     viewing(target:Target) {
         check(target&&typeof target==='object'&&!Array.isArray(target));
         if(target.type==='thread'||target.type==='task'){
@@ -128,7 +129,7 @@ export class Monitor {
             this.waits[t.id] = Date.now() + (q[t.options.effort] ?? q.high) * this.minute;
         }
         else
-            check(action === 'dismiss' && (['quota','budget','limit'].includes(i.kind)||['loop','done','failed','taskDone'].includes(i.kind)&&!i.attempt));
+            check(action === 'dismiss' && (['ledgerRecovery','quota','budget','limit'].includes(i.kind)||['loop','done','failed','taskDone'].includes(i.kind)&&!i.attempt));
         this.box.close(x => x === i, 'user');
         this.s.pushIndex();
     }

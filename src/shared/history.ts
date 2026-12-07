@@ -23,11 +23,11 @@ export type TurnRow = {
     cliCostUsd?: number;
 };
 const historyCache = new WeakMap<Snapshot['logs'][string], {
-    length: number;
+    seq: number;
     signature: string;
     rows: TurnRow[];
 }>();
-export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs'>) {
+export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs' | 'removedUsage'>) {
     const rows: TurnRow[] = [];
     for (const t of s.state.threads) {
         const logs = s.logs[t.id] ?? [], l = ledger(logs), map = new Map<string, TurnRow>(), i = s.settings.islands.find(i => i.id === t.island);
@@ -35,7 +35,7 @@ export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs'>) {
             continue;
         const signature = JSON.stringify([activeLang(), t.id, t.task, t.assignment, t.role, t.project, i.id, i.provider, t.options.effort]);
         const cached = historyCache.get(logs);
-        if (cached?.length === logs.length && cached.signature === signature) {
+        if (cached?.seq === (logs.at(-1)?.seq??0) && cached.signature === signature) {
             rows.push(...cached.rows);
             continue;
         }
@@ -58,9 +58,10 @@ export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs'>) {
                 r.endedAt = e.at;
             }
         }
-        historyCache.set(logs, { length: logs.length, signature, rows: [...map.values()] });
+        historyCache.set(logs, { seq: logs.at(-1)?.seq??0, signature, rows: [...map.values()] });
     }
-    return rows;
+    const live=new Set(rows.map(r=>r.thread+":"+r.turn));
+    return rows.concat((s.removedUsage??[]).filter(r=>!live.has(r.thread+":"+r.turn)));
 }
 const median = (xs: number[]) => {
     xs.sort((a, b) => a - b);

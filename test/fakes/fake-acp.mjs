@@ -3,6 +3,13 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { uid, rows, listen, send, scenario, remember, recall } from './tape.mjs';
 import { editFiles } from './task-turn.mjs';
+if(process.argv.includes('usage')&&process.argv.includes('--json')){
+    if(scenario==='usage-error'){console.error('Unsupported usage command');process.exit(1)}
+    const b=(id,window,remaining_fraction,reset_time)=>({id,window,remaining_fraction,reset_time});
+    const groups=[{name:'Gemini Models',buckets:[b('gemini-weekly','weekly',scenario==='usage-invalid'?1.5:.7921,'2026-12-13T04:16:04Z'),b('gemini-5h','5h',.9988,'2026-12-07T15:28:42Z')]},{name:'Claude and GPT models',buckets:[b('3p-weekly','weekly',0,'2026-12-08T09:19:18Z'),{...b('3p-5h','5h',1),disabled:true}]}];
+    const out=scenario==='usage-json'?'not json':scenario==='usage-large'?'x'.repeat(262145):JSON.stringify({command:{name:'usage',data:{groups}},response:'ignored',usage:{input_tokens:0}});
+    process.stdout.write(out,()=>process.exit(0));await new Promise(()=>{});
+}
 const fixture = k => rows('agy-acp-' + k).map(r => r.msg), plain = fixture('plain');
 const sessions = new Map(), permissions = new Map();
 let next = 0;

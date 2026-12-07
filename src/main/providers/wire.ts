@@ -26,7 +26,7 @@ export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
     return dirs.flatMap(d=>(process.platform==='win32'?(!preset&&i.provider==='claude'?['.exe']:['.exe','.cmd','.bat']):['']).map(ext=>path.join(d,name+ext))).find(file)||null;
 }
 // Ported from jiechi/server/providers/process.mjs: stopTree(), using only our live child.
-function stopTree(c: ChildProcessWithoutNullStreams) {
+export function stopTree(c: ChildProcessWithoutNullStreams) {
     if (!c.pid || c.exitCode !== null || c.signalCode !== null)
         return;
     if (process.platform === 'win32') {
@@ -46,7 +46,7 @@ function stopTree(c: ChildProcessWithoutNullStreams) {
         }
 }
 export const fake = () => process.env.COOPLAND_FAKE === '1';
-function command(i: Island, args: string[], fixtureScenario?:string) {
+export function command(i: Island, args: string[], fixtureScenario?:string) {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     if (i.provider === 'claude')

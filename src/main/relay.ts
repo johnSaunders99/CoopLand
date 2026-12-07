@@ -1,3 +1,4 @@
+import {withMarkers} from '../shared/log-memory';
 import {text as fieldText,language,concat,msg as makeMsg,fields} from '../shared/i18n';
 import { tr } from '../shared/i18n';
 import path from 'node:path';
@@ -19,7 +20,7 @@ export function summary(t: Thread, island: string, rows: Event[], goal: string[]
         exit?: number;
     }>(), open = new Map<string, string>(), users: string[] = [], answers = new Map<string, string>();
     let model = '', reason = tr("relay.userDecision"), at = rows.filter(e=>e.kind!=='restore'&&e.kind!=='checkpoint').at(-1)?.at;
-    for (const e of rows) {
+    for (const e of withMarkers(rows)) {
         const d = e.data, key = `${e.threadId}:${e.turnId}:${d.id}`;
         if (e.kind === 'turn.started') {
             open.clear();

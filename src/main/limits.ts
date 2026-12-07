@@ -1,3 +1,5 @@
+import {removalPending} from '../shared/types';
+import {readAgy} from './providers/agy-usage';
 import {isEndpoint} from '../shared/agents';
 import {legacyQuotaWindow} from '../shared/i18n/legacy';
 import {pauseMessage} from '../shared/quota';
@@ -21,17 +23,22 @@ export class Limits {
     private checking = false;
     private holds = new Set<string>();
     private abort = new AbortController();
-    close() { this.abort.abort(); }
-    held(id: string) { return this.holds.has(id) || blocked(this.values[id]); }
+    private startup?:NodeJS.Timeout;
+    close() { clearTimeout(this.startup);this.abort.abort(); }
+    afterTurn(id:string){if(Date.now()-(this.readAt.get(id)??0)>=600000)void this.refresh(id).catch(()=>{})}
+    held(id: string) { if(this.values[id]?.provider==='acp')return false;return this.holds.has(id) || blocked(this.values[id]); }
     constructor(private s: Service) {
+        if(s.db.settings.islands.some(i=>i.preset==='antigravity'))this.startup=setTimeout(()=>{for(const i of s.db.settings.islands)if(i.preset==='antigravity')void this.refresh(i.id).catch(()=>{})},30000);
         const f = this.file();
         this.values = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
         for(const q of Object.values(this.values)){
             q.windows.forEach(legacyQuotaWindow);
-            if(q.source==='codex-read'||q.source==='claude-usage')this.readAt.set(q.island,q.observedAt);
-            if(q.awaitingRead||blocked(q))this.holds.add(q.island);
+            if(s.db.settings.islands.some(i=>i.id===q.island&&i.preset==='antigravity')){q.allowed=null;delete q.awaitingRead}
+            if(q.source==='codex-read'||q.source==='claude-usage'||q.source==='agy-usage')this.readAt.set(q.island,q.observedAt);
+            if(q.provider!=='acp'&&(q.awaitingRead||blocked(q)))this.holds.add(q.island);
         }
     }
+    forgetTurns(turns:(string|undefined)[]){for(const turn of turns)if(turn)this.due.delete(turn)}
     isReading(id: string) { return this.reads.has(id); }
     forget(id: string) {
         this.readAt.delete(id);
@@ -48,7 +55,7 @@ export class Limits {
         const wasHeld = this.held(id), q = normalizeQuota(id, source, raw, this.values[id]);
         if (source === 'codex-read' || source === 'claude-usage')
             this.readAt.set(id, q.observedAt);
-        if (blocked(q))
+        if (q.provider!=='acp'&&blocked(q))
             this.holds.add(id);
         if ((source === 'codex-read' || source === 'claude-usage') && q.allowed === true)
             this.holds.delete(id);
@@ -78,11 +85,11 @@ export class Limits {
             if (i.kind !== 'quota' || !i.key.startsWith(`quota:${id}:`))
                 return false;
             const parts = i.key.split(':'), threshold = Number(parts.pop()), reset = parts.pop()!, w = q.windows.find(w => w.id === parts.slice(2).join(':'));
-            return i.quotaReset != null && i.quotaReset <= now || !!w && (String(cycle(w.resetsAt)) !== reset ? w.usedPct < threshold : threshold === 80 && w.usedPct >= 95);
+            return !!w?.inactive || i.quotaReset != null && i.quotaReset <= now || !!w && (String(cycle(w.resetsAt)) !== reset ? w.usedPct < threshold : threshold === 80 && w.usedPct >= 95);
         });
         if (this.s.db.settings.quota?.alerts)
             for (const w of q.windows) {
-                const n = level(w.usedPct);
+                if(w.inactive)continue;const n = level(w.usedPct);
                 if (n && (!w.resetsAt || w.resetsAt > now) && !(n === 80 && box.has(`quota:${id}:${w.id}:${cycle(w.resetsAt)}:95`)))
                     changed = box.add({ kind: 'quota', quotaReset: w.resetsAt, key: `quota:${id}:${w.id}:${cycle(w.resetsAt)}:${n}`, ...fields('title',makeMsg('limit.value1Value2QuotaValue3Used',{value1:this.s.island(id).name,value2:w.labelMsg??w.label,value3:Number(w.usedPct.toFixed(1))})),...fields('detail',w.resetsAt?makeMsg('limit.resetsValue1',{value1:makeMsg('format.date',{value:w.resetsAt})}):makeMsg('limit.unknownResetTime')) }) || changed;
             }
@@ -90,17 +97,19 @@ export class Limits {
     }
     refresh(id: string, force = false): Promise<Quota> {
         const i = this.s.island(id), pending = this.reads.get(id);
-        if (isEndpoint(i)||i.provider==='acp')return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
+        if (isEndpoint(i)||(i.provider==='acp'&&i.preset!=='antigravity'))return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
         if (pending)
             return pending;
         const old = this.values[id];
         if (!force && old && Date.now() - (this.readAt.get(id) ?? -Infinity) < 30000)
             return Promise.resolve(old);
         const run = async () => {
+            if(this.abort.signal.aborted)throw Error('Quota reader closed');
             const cwd = path.join(this.s.db.root, 'quota-cwd');
             fs.mkdirSync(cwd, { recursive: true });
             try {
-                if (i.provider === 'claude')
+                if(i.provider==='acp')this.update(id,'agy-usage',await readAgy(i,cwd,this.abort.signal));
+                else if (i.provider === 'claude')
                     await readClaude(i, cwd, this.s.hooks, this.abort.signal);
                 else {
                     let a = this.s.pool.get(id) as Codex | undefined;
@@ -114,7 +123,7 @@ export class Limits {
             catch (e) {
                 if (this.s.closing)
                     throw e;
-                const q = this.values[id] ?? { island: id, provider: i.provider, windows: [], allowed: null, observedAt: 0, source: i.provider === 'claude' ? 'claude-usage' : 'codex-read' };
+                const q = this.values[id] ?? { island: id, provider: i.provider, windows: [], allowed: null, observedAt: 0, source:i.provider==='acp'?'agy-usage': i.provider === 'claude' ? 'claude-usage' : 'codex-read' };
                 this.values[id] = { ...q, errorMsg:undefined,...fields('error',errorValue(e)) };
                 atomic(this.file(), this.values);
                 this.s.pushIndex();
@@ -169,7 +178,7 @@ export class Limits {
         this.s.pushIndex();
     }
     last(t:Thread){const rows=this.s.db.logs[t.id]??[];for(let i=rows.length-1;i>=0;i--)if(rows[i].kind==='turn.ended'||rows[i].kind==='turn.started')return rows[i]}
-    waiting(t: Thread) { return !t.relayTo && this.last(t)?.data.status === 'limit'; }
+    waiting(t: Thread) { return !removalPending(this.s.db.state,t.id) && !t.relayTo && this.last(t)?.data.status === 'limit'; }
     detail(t:Thread){if(isEndpoint(this.s.island(t.island))||this.s.island(t.island).provider==='acp')return makeMsg('limit.quotaUnconfirmedResumeManually');return concat(pauseMessage(this.values[t.island]),' · ',(t.autoResume??this.s.db.settings.quota?.autoResume)?makeMsg('limit.resumeAutomaticallyAtReset'):makeMsg('limit.autoResumeIsOff'))}
     resume(t: Thread, auto = false) {
         check(this.waiting(t) && !this.s.active.has(t.id), tr("limit.thisThreadIsNotPausedForQuota"));

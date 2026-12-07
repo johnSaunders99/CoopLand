@@ -29,6 +29,16 @@ export class Inbox {
             this.retired.add(i.key);
         this.items = this.items.filter(i => !this.retired.has(i.key));
     } atomic(this.file, { items: this.items, retired: [...this.retired] }); }
+    forget(thread:string,receipts:Set<string>){
+        this.items=this.items.filter(i=>{
+            if(i.thread!==thread&&!(i.receipt&&receipts.has(i.receipt)))return true;
+            // NoticeQueue may still hold this object during its two-second debounce.
+            if(i.state==='open')this.finish(i,'auto');
+            return false;
+        });
+        for(const k of this.retired)if(k.split(':').includes(thread)||k.startsWith('delivery:')&&receipts.has(k.slice(9)))this.retired.delete(k);
+        this.save();
+    }
     has(key:string){return this.retired.has(key)||this.items.some(i=>i.key===key)}
     add(e: Entry, viewed = false) {
         if (this.retired.has(e.key) || this.items.some(i => i.key === e.key))
@@ -81,7 +91,7 @@ export class NoticeQueue {
         this.clear();
         if (!list.length || this.focused() || this.prefs().dnd)
             return;
-        const i = list[0], group = list.length > 1, delivery=list.every(x=>x.kind==='delivery'), target: Target = group||delivery ? { type: 'inbox' } : i.thread ? { type: 'thread', id: i.thread } : i.task ? { type: 'task', id: i.task } : { type: 'inbox' };
+        const i = list[0], group = list.length > 1, delivery=list.every(x=>x.kind==='delivery'), target: Target = group||delivery||i.kind==='removal' ? { type: 'inbox' } : i.thread ? { type: 'thread', id: i.thread } : i.task ? { type: 'task', id: i.task } : { type: 'inbox' };
         this.emit({ title: t(this.lang(),'brand.prefix') + (delivery ? t(this.lang(),'flow.notice',{n:list.length}) : group ? tn(this.lang(),'attention',list.length) : t(this.lang(),kindLabels[i.kind])), body: (group ? list.slice(0, 2).map(this.titleOf).join(t(this.lang(),'punct.list')) : this.titleOf(i) + t(this.lang(),'punct.colon') + text(this.lang(),i,'detail')).slice(0, 100), keys: list.map(i => i.key), silent: !this.prefs().sound, target });
         for (const x of list)
             x.notifiedAt = Date.now();

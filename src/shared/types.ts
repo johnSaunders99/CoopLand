@@ -42,6 +42,7 @@ export interface Project {
     name: string;
 }
 export interface Thread {
+    archivedAt?:number;
     id: string;
     project: string;
     island: string;
@@ -55,6 +56,8 @@ export interface Thread {
     lastCostUsd?: number;
 }
 export interface State {
+    pendingRemoval?:string; // Old stores record the first outstanding deletion here.
+    morePendingRemovals?:string[];
     receipts?:import('./flow').Receipt[];
     projects: Project[];
     threads: Thread[];
@@ -66,6 +69,7 @@ export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, outp
 export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
 export type Kind = 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
 export interface Event {
+    folded?:number[]; foldedCount?:number;
     seq: number;
     at: number;
     threadId: string;
@@ -81,6 +85,7 @@ export interface AcpInfo {
     models: Snapshot['models'][string];
 }
 export interface Snapshot {
+    removedUsage?:import('./history').TurnRow[];
     islandFirstSeen?:Record<string,number>;
     acp?: Record<string,AcpInfo>;
     checkpointQueue?:string[]; checkpointRevision?:number;
@@ -119,6 +124,8 @@ export interface Api {
     snapshot(): Promise<Snapshot>;
     project(): Promise<string | null>;
     create(project: string, island: string): Promise<string>;
+    archive(thread:string,archived:boolean):Promise<void>;
+    remove(thread:string):Promise<void>;
     rename(thread: string, title: string): Promise<void>;
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;
@@ -147,7 +154,9 @@ export const estimate = (s: string) => {
 
 export type Target = {type:'thread'|'task';id:string}|{type:'inbox'|'other'};
 export interface Question {question:string;header:string;options:{label:string;description:string}[];multiSelect:boolean}
-export const kindLabels={delivery:"flow.delivery",quota:"settings.quotaAlerts",budget:"relay.overBudget",approval:"task.awaitingApproval",question:"chat.awaitingYourAnswer",stuck:"kind.possiblyStuck",loop:"kind.possibleLoop",failed:"relay.unexpectedExit",limit:"relay.quotaExhausted",done:"chat.done",review:"inbox.awaitingReview",missing:"inbox.missingDeliverables",interrupted:"kind.interrupted",draft:"kind.draftAwaitingApproval",taskDone:"kind.taskEnded"};
+export const removalPending=(s:State,id:string)=>s.pendingRemoval===id||s.morePendingRemovals?.includes(id)===true;
+export const pendingRemovals=(s:State)=>s.pendingRemoval?[s.pendingRemoval,...s.morePendingRemovals??[]]:[];
+export const kindLabels={removal:"polish.removalFailed",ledgerRecovery:"polish.ledgerDamaged",delivery:"flow.delivery",quota:"settings.quotaAlerts",budget:"relay.overBudget",approval:"task.awaitingApproval",question:"chat.awaitingYourAnswer",stuck:"kind.possiblyStuck",loop:"kind.possibleLoop",failed:"relay.unexpectedExit",limit:"relay.quotaExhausted",done:"chat.done",review:"inbox.awaitingReview",missing:"inbox.missingDeliverables",interrupted:"kind.interrupted",draft:"kind.draftAwaitingApproval",taskDone:"kind.taskEnded"};
 export interface InboxItem {receipt?:string;titleMsg?:import('./i18n').Msg;detailMsg?:import('./i18n').Msg;id:string;key:string;kind:keyof typeof kindLabels;at:number;thread?:string;turn?:string;request?:string;quotaReset?:number|null;budget?:import('./quota').Budget;task?:string;assignment?:string;attempt?:string;title:string;detail:string;state:'open'|'closed'|'expired';closedAt?:number;closedBy?:'user'|'auto';notifiedAt?:number}
 export const quietDefaults={low:2,medium:4,high:8,xhigh:12,max:20};
 export const notifyDefaults={sound:true,dnd:false,closeToTray:true,trayHintShown:false};

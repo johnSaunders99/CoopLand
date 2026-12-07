@@ -1,3 +1,4 @@
+import {withMarkers} from './log-memory';
 import {counted} from './i18n';
 import {say} from './i18n';
 import { tr, msg,concat,language,text,type Msg,fields } from './i18n';
@@ -18,6 +19,7 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
         start--;
     if (start < 0)
         return state('idle', msg("activity.idle"), 0);
+    if(!rows.slice(start).some(e=>e.kind==='turn.ended'&&e.turnId===rows[start].turnId)){rows=withMarkers(rows.slice(start),true);start=0}
     const first = rows[start], approvals = new Map<string, Event>(), questions = new Map<string, Event>();
     const tools = new Map<string, {
         type: string;

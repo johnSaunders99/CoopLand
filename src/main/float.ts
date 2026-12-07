@@ -99,7 +99,7 @@ export class FloatWindow {
     };
     update(u:Update){
         if('index' in u)this.sync();
-        if(this.window?.isVisible())this.window.webContents.send('coop:update',u);
+        if(this.window?.isVisible())this.window.webContents.send('coop:update','index' in u?{index:{...u.index,removedUsage:undefined}}:u);
     }
     hit(inside:boolean){
         const w=this.window;

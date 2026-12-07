@@ -35,7 +35,7 @@ export class Claude implements ProviderAdapter {
     config = '';
     timer?: NodeJS.Timeout;
     alive(){return this.wire?.checkAlive()??true}
-    constructor(private h: Hooks) { }
+    constructor(private h: Hooks, private closed:()=>void=()=>{}) { }
     async send(r: Run) {
         clearTimeout(this.timer);
         const id = r.thread.id;
@@ -54,7 +54,7 @@ export class Claude implements ProviderAdapter {
                     if (this.run?.thread.remote && !this.run.remoteTurn)
                         this.run.n.emit('error', { category: 'protocol', ...fields("message",msg("provider.providerExitedBeforeReconnectionCompleted")), willRetry: false, resume: true });
                     this.run?.n.end('failed', s, 'crash');
-                    this.run = undefined;
+                    this.run = undefined;this.wire=undefined;clearTimeout(this.timer);this.closed();
                 }
             });
             this.wire = w;
@@ -121,7 +121,7 @@ export class Claude implements ProviderAdapter {
             this.h.save();
         }
         r.n.claude(m,endpointAuth);
-        if (r.n.ended) {
+        if (r.n.ended && this.run===r) {
             this.run = undefined;
             this.timer = setTimeout(() => this.close(), r.island.idleMinutes * 60000);
         }
@@ -137,7 +137,7 @@ export class Claude implements ProviderAdapter {
         clearTimeout(this.timer);
         const w = this.wire;
         this.wire = undefined;
-        w?.close();
+        this.awaitingAck=undefined;w?.close();this.closed();
     }
 }
 

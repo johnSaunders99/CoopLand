@@ -554,5 +554,420 @@
     ]
    }
   ]
- }
+ },
+ "life": {
+  "anims": {
+   "poke": [
+    0,
+    1
+   ],
+   "walk": [
+    2,
+    3
+   ],
+   "tea": [
+    4,
+    5
+   ],
+   "stretch": [
+    6,
+    7
+   ],
+   "read": [
+    8,
+    9
+   ],
+   "highfive": [
+    10,
+    11
+   ],
+   "sad": [
+    12,
+    13
+   ],
+   "deliver": [
+    14,
+    15
+   ]
+  },
+  "sheets": {
+   "fable": {
+    "sheet": "characters/fable_life.png",
+    "meta": "characters/fable_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "opus": {
+    "sheet": "characters/opus_life.png",
+    "meta": "characters/opus_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "astra": {
+    "sheet": "characters/astra_life.png",
+    "meta": "characters/astra_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "sol": {
+    "sheet": "characters/sol_life.png",
+    "meta": "characters/sol_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "gemini": {
+    "sheet": "characters/gemini_life.png",
+    "meta": "characters/gemini_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "gemini_s": {
+    "sheet": "characters/gemini_s_life.png",
+    "meta": "characters/gemini_s_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   }
+  }
+ },
+ "rooms": [
+  {
+   "key": "claude",
+   "image": "rooms/claude.png",
+   "size": [
+    288,
+    195
+   ],
+   "defaultFor": "claude",
+   "door": [
+    28,
+    166
+   ],
+   "main": [
+    142,
+    118
+   ],
+   "subs": [
+    [
+     84,
+     140
+    ],
+    [
+     124,
+     146
+    ],
+    [
+     164,
+     146
+    ],
+    [
+     198,
+     142
+    ],
+    [
+     96,
+     174
+    ],
+    [
+     150,
+     176
+    ]
+   ],
+   "machines": [
+    [
+     62,
+     112
+    ],
+    [
+     92,
+     108
+    ],
+    [
+     214,
+     180
+    ],
+    [
+     244,
+     176
+    ]
+   ]
+  },
+  {
+   "key": "codex",
+   "image": "rooms/codex.png",
+   "size": [
+    288,
+    192
+   ],
+   "defaultFor": "codex",
+   "door": [
+    24,
+    168
+   ],
+   "main": [
+    150,
+    110
+   ],
+   "subs": [
+    [
+     100,
+     138
+    ],
+    [
+     140,
+     144
+    ],
+    [
+     180,
+     142
+    ],
+    [
+     92,
+     174
+    ],
+    [
+     136,
+     178
+    ],
+    [
+     180,
+     178
+    ]
+   ],
+   "machines": [
+    [
+     94,
+     106
+    ],
+    [
+     196,
+     104
+    ],
+    [
+     226,
+     178
+    ],
+    [
+     258,
+     176
+    ]
+   ]
+  },
+  {
+   "key": "antigravity",
+   "image": "rooms/antigravity.png",
+   "size": [
+    288,
+    191
+   ],
+   "defaultFor": "antigravity",
+   "door": [
+    26,
+    170
+   ],
+   "main": [
+    150,
+    108
+   ],
+   "subs": [
+    [
+     96,
+     136
+    ],
+    [
+     140,
+     144
+    ],
+    [
+     184,
+     144
+    ],
+    [
+     228,
+     150
+    ],
+    [
+     100,
+     176
+    ],
+    [
+     156,
+     178
+    ]
+   ],
+   "machines": [
+    [
+     56,
+     106
+    ],
+    [
+     226,
+     184
+    ],
+    [
+     258,
+     180
+    ],
+    [
+     200,
+     106
+    ]
+   ]
+  },
+  {
+   "key": "shared",
+   "image": "rooms/shared.png",
+   "size": [
+    288,
+    189
+   ],
+   "defaultFor": null,
+   "door": [
+    28,
+    164
+   ],
+   "main": [
+    150,
+    100
+   ],
+   "subs": [
+    [
+     96,
+     128
+    ],
+    [
+     140,
+     134
+    ],
+    [
+     184,
+     130
+    ],
+    [
+     110,
+     166
+    ],
+    [
+     156,
+     170
+    ],
+    [
+     202,
+     164
+    ]
+   ],
+   "machines": [
+    [
+     70,
+     100
+    ],
+    [
+     206,
+     98
+    ],
+    [
+     62,
+     178
+    ]
+   ]
+  }
+ ],
+ "machines": [
+  {
+   "key": "computer",
+   "frames": [
+    "machines/computer-0.png",
+    "machines/computer-1.png"
+   ],
+   "size": [
+    23,
+    31
+   ],
+   "anchor": [
+    11,
+    30
+   ]
+  },
+  {
+   "key": "engine",
+   "frames": [
+    "machines/engine-0.png",
+    "machines/engine-1.png"
+   ],
+   "size": [
+    29,
+    36
+   ],
+   "anchor": [
+    14,
+    35
+   ]
+  },
+  {
+   "key": "server",
+   "frames": [
+    "machines/server-0.png",
+    "machines/server-1.png"
+   ],
+   "size": [
+    24,
+    32
+   ],
+   "anchor": [
+    12,
+    31
+   ]
+  },
+  {
+   "key": "boiler",
+   "frames": [
+    "machines/boiler-0.png",
+    "machines/boiler-1.png"
+   ],
+   "size": [
+    32,
+    34
+   ],
+   "anchor": [
+    16,
+    33
+   ]
+  }
+ ],
+ "roomNote": "Rooms: draw at an integer scale with characters at the same scale. Points are feet positions in room pixels. Sort sprites by feet y. Characters enter and leave at door. Life sheets are a second atlas per character with the same cell and anchor."
 }

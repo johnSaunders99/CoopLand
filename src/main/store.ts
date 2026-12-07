@@ -1,3 +1,9 @@
+import {readRemovedLedger} from './removed-ledger';
+import {pendingRemovals,removalPending} from '../shared/types';
+import {appendLog} from '../shared/log-memory';
+import type {Thread} from '../shared/types';
+import {history,type TurnRow} from '../shared/history';
+import {removalFiles} from './thread-files';
 import {agentFor,isEndpoint} from '../shared/agents';
 import {characterKeys,themeKeys} from '../shared/island-art';
 import {migrateState} from '../shared/i18n/legacy';
@@ -57,6 +63,8 @@ import {retain,settle} from './receipts';
 export class Store {
     state: State;
     settings: Settings;
+    removedUsage:TurnRow[];
+    ledgerRecovery?:{file:string;blocked:boolean};
     logs: Record<string, Event[]> = {};
     constructor(public root: string, systemLanguages:()=>string[]=()=>[]) {
         for (const d of ['threads', 'raw'])
@@ -70,6 +78,7 @@ export class Store {
             return x;
         };
         this.state = read('state.json', () => ({ projects: [], threads: [], tasks: [], receipts: [] }));
+        const ledger=readRemovedLedger(root);this.removedUsage=ledger.rows;this.ledgerRecovery=ledger.warning;
         const detect=()=>pickLanguage(process.env.COOPLAND_FAKE==='1'&&process.env.COOPLAND_LANG?process.env.COOPLAND_LANG.split(','):systemLanguages());
         this.settings = read('settings.json', ()=>defaults(detect()));
         // No preset is inferred on migration: old islands keep their native account and launch behavior.
@@ -84,7 +93,9 @@ export class Store {
         const migrated=this.settings;
         this.settings=prepareSettings(root,migrated);setLanguage(this.settings.language);
         if(this.settings!==migrated || !Object.hasOwn(old,'float') || !Object.hasOwn(old,'language') || !Object.hasOwn(old,'islandView') || old.islands.some(i=>i.character===undefined||i.theme===undefined))atomic(path.join(root,'settings.json'),this.settings);
-        check(only(this.state,['projects','threads','tasks','receipts']));
+        check(only(this.state,['projects','threads','tasks','receipts','pendingRemoval','morePendingRemovals']));
+        check(this.state.morePendingRemovals===undefined||this.state.pendingRemoval&&Array.isArray(this.state.morePendingRemovals));
+        if(this.state.pendingRemoval!==undefined)check(id(this.state.pendingRemoval)&&pendingRemovals(this.state).every(k=>id(k)&&this.state.threads.some(t=>t.id===k&&!t.task)));
         const missingReceipts=!Object.hasOwn(this.state,'receipts');
         if(missingReceipts)this.state.receipts=[];
         check(Array.isArray(this.state.receipts)&&this.state.receipts.every(r=>only(r,['id','kind','thread','task','source','turn','fingerprint','chars','state','createdAt','updatedAt','resendOf'])&&id(r.id)&&id(r.thread)&&['report','relay'].includes(r.kind)&&['queued','sending','accepted','failed','notSent','uncertain','resent','dismissed'].includes(r.state)));
@@ -93,7 +104,7 @@ export class Store {
         const kept=retain(this.state.receipts,new Set(this.state.threads.map(t=>t.id)));const pruned=kept.length!==this.state.receipts.length;this.state.receipts=kept;
         if(migrateState(this.state)||missingReceipts||recovered||pruned)this.save();
         for (const t of this.state.threads) {
-            check(id(t.id));
+            check(id(t.id));if(removalPending(this.state,t.id))continue;
             const f = this.file('threads', t.id);
             const data = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
             const lines = data.split('\n');
@@ -108,7 +119,7 @@ export class Store {
                         unreadable++;
                         continue;
                     }
-                    logs.push(event);
+                    appendLog(logs,event);
                 }
                 catch { unreadable++; }
             }
@@ -131,6 +142,7 @@ export class Store {
                 continue;
             const f = path.join(dir, name);
             try {
+                if(!fs.lstatSync(f).isFile()||removalPending(this.state,name.slice(0,-6)))continue;
                 if (this.settings.rawDays === 0 || fs.statSync(f).mtimeMs < cutoff) {
                     fs.unlinkSync(f);
                     continue;
@@ -159,6 +171,20 @@ export class Store {
         check(id(key));
         return path.join(this.root, dir, key + '.jsonl');
     }
+    purgeThread(t:Thread){
+        const unlink=removalFiles(this.root,t);
+        if(!removalPending(this.state,t.id)){
+            check(!this.ledgerRecovery?.blocked,tr('polish.ledgerLocked',{file:'ledger-removed.json'}));
+            const rows=history({state:{...this.state,threads:[t]},logs:this.logs,settings:this.settings});
+            const saved=new Map(this.removedUsage.map(r=>[r.thread+':'+r.turn,r]));
+            for(const row of rows)saved.set(row.thread+':'+row.turn,row);
+            const next=[...saved.values()];atomic(path.join(this.root,'ledger-removed.json'),next);this.removedUsage=next;
+            if(this.state.pendingRemoval)(this.state.morePendingRemovals??=[]).push(t.id);else this.state.pendingRemoval=t.id;
+            this.save();
+        }
+        // Keep the event log last: a failed unlink can be retried without losing the accounting source.
+        unlink();
+    }
     originalPrompt(thread:string,turn?:string):string|undefined {
         if(!turn)return;
         try{for(const line of fs.readFileSync(this.file('threads',thread),'utf8').split('\n')){
@@ -183,11 +209,11 @@ export class Store {
         const rows = this.logs[threadId] ??= [];
         const e = { seq: (rows.at(-1)?.seq ?? 0) + 1, at: Date.now(), threadId, turnId, kind, data };
         fs.appendFileSync(this.file('threads', threadId), JSON.stringify(e) + '\n');
-        rows.push(e);
+        appendLog(rows,e);
         return e;
     }
     raw(key: string, dir: string, msg: unknown) {
-        if (!this.settings.rawDays)
+        if (!this.settings.rawDays || !this.state.threads.some(t=>t.id===key))
             return;
         fs.appendFileSync(this.file('raw', key), JSON.stringify({ t: Date.now(), dir, msg }, (k, v) => /^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k) ? tr("store.redacted") : v) + '\n');
     }

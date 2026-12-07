@@ -1,9 +1,10 @@
+import {threadTitle} from '../shared/i18n/legacy';
 import {useT} from './language';
 import { tr, text,language } from '../shared/i18n';
 import {ledger} from '../shared/ledger';
 import {resumeNow,handoff,budgetContinue} from './quota';
 import React, { useState, useEffect } from 'react';
-import { kindLabels, type InboxItem, type Snapshot, type Target, type Question } from '../shared/types';
+import { removalPending,kindLabels, type InboxItem, type Snapshot, type Target, type Question } from '../shared/types';
 import {ChangesPreview,ReceiptControls} from './flow';
 type Act = (f: () => Promise<unknown>) => Promise<void>;
 const selection = <T,>(values: Record<string, T>, key: string, fallback: T): T => Object.hasOwn(values, key) ? values[key] : fallback;
@@ -45,7 +46,7 @@ export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, pre
         O({ ...other, [q.question]: '' }); }}>{on && <span aria-hidden="true">✓ </span>}{o.label}</button>; })}</div><label>{tr("inbox.other")}<input maxLength={2000} value={selection(other, q.question, '')} onChange={e => { O({ ...other, [q.question]: e.target.value }); if (!q.multiSelect)
         C({ ...choices, [q.question]: [] }); }}/></label></fieldset>)}<div className="actions"><button className="primary" disabled={busy || Object.values(answers).some(a => !a || a.length > 2000)} onClick={() => submit(() => window.coop.answer(i.thread!, i.request!, answers))}>{tr("inbox.send")}</button><button disabled={busy} onClick={() => submit(() => window.coop.answer(i.thread!, i.request!, null))}>{tr("inbox.skip")}</button>{onOpenThread && <button onClick={onOpenThread}>{tr("inbox.openThread")}</button>}</div></div>;
 }
-const groups = () => ([[tr("inbox.yourDecision"), 'approval', 'question', 'draft', 'review', 'missing', 'budget','delivery'], [tr("inbox.potentialIssues"), 'stuck', 'loop', 'failed', 'limit', 'interrupted','quota'], [tr("inbox.completed"), 'done', 'taskDone']]);
+const groups = () => ([[tr("inbox.yourDecision"), 'approval', 'question', 'draft', 'review', 'missing', 'budget','delivery'], [tr("inbox.potentialIssues"), 'stuck', 'loop', 'failed', 'limit', 'interrupted','quota','removal','ledgerRecovery'], [tr("inbox.completed"), 'done', 'taskDone']]);
 export function InboxPage({ s, act, go, focus, now }: {
     s: Snapshot;
     act: Act;
@@ -59,12 +60,13 @@ export function InboxPage({ s, act, go, focus, now }: {
     const row = (i: InboxItem) => {
         const age = Math.max(0, Math.floor((now - i.at) / 60000)), live = i.state === 'open';
         const th=s.state.threads.find(t=>t.id===i.thread),busy=!!th&&ledger(s.logs[th.id]).busy;
-        const openThread = i.thread ? () => go({type: 'thread', id: i.thread!}) : undefined;
+        const pending=!!i.thread&&removalPending(s.state,i.thread);
+        const openThread = i.thread&&!pending ? () => go({type: 'thread', id: i.thread!}) : undefined;
         return <article className="panel inboxrow" data-kind={i.kind} data-state={i.state} key={i.id} id={'inbox-' + i.id}>
             <small>{i.state === 'expired' ? tr("inbox.expired") : !live ? tr("inbox.closed") : ''}{groups()[0].includes(i.kind) ? '◇' : groups()[1].includes(i.kind) ? '△' : '✓'} {tr(kindLabels[i.kind])}{tr('punct.dot')}{age ? tr("inbox.ageMinAgo", {age: age}) : tr("inbox.justNow")}</small>
-            <h3>{text(language(),i,'title')}</h3>{i.kind==='approval'?<ApprovalContent i={i} s={s}/>:<p>{text(language(),i,'detail')}</p>}
+            <h3>{text(language(),i,'title')}</h3>{i.kind==='removal'&&th&&<strong>{threadTitle(s.settings.language,s.state,th)}</strong>}{i.kind==='approval'?<ApprovalContent i={i} s={s}/>:<p>{text(language(),i,'detail')}</p>}
             {!live ? <small>{tr("inbox.closedBy")}{i.closedBy === 'user' ? tr("inbox.user") : tr("inbox.automatic")}</small>
-                : i.kind === 'question' ? <RequestForm i={i} s={s} act={act} onOpenThread={openThread}/>
+                : pending ? null : i.kind === 'question' ? <RequestForm i={i} s={s} act={act} onOpenThread={openThread}/>
                 : <>{i.kind === 'approval' && <RequestForm previewShown i={i} s={s} act={act}/>}
                     <div className="actions">
                         {i.kind==='delivery'&&<ReceiptControls value={s.state.receipts?.find(r=>r.id===i.receipt)} island={s.settings.islands.find(is=>is.id===th?.island)?.name??''} act={act}/>}
@@ -73,7 +75,7 @@ export function InboxPage({ s, act, go, focus, now }: {
                         {i.task && <button onClick={() => go({type:'task', id:i.task!})}>{tr("inbox.openTask")}</button>}
                         {['stuck', 'loop'].includes(i.kind) && <button onClick={() => act(() => window.coop.stop(i.thread!))}>{tr("inbox.stop")}</button>}
                         {i.kind === 'stuck' && <button onClick={() => act(() => window.coop.inbox(i.id, 'wait'))}>{tr("inbox.keepWaiting")}</button>}
-                        {(['quota','budget','limit'].includes(i.kind)||!i.attempt && ['done', 'failed','taskDone', 'loop'].includes(i.kind)) && <button onClick={() => act(() => window.coop.inbox(i.id, 'dismiss'))}>{tr("inbox.dismiss")}</button>}
+                        {(['ledgerRecovery','quota','budget','limit'].includes(i.kind)||!i.attempt && ['done', 'failed','taskDone', 'loop'].includes(i.kind)) && <button onClick={() => act(() => window.coop.inbox(i.id, 'dismiss'))}>{tr("inbox.dismiss")}</button>}
                     </div></>}
         </article>;
     };

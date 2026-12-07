@@ -57,6 +57,7 @@ export class Checkpoints {
         target: string;
         plan: Plan;
     }>();
+    forget(thread:string){for(const [k,p] of this.plans)if(p.thread===thread)this.plans.delete(k)}
     pending() { return [...this.queue.keys()]; }
     private busy(p: string) { return [...this.s.active.values()].some(r => r.thread.project === p); }
     private idle(p: string) {

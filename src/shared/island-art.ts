@@ -9,7 +9,7 @@ export const themeKeys = terrains.map(t => t.key);
 export const dock = manifest.islands.find(t => t.key === manifest.dock)!;
 export const providerKind = (i: Island) => i.provider === 'acp' && (i.preset ? i.preset==='antigravity' : i.args[0] === 'acp') ? 'antigravity' : i.provider;
 export function quotaPercent(i: Island, q?: Quota) {
-    return providerKind(i) === 'antigravity' ? 0 : Math.max(0, ...(q?.windows ?? []).map(w => w.usedPct));
+    return providerKind(i) === 'antigravity'&&i.preset!=='antigravity' ? 0 : Math.max(0, ...(q?.windows ?? []).filter(w=>!w.inactive).map(w => w.usedPct));
 }
 export const quotaBand = (pct: number):'red'|'yellow'|'normal' => pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : 'normal';
 export type Band = ReturnType<typeof quotaBand>;

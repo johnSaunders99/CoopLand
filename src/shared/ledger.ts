@@ -15,7 +15,7 @@ export function combine(xs: Values[]): Values {
                 out[k] = (out[k] ?? 0) + x[k]!;
     return out;
 }
-const cache = new WeakMap<Event[], ReturnType<typeof read>>();
+const cache = new WeakMap<Event[], {seq:number;value:ReturnType<typeof read>}>();
 function read(rows: Event[]) {
     const turns = new Map<string, Values>(), missing = new Set<string>(), points: {
         at: number;
@@ -29,7 +29,9 @@ function read(rows: Event[]) {
         turn: string;
         out: number;
     }[] = [];
+    let length=rows.length;
     for (const e of rows) {
+        length+=e.foldedCount??0;
         const d = e.data, k = e.turnId!;
         if (['turn.started', 'turn.ended', 'approval.requested', 'approval.resolved'].includes(e.kind))
             changes.push(e);
@@ -83,13 +85,16 @@ function read(rows: Event[]) {
                 points.push({ at: e.at, delta });
         }
     }
-    return { lang:activeLang(),length:rows.length,total: combine([...turns.values()]), turns, missing: missing.size, points, ctx, live, estimated, activity, changedAt, ticks, changes, writes, busy };
+    return { lang:activeLang(),length,total: combine([...turns.values()]), turns, missing: missing.size, points, ctx, live, estimated, activity, changedAt, ticks, changes, writes, busy };
 }
 const empty: Event[] = [];
-export function ledger(rows = empty) { let x = cache.get(rows); if (!x || x.lang!==activeLang() || x.length!==rows.length) {
-    x = read(rows);
-    cache.set(rows, x);
-} return x; }
+export function ledger(rows = empty) {
+    const seq=rows.at(-1)?.seq??0;let cached=cache.get(rows);
+    if(!cached||cached.seq!==seq||cached.value.lang!==activeLang()){
+        cached={seq,value:read(rows)};cache.set(rows,cached);
+    }
+    return cached.value;
+}
 export function rate(l: ReturnType<typeof ledger>, now: number) {
     const base = new Map<string, number>(), end = new Map<string, number>();
     for (const e of l.ticks) {

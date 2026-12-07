@@ -2,6 +2,7 @@ import {compact,date,duration} from './i18n/format';
 import { tr, concat, language, msg, say, fields, type Msg, t } from './i18n';
 import type { Provider } from './types';
 export interface QuotaWindow {
+    inactive?:true;
     id: string;
     label: string;labelMsg?:Msg;
     usedPct: number;
@@ -13,7 +14,7 @@ export interface Quota {
     windows: QuotaWindow[];
     allowed: boolean | null;
     observedAt: number;
-    source: 'codex-read' | 'codex-updated' | 'claude-event' | 'claude-usage' | 'turn-limit';
+    source: 'codex-read' | 'codex-updated' | 'claude-event' | 'claude-usage' | 'agy-usage' | 'turn-limit';
     plan?: string;
     resetCredits?: number;
     error?: string; errorMsg?:import('./i18n').Msg;
@@ -23,9 +24,19 @@ export interface Quota {
 const labels: Record<string,string> = { five_hour: "quota.5Hours", seven_day: "quota.weekly" };
 const sec = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n * 1000 : null;
 export function normalizeQuota(island: string, source: Quota['source'], v: any, prev?: Quota, observedAt = Date.now()): Quota {
+    if(source==='agy-usage'){
+        const windows=new Map<string,QuotaWindow>();
+        for(const g of Array.isArray(v)?v:[]){if(typeof g?.name!=='string'||!Array.isArray(g.buckets))continue;
+            for(const b of g.buckets){if(typeof b?.id!=='string'||!/^[a-z0-9-]{1,64}$/.test(b.id)||!['weekly','5h'].includes(b.window)||!Number.isFinite(b.remaining_fraction)||b.remaining_fraction<0||b.remaining_fraction>1||(b.disabled!==undefined&&typeof b.disabled!=='boolean'))continue;
+                let resetsAt:number|null=null;if(b.reset_time!==undefined){if(typeof b.reset_time!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(b.reset_time)||!Number.isFinite(resetsAt=Date.parse(b.reset_time)))continue}
+                windows.set(b.id,{id:b.id,...fields('label',concat(g.name.slice(0,64),msg('polish.groupDot'),msg(b.window==='weekly'?'quota.weekly':'quota.5Hours'))),usedPct:Math.round((1-b.remaining_fraction)*1000)/10,resetsAt,...(b.disabled?{inactive:true as const}:{})});
+            }
+        }
+        return {island,provider:'acp',source,allowed:null,observedAt,windows:[...windows.values()]};
+    }
     const provider = source === 'turn-limit' ? prev?.provider ?? v.provider : source.startsWith('codex') ? 'codex' : 'claude';
     if (source === 'turn-limit')
-        return { ...prev, island, provider, windows: prev?.windows ?? [], source, observedAt, allowed: false };
+        return { ...prev, island, provider, windows: prev?.windows ?? [], source, observedAt, allowed: prev?.source==='agy-usage'?null:false };
     const updated = source === 'codex-updated', w = new Map<string, QuotaWindow>(updated ? prev?.windows.map(x => [x.id, x]) : []);
     const q: Quota = { ...(updated ? prev : {}), island, provider, observedAt, source, allowed: null, windows: [] };
     delete q.error;delete q.errorMsg;
@@ -85,9 +96,9 @@ export function normalizeQuota(island: string, source: Quota['source'], v: any, 
     q.windows = [...w.values()];
     return q;
 }
-export const resetAt = (q?: Quota) => Math.max(0, q?.rejectedReset ?? 0, ...(q?.windows ?? []).filter(w => w.usedPct >= 100).map(w => w.resetsAt ?? 0)) || null;
+export const resetAt = (q?: Quota) => Math.max(0, q?.rejectedReset ?? 0, ...(q?.windows ?? []).filter(w => !w.inactive && w.usedPct >= 100).map(w => w.resetsAt ?? 0)) || null;
 export const blocked = (q?: Quota) => q?.allowed === false;
-export const confirmNeeded = (q: Quota | undefined, effort: string) => blocked(q) || (['xhigh', 'max'].includes(effort) && !!q?.windows.some(w => w.usedPct >= 80));
+export const confirmNeeded = (q: Quota | undefined, effort: string) => blocked(q) || (['xhigh', 'max'].includes(effort) && !!q?.windows.some(w => !w.inactive && w.usedPct >= 80));
 export const stamp = (n: number) => date(language(),n, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 export function countdown(at: number, now = Date.now()) {return duration(language(),at-now);
 }
@@ -97,7 +108,7 @@ export function observedAge(at: number, now = Date.now()) {
     return m < 1 ? tr("inbox.justNow") : m < 60 ? tr("quota.mMinAgo", {m: m}) : m < 1440 ? tr("quota.value1HAgo", {value1: Math.floor(m / 60)}) : tr("quota.value1DAgo", {value1: Math.floor(m / 1440)});
 }
 export const quotaSource: Record<Quota['source'], string> = {
-    'codex-read': "quota.manualRead", 'claude-usage': "quota.manualRead", 'codex-updated': "quota.updatedDuringTurn", 'claude-event': "quota.updatedDuringTurn", 'turn-limit': "quota.quotaHit"
+    'agy-usage':'quota.manualRead','codex-read': "quota.manualRead", 'claude-usage': "quota.manualRead", 'codex-updated': "quota.updatedDuringTurn", 'claude-event': "quota.updatedDuringTurn", 'turn-limit': "quota.quotaHit"
 };
 export function pauseMessage(q?: Quota, now = Date.now()) {
     const at = resetAt(q);

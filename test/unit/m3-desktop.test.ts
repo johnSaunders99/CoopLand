@@ -17,7 +17,7 @@ vi.mock('electron', async () => {
 vi.mock('../../src/main/providers/wire', () => ({fake: () => false}));
 function fixture() {
     const win = Object.assign(new EventEmitter(), {setTitle:vi.fn(),setOverlayIcon:vi.fn(), hide:vi.fn(), show:vi.fn(), focus:vi.fn(), flashFrame:vi.fn(), isMinimized:() => false, webContents:{send:vi.fn()}});
-    const service = { db:{settings:{float:{enabled:false,when:'hidden'},islands:[],language:'zh-TW',notify:{closeToTray:true, trayHintShown:true}}}, active:new Map(),
+    const service = { db:{state:{threads:[{id:'thread-2'}]},settings:{float:{enabled:false,when:'hidden'},islands:[],language:'zh-TW',notify:{closeToTray:true, trayHintShown:true}}}, active:new Map(),
         monitor:{minute:60000, box:{items:[], save:vi.fn()}, notificationTitle:() => '測試'}, pushIndex:vi.fn() };
     return {win, service, desktop:new DesktopShell(service as unknown as Service, win as unknown as BrowserWindow, () => false)};
 }

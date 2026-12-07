@@ -5,6 +5,13 @@ let burn;
 import {options,finish,editFiles} from './task-turn.mjs';
 let scenario;
 import { uid, send, scenario as fallback, rows, listen, Tape, remember, recall } from './tape.mjs';
+// Opt-in, isolated process census for the desktop lifecycle test. No production IPC.
+const traceRoot=process.env.COOPLAND_DATA, trace=traceRoot&&join(traceRoot,'fixture-claude-starts.jsonl');
+if(trace&&fs.existsSync(trace)&&!process.argv.includes('--no-session-persistence')){
+    const prior=fs.readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(s=>JSON.parse(s).pid);
+    const alive=prior.filter(pid=>{try{process.kill(pid,0);return true}catch{return false}}).length+1;
+    fs.appendFileSync(trace,JSON.stringify({pid:process.pid,alive,args:process.argv.includes('--resume')?['--resume',process.argv[process.argv.indexOf('--resume')+1]]:[]})+'\n');
+}
 const session = process.argv.includes('--resume') ? process.argv[process.argv.indexOf('--resume') + 1] : uid();
 const saved = recall('claude', session);
 let tape, approval, interruptId, waitingForInterrupt = false, calls = saved?.calls ?? 0, cost = saved?.cost ?? 0;

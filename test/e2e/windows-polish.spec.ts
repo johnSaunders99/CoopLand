@@ -1,0 +1,55 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {expect,type Page} from '@playwright/test';
+import {test,base,screens} from './desktop';
+import {t} from '../../src/shared/i18n';
+const root=()=>fs.mkdtempSync(path.join(base,'polish-'));
+const finish=(p:Page,id:string,n=1)=>expect.poll(()=>p.evaluate(async({id,n})=>{const r=(await window.coop.snapshot()).logs[id]??[];return r.filter(e=>e.kind==='turn.ended'&&e.data.status==='completed').length===n},{id,n})).toBe(true);
+async function addAgy(p:Page){return p.evaluate(async()=>{const cfg=(await window.coop.snapshot()).settings,id=crypto.randomUUID();cfg.islands.push({...cfg.islands[0],id,name:'Antigravity',provider:'acp',preset:'antigravity',args:['acp']});await window.coop.settings(cfg);return id})}
+for(const lang of ['zh-TW','de'] as const)test('chat navigation, management and quota · '+lang,async({desktop})=>{
+    const dir=root(),p=await desktop.open(dir,'plain',true,{language:lang});const text=(key:string)=>t(lang,key);
+    await expect(p.locator('.archive-list')).toHaveCount(0);await p.locator('main .primary').click();await p.evaluate(async()=>{const s=(await window.coop.snapshot()).settings;s.checkpoints.enabled=false;await window.coop.settings(s)});
+    await p.getByTestId('sidebar-new-chat').click();const id=await p.evaluate(async()=>(await window.coop.snapshot()).state.threads[0].id);
+    await p.evaluate(async id=>{const th=(await window.coop.snapshot()).state.threads.find(t=>t.id===id)!;await window.coop.send(id,'Navigation fixture',th.options)},id);await finish(p,id);
+    const chat=p.getByTestId('open-chat');for(const link of [p.getByTestId('open-islands'),p.getByTestId('open-stats'),p.locator('.quota-nav button').first(),p.locator('.inboxlink')]){await link.click();await chat.click();await expect(chat).toHaveAttribute('aria-pressed','true');await expect(p.locator('main h1')).toContainText('Navigation fixture')}
+    await p.locator('.project').click();await p.locator('.project').click();const toggle=p.locator('.project-row [aria-expanded]');await expect(toggle).toHaveAttribute('aria-expanded','true');await toggle.click();await expect(p.getByTestId('sidebar-new-chat')).toHaveCount(0);await toggle.click();
+    const row=p.locator('nav .thread').filter({hasText:'Navigation fixture'});await row.click({button:'right'});await expect(p.getByRole('menuitem').first()).toBeFocused();await p.screenshot({path:path.join(screens,`17-menu-${lang}.png`)});await p.keyboard.press('Escape');await expect(row).toBeFocused();await row.press('Shift+F10');await p.keyboard.press('Enter');const input=p.getByLabel(text('chat.threadName'));await input.fill('Archive fixture');await input.press('Enter');
+    const renamed=p.locator('nav .thread').filter({hasText:'Archive fixture'});await renamed.press('Shift+F10');await p.keyboard.press('ArrowDown');await p.keyboard.press('Enter');await expect(renamed).toBeHidden();await p.locator('.archive-list summary').click();await expect(renamed).toBeVisible();await p.screenshot({path:path.join(screens,`17-archive-${lang}.png`)});
+    await renamed.click();await p.getByRole('button',{name:text('polish.menu'),exact:true}).click();await p.getByRole('menuitem',{name:text('polish.unarchive')}).click();await expect(p.locator('.archive-list')).toHaveCount(0);
+    await p.getByTestId('open-stats').click();const totals=await p.locator('.stats-total').innerText();await chat.click();await renamed.click({button:'right'});await p.getByRole('menuitem',{name:text('polish.delete')}).click();const dialog=p.getByRole('dialog');await expect(dialog.getByRole('button',{name:text('tray.cancel')})).toBeFocused();await checkModal(p);await p.screenshot({path:path.join(screens,`17-delete-${lang}.png`)});await dialog.getByRole('button',{name:text('polish.confirmDelete'),exact:true}).click();await expect(renamed).toHaveCount(0);await expect(p.locator('main h1')).toHaveText(text('chat.conversationWorkspace'));for(const d of ['threads','raw'])expect(fs.existsSync(path.join(dir,d,id+'.jsonl'))).toBe(false);
+    await p.getByTestId('open-stats').click();await expect(p.locator('.stats-total')).toHaveText(totals,{useInnerText:true});
+    await p.locator('.prefs').click();await p.getByTestId('remove-island').click();await p.getByRole('button',{name:text('settings.saveSettings'),exact:true}).click();await expect.poll(()=>p.evaluate(async()=>(await window.coop.snapshot()).settings.islands.length)).toBe(1);await expect(chat).toBeVisible();
+    await addAgy(p);await p.locator('.quota-nav button').first().click();const panel=p.locator('article.panel').filter({has:p.getByRole('heading',{name:'Antigravity',exact:true})});await panel.getByRole('button',{name:text('ledger.refresh')}).click();await expect(panel.locator('.quota-line')).toHaveCount(4);await expect(panel).toContainText(text('polish.inactive'));await panel.scrollIntoViewIfNeeded();await p.screenshot({path:path.join(screens,`17-quota-${lang}.png`)});
+});
+test('Antigravity reports the usage subcommand error',async({desktop})=>{const p=await desktop.open(root(),'usage-error');await addAgy(p);await p.locator('.quota-nav button').first().click();const panel=p.locator('article.panel').filter({has:p.getByRole('heading',{name:'Antigravity',exact:true})});await panel.getByRole('button').click();await expect(panel.getByRole('alert')).toContainText('Unsupported usage command');await expect(panel.getByRole('alert')).toContainText('需要較新的 agy')});
+test('protected running and task rows explain disabled deletion',async({desktop})=>{
+    const p=await desktop.open(root(),'approval');await p.locator('.addProject').click();await p.getByTestId('sidebar-new-chat').click();const id=await p.evaluate(async()=>{const s=await window.coop.snapshot(),t=s.state.threads[0];s.settings.checkpoints.enabled=false;await window.coop.settings(s.settings);await window.coop.send(t.id,'Pending fixture',t.options);return t.id});
+    const row=p.locator('nav .thread').first();await row.press('Shift+F10');await expect(p.getByRole('menuitem').last()).toBeDisabled();await expect(p.getByRole('menu')).toContainText(t('zh-TW','polish.busy'));await row.page().keyboard.press('Escape');await p.evaluate(id=>window.coop.stop(id),id);
+    await p.evaluate(async()=>{const s=await window.coop.snapshot(),task=await window.coop.task({op:'create',project:s.state.projects[0].id,title:'Task fixture',goal:'test'}) as string;await window.coop.task({op:'draft',task,assignments:[{key:'A',title:'Task thread',brief:'fixture',island:s.settings.islands[1].id,effort:'high',permission:'ask',deliverables:[],writeScope:[],dependsOn:[],gate:'auto'}]});await window.coop.task({op:'approve',task})});const group=p.locator('.tasknav details').first();await group.locator('summary').click();await group.getByRole('button').first().click({button:'right'});await expect(p.getByRole('menu')).toContainText(t('zh-TW','polish.task'));await expect(p.getByRole('menuitem').last()).toBeDisabled();
+});
+test('four Claude conversations share at most two idle children and resume the first',async({desktop})=>{
+    const dir=root(),trace=path.join(dir,'fixture-claude-starts.jsonl');fs.writeFileSync(trace,'');const p=await desktop.open(dir,'plain');const ids=await p.evaluate(async()=>{const api=window.coop,project=(await api.project())!,s=(await api.snapshot()).settings;s.checkpoints.enabled=false;await api.settings(s);const i=s.islands.find(i=>i.provider==='claude')!,ids:string[]=[];for(let n=0;n<4;n++)ids.push(await api.create(project,i.id));return ids});
+    const sequence=[...ids,ids[0]];for(const [step,id] of sequence.entries()){await p.evaluate(async id=>{const api=window.coop,t=(await api.snapshot()).state.threads.find(t=>t.id===id)!;await api.send(id,'fixture',t.options)},id);await finish(p,id,step===4?2:1)}
+    const starts=fs.readFileSync(trace,'utf8').trim().split('\n').map(x=>JSON.parse(x));expect(starts).toHaveLength(5);expect(starts.at(-1).args).toEqual(['--resume',await p.evaluate(async id=>(await window.coop.snapshot()).state.threads.find(t=>t.id===id)!.remote,ids[0])]);expect(Math.max(...starts.map(s=>s.alive))).toBeLessThanOrEqual(3);
+    await desktop.close();await expect.poll(()=>starts.filter(s=>{try{process.kill(s.pid,0);return true}catch{return false}}).length).toBe(0);
+});
+
+async function checkModal(p:Page){
+    const geometry=await p.evaluate(()=>{
+        const dialog=document.querySelector('[role=dialog]')!.getBoundingClientRect(),scrim=document.querySelector('.thread-scrim');
+        const side=document.querySelector('aside')!,w=innerWidth,h=innerHeight;
+        const blocked=[[1,1],[w-2,1],[1,h-2],[w-2,h-2],[side.clientWidth/2,h/2]].every(([x,y])=>document.elementFromPoint(x,y)===scrim);
+        side.querySelector('button')!.focus();
+        return {blocked,focus:!!document.activeElement?.closest('[role=dialog]'),dx:Math.abs(dialog.left+dialog.width/2-w/2),dy:Math.abs(dialog.top+dialog.height/2-h/2)};
+    });
+    expect(geometry.blocked).toBe(true);expect(geometry.focus).toBe(true);expect(geometry.dx).toBeLessThanOrEqual(2);expect(geometry.dy).toBeLessThanOrEqual(2);
+}
+test('startup isolates an unfinished deletion and allows a retry from its menu',async({desktop})=>{
+    const dir=root();let p=await desktop.open(dir,'plain',true);await p.locator('.addProject').click();await p.getByTestId('sidebar-new-chat').click();
+    const th=await p.evaluate(async()=>(await window.coop.snapshot()).state.threads[0]);await desktop.close();
+    const file=path.join(dir,'state.json'),state=JSON.parse(fs.readFileSync(file,'utf8'));state.pendingRemoval=th.id;fs.writeFileSync(file,JSON.stringify(state));
+    const refs=path.join(dir,'shadow',th.project+'.git','refs','coopland',th.id),locked=path.join(refs,'unexpected');fs.mkdirSync(locked,{recursive:true});
+    p=await desktop.open(dir,'plain',true);const row=p.locator('.thread.pending-removal');await expect(row).toContainText(t('zh-TW','polish.removalPending'));await expect(p.locator('main h1')).toHaveText(t('zh-TW','chat.conversationWorkspace'));
+    await p.locator('.inboxlink').click();await expect(p.locator('[data-kind=removal]')).toContainText('REMOVAL_FAILED');await p.screenshot({path:path.join(screens,'17-pending-zh-TW.png')});
+    fs.rmdirSync(locked);await row.click();await expect(p.getByRole('menuitem')).toHaveCount(1);await p.getByRole('menuitem').click();await checkModal(p);await p.getByRole('dialog').getByRole('button',{name:t('zh-TW','polish.confirmDelete'),exact:true}).click();await expect(row).toHaveCount(0);await expect(p.locator('[data-kind=removal]')).toHaveCount(0);
+});

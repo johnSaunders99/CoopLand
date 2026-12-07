@@ -27,6 +27,8 @@ const field = (s: Session, k: string) => s.options.find(o => o.category === k);
 export function optionId(options: any[], d: Decision) { const o = options.find(x => x.kind === ({ allow: 'allow_once', deny: 'reject_once', session: 'allow_always' })[d]); if (!o)
     throw new MessageError(msg("provider.noMatchingApprovalOption")); return o.optionId; }
 export class Acp implements ProviderAdapter {
+    forget(id:string){for(const [sid,owner] of this.owners)if(owner===id){this.sessions.delete(sid);this.owners.delete(sid)}}
+
     wire?: Wire;
     private ready?: Promise<any>;
     private caps: any;

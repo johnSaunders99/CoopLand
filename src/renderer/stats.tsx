@@ -34,7 +34,7 @@ export const StatsPage=React.memo(function StatsPage({s,openLedger,day}:{s:Snaps
     ]),[s.state.threads,s.settings.islands]);
     const priceKey=useMemo(()=>JSON.stringify(s.settings.prices??[]),[s.settings.prices]);
     const inboxKey=useMemo(()=>JSON.stringify(s.inbox.map(i=>[i.kind,i.thread,i.at])),[s.inbox]);
-    const rows=useMemo(()=>history(s),[s.logs,membership,lang]);
+    const rows=useMemo(()=>history(s),[s.logs,s.removedUsage,membership,lang]);
     const a=useMemo(()=>stats(rows,s.settings.prices??[],s.inbox,s.state.threads,s.settings.islands.map(i=>i.id),{days,project,lang,now:Date.now()}),
         [rows,priceKey,inboxKey,days,project,lang,day]);
     const f=useMemo(()=>({

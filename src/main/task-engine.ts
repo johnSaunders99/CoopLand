@@ -1,3 +1,4 @@
+import {withMarkers} from '../shared/log-memory';
 import {countText} from '../shared/i18n';
 import {budgetMessage} from '../shared/quota';
 import {statusLabel} from '../shared/tasks';
@@ -308,9 +309,9 @@ export class TaskEngine {
 }
 import type { Event } from '../shared/types';
 function lastReply(rows: Event[]) { return replies(rows).at(-1) || ''; }
-function replies(rows: Event[]) {
+export function replies(rows: Event[]) {
     const messages = new Map<string, string>();
-    for (const e of rows)
+    for (const e of withMarkers(rows))
         if (!e.data.parent && e.data.role === 'assistant' && ['message.done', 'message.delta'].includes(e.kind)) {
             const k = e.turnId + ':' + e.data.id;
             messages.set(k, (e.kind === 'message.done' ? '' : messages.get(k) || '') + e.data.text);

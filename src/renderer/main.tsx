@@ -1,3 +1,4 @@
+import {ThreadMenu,type Anchor} from './thread-menu';
 import {StatsPage} from './stats';
 import type {Card} from './view';
 import {FloatBar} from './islands/FloatBar';
@@ -19,7 +20,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {flushSync} from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
-import { efforts, keys, categories, type Api, type Snapshot, type Update, type Options, type Island, type Counts } from '../shared/types';
+import { removalPending,efforts, keys, categories, type Api, type Snapshot, type Update, type Options, type Island, type Counts } from '../shared/types';
 import {threadWatch} from '../shared/watch';
 import {RequestForm,InboxPage} from './inbox';
 import type {Target} from '../shared/types';
@@ -54,7 +55,8 @@ function ToolCard({card:c,lang,thread}:{thread:string;card:Card;lang:Snapshot['s
     return <details key={c.key} className="tool"><summary>{localText(lang,d,'title') || tr("chat.toolOutput")}</summary>{d.fullPaths?.length > 0 && <><small>{tr("chat.fullPath")}</small>{d.fullPaths.map((p:string,i:number)=><div key={i}><code>{p}</code><Reveal thread={thread} path={p}/></div>)}</>}<ChangesPreview value={d.preview} thread={thread}/>{d.rawCommand && <><small>{tr("chat.originalCommand")}</small><pre>{d.rawCommand}</pre></>}{c.children?.map(child=>child.kind==='tool'?<ToolCard key={child.key} card={child} lang={lang} thread={thread}/>:<p className="child-message" key={child.key}>{child.d.text}</p>)}{d.type==='agent'&&c.children?.length?<details><summary>{tr('chat.toolOutput')}</summary><pre>{d.output || tr("chat.noOutputYet")}</pre></details>:<pre>{d.output || tr("chat.noOutputYet")}</pre>}{d.exitCode != null && <small>{tr("chat.exitCode")} {d.exitCode}</small>}</details>
 }
 function App() {
-    const [s, set] = useState<Snapshot | null>(null), [pid, P] = useState(''), [tid, T] = useState(''), [island, I] = useState(''), [settings, S] = useState(false), [error, err] = useState(''), [drafts, setDrafts] = useState<Record<string, string>>({}), [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }), [now, clock] = useState(Date.now), [rename, R] = useState(false);
+    const [s, set] = useState<Snapshot | null>(null), [pid, P] = useState(''), [tid, T] = useState(''), [island, I] = useState(''), [settings, S] = useState(false), [error, err] = useState(''), [drafts, setDrafts] = useState<Record<string, string>>({}), [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }), [now, clock] = useState(Date.now), [rename, R] = useState('');
+    const [menu,M]=useState<Anchor|null>(null),lastChat=useRef('');
     const firstSeen=useRef(new Map<string,number>());
     useMemo(()=>{for(const i of s?.settings.islands??[])if(!firstSeen.current.has(i.id))firstSeen.current.set(i.id,s?.islandFirstSeen?.[i.id]??Date.now())},[s?.settings.islands]);
     if(s)setLanguage(s.settings.language);
@@ -69,9 +71,9 @@ function App() {
         const queue: Update[] = [];
         const off = api.watch(u => {if('navigate' in u)N(u.navigate);else if('clock' in u)clock(u.clock);else if(ready){if('index' in u)clock(Date.now());set(s=>s?apply(s,u):s)}else queue.push(u)});
         api.snapshot().then(s => {
-            set(queue.reduce(apply, s));
+            s=queue.reduce((s,u)=>apply(s,u),s);set(s);
             ready = true;
-            const t = s.state.threads[0];
+            const t = s.state.threads.find(x=>!x.archivedAt&&!removalPending(s.state,x.id));
             if(t?.task){Q(t.task);T('')}else T(t?.id || '');
             P(t?.project || s.state.projects[0]?.id || '');
             I(t?.island || s.settings.islands[0].id);
@@ -79,22 +81,24 @@ function App() {
         return off;
     }, []);
     useEffect(()=>{if(taskId==='islands'&&!settings)return;const h=setInterval(()=>clock(Date.now()),2000);return()=>clearInterval(h)},[taskId,settings]);
-    const t = s?.state.threads.find(x => x.id === tid), project = s?.state.projects.find(x => x.id === (t?.project || pid)), isl = s?.settings.islands.find(x => x.id === (t?.island || island)), rows = s?.logs[tid] || empty, v = useMemo(() => view(rows, now), [rows, now,s?.settings.language]);
-    useEffect(()=>{if(!nav||!s)return;S(false);if(nav.type==='inbox'){Q('inbox');T('')}else if(nav.type==='thread'){const th=s.state.threads.find(x=>x.id===nav.id);if(th){Q('');P(th.project);I(th.island);T(th.id)}}else if(nav.type==='task'){const task=s.state.tasks.find(x=>x.id===nav.id);if(task){Q(task.id);P(task.project);T('')}}N(undefined)},[nav,s]);
-    const ready=!!s;useEffect(()=>{if(ready)api.viewing(settings||taskId==='quota'||taskId==='islands'||taskId==='stats'?{type:'other'}:taskId==='inbox'?{type:'inbox'}:taskId&&taskId!=='new'?{type:'task',id:taskId}:tid?{type:'thread',id:tid}:{type:'other'}).catch(e=>err(String(e)))},[ready,settings,taskId,tid]);
-    const draftKey = tid || 'new:' + pid + ':' + island;
+    const t = s?.state.threads.find(x => x.id === tid&&!removalPending(s.state,tid)), project = s?.state.projects.find(x => x.id === (t?.project || pid)), isl = s?.settings.islands.find(x => x.id === (t?.island || island))??s?.settings.islands[0], rows = t?s!.logs[tid] || empty:empty, v = useMemo(() => view(rows, now), [rows, now,s?.settings.language]);
+    useEffect(()=>{if(!nav||!s)return;S(false);if(nav.type==='inbox'){Q('inbox');T('')}else if(nav.type==='thread'){const th=s.state.threads.find(x=>x.id===nav.id);if(th&&!removalPending(s.state,th.id)){Q('');P(th.project);I(th.island);T(th.id)}}else if(nav.type==='task'){const task=s.state.tasks.find(x=>x.id===nav.id);if(task){Q(task.id);P(task.project);T('')}}N(undefined)},[nav,s]);
+    const ready=!!s;useEffect(()=>{if(ready)api.viewing(settings||taskId==='quota'||taskId==='islands'||taskId==='stats'?{type:'other'}:taskId==='inbox'?{type:'inbox'}:taskId&&taskId!=='new'?{type:'task',id:taskId}:tid&&t?{type:'thread',id:tid}:{type:'other'}).catch(e=>err(String(e)))},[ready,settings,taskId,tid,t?.id]);
+    useEffect(()=>{if(tid&&t&&!settings&&!taskId)lastChat.current=tid},[tid,t,settings,taskId]);
+    useEffect(()=>{if(s&&tid&&!t){T('');setDrafts(prev=>{const next={...prev};delete next[tid];return next})}},[s,tid,t]);
+    const draftKey = tid || 'new:' + pid + ':' + (isl?.id??island);
     const draft = drafts[draftKey] || '';
     // Typing can arrive after a created thread's id is queued but before React re-renders; write to the newest key.
     const keyRef = useRef(draftKey);
     keyRef.current = draftKey;
     useEffect(() => {
-        R(false);
+        R(prev=>prev===tid?prev:'');
         follow.current = true;
         if (t)
             O(t.options);
         else if (isl)
             O({ model: isl.model, effort: isl.effort, permission: 'ask' });
-    }, [tid, island]);
+    }, [tid, isl?.id]);
     useEffect(() => { if (follow.current)
         bottom.current?.scrollIntoView({ block: 'end' }); }, [rows.length, tid, settings]);
     const act = async (f: () => Promise<any>) => {
@@ -116,12 +120,12 @@ function App() {
         }
     });
     const creating = useRef<{key: string; result: Promise<string>} | null>(null);
-    const start = async (key = island) => {
-        if (!project) return;
-        const provisional = 'new:' + project.id + ':' + key;
+    const start = async (key = isl?.id??island, dest=project) => {
+        if (!dest) return;
+        const provisional = 'new:' + dest.id + ':' + key;
         if (creating.current?.key === provisional) return creating.current.result;
-        P(project.id); I(key); Q(''); T(''); S(false);
-        const result = api.create(project.id, key).then(id => {
+        P(dest.id); I(key); Q(''); T(''); S(false);
+        const result = api.create(dest.id, key).then(id => {
             setDrafts(prev => {
                 if (!(provisional in prev) || prev[id]) return prev;
                 const next = { ...prev, [id]: prev[provisional] };
@@ -172,6 +176,10 @@ function App() {
         }
         I(key);
     };
+    const openThread=(x:NonNullable<typeof t>)=>{P(x.project);T(x.id);I(x.island);S(false);Q('')};
+    const launchMenu=(id:string,el:HTMLElement,x?:number,y?:number)=>{const r=el.getBoundingClientRect();M({id,el,x:x??r.left,y:y??r.bottom})};
+    const actions=(id:string)=>({'aria-haspopup':'menu' as const,onContextMenu:(e:React.MouseEvent<HTMLButtonElement>)=>{e.preventDefault();launchMenu(id,e.currentTarget,e.clientX,e.clientY)},onKeyDown:(e:React.KeyboardEvent<HTMLButtonElement>)=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();launchMenu(id,e.currentTarget)}}});
+    const subject=s.state.threads.find(x=>x.id===menu?.id);
     return <LanguageContext.Provider value={s.settings.language}><div className="app">
     <aside>
     <div className="brand"><Mark /><div><strong>{tr("provider.coopland")}</strong><small>COOPLAND</small></div></div>
@@ -179,17 +187,17 @@ function App() {
     <div className="cap">{tr("chat.workspace")} <span>{tr('chat.local')}</span></div>
     <button className="addProject" onClick={add}>{tr("chat.addProject")}</button>
     <nav>
-        {s.state.projects.map(p => <div key={p.id}>
-        <button className="project" aria-expanded={!folded[p.id]} onClick={() => {
-                fold(prev=>({...prev,[p.id]:p.id===pid&&!prev[p.id]}));
+        {s.state.projects.map(p => {const archived=s.state.threads.filter(x=>x.project===p.id&&x.archivedAt&&!removalPending(s.state,x.id));return <div key={p.id}>
+        <div className="project-row"><button aria-expanded={!folded[p.id]} aria-label={tr(folded[p.id]?'polish.expand':'polish.collapse')} onClick={()=>fold(prev=>({...prev,[p.id]:!prev[p.id]}))}>{folded[p.id]?'▸':'▾'}</button><button className="project" onClick={() => {
                 Q('');P(p.id);
                 T('');
                 S(false);
-            }}>{tr('project.icon')}{p.name}</button>
-            {!folded[p.id]&&<div className="tasknav"><button onClick={()=>{P(p.id);T('');S(false);Q('new')}}>{tr("chat.newTask")}</button>{s.state.tasks.filter(q=>q.project===p.id).map(q=><div key={q.id}><button onClick={()=>{P(p.id);T('');S(false);Q(q.id)}}>{countText('chat.taskProgress',q.assignments.length,{title:q.title,done:q.assignments.filter(done).length})}</button><details><summary>{tr("chat.taskThreads")}</summary>{s.state.threads.filter(x=>x.task===q.id).map(x=><button key={x.id} onClick={()=>{P(p.id);T(x.id);I(x.island);Q('');S(false)}}>{threadTitle(s.settings.language,s.state,x)}<small> ● {threadWatch(s,x,now).label}</small></button>)}</details></div>)}</div>}
-            {!folded[p.id] && s.state.threads.filter(x => !x.task&&x.project === p.id).map(x => {
+            }}>{tr('project.icon')}{p.name}</button></div>
+            {!folded[p.id]&&<div className="tasknav"><button aria-label={tr("chat.newThread")+tr("punct.dot")+p.name} data-testid="sidebar-new-chat" onClick={()=>act(()=>start(isl.id,p))}>{tr("chat.newThread")}</button><button onClick={()=>{P(p.id);T('');S(false);Q('new')}}>{tr("chat.newTask")}</button>{s.state.tasks.filter(q=>q.project===p.id).map(q=><div key={q.id}><button onClick={()=>{P(p.id);T('');S(false);Q(q.id)}}>{countText('chat.taskProgress',q.assignments.length,{title:q.title,done:q.assignments.filter(done).length})}</button><details><summary>{tr("chat.taskThreads")}</summary>{s.state.threads.filter(x=>x.task===q.id).map(x=><button key={x.id} {...actions(x.id)} onClick={()=>{P(p.id);T(x.id);I(x.island);Q('');S(false)}}>{threadTitle(s.settings.language,s.state,x)}<small> ● {threadWatch(s,x,now).label}</small></button>)}</details></div>)}</div>}
+            {!folded[p.id] && s.state.threads.filter(x => (!x.archivedAt||removalPending(s.state,x.id))&&!x.task&&x.project === p.id).map(x => {
                 const i = s.settings.islands.find(i => i.id === x.island), {label:activity,state} = threadWatch(s,x,now);
-                return <button key={x.id} className={'thread ' + (x.id === tid && !settings ? 'selected' : '')} onClick={() => {
+                if(removalPending(s.state,x.id))return <button key={x.id} className="thread pending-removal" {...actions(x.id)} onClick={e=>launchMenu(x.id,e.currentTarget)}><span>{threadTitle(s.settings.language,s.state,x)}<small>{tr('polish.removalPending')}</small></span></button>;
+                return <button key={x.id} {...actions(x.id)} className={'thread ' + (x.id === tid && !settings ? 'selected' : '')} onClick={() => {
                         Q('');P(p.id);
                         T(x.id);
                         I(x.island);
@@ -199,9 +207,10 @@ function App() {
                 <span>{threadTitle(s.settings.language,s.state,x)}<small><i className={['failed','stuck','loop','limit'].includes(state)?'failed':['approval','question'].includes(state)?'waiting':''}>●</i> {i?.name} · {activity}</small></span>
                 </button>;
             })}
-        </div>)}
+            {!folded[p.id]&&archived.length>0&&<details className="archive-list"><summary>{tr('polish.archived',{n:archived.length})}</summary>{archived.map(x=><button key={x.id} className="thread" {...actions(x.id)} onClick={()=>openThread(x)}>{threadTitle(s.settings.language,s.state,x)}</button>)}</details>}
+        </div>})}
     </nav>
-    <div className="workspace-pages"><button className="islands-nav" data-testid="open-islands" aria-pressed={!settings&&taskId==='islands'} onClick={()=>{S(false);T('');Q('islands')}}>{tr('arch.title')}</button><button data-testid="open-stats" aria-pressed={!settings&&taskId==='stats'} onClick={()=>{S(false);T('');Q('stats')}}>{tr('stats.title')}</button></div>
+    <div className="workspace-pages"><button data-testid="open-chat" aria-pressed={!settings&&!taskId} onClick={()=>{const x=s.state.threads.find(x=>x.id===lastChat.current&&!removalPending(s.state,x.id));if(x)openThread(x);else{P(project?.id??s.state.projects[0]?.id??'');T('');Q('');S(false)}}}>{tr('polish.chat')}</button><button className="islands-nav" data-testid="open-islands" aria-pressed={!settings&&taskId==='islands'} onClick={()=>{S(false);T('');Q('islands')}}>{tr('arch.title')}</button><button data-testid="open-stats" aria-pressed={!settings&&taskId==='stats'} onClick={()=>{S(false);T('');Q('stats')}}>{tr('stats.title')}</button></div>
     <QuotaNav s={s} open={()=>{S(false);Q('quota')}}/>
     <button className="prefs" onClick={() => S(!settings)}>{tr("chat.islandSettings")}</button>
     </aside>
@@ -210,18 +219,18 @@ function App() {
         {settings ? <SettingsPane snapshot={s} initial={s.settings} api={api} done={() => S(false)}/> : taskId==='islands'?<IslandsPage s={s} go={N} watch={api.watch} firstSeen={firstSeen.current}/>:taskId==='stats'?<StatsPage s={s} day={new Date(now).setHours(0,0,0,0)} openLedger={openLedger}/>:taskId==='quota'?<UsagePage s={s}/>:taskId==='inbox'?<InboxPage s={s} act={act} go={N} focus={focus} now={now}/>:taskId==='new'?<NewTask project={pid} s={s} select={Q} act={act}/>:s.state.tasks.some(q=>q.id===taskId)?<TaskPage answer={id=>{F(id);N({type:'inbox'})}} key={taskId} t={s.state.tasks.find(q=>q.id===taskId)!} s={s} now={now} act={act} leave={()=>Q('')} open={(id,turn)=>{T(id);I(s.state.threads.find(th=>th.id===id)!.island);Q('');J(turn||'')}}/>:<><header>
         <div className="eyebrow">{tr("chat.workspace334")} {project?.name || tr("chat.projectOverview")}</div>
         <div className="heading">
-            {rename && t ? <form onSubmit={e => {
+            {t && rename===t.id ? <form onSubmit={e => {
                     e.preventDefault();
                     const title = String(new FormData(e.currentTarget).get('title'));
                     void act(async () => {
                         await api.rename(t.id, title);
-                        R(false);
+                        R('');
                     });
                 }}>
             <input autoFocus name="title" aria-label={tr("chat.threadName")} maxLength={100} defaultValue={threadTitle(s.settings.language,s.state,t)}/>
             <button>{tr("chat.save")}</button>
-            </form> : <h1>{t?threadTitle(s.settings.language,s.state,t):tr("chat.conversationWorkspace")}{t && <button className="subtle" aria-label={tr("chat.rename")} onClick={() => R(true)}>✎</button>}</h1>}
-        <div className="heading-actions">{t&&!t.role&&!v.busy&&!t.relayTo&&<button onClick={()=>act(()=>handoff(s,t,id=>N({type:'thread',id})))}>{tr("chat.relayToAnotherIsland")}</button>}
+            </form> : <h1>{t?threadTitle(s.settings.language,s.state,t):tr("chat.conversationWorkspace")}{t && <button className="subtle" aria-label={tr("chat.rename")} onClick={() => R(t.id)}>✎</button>}</h1>}
+        <div className="heading-actions">{t&&<button aria-haspopup="menu" aria-label={tr('polish.menu')} onClick={e=>launchMenu(t.id,e.currentTarget)}>⋯</button>}{t&&!t.role&&!v.busy&&!t.relayTo&&<button onClick={()=>act(()=>handoff(s,t,id=>N({type:'thread',id})))}>{tr("chat.relayToAnotherIsland")}</button>}
         {project && <button onClick={() => act(() => start(isl.id))}>{tr("chat.newThread")}</button>}</div>
         </div>
         {project && <div className="path">{badge(isl)} {isl.name}{tr('punct.dot')}{project.path}</div>}
@@ -249,8 +258,8 @@ function App() {
             <Mark large/>
             <small className="eyebrow">{tr("chat.cooplandThreadHarbor")}</small>
             <h2>{project ? tr("chat.startYourFirstTurn") : tr("chat.startWithAProject")}</h2>
-            <p>{project ? tr("chat.chooseAnIslandAndEnterAMessage") : tr("chat.chooseALocalFolderToShareOne")}</p>
-            {!project && <button className="primary" onClick={add}>{tr("chat.selectProjectFolder")}</button>}
+            <p>{project ? tr("chat.chooseAnIslandAndEnterAMessage") : tr('polish.empty')}</p>
+            {!project && <button className="primary" onClick={add}>{tr('polish.addProject')}</button>}
             </div> : v.cards.map(c => {
                 const d = c.d;
                 if (c.kind === 'message')
@@ -308,6 +317,7 @@ function App() {
             </div>
             </footer>}</>}
     </main>
+    {menu&&subject&&<ThreadMenu key={subject.id} anchor={menu} t={subject} title={threadTitle(s.settings.language,s.state,subject)} s={s} close={()=>M(null)} rename={()=>{M(null);openThread(subject);R(subject.id)}} archive={()=>act(async()=>{await api.archive(subject.id,!subject.archivedAt);M(null)})} remove={()=>act(async()=>{M(null);await api.remove(subject.id);if(lastChat.current===subject.id)lastChat.current='';setDrafts(prev=>{const v={...prev};delete v[subject.id];return v});if(tid===subject.id){T('');P(subject.project);Q('');S(false)}})}/>}
     </div></LanguageContext.Provider>;
 }
 const floating=location.hash==='#float';

@@ -22,6 +22,8 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     useEffect(()=>{api.shortcut('status').then(link).catch(e=>msg(String(e)))},[]);
     useEffect(()=>set(prev=>({...prev,notify:{...prev.notify,dnd:initial.notify.dnd,trayHintShown:initial.notify.trayHintShown}})),[initial.notify.dnd,initial.notify.trayHintShown]);
     const shortcutAction=(a:'create'|'remove'|'test')=>api.shortcut(a).then(v=>{link(v);msg(a==='test'?(s.notify.dnd?tr("settings.doNotDisturbIsOnNoTest"):tr("settings.testNotificationRequested")):tr("settings.shortcutStatusUpdated"))}).catch(e=>msg(String(e)));
+    const remaining=snapshot.state.threads.filter(th=>th.island===i.id).length;
+    const removalReason=remaining?tr('polish.islandCount',{n:remaining}):snapshot.state.tasks.some(task=>task.coordinator?.island===i.id||task.assignments.some(a=>a.island===i.id))?tr('thread.aTaskIsUsingThisIsland'):s.islands.length===1?tr('polish.lastIsland'):'';
     const edit = (v: Partial<Island>) => set({ ...s, islands: s.islands.map(x => x === i ? { ...i, ...v } : x) });
     return <section className="settings">
     <small className="eyebrow">{tr('settings.eyebrow')}</small>
@@ -37,9 +39,10 @@ export function SettingsPane({ snapshot, initial, api, done }: {
             }}>{x.name}</button>)}
     <button aria-expanded={catalog} onClick={()=>showCatalog(!catalog)}>{tr('settings.addIsland')}</button>
     </div>
+    <button data-testid="remove-island" disabled={!!removalReason} aria-describedby={removalReason?'island-lock':undefined} onClick={()=>{const islands=s.islands.filter(x=>x.id!==i.id);choose(islands[0].id);set({...s,islands});msg('')}}>{tr('polish.removeIsland')}</button>{removalReason&&<small id="island-lock">{removalReason}</small>}
     {catalog&&<AgentCatalog api={api} close={()=>showCatalog(false)} add={v=>{const x={...initial.islands[0],...v};set(prev=>({...prev,islands:[...prev.islands,x]}));choose(x.id);showCatalog(false);msg('')}}/>}
     {isEndpoint(i)&&<p>{tr(agentFor(i.preset)!.account)} <code>{i.home}</code> <button onClick={()=>api.revealEndpoint(i.id).catch(e=>msg(String(e)))}>{tr('agents.showFile')}</button> {agentFor(i.preset)?.keys&&<button onClick={()=>api.agentLink(agentFor(i.preset)!.keys!).catch(e=>msg(String(e)))}>{tr('agents.keys')} ↗</button>}</p>}
-    {i.provider==='acp'&&<p>{isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
+    {i.provider==='acp'&&<p>{isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {i.preset==='antigravity'&&tr('polish.agyHelp')} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
     <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
