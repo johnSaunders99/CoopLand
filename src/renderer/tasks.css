@@ -1,0 +1,50 @@
+.chartkey{display:flex;gap:14px;flex-wrap:wrap}
+.chartkey i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+:root{--isle-0:#4477aa;--isle-1:#aa4499;--isle-2:#66ccee;--isle-3:#332288;--isle-4:#998ec3;--isle-5:#6699aa}
+.taskpage{position:relative;overflow:auto;min-height:0;padding:24px clamp(14px,2vw,32px);display:flex;flex-direction:column;align-items:stretch;gap:14px}
+.taskpage>*{flex-shrink:0}.taskpage h1 input{font:inherit;border:0;background:transparent;width:100%;padding:0}
+.taskpage h3,.taskpage h4{margin:0 0 8px}
+.taskpage p,.taskpage pre,.drawer{overflow-wrap:anywhere;white-space:pre-wrap}
+.panel,.workcard,.board>section{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);min-width:0}
+.taskprefs,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.taskprefs{font-size:12px;gap:14px}
+.taskprefs input[type=number]{field-sizing:content;width:auto;min-width:8ch}
+.taskpage table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:12px}
+.taskpage th,.taskpage td{padding:5px;border-bottom:1px solid var(--line)}
+.taskpage th:first-child{text-align:left}
+.timeline{width:100%;display:block;max-height:420px}
+.timeline text{fill:var(--ink);font-size:11px}
+.timeline rect{cursor:pointer}
+.editcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:10px}
+.editor{display:grid;gap:8px}
+.editor label:not(.inline){display:grid;font-size:12px}
+.editor textarea,.confirm textarea{min-height:54px;resize:vertical;width:100%;background:var(--card);border:1px solid var(--line);border-radius:6px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.board>section{background:var(--side);padding:8px}
+.workcard{margin:6px 0;overflow-wrap:anywhere}
+.workcard small{display:block;color:var(--muted)}
+.workcard h3 button{font-weight:700;border:0;padding:0;text-align:left}
+.workcard .actions button{font-size:12px;padding:3px 6px}
+.warning{background:var(--warnbg);color:var(--warn);padding:4px}
+.drawer{position:fixed;right:0;top:0;bottom:0;width:min(620px,85vw);z-index:2;overflow:auto;box-shadow:0 0 24px #0003}
+.drawer h4,.attempt{margin-top:14px}
+.taskpage>button{align-self:flex-start}
+.tasknav{padding-left:8px}
+.tasknav summary{font-size:12px}
+.tasknav button{max-width:100%;overflow-wrap:normal}
+.taskpage input,.taskpage select{min-width:0}
+.taskpage fieldset{margin:0}
+
+:root{--coordinator-series:#85898e}
+.draft-identity,.draft-paths,.draft-config{display:grid;gap:8px;align-items:start}
+.draft-identity{grid-template-columns:minmax(3.5em,.3fr) minmax(0,1fr)}
+.draft-paths{grid-template-columns:repeat(2,minmax(0,1fr))}
+.draft-config{grid-template-columns:repeat(auto-fit,minmax(min(85px,100%),1fr));padding:8px;background:var(--side);border-radius:6px}
+.editor label,.editor input,.editor select{min-width:0}
+.usage-lines{margin:6px 0;font-variant-numeric:tabular-nums;line-height:1.6}
+.workcard .usage-lines small:first-child{color:var(--ink)}
+.drawer table{margin:12px 0}
+@media (max-width:1760px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:980px){.board{grid-template-columns:minmax(0,1fr)}}
+.inboxlink{display:flex;align-items:center;justify-content:space-between;margin:10px 0;font-weight:bold}.has-items{background:#ab363d;color:white;border-radius:20px;padding:1px 8px}.inboxrow{margin-bottom:8px}.inboxrow h3{margin:6px 0}.inboxrow p{overflow-wrap:anywhere}.questions fieldset{border:1px solid var(--line);margin:8px 0;padding:10px}.questions button[aria-pressed=true],.questions button[aria-pressed=true]:hover:not(:disabled){background:#285a47;color:white}.questions label{display:flex;align-items:center;gap:8px;margin-top:8px}.draft-config{grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr))}.settings{overflow:auto}
+.settings .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;max-width:720px;margin-bottom:20px}.settings .fields label{display:grid;gap:4px}.settings .fields input{min-width:0;width:100%}.settings h2{margin:20px 0 10px}.settings>label{display:inline-flex;align-items:center;gap:4px;margin:0 14px 12px 0}.tasknav details small{display:block;color:var(--muted);font-size:10px}.inboxpage h2 small{color:var(--muted);font-size:14px}.inboxpage section>p{color:var(--muted);padding:6px 0}

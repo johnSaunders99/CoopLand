@@ -1,0 +1,177 @@
+import {characterKeys,themeKeys} from '../shared/island-art';
+import {migrateState} from '../shared/i18n/legacy';
+import {pickLanguage} from '../shared/i18n/system';
+import { tr, type Lang,languages,t,setLanguage,fields,msg } from '../shared/i18n';
+import {checkpointDefaults} from '../shared/checkpoints';
+import {budgets,validCap,quotaDefaults} from '../shared/quota';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { quietDefaults,notifyDefaults,efforts, type Island, type Settings, type Options, type Event, type State } from '../shared/types';
+export const uuid = () => randomUUID();
+export const id = (v: unknown): v is string => typeof v === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(v);
+export function check(v: unknown, m = tr("store.invalidArgument")): asserts v { if (!v)
+    throw Error(m); }
+export const text = (v: unknown, max: number) => typeof v === 'string' && v.length <= max && !v.includes('\0');
+const only = (v: unknown, fields: string[]) => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every(k => fields.includes(k));
+const location = (s: unknown) => typeof s === 'string' && text(s, 4096) && (!s || path.isAbsolute(s));
+export function validIsland(i: Island) {
+    check(only(i, ['id', 'name', 'provider', 'args', 'exe', 'home', 'model', 'effort', 'idleMinutes','quietMinutes','turnBudget','character','theme']) && (i.character===undefined||i.character===''||characterKeys.includes(i.character)) && (i.theme===undefined||i.theme===''||themeKeys.includes(i.theme)) && only(i.turnBudget,efforts) && efforts.every(k=>validCap(i.turnBudget?.[k])) && only(i.quietMinutes,efforts) && efforts.every(k=>Number.isInteger(i.quietMinutes[k]) && i.quietMinutes[k]>=1 && i.quietMinutes[k]<=240) && id(i.id) && ['codex', 'claude','acp'].includes(i.provider) && Array.isArray(i.args) && (i.provider==='acp' ? i.home==='' && (i.exe!=='' || i.args[0]==='acp') && i.args.length<=16 && i.args.every(a=>text(a,200) && !a.includes('--dangerously-skip-permissions')) : !i.args.length) && text(i.name, 80) && i.name.trim() && location(i.exe) && (!i.exe || /\.exe$/i.test(i.exe)) && location(i.home) && text(i.model, 150) && text(i.effort, 20) && (!i.effort || [...efforts, 'none', 'minimal'].includes(i.effort)) && (i.provider!=='acp'||['','low','medium','high','xhigh'].includes(i.effort)) && Number.isInteger(i.idleMinutes) && i.idleMinutes >= 1 && i.idleMinutes <= 1440, tr("store.invalidIslandSettings"));
+}
+export function validSettings(s: Settings) {
+    check(languages.includes(s.language) && only(s, ['language','rawDays', 'islands','notify','loopRepeats','quota','prices','budgetAction','checkpoints','islandView','float']) && only(s.islandView,['scale']) && [1,2,3].includes(s.islandView.scale) && ['stop','warn'].includes(s.budgetAction!) && only(s.quota,Object.keys(quotaDefaults)) && typeof s.quota?.alerts==='boolean' && typeof s.quota?.autoResume==='boolean' && text(s.quota?.resumeText,2000) && s.quota.resumeText.trim() && Array.isArray(s.prices) && new Set(s.prices.map(p=>p?.id)).size===s.prices.length && s.prices.every(p=>only(p,['id','provider','model','input','output','cacheRead','cacheWrite'])&&id(p.id)&&['any','codex','claude','acp'].includes(p.provider)&&text(p.model,150)&&/^[^*]*\*?$/.test(p.model)&&p.model.trim()&&[p.input,p.output,p.cacheRead,p.cacheWrite].every(n=>Number.isFinite(n)&&n>=0&&n<=10000&&Number(n.toFixed(6))===n)) && Number.isInteger(s.loopRepeats) && s.loopRepeats>=2 && s.loopRepeats<=20 && only(s.notify,Object.keys(notifyDefaults)) && Object.keys(notifyDefaults).every(k=>typeof s.notify[k as keyof Settings['notify']]==='boolean') && Array.isArray(s.islands) && s.islands.length > 0 && s.islands.length <= 64 && Number.isInteger(s.rawDays) && s.rawDays >= 0 && s.rawDays <= 3650, tr("store.invalidSettings"));
+    const f=s.float;
+    check(only(f,['enabled','when','x','y'])&&typeof f.enabled==='boolean'&&['always','hidden'].includes(f.when)&&[f.x,f.y].every(n=>n===undefined||Number.isSafeInteger(n)),tr('store.invalidSettings'));
+    const c=s.checkpoints, range=(v:number,min:number,max:number)=>Number.isInteger(v)&&v>=min&&v<=max;
+    check(only(c,Object.keys(checkpointDefaults))&&typeof c.enabled==='boolean'&&location(c.git)&&(!c.git||/\.exe$/i.test(c.git))&&text(c.exclude,20000)&&range(c.maxFileMB,1,100)&&range(c.maxFiles,100,200000)&&range(c.maxTotalMB,10,5000),tr("store.invalidCheckpointSettings"));
+    s.islands.forEach(validIsland);
+    check(new Set(s.islands.map(i => i.id)).size === s.islands.length, tr("store.duplicateIslandId"));
+}
+export function validOptions(o: Options, provider?: Island['provider']) {
+    check(only(o, ['permission', 'effort', 'model','budget','mode']) && (provider==='acp' ? o.permission==='ask' && ['','low','medium','high','xhigh'].includes(o.effort) && (o.mode===undefined||text(o.mode,200)) : o.mode===undefined) && (o.budget===undefined||validCap(o.budget)) && ['read', 'ask', 'full'].includes(o.permission) && text(o.model, 150) && text(o.effort, 20) && (!o.effort || [...efforts, 'none', 'minimal'].includes(o.effort)), tr("store.invalidTurnSettings"));
+}
+export function defaults(lang:Lang='zh-TW'): Settings {
+    return { float:{enabled:false,when:'hidden'},islandView:{scale:2},language:lang,checkpoints:{...checkpointDefaults},quota:{...quotaDefaults,resumeText:t(lang,'quota.resumeText')},budgetAction:"stop",prices:[],loopRepeats:3,notify:{...notifyDefaults},rawDays: 7, islands: (['codex', 'claude'] as const).map((provider, i) => ({ id: uuid(), character:'',theme:'',args:[], provider, name: i ? t(lang,"island.claude") : t(lang,"island.codex"), exe: '', home: '', model: '', effort: '', turnBudget:budgets(),quietMinutes:{...quietDefaults},idleMinutes: 15 })) };
+}
+export function atomic(file: string, v: unknown) {
+    const tmp = file + '.' + uuid() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8');
+    fs.renameSync(tmp, file);
+}
+import {retain,settle} from './receipts';
+export class Store {
+    state: State;
+    settings: Settings;
+    logs: Record<string, Event[]> = {};
+    constructor(public root: string, systemLanguages:()=>string[]=()=>[]) {
+        for (const d of ['threads', 'raw'])
+            fs.mkdirSync(path.join(root, d), { recursive: true });
+        const read = (name: string, fallback: () => unknown) => {
+            const f = path.join(root, name);
+            if (fs.existsSync(f))
+                return JSON.parse(fs.readFileSync(f, 'utf8'));
+            const x = fallback();
+            atomic(f, x);
+            return x;
+        };
+        this.state = read('state.json', () => ({ projects: [], threads: [], tasks: [], receipts: [] }));
+        const detect=()=>pickLanguage(process.env.COOPLAND_FAKE==='1'&&process.env.COOPLAND_LANG?process.env.COOPLAND_LANG.split(','):systemLanguages());
+        this.settings = read('settings.json', ()=>defaults(detect()));
+        // Migrate only absent fields; malformed saved values still fail validation.
+        const old=this.settings;
+        this.settings={float:{enabled:false,when:'hidden'},islandView:{scale:2},language:old.language??detect(),checkpoints:{...checkpointDefaults},quota:{...quotaDefaults},budgetAction:"stop",prices:[],loopRepeats:3,notify:{...notifyDefaults},...(old as Partial<Settings>),islands:old.islands.map(i=>({character:'',theme:'',args:[],turnBudget:budgets(),quietMinutes:{...quietDefaults},...(i as Partial<Island>)} as Island))} as Settings;
+        if(only(old.notify,Object.keys(notifyDefaults)))this.settings.notify={...notifyDefaults,...old.notify};
+        for(const i of this.settings.islands)if(only(i.quietMinutes,efforts))i.quietMinutes={...quietDefaults,...i.quietMinutes};
+        if(only(old.quota,Object.keys(quotaDefaults)))this.settings.quota={...quotaDefaults,...old.quota};
+        for(const i of this.settings.islands)if(only(i.turnBudget,efforts))i.turnBudget={...budgets(),...i.turnBudget};
+        if(only(old.checkpoints,Object.keys(checkpointDefaults)))this.settings.checkpoints={...checkpointDefaults,...old.checkpoints};
+        validSettings(this.settings);setLanguage(this.settings.language);
+        if(!Object.hasOwn(old,'float') || !Object.hasOwn(old,'language') || !Object.hasOwn(old,'islandView') || old.islands.some(i=>i.character===undefined||i.theme===undefined))atomic(path.join(root,'settings.json'),this.settings);
+        check(only(this.state,['projects','threads','tasks','receipts']));
+        const missingReceipts=!Object.hasOwn(this.state,'receipts');
+        if(missingReceipts)this.state.receipts=[];
+        check(Array.isArray(this.state.receipts)&&this.state.receipts.every(r=>only(r,['id','kind','thread','task','source','turn','fingerprint','chars','state','createdAt','updatedAt','resendOf'])&&id(r.id)&&id(r.thread)&&['report','relay'].includes(r.kind)&&['queued','sending','accepted','failed','notSent','uncertain','resent','dismissed'].includes(r.state)));
+
+        const recovered=this.state.receipts.map(settle).some(Boolean);
+        const kept=retain(this.state.receipts,new Set(this.state.threads.map(t=>t.id)));const pruned=kept.length!==this.state.receipts.length;this.state.receipts=kept;
+        if(migrateState(this.state)||missingReceipts||recovered||pruned)this.save();
+        for (const t of this.state.threads) {
+            check(id(t.id));
+            const f = this.file('threads', t.id);
+            const data = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
+            const lines = data.split('\n');
+            const logs: Event[] = this.logs[t.id] = [];
+            let unreadable = 0;
+            for (let n = 0; n < lines.length; n++) {
+                if (!lines[n])
+                    continue;
+                try {
+                    const event = JSON.parse(lines[n]);
+                    if (!event || !Number.isSafeInteger(event.seq) || typeof event.kind !== 'string' || !event.data || typeof event.data !== 'object') {
+                        unreadable++;
+                        continue;
+                    }
+                    logs.push(event);
+                }
+                catch { unreadable++; }
+            }
+            if (lines.at(-1))
+                fs.appendFileSync(f, '\n');
+            if (unreadable && !logs.some(e => e.kind === 'error' && e.data.code === 'unreadable-log-lines'))
+                this.add(t.id, undefined, 'error', { code: 'unreadable-log-lines', ...fields('message',msg("store.skippedUnreadableLogLinesUnreadable", {unreadable: unreadable})) });
+            const last = [...logs].reverse().find(e => e.kind === 'turn.started' || e.kind === 'turn.ended');
+            if (last?.kind === 'turn.started') {
+                this.add(t.id, last.turnId, 'turn.ended', { status: 'interrupted', ...fields('reason',msg('appClosed')) });
+                this.add(t.id, last.turnId, 'activity', { ...fields('label',msg('appClosed')) });
+            }
+        }
+        this.expire();
+    }
+    expire() {
+        const dir = path.join(this.root, 'raw'), cutoff = Date.now() - this.settings.rawDays * 86400000;
+        for (const name of fs.readdirSync(dir)) {
+            if (!name.endsWith('.jsonl') || !id(name.slice(0, -6).replace(/^quota-/,'')))
+                continue;
+            const f = path.join(dir, name);
+            try {
+                if (this.settings.rawDays === 0 || fs.statSync(f).mtimeMs < cutoff) {
+                    fs.unlinkSync(f);
+                    continue;
+                }
+                const body = fs.readFileSync(f, 'utf8'), lines = body.trimEnd().split('\n');
+                const kept = lines.filter(line => { try {
+                    return JSON.parse(line).t >= cutoff;
+                }
+                catch {
+                    return false;
+                } });
+                if (kept.length === lines.length)
+                    continue;
+                if (!kept.length) {
+                    fs.unlinkSync(f);
+                    continue;
+                }
+                const tmp = f + '.' + uuid() + '.tmp';
+                fs.writeFileSync(tmp, kept.join('\n') + '\n');
+                fs.renameSync(tmp, f);
+            }
+            catch { /* Retention is best effort; never block access to conversation history. */ }
+        }
+    }
+    file(dir: string, key: string) {
+        check(id(key));
+        return path.join(this.root, dir, key + '.jsonl');
+    }
+    originalPrompt(thread:string,turn?:string):string|undefined {
+        if(!turn)return;
+        try{for(const line of fs.readFileSync(this.file('threads',thread),'utf8').split('\n')){
+            let event;try{event=JSON.parse(line)}catch{continue}
+            if(event?.threadId===thread&&event.turnId===turn&&event.kind==='message.done'&&event.data?.role==='user')return event.data.text;
+        }}catch{/* Missing or unreadable log: never reconstruct a replacement message. */}
+    }
+    save() { this.state.receipts=retain(this.state.receipts??[],new Set(this.state.threads.map(t=>t.id)));atomic(path.join(this.root, 'state.json'), this.state); }
+    saveFloatPosition(x:number,y:number) {
+        check(Number.isSafeInteger(x)&&Number.isSafeInteger(y));
+        const s={...this.settings,float:{...this.settings.float,x,y}};
+        atomic(path.join(this.root,'settings.json'),s);
+        this.settings=s;
+    }
+    configure(s: Settings) {
+        validSettings(s);
+        atomic(path.join(this.root, 'settings.json'), s);
+        this.settings = s;setLanguage(s.language);
+        this.expire();
+    }
+    add(threadId: string, turnId: string | undefined, kind: Event['kind'], data: Event['data']) {
+        const rows = this.logs[threadId] ??= [];
+        const e = { seq: (rows.at(-1)?.seq ?? 0) + 1, at: Date.now(), threadId, turnId, kind, data };
+        fs.appendFileSync(this.file('threads', threadId), JSON.stringify(e) + '\n');
+        rows.push(e);
+        return e;
+    }
+    raw(key: string, dir: string, msg: unknown) {
+        if (!this.settings.rawDays)
+            return;
+        fs.appendFileSync(this.file('raw', key), JSON.stringify({ t: Date.now(), dir, msg }, (k, v) => /^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k) ? tr("store.redacted") : v) + '\n');
+    }
+}

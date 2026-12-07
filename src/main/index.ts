@@ -1,0 +1,95 @@
+import {pickLanguage} from '../shared/i18n/system';
+import { tr, setLanguage } from '../shared/i18n';
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import {FloatWindow} from './float';
+import {revealTarget} from './reveal';
+import {allowedAction} from './float-rules';
+import type {FloatTarget} from '../shared/types';
+import { Store, check } from './store';
+import {DesktopShell} from './desktop-shell';
+import type {InboxItem,Options} from '../shared/types';
+import { Service } from './service';
+import { fake } from './providers/wire';
+const root = path.resolve(process.env.COOPLAND_DATA || path.join(app.getPath('appData'), 'CoopLand'));
+if (fake() && !process.env.COOPLAND_DATA)
+    throw Error(tr("app.simulationRequiresAnIsolatedFolder"));
+for (const dir of [root,path.join(root,'session'),path.join(root,'crashes')]) fs.mkdirSync(dir, { recursive: true });
+app.setPath('userData', root);
+app.setPath('sessionData', path.join(root, 'session'));
+app.setPath('crashDumps', path.join(root, 'crashes'));
+app.setAppUserModelId('CoopLand');
+const dev = process.env.NODE_ENV === 'development' && process.env.ELECTRON_RENDERER_URL;
+const page = new URL(dev || pathToFileURL(path.join(__dirname, '../renderer/index.html')).href).href;
+const preload=path.join(__dirname,'../preload/index.js');
+let float:FloatWindow|undefined;
+let win: BrowserWindow | null = null, svc: Service, desktop:DesktopShell|undefined;
+const focused=()=>!(fake()&&process.env.COOPLAND_NOTIFY_UNFOCUSED==='1')&&!!win?.isVisible()&&!win.isMinimized()&&win.isFocused();
+if (!app.requestSingleInstanceLock()) {
+    app.quit();
+}
+else {
+    app.on('web-contents-created', (_e, contents) => contents.session.on('will-download', e => e.preventDefault()));
+    app.on('second-instance', () => {
+        win?.show();win?.restore();
+        win?.focus();
+    });
+    app.whenReady().then(async () => {
+        setLanguage(pickLanguage(app.getPreferredSystemLanguages()));const early:InboxItem[]=[];
+        svc = new Service(new Store(root,()=>app.getPreferredSystemLanguages()), u => {
+            if(win&&!win.isDestroyed()){
+                win.webContents.send('coop:update',u);
+                if('index' in u)desktop?.update();
+            }
+            float?.update(u);
+        },focused,i=>desktop?desktop.notices.add(i):early.push(i));
+        session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
+        session.defaultSession.setPermissionCheckHandler(() => false);
+        win = new BrowserWindow({ title: tr("brand.name"), width: 1240, height: 810, minWidth: 820, minHeight: 600, backgroundColor: '#f6f6f0', autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload } });
+        desktop=new DesktopShell(svc,win,focused,()=>float?.ignoring??true);early.filter(i=>i.kind!=='delivery').forEach(i=>desktop!.notices.add(i));
+        win.removeMenu();
+        win.webContents.setWindowOpenHandler(({url}) => {
+            if(url==='https://github.com/chen-006/meow-ai-arena')void shell.openExternal(url).catch(()=>{});
+            return {action:'deny'};
+        });
+        win.webContents.on('will-navigate', (e, url) => { if (url !== page)
+            e.preventDefault(); });
+        win.webContents.on('will-attach-webview', e => e.preventDefault());
+        const actions = {receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
+            const th=svc.thread(thread),project=svc.db.state.projects.find(p=>p.id===th.project)!;const target=revealTarget(project.path,file);
+            if(fake()){svc.revealed.push(target.path);svc.revealed=svc.revealed.slice(-10)}else shell.showItemInFolder(target.path);return {revealed:target.revealed};
+        }],floatOpen:[1,(target:FloatTarget)=>{
+            check(target&&typeof target==='object'&&!Array.isArray(target));
+            if(target.type==='thread'){check(Object.keys(target).length===2);svc.thread(target.id)}
+            else check(target.type==='inbox'&&Object.keys(target).length===1);
+            desktop!.show(target);
+        }],floatHit:[1,(inside:boolean)=>{check(typeof inside==='boolean');float!.hit(inside)}],'checkpoints.diff':[2,svc.checkpoints.diff.bind(svc.checkpoints)],'checkpoints.patch':[3,svc.checkpoints.patch.bind(svc.checkpoints)],'checkpoints.plan':[3,svc.checkpoints.plan.bind(svc.checkpoints)],'checkpoints.restore':[4,svc.checkpoints.restore.bind(svc.checkpoints)],'checkpoints.storage':[0,svc.checkpoints.storage.bind(svc.checkpoints)],'checkpoints.clear':[1,svc.checkpoints.clear.bind(svc.checkpoints)], continueBudget:[2,svc.continueBudget.bind(svc)],quota:[2,svc.quota.bind(svc)],relayDraft:[1,svc.relayDraft.bind(svc)],relay:[4,svc.relay.bind(svc)],resume:[2,svc.resume.bind(svc)],answer:[3,svc.answer.bind(svc)],viewing:[1,svc.monitor.viewing.bind(svc.monitor)],inbox:[2,svc.monitor.action.bind(svc.monitor)],shortcut:[1,desktop.shortcut.bind(desktop)],task:[1,svc.tasks.command.bind(svc.tasks)], files:[2,svc.tasks.files.bind(svc.tasks)], snapshot: [0, () => svc.snapshot()], project: [0, async () => {
+                    if (fake() && process.env.COOPLAND_TEST_PROJECT) {
+                        const dir = fs.realpathSync.native(process.env.COOPLAND_TEST_PROJECT);
+                        check(dir.startsWith(fs.realpathSync.native(root) + path.sep));
+                        return svc.project(dir);
+                    }
+                    const result = await dialog.showOpenDialog(win!, { title: tr("app.addProjectFolder"), properties: ['openDirectory'] });
+                    return result.canceled ? null : svc.project(fs.realpathSync.native(result.filePaths[0]));
+                }], create: [2, svc.create.bind(svc)], rename: [2, svc.rename.bind(svc)], send: [3, (t:string,text:string,o:Options)=>{svc.send(t,text,o)}], stop: [1, svc.stop.bind(svc)], decide: [3, svc.decide.bind(svc)], settings: [1, svc.settings.bind(svc)], detect: [1, svc.detect.bind(svc)] } as const;
+        for (const [name, [count, fn]] of Object.entries(actions))
+            ipcMain.handle('coop:' + name, (event, ...args) => {
+                const frame = event.senderFrame;
+                const source=event.sender===win?.webContents?'main':event.sender===float?.window?.webContents?'float':'unknown';
+                check(frame&&allowedAction(source,frame.parent===null,frame.url,page,name),tr("app.unauthorizedSource"));
+                check(args.length === count);
+                return (fn as Function)(...args);
+            });
+        await win.loadURL(page);desktop.notices.recovered(early);
+        float=new FloatWindow(win,svc,page,preload);
+        float.sync();
+        win.on('closed', () => { win = null; });
+    }).catch(e => {
+        dialog.showErrorBox(tr("app.cooplandCouldNotOpen"), String(e.message));
+        app.quit();
+    });
+    app.on('before-quit', () => {float?.close();float=undefined;desktop?.close();desktop=undefined;svc?.close()});
+    app.on('window-all-closed', () => {if(!svc?.db.settings.notify.closeToTray)app.quit()});
+}

@@ -1,0 +1,290 @@
+import {fields,msg,text as fieldText,language,errorValue,type Msg,concat,MessageError} from '../shared/i18n';
+import { tr } from '../shared/i18n';
+import path from 'node:path';
+import * as fs from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import type { Service } from './service';
+import { check, id } from './store';
+import { Shadow, stat, regular, type Entry } from './shadow';
+import { statusText, type Receipt, type Point, type Plan, type PlanRow, type Row, type Diff, type Action } from '../shared/checkpoints';
+import type { Thread } from '../shared/types';
+const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
+const operation = { modified: "restore.restoreOriginalContents", added: "restore.moveToRecycleBin", deleted: "restore.reCreate", renamed: "restore.restoreTheOldNameAndMoveThe" };
+const names = (r: Row) => r.oldPath ? [r.oldPath, r.path] : [r.path];
+const cleared = () => tr("restore.checkpointCleared");
+async function guarded(root: string, n: string) {
+    const parts = n.split('/');
+    check(parts.every(s => s && !/[\\:\x00-\x1f<>"|?*]/.test(s) && !/[. ]$/.test(s) && !/^\.git$|^git~\d+$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)), tr("restore.unsafeRestorePath"));
+    let at = root;
+    check(path.resolve(await fs.realpath(root)).toLowerCase() === path.resolve(root).toLowerCase(), tr("restore.projectPathChanged"));
+    for (let i = 0; i < parts.length; i++) {
+        at = path.join(at, parts[i]);
+        const s = await stat(at);
+        if (!s)
+            continue;
+        check(!s.isSymbolicLink() && (i === parts.length - 1 ? s.isFile() && s.nlink === 1 : s.isDirectory()), tr("restore.cannotRestoreALinkOrFolder"));
+        if (i < parts.length - 1)
+            check(!await stat(path.join(at, '.git')), tr("restore.cannotRestoreANestedRepository"));
+    }
+    return at;
+}
+async function unchanged(root: string, n: string, e?: Entry) {
+    const f = await guarded(root, n), s = await stat(f);
+    if (!e)
+        return !s;
+    if (!s || !regular(e))
+        return false;
+    const h = createHash(e.sha.length === 40 ? 'sha1' : 'sha256').update(`blob ${s.size}\0`);
+    const fd = await fs.open(f, 'r');
+    try {
+        for await (const chunk of fd.createReadStream({ autoClose: false }))
+            h.update(chunk);
+    }
+    finally {
+        await fd.close();
+    }
+    return h.digest('hex') === e.sha;
+}
+export class Checkpoints {
+    constructor(private s: Service) { }
+    private queue = new Map<string, Promise<unknown>>();
+    readonly exclusive = new Set<string>();
+    revision = 0;
+    private plans = new Map<string, {
+        thread: string;
+        turn: string;
+        of?: number;
+        target: string;
+        plan: Plan;
+    }>();
+    pending() { return [...this.queue.keys()]; }
+    private busy(p: string) { return [...this.s.active.values()].some(r => r.thread.project === p); }
+    private idle(p: string) {
+        check(!this.busy(p), tr("restore.aTurnIsStillRunningInThis"));
+        check(!this.queue.has(p), tr("restore.aCheckpointOperationIsInProgressIn"));
+    }
+    private serial<T>(p: string, fn: () => Promise<T>) {
+        const task = (this.queue.get(p) ?? Promise.resolve()).catch(() => { }).then(fn);
+        this.queue.set(p, task);
+        this.s.pushIndex();
+        return task.finally(() => {
+            if (this.queue.get(p) === task) {
+                this.queue.delete(p);
+                if (!this.s.closing)
+                    this.s.pushIndex();
+            }
+        });
+    }
+    private shadow(p: string) {
+        const project = this.s.db.state.projects.find(x => x.id === p);
+        check(project && id(p), tr("restore.projectNotFound"));
+        return new Shadow(this.s.db.root, p, project.path, this.s.db.settings.checkpoints);
+    }
+    capture(t: Thread, u: string, phase: 'before' | 'after', signal?: AbortSignal) { return this.serial(t.project, () => this.shadow(t.project).snapshot(t.id, u, phase, signal)); }
+    private async pair(t: Thread, u: string, g: Shadow) {
+        check(id(u));
+        await g.verifyLocation();
+        const rows = (this.s.db.logs[t.id] ?? []).filter(e => e.turnId === u), points = rows.filter(e => e.kind === 'checkpoint').map(e => e.data as Point);
+        const a = points.find(p => p.phase === 'before'), b = points.find(p => p.phase === 'after');
+        if (!a?.commit || !b?.commit)
+            {const skipped=[a,b].find(p=>p?.skipped);throw new MessageError(concat(msg('restore.noCompleteCheckpointForThisTurn'),skipped?.detail?concat(msg('punct.colon'),skipped.detailMsg??skipped.detail):''));}
+        check(await g.exists(a.commit) && await g.exists(b.commit), cleared());
+        const tools = new Set<string>();
+        for (const e of rows)
+            if ((e.kind === 'tool.started' || e.kind === 'tool.done') && e.data.type === 'fileChange')
+                for (const n of e.data.relativePaths ?? (e.data.fullPaths ?? []).map((p: string) => path.relative(g.cwd, p)))
+                    tools.add(n.replace(/\\/g, '/').toLowerCase());
+        const since=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='before')!.at,until=rows.find(e=>e.kind==='checkpoint'&&e.data.phase==='after')!.at;
+        const overlap=new Set<string>();
+        for(const other of this.s.db.state.threads.filter(x=>x.project===t.project)){
+            const events=this.s.db.logs[other.id]||[], name=this.s.island(other.island).name, ends=new Map(events.filter(e=>e.kind==='turn.ended').map(e=>[e.turnId,e.at]));
+            for(const e of events){if(e.kind==='turn.started'&&e.turnId!==u&&e.at<=until&&(ends.get(e.turnId)??Infinity)>=since)overlap.add(name);
+                if(e.kind==='restore'&&e.at>=since&&e.at<=until)overlap.add(name+tr("restore.restore"))}
+        }
+        return { a: a.commit, b: b.commit, tools,overlap:[...overlap] };
+    }
+    async diff(thread: string, u: string): Promise<Diff> {
+        const t = this.s.thread(thread), g = this.shadow(t.project);
+        try {
+            const { a, b, tools,overlap } = await this.pair(t, u, g);
+            return { rows: await g.rows(a, b, tools),overlap };
+        }
+        catch (e) {
+            return { rows: [], reason: (e as Error).message };
+        }
+    }
+    async patch(thread: string, u: string, n: string) {
+        const t = this.s.thread(thread), g = this.shadow(t.project), { a, b, tools } = await this.pair(t, u, g), r = (await g.rows(a, b, tools)).find(r => r.path === n);
+        check(r);
+        return g.patch(a, b, r);
+    }
+    private receipt(t: Thread, u: string, of: number) {
+        const log = this.s.db.logs[t.id], e = log.find(e => e.seq === of && e.kind === 'restore' && e.data.turn === u);
+        check(e, tr("restore.restoreRecordNotFound"));
+        check(!log.some(x => x.kind === 'restore' && x.data.of === of), tr("restore.undone"));
+        return e.data as Receipt;
+    }
+    async plan(thread: string, u: string, of?: number): Promise<Plan> {
+        const t = this.s.thread(thread);
+        this.idle(t.project);
+        return this.serial(t.project, async () => {
+            const g = this.shadow(t.project), { a, b, tools,overlap } = await this.pair(t, u, g), receipt = of == null ? undefined : this.receipt(t, u, of), target = receipt?.safety ?? a, expected = receipt?.target ?? b;
+            check(await g.exists(target) && await g.exists(expected), cleared());
+            const base = await g.rows(a, b, tools);
+            check(base.some(r => r.restorable), tr("restore.noFilesToRestore"));
+            // The project queue also serializes reservations for canceled previews.
+            const refs=await fs.readdir(path.join(g.dir,'refs','coopland',t.id,u));
+            const next=refs.reduce((n,ref)=>/^safety-\d+$/.test(ref)?Math.max(n,Number(ref.slice(7))):n,0)+1;
+            const safety = await g.snapshot(t.id, u, 'safety-' + next);
+            check(safety.commit, fieldText(language(),safety,'detail') || tr("restore.cannotCreateASafetySnapshot"));
+            const [S, E, T, large] = await Promise.all([g.tree(safety.commit), g.tree(expected), g.tree(target), g.sizes(safety.commit)]), oversized = new Set(large);
+            const rows: PlanRow[] = [];
+            const candidates: Row[] = receipt ? receipt.done.map(({ path }) => ({ path, status: T.has(path) ? S.has(path) ? 'modified' : 'deleted' : 'added', byTurn: true, restorable: true })) : base;
+            for (const r of candidates) {
+                const paths = names(r), conflict = paths.some(n => !same(S.get(n), E.get(n)));
+                let restorable = r.restorable, reason:string|Msg = '';
+                if (restorable)
+                    for (const n of paths) {
+                        const live = S.get(n);
+                        if (oversized.has(n) || !regular(live) || !regular(T.get(n))) {
+                            reason = msg("restore.safetySnapshotContainsNoRegularFile");
+                            break;
+                        }
+                        try {
+                            if (!await unchanged(g.cwd, n, live))
+                                reason = msg("restore.cannotVerifyTheSnapshotAgainstCurrentFiles");
+                        }
+                        catch (e) {
+                            reason = errorValue(e);
+                        }
+                        if (reason)
+                            break;
+                    }
+                restorable = restorable && !reason;
+                rows.push({ ...r, restorable, conflict, selected: restorable && (!overlap.length || r.byTurn) && !conflict, ...fields('operation',reason||r.detailMsg||r.detail||{code:operation[r.status as keyof typeof operation]||statusText[r.status]}) });
+            }
+            const plan = { safety: safety.commit, rows: rows.sort((a, b) => Number(b.restorable) - Number(a.restorable)) };
+            this.plans.set(t.project, { thread, turn: u, of, target, plan });
+            return plan;
+        });
+    }
+    async restore(thread: string, u: string, safety: string, paths: string[]) {
+        const t = this.s.thread(thread);
+        this.idle(t.project);
+        const g = this.shadow(t.project);
+        this.exclusive.add(t.project);
+        try {
+            await this.serial(t.project, async () => {
+                await this.pair(t, u, g);
+                const p = this.plans.get(t.project);
+                check(p?.thread === thread && p.turn === u && p.plan.safety === safety, tr("restore.reviewTheRestorePlanAgain"));
+                if (p.of != null)
+                    this.receipt(t, u, p.of);
+                check(await g.exists(safety) && await g.exists(p.target), cleared());
+                check(Array.isArray(paths) && paths.length && paths.length === new Set(paths).size && paths.every(n => p.plan.rows.some(r => r.restorable && r.path === n)), tr("restore.pathIsNotInTheRestorePlan"));
+                const selected = p.plan.rows.filter(r => paths.includes(r.path)), [T, S] = await Promise.all([g.tree(p.target), g.tree(safety)]);
+                for (const r of selected)
+                    for (const n of names(r)) {
+                        try {
+                            check(await unchanged(g.cwd, n, S.get(n)), tr("restore.aFileChangedAfterPreviewReviewThe"));
+                        }
+                        catch (e) {
+                            if (!['EPERM', 'EACCES', 'EBUSY'].includes((e as NodeJS.ErrnoException).code ?? ''))
+                                throw e;
+                        }
+                    }
+                const event: Receipt = { turn: u, source: p.of == null ? 'turn' : 'undo', of: p.of, safety, target: p.target, done: [], failed: [], skipped: p.plan.rows.filter(r => !paths.includes(r.path)).map(r => ({ path: r.path, ...fields('reason',r.restorable?msg('restore.notSelected'):r.operationMsg??r.operation) })) };
+                this.plans.delete(t.project);
+                const bin = path.join(g.data, 'fake-trash', Date.now() + '-' + randomUUID());
+                for (const r of selected)
+                    for (const n of names(r)) {
+                        try {
+                            const file = await guarded(g.cwd, n), entry = T.get(n);
+                            let action: Action;
+                            check(await unchanged(g.cwd, n, S.get(n)), tr("restore.fileChanged"));
+                            if (entry) {
+                                check(regular(entry));
+                                const bytes = await g.blob(entry.sha);
+                                action = S.has(n) ? 'write' : 'create';
+                                await fs.mkdir(path.dirname(file), { recursive: true });
+                                await guarded(g.cwd, n);
+                                const tmp = path.join(path.dirname(file), '.coopland-' + randomUUID());
+                                await fs.writeFile(tmp, bytes, { flag: 'wx', mode: entry.mode === '100755' ? 0o755 : 0o644 });
+                                try {
+                                    check(await unchanged(g.cwd, n, S.get(n)), tr("restore.fileChanged"));
+                                    await fs.rename(tmp, file);
+                                }
+                                finally {
+                                    await fs.unlink(tmp).catch(() => { });
+                                }
+                            }
+                            else {
+                                if (!S.has(n)) {
+                                    event.skipped.push({ path: n, ...fields('reason',msg('restore.fileNoLongerExists')) });
+                                    continue;
+                                }
+                                action = 'trash';
+                                if (process.env.COOPLAND_FAKE === '1') {
+                                    const dest = path.join(bin, n);
+                                    await fs.mkdir(path.dirname(dest), { recursive: true });
+                                    await fs.rename(file, dest);
+                                }
+                                else
+                                    await (await import('electron')).shell.trashItem(file);
+                            }
+                            event.done.push({ path: n, action });
+                        }
+                        catch (e) {
+                            event.failed.push({ path: n, ...fields('message',errorValue(e)) });
+                        }
+                    }
+                this.s.record(thread, undefined, 'restore', event);
+            });
+        }
+        finally {
+            this.exclusive.delete(t.project);
+        }
+    }
+    async storage() {
+        let version: string;
+        const cfg = this.s.db.settings.checkpoints;
+        try {
+            version = await new Shadow(this.s.db.root, 'version', this.s.db.root, cfg).version();
+        }
+        catch {
+            version = tr("restore.gitNotFoundCheckpointsDisabled");
+        }
+        async function size(dir: string): Promise<number> {
+            let n = 0;
+            for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+                const f = path.join(dir, e.name);
+                n += e.isDirectory() ? await size(f) : (await stat(f))?.size ?? 0;
+            }
+            return n;
+        }
+        const projects = [];
+        for (const p of this.s.db.state.projects) {
+            const g = this.shadow(p.id);
+            await g.verifyLocation();
+            if (await stat(g.dir))
+                projects.push({ id: p.id, name: p.name, mb: await size(g.dir) / 1048576, busy: this.busy(p.id) || this.queue.has(p.id) });
+        }
+        return { version, projects };
+    }
+    async clear(p: string) {
+        const g = this.shadow(p);
+        this.idle(p);
+        this.exclusive.add(p);
+        try {
+            await this.serial(p, async () => {
+                await g.verifyLocation();
+                await fs.rm(g.dir, { recursive: true, force: true });
+                this.plans.delete(p);
+                this.revision++;
+            });
+        }
+        finally {
+            this.exclusive.delete(p);
+        }
+    }
+}

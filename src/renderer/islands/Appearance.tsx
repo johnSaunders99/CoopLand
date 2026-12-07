@@ -1,0 +1,23 @@
+import React from 'react';
+import {characters,terrains,outfits} from '../../shared/island-art';
+import {t,type Lang} from '../../shared/i18n';
+import type {Settings,Island} from '../../shared/types';
+import {frames,url} from './assets';
+import {characterName} from './names';
+import credits from '../assets/island/CREDITS.md?raw';
+export function Appearance({s,i,edit}:{s:Settings;i:Island;edit:(p:Partial<Island>)=>void}){
+    const lang=s.language,{character,terrain}=outfits(s.islands).find(o=>o.island.id===i.id)!;
+    const frame=frames(character.meta,'idle')[0];
+    return <><div className="arch-picker"><label>{t(lang,'arch.character')}<select data-testid="appearance-character" value={i.character??''} onChange={e=>edit({character:e.target.value})}>
+        <option value="">{t(lang,'inbox.automatic')}</option>{characters.map(c=><option key={c.key} value={c.key}>{characterName(lang,c.key)}</option>)}</select></label>
+        <span role="img" aria-label={characterName(lang,character.key)} className="arch-portrait" style={{backgroundImage:'url('+url(character.sheet)+')',backgroundPosition:(-48*(frame%4))+'px '+(-48*Math.floor(frame/4))+'px'}}/></div>
+        <div className="arch-picker"><label>{t(lang,'arch.theme')}<select data-testid="appearance-theme" value={i.theme??''} onChange={e=>edit({theme:e.target.value})}><option value="">{t(lang,'inbox.automatic')}</option>
+        {terrains.map(q=><option key={q.key} value={q.key}>{t(lang,'arch.'+q.key)}</option>)}</select></label>
+        <img src={url(terrain.image)} alt={t(lang,'arch.'+terrain.key)}/></div></>;
+}
+const source=credits.match(/\[([^\]]+)\]\((https:\/\/[^)]+)\)/)!;
+export function ArtCredits({lang}:{lang:Lang}){
+    return <details className="arch-credits"><summary>{t(lang,'arch.credits')}</summary>
+        {credits.split(/\r?\n/).filter(v=>v.startsWith('> ')).map(v=><p key={v}>{v.slice(2)}</p>)}
+        <a href={source[2]} target="_blank" rel="noreferrer">{source[1]}</a><pre>{credits.split('```')[1].trim()}</pre></details>;
+}

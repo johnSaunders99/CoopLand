@@ -1,0 +1,23 @@
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "island": "00000000-0000-4000-8000-000000000001",
+    "provider": "codex",
+    "allowed": true,
+    "observedAt": 100,
+    "source": "codex-read",
+    "windows": [
+      {
+        "id": "primary",
+        "label": "5 小時",
+        "usedPct": 42.5,
+        "resetsAt": null
+      },
+      {
+        "id": "secondary",
+        "label": "每週",
+        "usedPct": 23,
+        "resetsAt": null
+      }
+    ]
+  }
+}

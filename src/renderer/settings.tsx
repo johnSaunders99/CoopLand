@@ -1,0 +1,86 @@
+import {Appearance,ArtCredits} from './islands/Appearance';
+import {useT} from './language';
+import { tr, resumeMessage,languages,languageNames,type Lang } from '../shared/i18n';
+import {CheckpointSettings} from './checkpoints';
+import {Cap} from './quota';
+import {quotaDefaults,budgets} from '../shared/quota';
+import React, { useState,useEffect } from 'react';
+import { efforts, type Api, type Island, type Settings } from '../shared/types';
+export function SettingsPane({ snapshot, initial, api, done }: {
+    snapshot:import('../shared/types').Snapshot;initial: Settings;
+    api: Api;
+    done: () => void;
+}) {
+    const tr=useT();
+    const [s, set] = useState<Settings>(() => structuredClone(initial)), [id, choose] = useState(initial.islands[0].id), [note, msg] = useState('');
+    const i = s.islands.find(x => x.id === id)!;
+    const [detected,setDetected]=useState<Record<string,string>>({});
+    const [shortcut,link]=useState({exists:false,valid:false});
+    useEffect(()=>{api.shortcut('status').then(link).catch(e=>msg(String(e)))},[]);
+    useEffect(()=>set(prev=>({...prev,notify:{...prev.notify,dnd:initial.notify.dnd,trayHintShown:initial.notify.trayHintShown}})),[initial.notify.dnd,initial.notify.trayHintShown]);
+    const shortcutAction=(a:'create'|'remove'|'test')=>api.shortcut(a).then(v=>{link(v);msg(a==='test'?(s.notify.dnd?tr("settings.doNotDisturbIsOnNoTest"):tr("settings.testNotificationRequested")):tr("settings.shortcutStatusUpdated"))}).catch(e=>msg(String(e)));
+    const edit = (v: Partial<Island>) => set({ ...s, islands: s.islands.map(x => x === i ? { ...i, ...v } : x) });
+    return <section className="settings">
+    <small className="eyebrow">{tr('settings.eyebrow')}</small>
+    <label>{tr('settings.language')}<select aria-label={tr('settings.language')} value={initial.language} onChange={async e=>{const language=e.target.value as Lang;try{await api.settings({...initial,language});set(prev=>({...prev,language}));msg('')}catch(error){msg(String(error))}}}>{languages.map(l=><option key={l} value={l}>{languageNames[l]}</option>)}</select></label>
+    <label className="arch-global-scale">{tr('arch.scale')}<select data-testid="appearance-scale" value={s.islandView.scale} onChange={e=>set({...s,islandView:{scale:Number(e.target.value) as 1|2|3}})}>
+        {[1,2,3].map(n=><option key={n} value={n}>{n}×</option>)}</select></label>
+    <h1>{tr("settings.islandSettings")}</h1>
+    <p>{tr("settings.eachIslandKeepsItsOwnExecutableEnvironment")}</p>
+    <div className="tabs">
+        {s.islands.map(x => <button key={x.id} aria-pressed={x === i} onClick={() => {
+                choose(x.id);
+                msg('');
+            }}>{x.name}</button>)}
+    <button onClick={() => {
+            const x = { ...i, id: crypto.randomUUID(), character:'',theme:'',name: tr("settings.newIsland"), exe: '', home: '', model: '', effort: '' };
+            set({ ...s, islands: [...s.islands, x] });
+            choose(x.id);
+        }}>{tr("settings.addIsland")}</button>
+    {[tr("settings.addAntigravityIsland"),tr("settings.addAnotherAcpIslandUnverified")].map((label,k)=><button key={label} onClick={()=>{const x:Island={...initial.islands[0],id:crypto.randomUUID(),character:'',theme:'',provider:'acp',name:k?tr("settings.acpIsland"):tr("settings.antigravityIsland"),exe:'',args:k?[]:['acp'],home:'',model:'',effort:''};set({...s,islands:[...s.islands,x]});choose(x.id);msg('')}}>{label}</button>)}
+    </div>
+    {i.provider==='acp'&&<p>{isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
+    <div className="form">
+    <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
+    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
+    <Appearance s={s} i={i} edit={edit}/>
+    <label className="wide">{tr("settings.executablePath")}<input placeholder={tr("settings.leaveBlankToDetectAutomatically")} value={i.exe} onChange={e => edit({ exe: e.target.value })}/></label>
+    <button onClick={async () => { try {
+        const v=await api.detect(i);msg(v);const version=v.match(/\b(\d+\.\d+\.\d+)\b/)?.[1];if(version)setDetected({...detected,[i.id]:version});
+    }
+    catch (e) {
+        msg(String(e));
+    } }}>{tr("settings.detectExecutableAndVersion")}</button>
+    {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
+    <label>{tr("chat.defaultModel")}<input value={i.model} placeholder={tr("settings.providerDefault")} onChange={e => edit({ model: e.target.value })}/></label>
+    <label>{tr("chat.defaultEffort")}<select value={i.effort} onChange={e => edit({ effort: e.target.value })}><option value="">{tr("settings.providerDefault")}</option>{efforts.filter(x=>i.provider!=='acp'||x!=='max').map(x => <option key={x}>{x}</option>)}</select></label>
+    {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
+    <label>{tr("settings.rawLogRetentionInDays0Clears")}<input type="number" min="0" max="3650" value={s.rawDays} onChange={e => set({ ...s, rawDays: Number(e.target.value) })}/></label>
+    </div>
+    <h2>{tr("settings.quotaAndBudgets")}</h2><div className="fields">{efforts.map(k=><Cap key={k} label={tr('settings.effortLimit',{effort:k})} value={i.turnBudget?.[k]} change={v=>edit({turnBudget:{...budgets(),...i.turnBudget,[k]:v}})}/>)}<label>{tr("settings.whenOverLimit")}<select value={s.budgetAction} onChange={e=>set({...s,budgetAction:e.target.value as Settings['budgetAction']})}><option value="stop">{tr("settings.stopTurn")}</option><option value="warn">{tr("settings.warnOnly")}</option></select></label></div>{(['alerts','autoResume'] as const).map((k,j)=><label key={k}><input type="checkbox" checked={s.quota?.[k]} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,[k]:e.target.checked}})}/>{[tr("settings.quotaAlerts"),tr("limit.resumeAutomaticallyAtReset")][j]}</label>)}<label>{tr("settings.resumeMessage")}<textarea maxLength={2000} value={resumeMessage(initial.language,s.quota?.resumeText??quotaDefaults.resumeText)} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,resumeText:e.target.value}})}/></label>
+    <CheckpointSettings api={api.checkpoints} c={s.checkpoints} s={snapshot} edit={checkpoints=>set({...s,checkpoints})}/>
+    <h2>{tr("settings.waitingAndStalls")}</h2><p>{tr('settings.islandQuiet',{island:i.name})}</p><div className="fields">{efforts.map(k=><label key={k}>{k}<input type="number" min="1" max="240" value={i.quietMinutes[k]} onChange={e=>edit({quietMinutes:{...i.quietMinutes,[k]:Number(e.target.value)}})}/></label>)}<label>{tr("settings.repeatedToolFailures")}<input type="number" min="2" max="20" value={s.loopRepeats} onChange={e=>set({...s,loopRepeats:Number(e.target.value)})}/></label></div>
+    <section className="float-settings" data-testid="float-settings"><h2>{tr('float.title')}</h2>
+        <label><input type="checkbox" data-testid="float-enabled" checked={initial.float.enabled}
+            onChange={e=>api.settings({...initial,float:{...initial.float,enabled:e.target.checked}}).catch(e=>msg(String(e)))}/>{tr('float.title')}</label>
+        <label>{tr('float.when')} <select data-testid="float-when" value={initial.float.when}
+            onChange={e=>api.settings({...initial,float:{...initial.float,when:e.target.value as Settings['float']['when']}}).catch(e=>msg(String(e)))}>
+            <option value="hidden">{tr('float.hidden')}</option><option value="always">{tr('float.always')}</option></select></label>
+    </section>
+    <h2>{tr("settings.windowsNotifications")}</h2>{(['sound','dnd','closeToTray'] as const).map((k,n)=><label key={k}><input type="checkbox" checked={s.notify[k]} onChange={e=>set({...s,notify:{...s.notify,[k]:e.target.checked}})}/>{[tr("settings.notificationSound"),tr("tray.dnd"),tr("settings.minimizeToTrayOnClose")][n]}</label>)}<p>{shortcut.valid?tr("settings.systemNotificationsAvailable"):tr("settings.windowsNeedsAStartMenuShortcutTo")}</p><div className="actions">{!shortcut.valid&&<button onClick={()=>shortcutAction('create')}>{tr("settings.createStartMenuShortcut")}</button>}{shortcut.exists&&<button onClick={()=>shortcutAction('remove')}>{tr("settings.removeShortcut")}</button>}<button onClick={()=>shortcutAction('test')}>{tr("settings.sendTestNotification")}</button></div>
+    <p role="status">{note}</p>
+    <div className="row"><button onClick={done}>{tr("tray.cancel")}</button><button className="primary" onClick={async () => {
+            try {
+                await api.settings({...s,float:initial.float});
+                done();
+            }
+            catch (e) {
+                msg(String(e));
+            }
+        }}>{tr("settings.saveSettings")}</button></div>
+    <ArtCredits lang={s.language}/>
+    </section>;
+}
+
+function isAgy(i:Island){return i.provider==='acp'&&i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy\.exe$/i.test(i.exe))}
+export function agyWarning(i:Island,v?:string){if(!isAgy(i)||!v)return '';const [a,b,c]=v.split('.').map(Number);return a<1||a===1&&(b<5||b===5&&c<16)?tr("settings.olderAgyVersionVRunAgyUpdate", {v: v}):''}

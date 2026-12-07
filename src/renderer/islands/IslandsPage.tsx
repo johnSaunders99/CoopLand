@@ -1,0 +1,107 @@
+import React,{useState,useRef,useEffect,useLayoutEffect,useMemo} from 'react';
+import {t} from '../../shared/i18n';
+import {duration} from '../../shared/i18n/format';
+import type {Api,Snapshot,Target} from '../../shared/types';
+import {loadAtlas,type Atlas} from './assets';
+import {draw,type Flight,type Motions} from './draw';
+import {layout} from './layout';
+import {projectScene,idleFlourishes,type IdleTimes,transitions,shorten,pier} from './model';
+import {characterName} from './names';
+import './islands.css';
+
+type Props={s:Snapshot;go:(target:Target)=>void;watch:Api['watch'];firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void};
+export function IslandsPage({s,go,watch,sample,firstSeen}:Props){
+    const opened=useRef(Date.now());
+    const canvas=useRef<HTMLCanvasElement>(null),scroll=useRef<HTMLDivElement>(null);
+    const [atlas,loaded]=useState<Atlas>(),[failed,fail]=useState(false),[size,resize]=useState({width:0,height:0});
+    const [env,setEnv]=useState(()=>({front:document.visibilityState==='visible',reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,dpr:devicePixelRatio}));
+    // Retain the last visible snapshot; background token streams must not repaint a hidden canvas.
+    const visible=useRef(s);if(env.front)visible.current=s;
+    const snapshot=visible.current,lang=snapshot.settings.language,scale=snapshot.settings.islandView.scale;
+    const [revision,wake]=useState(0),[flights,setFlights]=useState<Flight[]>([]),[sent,count]=useState(0);
+    const [dismissed,dismiss]=useState<Set<string>>(()=>{try{return new Set(JSON.parse(localStorage.getItem('islands.ack')||'[]'))}catch{return new Set()}});
+    const motions=useRef<Motions>(new Map());
+    const idleTimes=useRef<IdleTimes>(new Map());
+    const first=useRef(s.state);
+    useEffect(()=>{
+        let prev=first.current;
+        return watch(u=>{
+            if(!('index' in u))return;
+            const before=prev;prev=u.index.state;
+            if(document.visibilityState!=='visible')return;
+            const routes=transitions(before,prev);if(!routes.length)return;
+            const at=Date.now();
+            setFlights(v=>[...v.filter(f=>at-f.at<7200),...routes.map(r=>({...r,at}))]);
+            count(n=>n+routes.filter(r=>r.kind==='report').length);
+        });
+    },[watch]);
+    useEffect(()=>{let active=true;loadAtlas().then(a=>{if(active)loaded(a)}).catch(()=>{if(active)fail(true)});return()=>{active=false}},[]);
+    useLayoutEffect(()=>{
+        const el=scroll.current!,media=matchMedia('(prefers-reduced-motion: reduce)');
+        const update=()=>{const front=document.visibilityState==='visible';setEnv({front,reduce:media.matches,dpr:devicePixelRatio});if(!front)setFlights([])};
+        const measure=()=>{const width=el.clientWidth,height=el.clientHeight;resize(old=>old.width===width&&old.height===height?old:{width,height})};
+        const ro=new ResizeObserver(measure);ro.observe(el);measure();
+        media.addEventListener('change',update);document.addEventListener('visibilitychange',update);
+        window.addEventListener('resize',update);
+        return()=>{ro.disconnect();media.removeEventListener('change',update);document.removeEventListener('visibilitychange',update);
+            window.removeEventListener('resize',update)};
+    },[]);
+    const scene=useMemo(()=>{const now=Date.now(),v=projectScene(snapshot,now,opened.current,firstSeen);return env.front&&!env.reduce?idleFlourishes(v,idleTimes.current,now):v},[snapshot,revision,env.front,env.reduce,firstSeen]);
+    const map=useMemo(()=>layout(scene.actors,size,scale),[scene,size,scale]);
+    const now=Date.now(), notes=env.reduce?flights.filter(f=>now<f.at+3000):[];
+    const next=Math.min(scene.next,...notes.map(f=>f.at+3000));
+    useEffect(()=>{
+        if(!env.front||!Number.isFinite(next))return;
+        const timer=setTimeout(()=>wake(n=>n+1),Math.max(1,next-Date.now()));return()=>clearTimeout(timer);
+    },[next,env.front,revision]);
+    const moving=env.front&&!env.reduce,ready=!!atlas&&!!size.width&&!!size.height;
+    const drawing=useRef({map,flights});drawing.current={map,flights};
+    useLayoutEffect(()=>{
+        if(!ready||!env.front)return;const el=canvas.current!,ctx=el.getContext('2d',{alpha:false}),pan=scroll.current!;
+        if(!ctx)return;
+        if(el.width!==Math.round(size.width*env.dpr))el.width=Math.round(size.width*env.dpr);
+        if(el.height!==Math.round(size.height*env.dpr))el.height=Math.round(size.height*env.dpr);
+        let request=0;
+        const paint=(ts:number)=>{
+            const start=sample?performance.now():0;
+            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now());
+            if(sample)sample(performance.now()-start);
+        };
+        const frame=(ts:number)=>{paint(ts);request=requestAnimationFrame(frame)};
+        const still=()=>paint(performance.now());
+        if(moving)request=requestAnimationFrame(frame);else{still();pan.addEventListener('scroll',still)}
+        return()=>{cancelAnimationFrame(request);pan.removeEventListener('scroll',still)};
+    },[ready,atlas,moving?null:map,size,scale,env.dpr,env.front,moving,moving?null:flights,sample]);
+    const pending=snapshot.inbox.filter(i=>i.state==='open'&&i.kind!=='delivery').length;
+    const open=(id?:string)=>{if(id)go({type:'thread',id})};
+    return <section className="arch-page">
+        <div className="arch-title"><span aria-hidden="true">◇</span><h1>{t(lang,'arch.title')}</h1></div>
+        <div className="arch-window" data-testid="archipelago" data-loop={ready&&moving?'on':'off'} data-reports={sent}>
+        {!ready&&<p className="arch-loading" role="status">{t(lang,failed?'arch.assetError':'checkpoint.loading')}</p>}
+        <canvas ref={canvas} aria-hidden="true" style={{width:size.width,height:size.height}}/>
+        <div className="arch-scroll" ref={scroll}><div className="arch-map" style={{width:map.width*scale,height:map.height*scale,visibility:ready?'visible':'hidden'}}>
+            {map.spots.map(spot=>{
+                const a=spot.actor, isDock=spot.id===pier, name=a?.island.name??t(lang,'arch.dock'), persona=a?characterName(lang,a.character.key):'';
+                const label=a?.pose.label??t(lang,'tray.inbox',{n:pending}), aria=[name,persona,label].filter(Boolean).join(' · ');
+                const notice=notes.filter(f=>(f.from===pier?f.to:f.from)===spot.id).at(-1);
+                const caption=notice?.kind==='relay'?t(lang,'arch.handed',{island:snapshot.settings.islands.find(i=>i.id===notice.to)?.name??''}):notice?t(lang,'arch.sent'):'';
+                const jump=()=>isDock?go({type:'inbox'}):open(a?.pose.thread?.id);
+                const cards=(a?.cards??[]).filter(c=>!dismissed.has(c.key));
+                return <div className="arch-spot" key={spot.id} style={{left:spot.x*scale,top:spot.y*scale,width:128*scale,height:spot.terrain.size[1]*scale}}>
+                    <button className="arch-hit" data-testid={'island-'+spot.id} aria-label={aria} onClick={jump} aria-disabled={!isDock&&!a?.pose.thread}
+                        data-character={a?.character.key} data-theme={spot.terrain.key} data-anim={a?.pose.anim} data-sign={a?.pose.sign??''}/>
+                    {a&&<button className="arch-person" aria-label={aria} onClick={jump} aria-disabled={!a.pose.thread}
+                        style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
+                    <span className="arch-tag">{name}</span>
+                    {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
+                    <div className={'arch-bubble'+(caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} style={{bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
+                        <span>{shorten(label)}</span>{caption&&<strong role="status">{caption}</strong>}
+                    </div>
+                    {cards.length>0&&<div className="arch-cards">{cards.map(c=><button key={c.key} onClick={()=>{
+                        const ack=new Set(dismissed);ack.add(c.key);dismiss(ack);try{localStorage.setItem('islands.ack',JSON.stringify([...ack]))}catch{}open(c.thread);
+                    }}>{t(lang,'arch.long',{time:duration(lang,c.ms)})}</button>)}</div>}
+                </div>
+            })}
+        </div></div></div>
+    </section>;
+}

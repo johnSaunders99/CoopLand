@@ -1,0 +1,146 @@
+import { tr } from './i18n';
+import type {Task,Command} from './tasks';
+export type Provider = 'codex' | 'claude' | 'acp';
+export type Permission = 'read' | 'ask' | 'full';
+export type Decision = 'allow' | 'session' | 'deny';
+export interface Options {
+    mode?: string;
+    budget?: number|null;
+    model: string;
+    effort: string;
+    permission: Permission;
+}
+export interface Island {
+    character?: string; theme?: string;
+    id: string;
+    name: string;
+    provider: Provider;
+    args: string[];
+    exe: string;
+    home: string;
+    model: string;
+    effort: string;
+    quietMinutes: Record<string, number>;
+    turnBudget?: Record<string,number|null>;
+    idleMinutes: number;
+}
+export interface Settings {
+    float:{enabled:boolean;when:'hidden'|'always';x?:number;y?:number};
+    islandView: {scale: 1|2|3};
+    language:import('./i18n').Lang;
+    checkpoints:import('./checkpoints').Config;
+    islands: Island[];
+    budgetAction?:'warn'|'stop'; quota?:typeof import('./quota').quotaDefaults; prices?:import('./quota').Price[];
+    rawDays: number;
+    loopRepeats:number;
+    notify:{sound:boolean;dnd:boolean;closeToTray:boolean;trayHintShown:boolean};
+}
+export interface Project {
+    id: string;
+    path: string;
+    name: string;
+}
+export interface Thread {
+    id: string;
+    project: string;
+    island: string;
+    title: string;
+    titleMsg?:import('./i18n').Msg; titleIsCustom?:true;
+    task?:string; assignment?:string; role?:'coordinator';
+    remote?: string;
+    options: Options;
+    resumeHold?:{turn:string;reason:'unknown'|'attempts'|'blocked'};autoResume?:boolean;relayFrom?:{thread:string;turn:string};relayTo?:string;
+    baseline?: Counts;
+    lastCostUsd?: number;
+}
+export interface State {
+    receipts?:import('./flow').Receipt[];
+    projects: Project[];
+    threads: Thread[];
+    tasks: Task[];
+}
+export const keys = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] as const;
+export type Counts = Record<typeof keys[number], number>;
+export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
+export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
+export type Kind = 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
+export interface Event {
+    seq: number;
+    at: number;
+    threadId: string;
+    turnId?: string;
+    kind: Kind;
+    data: Record<string, any>;
+}
+export type Emit = (kind: Kind, data: Event['data']) => void;
+export interface AcpInfo {
+    version?: string; tier?: string; cached?: boolean;
+    defaults: Record<string,string>;
+    modes: {value:string;name:string}[];
+    models: Snapshot['models'][string];
+}
+export interface Snapshot {
+    islandFirstSeen?:Record<string,number>;
+    acp?: Record<string,AcpInfo>;
+    checkpointQueue?:string[]; checkpointRevision?:number;
+    state: State;
+    settings: Settings;
+    quota?:Record<string,import('./quota').Quota>;quotaHolds?:string[];activeServers?:string[];
+    inbox:InboxItem[]; minuteMs:number; waits:Record<string,number>;
+    logs: Record<string, Event[]>;
+    models: Record<string, {
+        model: string;
+        name?: string;
+        efforts: string[];
+        default: boolean;
+    }[]>;
+}
+export type Update = {float:'shown'|'hidden'} | {clock:number} | {navigate:Target} | {
+    event: Event;
+} | {
+    index: Omit<Snapshot, 'logs'>;
+};
+export type FloatTarget={type:'thread';id:string}|{type:'inbox'};
+export interface Api {
+    receipt(id:string,action:import('./flow').ReceiptAction):Promise<void>;
+    reveal(thread:string,fullPath:string):Promise<{revealed:'file'|'parent'}>;
+    floatOpen(target:FloatTarget):Promise<void>;
+    floatHit(inside:boolean):Promise<void>;
+    checkpoints:import('./checkpoints').CheckpointAPI;
+    continueBudget(id:string,cap:number):Promise<void>;quota(island:string,action:'refresh'):Promise<void>;relayDraft(thread:string):Promise<{text:string;island:string;options:Options}>;relay(thread:string,island:string,text:string,options:Options):Promise<string>;resume(thread:string,opts:{auto?:boolean;now?:true}):Promise<void>;
+    answer(thread:string,request:string,answers:Record<string,string>|null):Promise<void>;
+    inbox(id:string,action:'wait'|'dismiss'):Promise<void>;
+    viewing(target:Target):Promise<void>;
+    shortcut(action:'create'|'remove'|'status'|'test'):Promise<{exists:boolean;valid:boolean}>;
+    task(command:Command):Promise<string|void>;
+    files(task:string,assignment:string):Promise<boolean[]>;
+    snapshot(): Promise<Snapshot>;
+    project(): Promise<string | null>;
+    create(project: string, island: string): Promise<string>;
+    rename(thread: string, title: string): Promise<void>;
+    send(thread: string, text: string, options: Options): Promise<void>;
+    stop(thread: string): Promise<void>;
+    decide(thread: string, id: string, decision: Decision): Promise<void>;
+    settings(value: Settings): Promise<void>;
+    detect(island: Island): Promise<string>;
+    watch(fn: (update: Update) => void): () => void;
+}
+export const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const categories: Record<string, string> = { limit: "kind.quota", auth: "kind.signIn", network: "kind.network", crash: "relay.unexpectedExit", protocol: "kind.protocol", other: "inbox.other" };
+export const estimate = (s: string) => {
+    let a = 0, w = 0;
+    for (const c of s) {
+        if (c.codePointAt(0)! < 128)
+            a++;
+        else
+            w++;
+    }
+    return Math.ceil(a / 4) + w;
+};
+
+export type Target = {type:'thread'|'task';id:string}|{type:'inbox'|'other'};
+export interface Question {question:string;header:string;options:{label:string;description:string}[];multiSelect:boolean}
+export const kindLabels={delivery:"flow.delivery",quota:"settings.quotaAlerts",budget:"relay.overBudget",approval:"task.awaitingApproval",question:"chat.awaitingYourAnswer",stuck:"kind.possiblyStuck",loop:"kind.possibleLoop",failed:"relay.unexpectedExit",limit:"relay.quotaExhausted",done:"chat.done",review:"inbox.awaitingReview",missing:"inbox.missingDeliverables",interrupted:"kind.interrupted",draft:"kind.draftAwaitingApproval",taskDone:"kind.taskEnded"};
+export interface InboxItem {receipt?:string;titleMsg?:import('./i18n').Msg;detailMsg?:import('./i18n').Msg;id:string;key:string;kind:keyof typeof kindLabels;at:number;thread?:string;turn?:string;request?:string;quotaReset?:number|null;budget?:import('./quota').Budget;task?:string;assignment?:string;attempt?:string;title:string;detail:string;state:'open'|'closed'|'expired';closedAt?:number;closedBy?:'user'|'auto';notifiedAt?:number}
+export const quietDefaults={low:2,medium:4,high:8,xhigh:12,max:20};
+export const notifyDefaults={sound:true,dnd:false,closeToTray:true,trayHintShown:false};

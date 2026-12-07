@@ -1,0 +1,244 @@
+import { tr, msg, fields, concat, type Msg, isAuthored } from '../../shared/i18n';
+import { win32 } from 'node:path';
+import { estimate, zero, plus, type Counts, type Emit } from '../../shared/types';
+import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
+import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
+// Cached input and reasoning are subsets of Codex's input/output. Store disjoint buckets.
+export const codexCounts = (v: TokenUsageBreakdown): Counts => ({ input: Math.max(0, (v.inputTokens||0) - (v.cachedInputTokens||0) - (v.cacheWriteInputTokens || 0)), cacheRead: v.cachedInputTokens, cacheWrite: v.cacheWriteInputTokens || 0, output: Math.max(0, (v.outputTokens||0) - (v.reasoningOutputTokens||0)), reasoning: v.reasoningOutputTokens });
+const clCounts = (v: any): Counts => ({ input: v?.input_tokens || 0, cacheRead: v?.cache_read_input_tokens || 0, cacheWrite: v?.cache_creation_input_tokens || 0, output: Math.max(0, (v?.output_tokens || 0) - (v?.output_tokens_details?.thinking_tokens || 0)), reasoning: v?.output_tokens_details?.thinking_tokens || 0 });
+export function mergeRate(prev: any, next: any): any {
+    const r = { ...prev };
+    for (const [k, v] of Object.entries(next || {})) {
+        if (v != null)
+            r[k] = typeof v === 'object' && !Array.isArray(v) ? mergeRate(r[k], v) : v;
+    }
+    return r;
+}
+export function safeCodexRate(raw:any){const out:any={};for(const k of ['limitId','limitName','planType'])if(typeof raw?.[k]==='string')out[k]=raw[k];for(const k of ['primary','secondary'])if(raw?.[k])out[k]=Object.fromEntries(['usedPercent','windowDurationMins','resetsAt'].filter(n=>Number.isFinite(raw[k][n])).map(n=>[n,raw[k][n]]));return out}
+export function safeClaudeRate(raw:any){return {status:raw.status,resetsAt:raw.resetsAt,rateLimitType:raw.rateLimitType,unifiedWindows:Object.fromEntries(Object.entries(raw.unifiedWindows??{}).map(([k,v]:[string,any])=>[k,{utilization:v?.utilization,resetsAt:v?.resetsAt,status:v?.status}]))}}
+export function codexRate(island: string, raw: any) {
+    return { island, status: 'unknown', raw:safeCodexRate(raw), windows: ['primary', 'secondary'].filter(k => raw[k]).map(k => {
+            const w: RateLimitWindow = raw[k];
+            return { name: String(w.windowDurationMins ?? k), usedPct: w.usedPercent, resetsAt: w.resetsAt };
+        }) };
+}
+export function category(info: unknown) {
+    const s = JSON.stringify(info) ?? '';
+    return /usageLimitExceeded|rateLimitExceeded|sessionBudgetExceeded|rate.limit|quota/i.test(s) ? 'limit' : /auth|unauthorized|login/i.test(s) ? 'auth' : /network|connection/i.test(s) ? 'network' : 'other';
+}
+function commands(input: any): string {
+    return Array.isArray(input?.commandActions) ? input.commandActions.map((a: any) => a?.command).filter((s: unknown) => typeof s === 'string' && s.trim()).join(tr("punct.list")) : '';
+}
+// Compare path components, not text prefixes; leave provider inputs untouched.
+export function pathLabel(cwd: string, file: string) {
+    if (!cwd) return file;
+    const full = win32.resolve(cwd, file);
+    const rel = win32.relative(cwd, full);
+    return rel === '..' || rel.startsWith('..\\') || win32.isAbsolute(rel) ? (win32.isAbsolute(file) ? file : full) : rel || '.';
+}
+import {preview} from '../preview';
+function tool(id: string, name: string, input: any, cwd: string) {
+    const type = ({ Agent: 'agent', Task: 'agent', commandExecution: 'command', Bash: 'command', Write: 'fileChange', Edit: 'fileChange', MultiEdit:'fileChange', NotebookEdit:'fileChange', fileChange: 'fileChange', Read: 'read', Grep: 'search', Glob: 'search', webSearch: 'web', WebSearch: 'web', WebFetch: 'web', mcpToolCall: 'mcp' } as Record<string, string>)[name] || (name.startsWith('mcp__') ? 'mcp' : 'other');
+    const candidates = input?.file_path || input?.notebook_path ? [input.file_path || input.notebook_path] : Array.isArray(input?.changes) ? input.changes.map((c: any) => c?.path) : [input?.path];
+    const paths: string[] = candidates.filter((p: unknown) => typeof p === 'string' && p.length > 0);
+    const target = (type === 'agent' && input?.description) || commands(input) || input?.command || paths.map(p => pathLabel(cwd, p)).join(tr("punct.list")) || input?.pattern || input?.url || input?.tool || name;
+    const change=preview(name,input,cwd);
+    return { id, type, target,...(change?{preview:change}:{}), ...(paths.length ? { fullPaths: paths.map(p => cwd ? win32.resolve(cwd, p) : p), ...(cwd ? {relativePaths:paths.map(p=>win32.relative(cwd,win32.resolve(cwd,p)).replace(/\\/g,'/'))} : {}) } : {}), ...(name === 'commandExecution' && input.command ? { rawCommand: input.command } : {}), ...fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'mcp'|'agent'|'other'}`,{target})) };
+}
+// All usage events are replacement snapshots for one turn, never increments.
+export class Normalizer {
+    counts = zero();
+    known=new Set<keyof Counts>();
+    track(v:any,codex=false,reset=false){
+        if(reset)this.known.clear();
+        const names=codex?[v?.inputTokens,v?.cachedInputTokens,v?.cacheWriteInputTokens,v?.outputTokens,v?.reasoningOutputTokens]:[v?.input_tokens,v?.cache_read_input_tokens,v?.cache_creation_input_tokens,v?.output_tokens,v?.output_tokens_details?.thinking_tokens];
+        (Object.keys(zero()) as (keyof Counts)[]).forEach((k,i)=>{if(Number.isFinite(names[i]))this.known.add(k)});
+    }
+    official = false;
+    tail = '';
+    thought = '';
+    private partial?: { output: number; reasoning: number };
+    claudePrevious = zero();
+    claudeMessage: any = {};
+    messageId = '';
+    limit = false;
+    lastTotal?: Counts;
+    ended = false;
+    seenTools = new Set<string>();
+    private childCalls = new Set<string>();
+    private agents = new Set<string>();
+    private childLastText = new Map<string,string>();
+    private startedItems = new Map<string, any>();
+    approvalCommand(p:any):string|undefined{
+        const command=p.command??this.startedItems.get(p.itemId)?.command;
+        return typeof command==='string'?command:undefined;
+    }
+    approvalPreview(id:string){const item=this.startedItems.get(id);return preview(item?.type,item,this.cwd)}
+    approvalTarget(p: any) {
+        const item = this.startedItems.get(p.itemId);
+        return commands(p) || commands(item) || p.command || item?.command || (p.grantRoot && pathLabel(this.cwd, p.grantRoot)) || (p.path && pathLabel(this.cwd, p.path)) || item?.changes?.map((c: any) => pathLabel(this.cwd, c.path)).join(tr("punct.list")) || p.itemId;
+    }
+    constructor(public emit: Emit, public island: string, public baseline = zero(), public costBase: number | null = 0, public cwd = '') { }
+    start(prompt: string) {
+        this.emit('turn.started', {});
+        this.emit('message.done', { role: 'user', text: prompt, id: 'prompt' });
+        this.counts.input = estimate(prompt);
+        this.usage(true);
+    }
+    usage(estimated: boolean, final = false, costUsd?: number) {
+        const live=this.liveCounts(), select=(c:Counts,isLive:boolean)=>Object.fromEntries((Object.keys(c) as (keyof Counts)[]).filter(k=>this.known.has(k)||isLive&&((!this.official&&k==='input')||(k==='output'&&this.tail)||(k==='reasoning'&&this.thought))).map(k=>[k,c[k]]));
+        this.emit('usage', { ...select(live,true), source: estimated || this.partial ? 'estimate' : final ? 'cli-final' : 'cli-live', ...(this.partial ? { reported: select(this.counts,false) } : {}), estimated: estimated || !!this.partial, scope: final ? 'final' : 'live', ...(costUsd === undefined ? {} : { costUsd }) });
+    }
+    private liveCounts() {
+        return plus(this.counts, { ...zero(), output: (this.partial?.output || 0) + estimate(this.tail), reasoning: (this.partial?.reasoning || 0) + estimate(this.thought) });
+    }
+    delta(id: string, s: string, reason = false) {
+        if (!s)
+            return;
+        if (reason) {
+            this.thought += s;
+            this.emit('reasoning.delta', { count: [...s].length });
+        }
+        else {
+            this.tail += s;
+            this.emit('message.delta', { id, role: 'assistant', text: s });
+        }
+        this.usage(true);
+    }
+    set(c: Counts, partial = false) {
+        const live = this.liveCounts();
+        // Keep only the estimate not already covered by the new snapshot.
+        this.partial = partial ? { output: Math.max(0, live.output - c.output), reasoning: Math.max(0, live.reasoning - c.reasoning) } : undefined;
+        this.counts = c;
+        this.official = true;
+        this.tail = this.thought = '';
+        this.usage(false);
+    }
+    end(status: string, err?: any, cat?: string, cost?: number, approximate = false, reason?:string|Msg) {
+        if (this.ended)
+            return;
+        this.ended = true;
+        if (err)
+            this.emit('error', { ...fields('message',isAuthored(err)?err:String(err.message??err)), category: cat || category(err), willRetry: false });
+        if (!this.official)
+            this.emit('usage', { scope: 'final', unreported: true, ...(cost === undefined ? {} : { costUsd: cost }) });
+        else
+            this.usage(approximate || !!(this.tail || this.thought), true, cost);
+        this.emit('turn.ended', { status, ...(reason?fields('reason',reason):{}) });
+    }
+    codex(m: any) {
+        const p = m.params || {}, i = p.item || {}, k = m.method;
+        if (k === 'item/agentMessage/delta')
+            this.delta(p.itemId, p.delta);
+        else if (/^item\/reasoning\/.*Delta$/i.test(k))
+            this.delta(p.itemId, p.delta, true);
+        else if (k === 'item/started' && !['userMessage', 'agentMessage', 'reasoning', 'plan'].includes(i.type)) {
+            this.startedItems.set(i.id, i);
+            this.emit('tool.started', tool(i.id, i.type, i, this.cwd));
+        }
+        else if (k === 'item/completed') {
+            const started=this.startedItems.get(i.id),item = { ...started, ...i };
+            this.startedItems.delete(i.id);
+            if (i.type === 'agentMessage') {
+                if (i.text?.trim())
+                    this.emit('message.done', { role: 'assistant', id: i.id, text: i.text });
+            }
+            else if (!['userMessage', 'reasoning', 'plan'].includes(i.type)) {
+                const data=tool(i.id,i.type,item,this.cwd);
+                if(data.preview&&!started?.changes?.length)this.emit('tool.updated',data);
+                this.emit('tool.done', { ...data, output: i.aggregatedOutput, exitCode: i.exitCode, status: i.status });
+            }
+        }
+        else if (/\/outputDelta$/.test(k))
+            this.emit('tool.output', { id: p.itemId, text: p.delta });
+        else if (k === 'thread/tokenUsage/updated') {
+            this.emit('call', {});
+            const {last,modelContextWindow:size}=p.tokenUsage;
+            const used=last?.totalTokens??(last?.inputTokens+last?.outputTokens);
+            if(Number.isFinite(used))this.emit('context',{used,...(Number.isFinite(size)?{size}:{}),source:'cli-live'});
+            this.track(p.tokenUsage.total,true,true);
+            this.lastTotal = codexCounts(p.tokenUsage.total);
+            const increment = plus(this.lastTotal, this.baseline, -1);
+            if (Object.values(increment).some(n => n > 0))
+                this.set(increment);
+        }
+        else if (k === 'error')
+            this.emit('error', { message: p.error.message, category: category(p.error), willRetry: !!p.willRetry });
+        else if (k === 'turn/completed') {
+            const err = p.turn.error, c = category(err);
+            this.end(err?.codexErrorInfo === 'usageLimitExceeded' ? 'limit' : p.turn.status, err, c);
+        }
+    }
+    claude(m: any) {
+        const e = m.event || {}, d = e.delta || {};
+        const parent = typeof m.parent_tool_use_id === 'string' ? m.parent_tool_use_id : undefined;
+        const owner = parent ? {parent} : {};
+        if (m.type === 'stream_event') {
+            if (e.type === 'message_start') {
+                this.emit('call', owner);
+                this.messageId = e.message.id;
+                this.claudePrevious = this.official ? this.counts : zero();
+                this.claudeMessage = e.message.usage;
+                this.track(this.claudeMessage);const u=this.claudeMessage;if(u?.input_tokens!=null)this.emit('context',{used:u.input_tokens+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0),source:'cli-live'});
+                this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)));
+            }
+            else if (d.type === 'text_delta')
+                this.delta(this.messageId, d.text);
+            else if (d.type === 'thinking_delta')
+                this.delta(this.messageId, d.thinking, true);
+            else if (e.type === 'message_delta') {
+                this.claudeMessage = { ...this.claudeMessage, ...e.usage };
+                this.track(this.claudeMessage);this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)), d.stop_reason === null);
+            }
+        }
+        else if (m.type === 'assistant') {
+            const blocks = m.message.content || [], txt = blocks.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
+            if (parent && m.message.id && !this.childCalls.has(m.message.id)) {
+                this.childCalls.add(m.message.id);
+                this.emit('call', owner);
+            }
+            if (txt) {
+                this.emit('message.done', { ...owner, role: 'assistant', id: m.message.id, text: txt });
+                if (parent) this.childLastText.set(parent, txt);
+            }
+            for (const b of blocks)
+                if (b.type === 'tool_use' && !this.seenTools.has(b.id)) {
+                    this.seenTools.add(b.id);
+                    const data = tool(b.id, b.name, b.input, this.cwd);
+                    if (data.type === 'agent') this.agents.add(b.id);
+                    this.emit('tool.started', {...data, ...owner});
+                }
+        }
+        else if (m.type === 'user' && Array.isArray(m.message?.content)) {
+            for (const b of m.message.content)
+                if (b.type === 'tool_result') {
+                    const output = typeof b.content === 'string' ? b.content : JSON.stringify(b.content);
+                    // Some versions return the child's final text only in the structured hand-back.
+                    if (this.agents.has(b.tool_use_id) && Array.isArray(m.tool_use_result?.content)) {
+                        const reply = m.tool_use_result.content.filter((v:any)=>v.type==='text').map((v:any)=>v.text).join('');
+                        if (reply && reply !== this.childLastText.get(b.tool_use_id))
+                            this.emit('message.done', {parent:b.tool_use_id, role:'assistant', id:b.tool_use_id+':reply', text:reply});
+                    }
+                    this.emit('tool.output', { ...owner, id: b.tool_use_id, text: output });
+                    this.emit('tool.done', { ...owner, id: b.tool_use_id, status: b.is_error ? 'failed' : 'completed' });
+                }
+        }
+        else if (m.type === 'rate_limit_event') {
+            const r = m.rate_limit_info;
+            this.limit ||= r.status === 'rejected';
+            this.emit('rateLimit', { island: this.island, raw: safeClaudeRate(r), status: r.status, windows: Object.entries(r.unifiedWindows || {}).map(([name, w]: [
+                    string,
+                    any
+                ]) => ({ name, usedPct: w.utilization * 100, resetsAt: w.resetsAt })) });
+        }
+        else if (m.type === 'result') {
+            const stopped = m.terminal_reason === 'aborted_streaming' || m.terminal_reason?.type === 'aborted_streaming';
+            if (!stopped && m.usage){this.track(m.usage,false,true);this.set(clCounts(m.usage));}
+            const failed = !stopped && (m.is_error || m.subtype !== 'success');
+            const cumulative = m.total_cost_usd;
+            const cost = typeof cumulative === 'number' && this.costBase !== null
+                ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) : undefined;
+            this.end(stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed', failed ? (m.errors?.join(tr("provider.separator")) || m.result || msg("provider.providerReportedAFailure")) : undefined, this.limit ? 'limit' : category(m.errors), cost, stopped);
+        }
+    }
+}

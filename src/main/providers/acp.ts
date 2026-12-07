@@ -1,0 +1,214 @@
+import { version } from '../../../package.json';
+import { tr, msg, fields, concat, errorValue, MessageError } from '../../shared/i18n';
+import fs from 'node:fs';
+import { Wire, fake } from './wire';
+import { approval, type Run, type Hooks, type ProviderAdapter } from './types';
+import { AcpTurn } from './acp-turn';
+import type { AcpInfo, Decision } from '../../shared/types';
+type Option = {
+    id: string;
+    category: string;
+    currentValue: string;
+    options: {
+        value: string;
+        name: string;
+    }[];
+};
+type Session = {
+    options: Option[];
+    defaults?: Record<string, string>;
+    combos?: {
+        modelId: string;
+    }[];
+};
+const categories = ['model', 'thought_level', 'mode'] as const;
+const field = (s: Session, k: string) => s.options.find(o => o.category === k);
+export function optionId(options: any[], d: Decision) { const o = options.find(x => x.kind === ({ allow: 'allow_once', deny: 'reject_once', session: 'allow_always' })[d]); if (!o)
+    throw new MessageError(msg("provider.noMatchingApprovalOption")); return o.optionId; }
+export class Acp implements ProviderAdapter {
+    wire?: Wire;
+    private ready?: Promise<any>;
+    private caps: any;
+    private version?: string;
+    private sessions = new Map<string, Session>();
+    private owners = new Map<string, string>();
+    private blocked = new Set<string>();
+    private runs = new Map<string, Run>();
+    private turns = new Map<Run, AcpTurn>();
+    private pending = new Map<Run, Map<string, string | number>>();
+    private timers = new Map<Run, ReturnType<typeof setTimeout>>();
+    private retiring = false;
+    constructor(private h: Hooks, private publish: (info: AcpInfo) => void, private info: AcpInfo) { }
+    alive() { return !this.retiring && (!this.wire || this.wire.checkAlive()); }
+    close() { this.retiring = true; this.wire?.close(); }
+    private connect(r: Run) {
+        if (!this.ready) {
+            const id = r.thread.id;
+            this.wire = new Wire(r.island, r.island.args, r.cwd, id, this.h.raw, m => this.owners.get(m.params?.sessionId), m => this.message(m), why => { for (const run of this.runs.values())
+                run.n.end('failed', why, 'crash'); this.h.serverChanged?.(); }, fake() ? /\[\[fake:(auth|old|bad-level)\]\]/.exec(r.text)?.[1] : undefined);
+            this.ready = this.wire.rpc(id, 'initialize', { protocolVersion: 1, clientInfo: { name: 'coopland', title: 'CoopLand', version }, clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false } }).then(v => {
+                if (v.protocolVersion !== 1) {
+                    this.close();
+                    throw Object.assign(new MessageError(msg("provider.unsupportedAgentAcpVersionValue1", {value1: v.protocolVersion})), { category: 'protocol' });
+                }
+                this.caps = v.agentCapabilities || {};
+                this.version = v.agentInfo?.version;
+                this.publish(this.info = { ...this.info, version: this.version });
+            }).catch(e => { if (!this.retiring)
+                this.close(); throw e; });
+        }
+        return this.ready;
+    }
+    private config(s: Session, v: any) {
+        if (!Array.isArray(v.configOptions))
+            return;
+        s.options = v.configOptions;
+        if (v.models)
+            s.combos = v.models.availableModels;
+        s.defaults ??= Object.fromEntries(s.options.map(o => [o.category, o.currentValue]));
+        const model = field(s, 'model'), levels = field(s, 'thought_level')?.options.map(o => o.value) || [];
+        const defaults = { ...this.info.defaults };
+        for (const k of categories)
+            if (defaults[k] === undefined && field(s, k))
+                defaults[k] = field(s, k)!.currentValue;
+        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, default: o.value === defaults.model, efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
+        this.publish(this.info);
+    }
+    private message(m: any) {
+        const p = m.params || {}, sid = p.sessionId, owner = this.owners.get(sid), r = owner ? this.runs.get(owner) : undefined;
+        const reply = (result: any) => this.wire!.write(owner || this.wire!.first, { id: m.id, result });
+        if (m.method === 'session/request_permission') {
+            if (!r || r.cancel || r.n.ended || !this.turns.has(r)) {
+                reply({ outcome: { outcome: 'cancelled' } });
+                return;
+            }
+            const id = String(m.id);
+            this.pending.get(r)!.set(id, m.id);
+            const tool=this.turns.get(r)!.permissionTool(p.toolCall);
+            approval(r, id, tool.titleMsg!, '', d => { reply({ outcome: { outcome: 'selected', optionId: optionId(p.options, d) } }); this.pending.get(r)?.delete(id); }, p.options.some((o: any) => o.kind === 'allow_always'),undefined,tool.preview);
+            return;
+        }
+        if (m.id !== undefined && m.method) {
+            this.wire!.write(owner || this.wire!.first, { id: m.id, error: { code: -32601, message: 'Method not found' } });
+            return;
+        }
+        if (m.method !== 'session/update' || this.blocked.has(sid))
+            return;
+        const s = this.sessions.get(sid);
+        if (s && p.update?.sessionUpdate === 'config_option_update')
+            this.config(s, p.update);
+        if (r && this.turns.has(r)){r.accepted?.();this.turns.get(r)?.update(p.update)}
+    }
+    async send(r: Run) {
+        const id = r.thread.id;
+        this.runs.set(id, r);
+        this.pending.set(r, new Map());
+        let stage = 'connect';
+        try {
+            r.n.emit('activity', { ...fields('label',msg("provider.connecting")) });
+            await this.connect(r);
+            if (r.cancel || r.n.ended)
+                return;
+            let sid = r.thread.remote;
+            const conn = { cwd: fs.realpathSync.native(r.cwd), mcpServers: [] };
+            if (sid && this.blocked.has(sid))
+                throw new MessageError(msg("provider.waitForOtherTurnsOnThisIsland"));
+            if (!sid || !this.sessions.has(sid)) {
+                let v: any;
+                if (sid) {
+                    stage = 'resume';
+                    this.owners.set(sid, id);
+                    const params = { sessionId: sid, ...conn };
+                    try {
+                        if (!this.caps?.sessionCapabilities?.resume)
+                            throw new MessageError(msg("provider.reconnectionNotSupported"));
+                        v = await this.wire!.rpc(id, 'session/resume', params);
+                    }
+                    catch (e) {
+                        if (!this.caps?.loadSession)
+                            throw e;
+                        v = await this.wire!.rpc(id, 'session/load', params);
+                    }
+                }
+                else {
+                    v = await this.wire!.rpc(id, 'session/new', conn);
+                    if (typeof v.sessionId !== 'string' || !v.sessionId)
+                        throw new MessageError(msg("provider.missingSessionid"));
+                    sid = v.sessionId as string;
+                    r.thread.remote = sid;
+                    this.h.save();
+                }
+                this.owners.set(sid, id);
+                const s: Session = { options: [] };
+                this.sessions.set(sid, s);
+                this.config(s, v);
+            }
+            const s = this.sessions.get(sid)!;
+            stage = 'config';
+            for (const [idx, k] of categories.entries()) {
+                if (r.cancel || r.n.ended)
+                    return;
+                const value = [r.options.model || s.defaults?.model, r.options.effort, r.options.mode || s.defaults?.mode][idx], o = field(s, k);
+                if (!value || value === o?.currentValue)
+                    continue;
+                if (!o)
+                    throw new MessageError(concat(msg("provider.agentDoesNotOfferThisSetting"),k));
+                this.config(s, await this.wire!.rpc(id, 'session/set_config_option', { sessionId: sid, configId: o.id, value }));
+            }
+            if (r.cancel || r.n.ended)
+                return;
+            r.n.emit('model', { name: field(s, 'model')?.currentValue || r.options.model });
+            // Connected: after this the fallback label between tools is "waiting", not "connecting".
+            r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
+            stage = 'prompt';
+            const turn = new AcpTurn(r.n);
+            this.turns.set(r, turn);
+            const result=await this.wire!.rpc(id, 'session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: r.text }] },()=>r.accepted?.());turn.finish(result);
+        }
+        catch (e) {
+            if (!r.n.ended) {
+                const err = e as Error & {
+                    code?: number;
+                    category?: string;
+                };
+                if (err.code === -32000 || /Authentication required/i.test(err.message))
+                    r.n.end('failed', msg("provider.antigravityIsNotSignedInRunAgy"), 'auth');
+                // 撞額度的訊息規則未驗證（僅有假供應者案例）。
+                else if (stage === 'prompt' && /quota|rate limit|RESOURCE_EXHAUSTED|exhausted|credits/i.test(err.message))
+                    r.n.end('limit', err.message, 'limit');
+                else if (stage === 'resume') {
+                    r.n.emit('error', { category: 'protocol', ...fields('message',concat(msg('provider.cannotStartATurnInTheOriginal'),errorValue(err))), resume: true });
+                    r.n.end('failed');
+                }
+                else
+                    r.n.end('failed', errorValue(err), err.category || 'other');
+            }
+        }
+        finally {
+            if (r.cancel && !r.n.ended)
+                r.n.end('interrupted');
+            this.clean(r);
+        }
+    }
+    private clean(r: Run) { clearTimeout(this.timers.get(r)); this.timers.delete(r); this.turns.delete(r); this.pending.delete(r); if (this.runs.get(r.thread.id) === r)
+        this.runs.delete(r.thread.id); if (this.blocked.size && !this.runs.size && !this.retiring)
+        this.close(); }
+    async stop(r: Run) {
+        if (r.cancel || r.n.ended)
+            return;
+        r.cancel = true;
+        const sid = r.thread.remote;
+        if (sid && this.sessions.has(sid))
+            this.wire?.write(r.thread.id, { method: 'session/cancel', params: { sessionId: sid } });
+        for (const [id, raw] of this.pending.get(r) || []) {
+            this.wire!.write(r.thread.id, { id: raw, result: { outcome: { outcome: 'cancelled' } } });
+            r.approvals.delete(id);
+            r.n.emit('approval.resolved', { id, decision: 'deny', by: 'auto' });
+        }
+        this.pending.get(r)?.clear();
+        this.timers.set(r, setTimeout(() => { if (r.n.ended)
+            return; if (sid)
+            this.blocked.add(sid); r.n.end('interrupted', undefined, undefined, undefined, false, msg("provider.agentDidNotAcknowledgeCancellation")); this.clean(r); if (!this.runs.size && !this.retiring)
+            this.close(); }, fake() ? Math.max(10, (Number(process.env.COOPLAND_MINUTE_MS) || 60000) / 4) : 15000));
+    }
+}

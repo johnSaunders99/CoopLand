@@ -1,0 +1,11 @@
+node_modules/
+out/
+release/
+.cache/
+.npm/
+test-results/
+playwright-report/
+*.log
+.env*
+Thumbs.db
+desktop.ini

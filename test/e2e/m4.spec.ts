@@ -1,0 +1,177 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, type Page } from '@playwright/test';
+import { base, screens, test, type Desktop } from './desktop';
+async function open(d: Desktop) {
+    const root = fs.mkdtempSync(path.join(base, 'm4-')), page = await d.open(root, 'plain', true, { minuteMs: 100, unfocused: true });
+    return { root, page };
+}
+async function chat(p: Page) {
+    await p.locator('.addProject').click();
+    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+}
+async function send(p: Page, msg: string) {
+    await p.getByLabel('訊息', { exact: true }).fill(msg);
+    await p.getByRole('button', { name: '送出 ↑' }).click();
+}
+const pageQuota = (p: Page) => p.getByRole('button', { name: '額度與用量 →' }).click();
+const row = (p: Page, k: string) => p.locator(`.inboxrow[data-kind="${k}"][data-state="open"]`);
+function setQuota(root: string, pct: number, allowed: boolean | null = true, reset = Date.now() + 3600000) { fs.writeFileSync(path.join(root, 'fake-quota.json'), JSON.stringify({ codex: { usedPct: pct, allowed, resetsAt: reset } })); }
+async function seed(p: Page, briefs: string[], budget: number | null = null) {
+    const id = await p.evaluate(async ({ briefs, budget }) => {
+        const api = window.coop, project = (await api.project())!, s = await api.snapshot(), id = await api.task({ op: 'create', project, title: '驗證預算', goal: '工作' }) as string;
+        await api.task({ op: 'settings', task: id, title: '驗證預算', autoDispatch: true, reportToCoordinator: false, maxParallel: 2, budget });
+        await api.task({ op: 'draft', task: id, assignments: briefs.map((brief, j) => ({ key: String.fromCharCode(65 + j), title: '測試 ' + j, island: s.settings.islands[brief.includes('另一島') ? 1 : 0].id, effort: 'high', brief, permission: 'ask', deliverables: [], writeScope: [], dependsOn: [], gate: 'auto' })) });
+        await api.task({ op: 'approve', task: id });
+        return id;
+    }, { briefs, budget });
+    await p.getByRole('button', { name: /● 驗證預算/ }).click();
+    return id;
+}
+test('新對話建立後立即輸入並送出，不遺失草稿或多建一串', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await p.locator('.addProject').click();
+    const text = '建立時就輸入的第一則訊息';
+    const create = p.getByRole('button', { name: '＋ 新對話', exact: true });
+    // Type in the click's own event loop turn, before the create IPC can reply.
+    await create.evaluate((button, message) => {
+        document.addEventListener('click', event => {
+            if (!button.contains(event.target as Node)) return;
+            const input = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="訊息"]')!;
+            input.setRangeText(message, 0, input.value.length, 'end');
+            input.dispatchEvent(new InputEvent('input', { bubbles: true, data: message, inputType: 'insertText' }));
+        }, { once: true });
+    }, text);
+    await create.click();
+    await expect(p.getByRole('button', { name: '重新命名' })).toBeVisible();
+    await expect(p.getByLabel('訊息', { exact: true })).toHaveValue(text);
+    await p.getByRole('button', { name: '送出 ↑' }).click();
+    await expect(p.locator('article.user p')).toHaveText(text);
+    await expect(p.locator('button.thread')).toHaveCount(1);
+});
+test('額度卡、左欄與一次通知', async ({ desktop }) => {
+    const { page: p, root } = await open(desktop);
+    await pageQuota(p);
+    const card = p.locator('.quota-cards article').filter({ hasText: 'Codex 島' });
+    await expect(card).toContainText('尚未讀取');
+    await expect(p.locator('.quota-nav')).toContainText('42.5%');
+    setQuota(root, 85);
+    await card.getByText('重新整理').click();
+    await expect(card).toContainText('85%');
+    await expect(card).toContainText('主動讀取');
+    await expect(p.locator('.quota-nav')).toContainText('85%');
+    await card.getByText('重新整理').click();
+    await p.locator('.inboxlink').click();
+    await expect(row(p, 'quota')).toHaveCount(1);
+    const notices = () => {
+        const f = path.join(root, 'notifications.jsonl');
+        return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').flatMap(l => JSON.parse(l).keys).filter((k: string) => k.startsWith('quota:')) : [];
+    };
+    await expect.poll(notices).toHaveLength(1);
+    await p.screenshot({ path: path.join(screens, 'm4-quota-alert.png') });
+});
+test('回合上限中斷與繼續', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await chat(p);
+    await p.getByLabel('每回合上限', { exact: true }).fill('200000');
+    await send(p, '[[fake:burn]]');
+    await expect(p.locator('.status')).toContainText('超出回合上限');
+    await p.locator('.inboxlink').click();
+    await row(p, 'budget').getByRole('button', { name: '繼續', exact: true }).click();
+    await expect(p.locator('dialog input')).toHaveValue('200000');
+    await p.getByRole('button', { name: '確認繼續' }).click();
+    await expect(row(p, 'budget')).toHaveCount(0);
+    await expect.poll(() => p.evaluate(async () => Object.values((await window.coop.snapshot()).logs).flat().filter(e => e.kind === 'message.done' && e.data.role === 'user').map(e => e.data.text))).toContain('請從中斷的地方繼續完成原本的工作；已經完成的部分不要重做。');
+});
+test('重置後先確認，再同串續做', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await chat(p);
+    await send(p, '[[fake:limit-reset]]');
+    await expect(p.locator('.pause')).toContainText('還有');
+    await expect(p.getByText('碼嶼自動送出', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(p.locator('.status')).toHaveText('完成');
+    expect(await p.evaluate(async () => (await window.coop.snapshot()).inbox.find(i => i.kind === 'limit')?.closedBy)).toBe('auto');
+});
+test('額度未知時不續做', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await chat(p);
+    await send(p, '[[fake:limit-unknown]]');
+    await expect(p.locator('.pause')).toBeVisible();
+    await p.locator('.inboxlink').click();
+    await expect(row(p, 'limit')).toContainText('請手動續跑', { timeout: 15000 });
+    expect(await p.evaluate(async () => Object.values((await window.coop.snapshot()).logs).flat().filter(e => e.kind === 'turn.started').length)).toBe(1);
+});
+test('暫停後編輯交接摘要、跳回原串', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await chat(p);
+    await send(p, '[[fake:limit-reset]] 整理草稿');
+    const auto = p.getByLabel('到點自動續跑');
+    // Observe after React handles the click, still before any IPC acknowledgement.
+    await auto.evaluate(input => document.addEventListener('click', () => {
+        input.dataset.atClick = String((input as HTMLInputElement).checked);
+    }, { once: true }));
+    await auto.uncheck();
+    await expect(auto).toHaveAttribute('data-at-click', 'false');
+    expect(await auto.isChecked()).toBe(false);
+    await expect.poll(() => p.evaluate(async () => (await window.coop.snapshot()).state.threads[0].autoResume)).toBe(false);
+    await p.locator('.pause').getByText('接力', { exact: true }).click();
+    const draft = p.getByLabel('交接摘要');
+    await expect(draft).toHaveValue(/## 目標[\s\S]*draft\.md/);
+    await draft.fill('請校對已修改的草稿');
+    await p.getByText('送出接力', { exact: true }).click();
+    await expect(p.locator('article.user').first()).toContainText('請校對已修改的草稿');
+    const threads = p.locator('button.thread');
+    await threads.first().click();
+    await expect(p.locator('header').getByRole('button', { name: /已交給 Claude 島 接力/ })).toBeVisible();
+    await expect(threads.first()).toContainText('已交給 Claude 島 接力');
+    await expect(p.locator('.status')).toHaveText('已交給 Claude 島 接力');
+    await p.screenshot({ path: path.join(screens, 'm4-relay.png') });
+});
+test('任務排隊等額度確認', async ({ desktop }) => {
+    const { page: p, root } = await open(desktop);
+    setQuota(root, 100, false, Date.now() + 6000);
+    await p.evaluate(async () => { await window.coop.quota((await window.coop.snapshot()).settings.islands[0].id, 'refresh'); });
+    await seed(p, ['[[fake:plain]]']);
+    await expect(p.locator('.work-status')).toHaveText('等額度重置');
+    setQuota(root, 10, true);
+    await expect(p.locator('.work-status')).toHaveText('完成', { timeout: 15000 });
+});
+test('任務預算停止進行中的兩份分工，不派第三份', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await seed(p, ['[[fake:burn]]', '[[fake:burn]]', '[[fake:plain]]'], 190000);
+    await expect(p.locator('.work-status', { hasText: '已停止' })).toHaveCount(2);
+    await expect(p.locator('.workcard[data-key="C"]')).toContainText('預算已用完');
+    expect(await p.evaluate(async () => (await window.coop.snapshot()).state.tasks[0].assignments[2].attempts.length)).toBe(0);
+});
+test('價格與帳本、分工對帳', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await seed(p, ['[[fake:plain]]', '另一島 [[fake:plain]]']);
+    await expect(p.locator('.work-status', { hasText: '完成' })).toHaveCount(2);
+    await expect(p.locator('.workcard[data-key="A"]')).toContainText('未定價');
+    await expect(p.locator('.workcard[data-key="B"]')).toContainText('CLI 回報');
+    await pageQuota(p);
+    await p.locator('.quota-page p').filter({ hasText: 'gpt-' }).getByRole('button', { name: '加入', exact: true }).click();
+    await expect(p.locator('.quota-page p').filter({ hasText: /claude.*回合未定價/i })).toHaveCount(0);
+    const f = p.locator('.quota-page fieldset').last();
+    for (const l of ['輸入', '快取讀', '快取寫', '輸出'])
+        await f.getByLabel(l, { exact: true }).fill('2');
+    await p.getByText('儲存價目表', { exact: true }).click();
+    await expect(p.getByText('價目表已儲存')).toBeVisible();
+    const totals = p.locator('.scrollbook tr').last();
+    const usd = Number(await totals.locator('td').nth(8).innerText());
+    expect(usd).toBeGreaterThan(0);
+    await p.getByRole('button', { name: /● 驗證預算/ }).click();
+    await expect(p.locator('.workcard[data-key="A"]')).toContainText(`≈ US$${usd.toFixed(3)}`);
+});
+test('高額度 max 送出前取消不建立回合', async ({ desktop }) => {
+    const { page: p, root } = await open(desktop);
+    setQuota(root, 85);
+    await chat(p);
+    await p.evaluate(async () => window.coop.quota((await window.coop.snapshot()).settings.islands[0].id, 'refresh'));
+    await p.getByLabel('effort', { exact: true }).selectOption('max');
+    await send(p, '不要送出');
+    await expect(p.locator('dialog')).toContainText(/85%/);
+    await p.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(p.getByLabel('訊息', { exact: true })).toHaveValue('不要送出');
+    expect(await p.evaluate(async () => Object.values((await window.coop.snapshot()).logs).flat().some(e => e.kind === 'turn.started'))).toBe(false);
+});

@@ -1,0 +1,131 @@
+import {compact,date,duration} from './i18n/format';
+import { tr, concat, language, msg, say, fields, type Msg, t } from './i18n';
+import type { Provider } from './types';
+export interface QuotaWindow {
+    id: string;
+    label: string;labelMsg?:Msg;
+    usedPct: number;
+    resetsAt: number | null;
+}
+export interface Quota {
+    island: string;
+    provider: Provider;
+    windows: QuotaWindow[];
+    allowed: boolean | null;
+    observedAt: number;
+    source: 'codex-read' | 'codex-updated' | 'claude-event' | 'claude-usage' | 'turn-limit';
+    plan?: string;
+    resetCredits?: number;
+    error?: string; errorMsg?:import('./i18n').Msg;
+    rejectedReset?: number;
+    awaitingRead?: boolean;
+}
+const labels: Record<string,string> = { five_hour: "quota.5Hours", seven_day: "quota.weekly" };
+const sec = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n * 1000 : null;
+export function normalizeQuota(island: string, source: Quota['source'], v: any, prev?: Quota, observedAt = Date.now()): Quota {
+    const provider = source === 'turn-limit' ? prev?.provider ?? v.provider : source.startsWith('codex') ? 'codex' : 'claude';
+    if (source === 'turn-limit')
+        return { ...prev, island, provider, windows: prev?.windows ?? [], source, observedAt, allowed: false };
+    const updated = source === 'codex-updated', w = new Map<string, QuotaWindow>(updated ? prev?.windows.map(x => [x.id, x]) : []);
+    const q: Quota = { ...(updated ? prev : {}), island, provider, observedAt, source, allowed: null, windows: [] };
+    delete q.error;delete q.errorMsg;
+    if(updated&&prev?.source==='turn-limit')q.source='turn-limit';
+    if (provider === 'codex') {
+        const primary = v.rateLimits ?? {}, main = v.mainId ?? (updated ? 'codex' : primary.limitId) ?? 'codex';
+        for (const [bucket, b] of [[primary.limitId ?? main, primary], ...Object.entries(v.rateLimitsByLimitId ?? {})] as [
+            string,
+            any
+        ][]) {
+            if (!b)
+                continue;
+            for (const k of ['primary', 'secondary']) {
+                const x = b[k];
+                if (!x)
+                    continue;
+                const extra = bucket !== main, id = extra ? `${bucket}:${k}` : k, old = w.get(id), n = x.windowDurationMins, pct = x.usedPercent ?? old?.usedPct;
+                if (!Number.isFinite(pct))
+                    continue;
+                const label = n === 10080 ? msg("quota.weekly") : n > 0 && n % 1440 === 0 ? msg("quota.value1D", {value1: n / 1440}) : n > 0 ? msg("quota.value1H", {value1: n / 60}) : null;
+                w.set(id, { id, ...fields('label',label ? (extra ? concat(String(b.limitName||bucket),' ',label) : label) : old?.labelMsg??old?.label??id), usedPct: pct, resetsAt: sec(x.resetsAt) ?? old?.resetsAt ?? null });
+            }
+        }
+        q.allowed = updated ? prev?.allowed ?? null : typeof v.ordinaryUsageAllowed === 'boolean' ? v.ordinaryUsageAllowed : null;
+        if (primary.planType)
+            q.plan = primary.planType;
+        if (Number.isInteger(v.rateLimitResetCredits?.availableCount))
+            q.resetCredits = v.rateLimitResetCredits.availableCount;
+    }
+    else {
+        const event = source === 'claude-event';
+        let locked = false;
+        for (const [id, x] of Object.entries(event ? v.unifiedWindows ?? {} : v.rate_limits ?? {}) as [
+            string,
+            any
+        ][]) {
+            if (!x || ['behaviors', 'session_usage', 'seven_day_breakdown', 'spend', 'extra_usage', 'limits'].includes(id))
+                continue;
+            if (x.locked_reason != null)
+                locked = true;
+            const pct = event ? x.utilization : x.utilization_precise ?? x.utilization;
+            if (!Number.isFinite(pct))
+                continue;
+            const ts = event ? sec(x.resetsAt) : Date.parse(x.resets_at);
+            w.set(id, { id, ...fields('label',labels[id]?{code:labels[id]}:id), usedPct: event ? pct * 100 : pct, resetsAt: ts != null && Number.isFinite(ts) ? ts : null });
+        }
+        q.allowed = event ? (v.status === 'rejected' ? false : ['allowed', 'allowed_warning'].includes(v.status) ? true : null) : v.rate_limits_available !== true ? null : !(locked || [...w.values()].some(x => x.usedPct >= 100));
+        if (event && v.status === 'rejected' && sec(v.resetsAt) != null)
+            q.rejectedReset = sec(v.resetsAt)!;
+        if (q.allowed === false && !q.rejectedReset && prev?.rejectedReset)
+            q.rejectedReset = prev.rejectedReset;
+        if (v.subscription_type ?? prev?.plan)
+            q.plan = v.subscription_type ?? prev?.plan;
+    }
+    if ((updated || source === 'claude-event') && prev?.error)
+        q.error = prev.error;
+    q.windows = [...w.values()];
+    return q;
+}
+export const resetAt = (q?: Quota) => Math.max(0, q?.rejectedReset ?? 0, ...(q?.windows ?? []).filter(w => w.usedPct >= 100).map(w => w.resetsAt ?? 0)) || null;
+export const blocked = (q?: Quota) => q?.allowed === false;
+export const confirmNeeded = (q: Quota | undefined, effort: string) => blocked(q) || (['xhigh', 'max'].includes(effort) && !!q?.windows.some(w => w.usedPct >= 80));
+export const stamp = (n: number) => date(language(),n, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+export function countdown(at: number, now = Date.now()) {return duration(language(),at-now);
+}
+export function observedAge(at: number, now = Date.now()) {
+    if (!at) return tr("ledger.notReadYet");
+    const m = Math.floor((now - at) / 60000);
+    return m < 1 ? tr("inbox.justNow") : m < 60 ? tr("quota.mMinAgo", {m: m}) : m < 1440 ? tr("quota.value1HAgo", {value1: Math.floor(m / 60)}) : tr("quota.value1DAgo", {value1: Math.floor(m / 1440)});
+}
+export const quotaSource: Record<Quota['source'], string> = {
+    'codex-read': "quota.manualRead", 'claude-usage': "quota.manualRead", 'codex-updated': "quota.updatedDuringTurn", 'claude-event': "quota.updatedDuringTurn", 'turn-limit': "quota.quotaHit"
+};
+export function pauseMessage(q?: Quota, now = Date.now()) {
+    const at = resetAt(q);
+    if (!at)
+        return msg("quota.pausedForQuotaResetTimeUnknown");
+    const window=q?.windows.find(w=>w.usedPct>=100&&w.resetsAt===at);return msg("quota.pausedValue1QuotaExhaustedResetsValue2In",{value1:window?.labelMsg??window?.label??'',value2:msg('format.date',{value:at}),value3:msg('format.duration',{value:Math.max(0,at-now)})});
+}
+export const pauseLabel=(q?:Quota,now=Date.now())=>say(language(),pauseMessage(q,now));
+export const level = (pct: number) => pct >= 95 ? 95 : pct >= 80 ? 80 : null;
+export const cycle = (at: number | null) => at == null ? 'na' : Math.round(at / 60000) * 60000;
+export const validCap = (v: unknown) => v === null || typeof v === 'number' && Number.isInteger(v) && v >= 1000 && v <= 100000000;
+export const resumeText = tr("quota.resumeText");
+export const quotaDefaults = { alerts: true, autoResume: true, resumeText };
+export const budgets = () => ({ low: null, medium: null, high: null, xhigh: null, max: null });
+export interface Price {
+    id: string;
+    provider: Provider | 'any';
+    model: string;
+    input: number;
+    cacheRead: number;
+    cacheWrite: number;
+    output: number;
+}
+export interface Budget {
+    scope: 'turn' | 'assignment' | 'task';
+    used: number;
+    cap: number;
+}
+export const amount = (n:number)=>compact(language(),n);
+export const budgetMessage=(b:Budget)=>msg('quota.stoppedValue1LimitExceededValue2Value3',{value1:{code:({turn:'budget.turn',assignment:'task.assignment',task:'ledger.task'})[b.scope]},value2:msg('format.compact',{value:b.used}),value3:msg('format.compact',{value:b.cap})});
+export const budgetLabel=(b:Budget)=>say(language(),budgetMessage(b));

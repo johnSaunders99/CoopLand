@@ -1,0 +1,51 @@
+{
+ "name": "gemini_s",
+ "cell": [
+  48,
+  48
+ ],
+ "anchor": [
+  24,
+  47.0
+ ],
+ "grid": [
+  4,
+  4
+ ],
+ "anims": {
+  "idle": [
+   0,
+   1
+  ],
+  "think": [
+   2,
+   3
+  ],
+  "type": [
+   4,
+   5
+  ],
+  "test": [
+   6,
+   7
+  ],
+  "wave": [
+   8,
+   9
+  ],
+  "confused": [
+   10,
+   11
+  ],
+  "sleep": [
+   12,
+   13
+  ],
+  "cheer": [
+   14,
+   15
+  ]
+ },
+ "figureHeight": 44,
+ "colors": 24
+}

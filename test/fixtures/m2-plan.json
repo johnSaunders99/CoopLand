@@ -1,0 +1,55 @@
+{
+  "assignments": [
+    {
+      "key": "A",
+      "title": "整理規格",
+      "island": "codex",
+      "brief": "[[fake:approval deliver:docs/A.md]] 完成A的工作。",
+      "writeScope": [
+        "docs/"
+      ],
+      "deliverables": [
+        "docs/A.md"
+      ],
+      "dependsOn": [],
+      "effort": "high",
+      "permission": "ask",
+      "gate": "auto"
+    },
+    {
+      "key": "B",
+      "title": "實作元件",
+      "island": "claude",
+      "brief": "[[fake:slow deliver:src/B.md]] 完成B的工作。",
+      "writeScope": [
+        "src/"
+      ],
+      "deliverables": [
+        "src/B.md"
+      ],
+      "dependsOn": [],
+      "effort": "high",
+      "permission": "ask",
+      "gate": "auto"
+    },
+    {
+      "key": "C",
+      "title": "整合驗收",
+      "island": "codex",
+      "brief": "[[fake:slow deliver:docs/C.md]] 完成C的工作。",
+      "writeScope": [
+        "docs/C.md"
+      ],
+      "deliverables": [
+        "docs/C.md"
+      ],
+      "dependsOn": [
+        "A",
+        "B"
+      ],
+      "effort": "high",
+      "permission": "ask",
+      "gate": "auto"
+    }
+  ]
+}

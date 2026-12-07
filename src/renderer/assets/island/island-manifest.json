@@ -1,0 +1,558 @@
+{
+ "version": 1,
+ "note": "Pixel art for the island view. Draw everything at an integer scale (base 2x) with image-rendering: pixelated. Coordinates are in art pixels.",
+ "scale": 2,
+ "characters": [
+  {
+   "key": "astra",
+   "sheet": "characters/astra.png",
+   "meta": "characters/astra.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 45,
+   "match": [
+    "codex",
+    "gpt",
+    "openai",
+    "astra"
+   ],
+   "defaultFor": "codex",
+   "alternateOf": null
+  },
+  {
+   "key": "opus",
+   "sheet": "characters/opus.png",
+   "meta": "characters/opus.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 43,
+   "match": [
+    "claude",
+    "opus",
+    "sonnet",
+    "haiku",
+    "anthropic"
+   ],
+   "defaultFor": "claude",
+   "alternateOf": null
+  },
+  {
+   "key": "gemini",
+   "sheet": "characters/gemini.png",
+   "meta": "characters/gemini.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "gemini",
+    "antigravity",
+    "agy",
+    "google"
+   ],
+   "defaultFor": "antigravity",
+   "alternateOf": null
+  },
+  {
+   "key": "sol",
+   "sheet": "characters/sol.png",
+   "meta": "characters/sol.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": "astra"
+  },
+  {
+   "key": "fable",
+   "sheet": "characters/fable.png",
+   "meta": "characters/fable.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "fable"
+   ],
+   "defaultFor": null,
+   "alternateOf": "opus"
+  },
+  {
+   "key": "gemini_s",
+   "sheet": "characters/gemini_s.png",
+   "meta": "characters/gemini_s.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": "gemini"
+  },
+  {
+   "key": "grok",
+   "sheet": "characters/grok.png",
+   "meta": "characters/grok.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "grok",
+    "xai"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  },
+  {
+   "key": "glm",
+   "sheet": "characters/glm.png",
+   "meta": "characters/glm.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "glm",
+    "zhipu",
+    "chatglm"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  },
+  {
+   "key": "deepseek",
+   "sheet": "characters/deepseek.png",
+   "meta": "characters/deepseek.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    20.0,
+    47.0
+   ],
+   "figureHeight": 43,
+   "match": [
+    "deepseek"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  },
+  {
+   "key": "kimi",
+   "sheet": "characters/kimi.png",
+   "meta": "characters/kimi.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 45,
+   "match": [
+    "kimi",
+    "moonshot"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  },
+  {
+   "key": "qwen",
+   "sheet": "characters/qwen.png",
+   "meta": "characters/qwen.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "qwen",
+    "tongyi"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  },
+  {
+   "key": "mimo",
+   "sheet": "characters/mimo.png",
+   "meta": "characters/mimo.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "mimo",
+    "xiaomi"
+   ],
+   "defaultFor": null,
+   "alternateOf": null
+  }
+ ],
+ "islands": [
+  {
+   "key": "canyon",
+   "image": "islands/canyon.png",
+   "size": [
+    128,
+    103
+   ],
+   "stand": [
+    62,
+    52
+   ],
+   "bridgeLeft": [
+    0,
+    40
+   ],
+   "bridgeRight": [
+    127,
+    39
+   ],
+   "defaultFor": "claude"
+  },
+  {
+   "key": "stonecircle",
+   "image": "islands/stonecircle.png",
+   "size": [
+    128,
+    110
+   ],
+   "stand": [
+    64,
+    60
+   ],
+   "bridgeLeft": [
+    0,
+    48
+   ],
+   "bridgeRight": [
+    127,
+    50
+   ],
+   "defaultFor": "codex"
+  },
+  {
+   "key": "skybridge",
+   "image": "islands/skybridge.png",
+   "size": [
+    128,
+    111
+   ],
+   "stand": [
+    64,
+    66
+   ],
+   "bridgeLeft": [
+    0,
+    53
+   ],
+   "bridgeRight": [
+    127,
+    49
+   ],
+   "defaultFor": "antigravity"
+  },
+  {
+   "key": "dock",
+   "image": "islands/dock.png",
+   "size": [
+    128,
+    98
+   ],
+   "stand": [
+    46,
+    50
+   ],
+   "bridgeLeft": [
+    0,
+    39
+   ],
+   "bridgeRight": [
+    127,
+    43
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "meadow",
+   "image": "islands/meadow.png",
+   "size": [
+    128,
+    106
+   ],
+   "stand": [
+    62,
+    58
+   ],
+   "bridgeLeft": [
+    0,
+    42
+   ],
+   "bridgeRight": [
+    127,
+    39
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "blossom",
+   "image": "islands/blossom.png",
+   "size": [
+    128,
+    110
+   ],
+   "stand": [
+    68,
+    64
+   ],
+   "bridgeLeft": [
+    0,
+    46
+   ],
+   "bridgeRight": [
+    127,
+    46
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "glacier",
+   "image": "islands/glacier.png",
+   "size": [
+    128,
+    103
+   ],
+   "stand": [
+    64,
+    58
+   ],
+   "bridgeLeft": [
+    0,
+    40
+   ],
+   "bridgeRight": [
+    127,
+    44
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "dunes",
+   "image": "islands/dunes.png",
+   "size": [
+    128,
+    112
+   ],
+   "stand": [
+    64,
+    56
+   ],
+   "bridgeLeft": [
+    0,
+    43
+   ],
+   "bridgeRight": [
+    127,
+    46
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "oldtown",
+   "image": "islands/oldtown.png",
+   "size": [
+    128,
+    100
+   ],
+   "stand": [
+    66,
+    56
+   ],
+   "bridgeLeft": [
+    0,
+    40
+   ],
+   "bridgeRight": [
+    127,
+    40
+   ],
+   "defaultFor": null
+  },
+  {
+   "key": "forest",
+   "image": "islands/forest.png",
+   "size": [
+    128,
+    106
+   ],
+   "stand": [
+    68,
+    62
+   ],
+   "bridgeLeft": [
+    0,
+    48
+   ],
+   "bridgeRight": [
+    127,
+    48
+   ],
+   "defaultFor": null
+  }
+ ],
+ "dock": "dock",
+ "rotation": [
+  "meadow",
+  "blossom",
+  "glacier",
+  "dunes",
+  "oldtown",
+  "forest"
+ ],
+ "props": {
+  "bridge": {
+   "headLeft": "props/bridge-head-left.png",
+   "headRight": "props/bridge-head-right.png",
+   "section": "props/bridge-section.png",
+   "tile": "props/bridge-tile.png",
+   "tileSize": [
+    23,
+    21
+   ],
+   "note": "Repeat the tile for any length (seamless). For a sagging bridge, draw it in 1 px wide vertical strips offset along the curve."
+  },
+  "airship": {
+   "frames": [
+    "props/airship-0.png",
+    "props/airship-1.png"
+   ],
+   "sizes": [
+    [
+     63,
+     59
+    ],
+    [
+     64,
+     59
+    ]
+   ],
+   "align": "top-left",
+   "facing": "right",
+   "note": "Only the propeller differs; flip horizontally to fly left."
+  },
+  "clouds": [
+   {
+    "image": "props/cloud-0.png",
+    "size": [
+     61,
+     27
+    ]
+   },
+   {
+    "image": "props/cloud-1.png",
+    "size": [
+     40,
+     24
+    ]
+   },
+   {
+    "image": "props/cloud-2.png",
+    "size": [
+     30,
+     19
+    ]
+   },
+   {
+    "image": "props/cloud-3.png",
+    "size": [
+     20,
+     12
+    ]
+   },
+   {
+    "image": "props/cloud-4.png",
+    "size": [
+     67,
+     26
+    ]
+   },
+   {
+    "image": "props/cloud-5.png",
+    "size": [
+     40,
+     22
+    ]
+   },
+   {
+    "image": "props/cloud-6.png",
+    "size": [
+     31,
+     16
+    ]
+   },
+   {
+    "image": "props/cloud-7.png",
+    "size": [
+     17,
+     10
+    ]
+   }
+  ]
+ }
+}

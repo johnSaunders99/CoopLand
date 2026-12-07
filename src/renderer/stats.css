@@ -1,0 +1,14 @@
+.workspace-pages,.stats-heading,.stats-heading>div,.stats-legend{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+.workspace-pages button{flex:1;min-width:0}.stats-heading{justify-content:space-between}.stats-heading label{display:grid;color:var(--muted);font-size:.8rem;gap:2px}
+.stats-page{--h0:#e2e8e0;--h1:#c3e0cd;--h2:#89c59f;--h3:#459462;--h4:#175e39;--b0:#4377ac;--b1:#429581;--b2:#9f9171;--b3:#a56aad;--b4:#db944b}
+@media(prefers-color-scheme:dark){.stats-page{--h0:#2e3e36;--h1:#315740;--h2:#48875d;--h3:#72b987;--h4:#b1e9bc}}
+.stats-page h2{font-size:1.05rem;margin:0 0 .65rem}.stats-total{display:grid;grid-template-columns:1fr 1fr 2fr 1fr;gap:1rem;margin:0}
+.stats-total dt,.stats-bar span,.stats-legend,.stats-page small{font-size:.8rem;color:var(--muted)}.stats-total dd{margin:.25rem 0 0;font-size:1.35rem;font-variant-numeric:tabular-nums;font-weight:650}.stats-total div:nth-child(3) dd{font-size:1rem}
+.heat-scroll,.stats-page .scrollbook{overflow:auto}.stats-heat{display:block;width:100%;min-width:625px}.stats-heat text{font-size:10px;fill:var(--muted)}
+.stats-heat rect{fill:var(--h0)}.stats-heat rect[data-level="1"]{fill:var(--h1)}.stats-heat rect[data-level="2"]{fill:var(--h2)}.stats-heat rect[data-level="3"]{fill:var(--h3)}.stats-heat rect[data-level="4"]{fill:var(--h4)}.stats-heat rect[data-selected="true"]{stroke:var(--accent)}
+.stats-page details .scrollbook{max-height:18rem}.stats-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.35rem}
+.stats-bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.stats-bar{display:grid;gap:4px;margin-top:10px;overflow-wrap:anywhere}.stats-bar svg{background:var(--side);border-radius:3px}
+.bucket-0{fill:var(--b0);background:var(--b0)}.bucket-1{fill:var(--b1);background:var(--b1)}.bucket-2{fill:var(--b2);background:var(--b2)}.bucket-3{fill:var(--b3);background:var(--b3)}.bucket-4{fill:var(--b4);background:var(--b4)}
+.heat-heading,.heat-caption,.heat-key{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}.heat-caption{justify-content:space-between;margin-bottom:.45rem}.heat-key{align-items:center;gap:3px}.heat-key i{width:9px;height:9px;border-radius:2px}
+.stats-page a{color:var(--accent);align-self:flex-start}.stats-page section>p{font-size:.85rem;color:var(--muted);margin:.3rem 0}.stats-page summary{color:var(--accent)}
+@media(max-width:920px){.stats-total{grid-template-columns:1fr 1fr}.stats-bars{grid-template-columns:1fr}}
