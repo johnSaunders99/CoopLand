@@ -108,7 +108,11 @@ function Row({s,first,countFrame}:{s:Snapshot;first:Map<string,number>;countFram
 
     // Use the painted alpha inside each island, not the sprite's transparent bounding box.
     // Retain capture during text selection. Recheck stationary pointers when a card disappears.
-    const point=useRef<{x:number;y:number}|null>(null),inside=useRef(false),holding=useRef(false);
+    const point=useRef<{x:number;y:number}|null>(null),inside=useRef(false),holding=useRef(false),dragging=useRef(false);
+    const drag=(on:boolean)=>{
+        if(on===dragging.current)return;
+        dragging.current=on;void window.coop.floatDrag(on).catch(e=>fail(String(e)));
+    };
     const hit=(on:boolean)=>{
         if(on===inside.current)return;
         inside.current=on;document.documentElement.classList.toggle('float-interactive',on);
@@ -130,15 +134,15 @@ function Row({s,first,countFrame}:{s:Snapshot;first:Map<string,number>;countFram
         setHover(id);hit(on);
     };
     useLayoutEffect(()=>{
-        const move=(e:MouseEvent)=>{if(!e.buttons)holding.current=false;point.current={x:e.clientX,y:e.clientY};checkPoint()};
+        const move=(e:MouseEvent)=>{if(!e.buttons){holding.current=false;drag(false)}point.current={x:e.clientX,y:e.clientY};checkPoint()};
         const leave=()=>{point.current=null;if(!holding.current){hit(false);setHover('')}};
         const down=()=>{holding.current=inside.current};
-        const up=(e:MouseEvent)=>{holding.current=false;move(e)};
+        const up=(e:MouseEvent)=>{holding.current=false;drag(false);move(e)};
         document.addEventListener('mousemove',move);document.documentElement.addEventListener('mouseleave',leave);
         window.addEventListener('mousedown',down);window.addEventListener('mouseup',up);
         return ()=>{document.removeEventListener('mousemove',move);document.documentElement.removeEventListener('mouseleave',leave);
             window.removeEventListener('mousedown',down);window.removeEventListener('mouseup',up);
-            holding.current=false;hit(false)};
+            holding.current=false;drag(false);hit(false)};
     },[]);
     useLayoutEffect(checkPoint,[item?.id,view,ready,scroll]);
     const open=(target:FloatTarget)=>void window.coop.floatOpen(target).catch(e=>fail(String(e)));
@@ -149,7 +153,8 @@ function Row({s,first,countFrame}:{s:Snapshot;first:Map<string,number>;countFram
     return <>
         {item&&card&&<RequestCard key={item.id} s={s} card={card} open={open} left={cardLeft} width={cardWidth}/>}
         <div className="float-row">
-            <div className="float-grip" data-float-hit="" aria-label={t(lang,'float.grip')} role="img" title={t(lang,'float.grip')}><span aria-hidden="true">⠿</span></div>
+            <div className="float-grip" data-float-hit="" aria-label={t(lang,'float.grip')} role="img" title={t(lang,'float.grip')}
+                onMouseDown={e=>{if(e.button===0&&inside.current){e.preventDefault();drag(true)}}}><span aria-hidden="true">⠿</span></div>
             <div className="float-lane"><canvas ref={canvas} style={{width:view.width,height:strip.rowHeight}} aria-hidden="true"/>
                 <div ref={pan} className="float-pan" onScroll={e=>scrolled(e.currentTarget.scrollLeft)}>
                 <div className="float-map" style={{width:map.width}}>

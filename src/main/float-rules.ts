@@ -17,6 +17,6 @@ export function floatBounds(pos:Position,count:number,card:boolean,primary:Rect,
 
 export function allowedAction(sender:'main'|'float'|'unknown',top:boolean,url:string,page:string,name:string){
     if(!top || sender==='unknown')return false;
-    const exclusive=name==='floatHit'||name==='floatOpen';
+    const exclusive=name==='floatHit'||name==='floatOpen'||name==='floatDrag';
     return sender==='main'?url===page&&!exclusive:url===page+'#float'&&(exclusive||name==='decide'||name==='snapshot');
 }

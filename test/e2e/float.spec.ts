@@ -14,6 +14,13 @@ async function floating(d:Desktop){
 }
 const visible=(d:Desktop)=>d.application().evaluate(({BrowserWindow})=>
     BrowserWindow.getAllWindows().some(w=>w.webContents.getURL().endsWith('#float')&&w.isVisible()));
+// Director fix 2026-12-07: Windows dropped the float's topmost flag after its first show and after an island click.
+const onTop=(d:Desktop)=>d.application().evaluate(({BrowserWindow})=>
+    BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('#float'))?.isAlwaysOnTop()??false);
+const floatPosition=(d:Desktop)=>d.application().evaluate(({BrowserWindow})=>
+    BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('#float'))!.getPosition());
+// Fake mode only: main reads this pretend cursor instead of the OS cursor while the grip is held.
+const cursor=(d:Desktop,x:number,y:number)=>d.application().evaluate((_e,[x,y])=>{(globalThis as any).coopCursor=()=>({x,y})},[x,y]);
 const nativeMain=(d:Desktop,op:'show'|'hide'|'minimize'|'restore')=>d.application().evaluate(({BrowserWindow},op)=>{
     const w=BrowserWindow.getAllWindows().find(w=>!w.webContents.getURL().endsWith('#float'))!;w[op]();
 },op);
@@ -21,6 +28,8 @@ async function enable(p:Page,always=false){
     await p.locator('.prefs').click();
     await p.getByTestId('float-enabled').click();
     await expect.poll(()=>p.evaluate(async()=>(await window.coop.snapshot()).settings.float.enabled)).toBe(true);
+    // The page saves the whole float object from its rendered settings; wait for the re-render before the next change.
+    await expect(p.getByTestId('float-enabled')).toBeChecked();
     if(always)await p.getByTestId('float-when').selectOption('always');
 }
 const shot=(p:Page,name:string)=>p.screenshot({path:path.join(screens,'m7-float-'+name+'.png'),omitBackground:true});
@@ -35,6 +44,7 @@ test('default off, hidden or minimized, restored, and always visible without ope
     await nativeMain(d,'minimize');await expect.poll(()=>visible(d)).toBe(true);
     await nativeMain(d,'restore');await expect.poll(()=>visible(d)).toBe(false);
     await p.getByTestId('float-when').selectOption('always');await expect.poll(()=>visible(d)).toBe(true);
+    await expect.poll(()=>onTop(d)).toBe(true);
     await p.getByTestId('float-enabled').click();await expect.poll(()=>visible(d)).toBe(false);
 });
 
@@ -83,6 +93,7 @@ test('same approval text and decision as inbox; navigate back to the exact threa
     await f.locator('.float-art').first().click({position:{x:64,y:106}});
     await expect.poll(()=>d.application().evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>!w.webContents.getURL().endsWith('#float'))!.isVisible())).toBe(true);
     await expect(p.locator('.heading h1')).toContainText('Float approval');await expect(p.locator('.receipt')).toContainText(t('zh-TW','chat.done'));
+    await expect.poll(()=>onTop(d)).toBe(true);
     await expect(p.locator('.conversation .approval button')).toHaveCount(0);
     await f.locator('.float-mail').click();await expect(p.locator('.inboxpage')).toBeVisible();
 });
@@ -134,6 +145,32 @@ test('moving the native window persists DIP coordinates across an application re
     await expect.poll(()=>p.evaluate(async()=>{const {x,y}=(await window.coop.snapshot()).settings.float;return [x,y]})).toEqual(point);
     await d.close();await d.open(dir,'plain');await floating(d);
     expect(await d.application().evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(w=>w.webContents.getURL().endsWith('#float'))!.getPosition())).toEqual(point);
+});
+
+// Director fix 2026-12-07: with a real mouse the CSS drag region never caught the press on Windows.
+test('holding the grip moves the native window with the cursor, inside the work area, and persists it',async({desktop:d})=>{
+    const p=await d.open(root(),'plain');await enable(p,true);const f=await floating(d);
+    const ignores=()=>d.application().evaluate(()=>(globalThis as any).coopTest().floatIgnoresMouse as boolean);
+    const saved=()=>p.evaluate(async()=>{const {x,y}=(await window.coop.snapshot()).settings.float;return [x,y]});
+    const box=(await f.locator('.float-grip').boundingBox())!,gx=box.x+box.width/2,gy=box.y+box.height/2;
+    const [x0,y0]=await floatPosition(d);
+    await cursor(d,700,500);
+    await f.mouse.move(gx,gy);await expect.poll(ignores).toBe(false);
+    await f.mouse.down();
+    await cursor(d,640,470);await expect.poll(()=>floatPosition(d)).toEqual([x0-60,y0-30]);
+    await cursor(d,-5000,-5000);
+    const corner=await d.application().evaluate(({screen})=>{const a=screen.getDisplayNearestPoint({x:-5000,y:-5000}).workArea;return [a.x,a.y]});
+    await expect.poll(()=>floatPosition(d)).toEqual(corner);
+    await cursor(d,640,470);await expect.poll(()=>floatPosition(d)).toEqual([x0-60,y0-30]);
+    await f.mouse.up();await new Promise(r=>setTimeout(r,300));
+    await cursor(d,300,300);await new Promise(r=>setTimeout(r,400));
+    expect(await floatPosition(d)).toEqual([x0-60,y0-30]);
+    await expect.poll(saved).toEqual([x0-60,y0-30]);
+    await f.mouse.move(3,3);await expect.poll(ignores).toBe(true);
+    await expect(f.evaluate(()=>window.coop.floatDrag(true))).resolves.toBeUndefined();
+    await cursor(d,900,900);await new Promise(r=>setTimeout(r,300));
+    expect(await floatPosition(d)).toEqual([x0-60,y0-30]);
+    await expect(p.evaluate(()=>window.coop.floatDrag(true))).rejects.toThrow(t('zh-TW','app.unauthorizedSource'));
 });
 
 test('settings and floating window follow all five languages',async({desktop:d})=>{

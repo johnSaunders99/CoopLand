@@ -62,7 +62,7 @@ test.each([[true,false,false],[false,false,true],[true,true,true],[false,true,tr
     });
 test('IPC requires both the registered webContents and its exact top-level document',()=>{
     for(const page of ['file:///app/index.html','http://localhost:5123/']){
-        for(const name of ['snapshot','decide','floatOpen','floatHit','send','answer','settings','task','checkpoints.restore']){
+        for(const name of ['snapshot','decide','floatOpen','floatHit','floatDrag','send','answer','settings','task','checkpoints.restore']){
             const exclusive=name.startsWith('float');
             expect(allowedAction('main',true,page,page,name)).toBe(!exclusive);
             expect(allowedAction('float',true,page+'#float',page,name)).toBe(exclusive||['snapshot','decide'].includes(name));

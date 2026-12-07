@@ -106,6 +106,7 @@ export interface Api {
     reveal(thread:string,fullPath:string):Promise<{revealed:'file'|'parent'}>;
     floatOpen(target:FloatTarget):Promise<void>;
     floatHit(inside:boolean):Promise<void>;
+    floatDrag(active:boolean):Promise<void>;
     checkpoints:import('./checkpoints').CheckpointAPI;
     continueBudget(id:string,cap:number):Promise<void>;quota(island:string,action:'refresh'):Promise<void>;relayDraft(thread:string):Promise<{text:string;island:string;options:Options}>;relay(thread:string,island:string,text:string,options:Options):Promise<string>;resume(thread:string,opts:{auto?:boolean;now?:true}):Promise<void>;
     answer(thread:string,request:string,answers:Record<string,string>|null):Promise<void>;
