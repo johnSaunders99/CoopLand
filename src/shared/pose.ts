@@ -32,7 +32,7 @@ export function pose(s:Snapshot, th:Thread|undefined, now:number, idleSince:numb
     const at=rows.at(-1)?.at??idleSince, w=th?threadWatch(s,th,now):undefined;
     let next=Infinity;
     const due=(ts:number)=>{if(ts>now)next=Math.min(next,ts)};
-    const result=(rank:number,anim:Anim,sign='',label=w?.label??t(lang,'activity.idle')):Pose=>({rank,anim,sign,label,next,at:rows.at(-1)?.at??-Infinity,thread:th});
+    const result=(rank:number,anim:Anim,sign='',label=w?.label??t(lang,'activity.idle')):Pose=>({rank,anim,sign,label:th?.options.permission==='full'&&s.settings.islands.find(i=>i.id===th.island)?.provider==='acp'?t(lang,'models.turbo')+' · '+label:label,next,at:rows.at(-1)?.at??-Infinity,thread:th});
     if(w?.state==='approval')return result(0,'wave','!');
     if(w?.state==='question')return result(1,'wave','?');
     if(missing)return result(2,'confused','!',t(lang,'arch.missing'));

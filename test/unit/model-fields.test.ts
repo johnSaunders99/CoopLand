@@ -1,0 +1,31 @@
+﻿import fs from 'node:fs';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {expect,test} from 'vitest';
+import {claudeModels} from '../../src/main/model-probe';
+import {defaults} from '../../src/main/store';
+import {ModelFields} from '../../src/renderer/model-fields';
+import {t,language} from '../../src/shared/i18n';
+import type {Snapshot} from '../../src/shared/types';
+
+const models=claudeModels(fs.readFileSync('test/fixtures/cli-samples/claude-stream-plain.jsonl','utf8').trim().split(/\r?\n/)
+    .map(line=>JSON.parse(line).msg.response?.response?.models).find(Array.isArray));
+function options(list:typeof models,model=''){
+    const settings=defaults(language()),island=settings.islands.find(i=>i.provider==='claude')!;
+    const s:Snapshot={settings,models:{[island.id]:list},state:{projects:[],threads:[],tasks:[]},logs:{},inbox:[],waits:{},minuteMs:60000};
+    const menu=renderToStaticMarkup(createElement(ModelFields,{s,island,model,effort:'',onChange:()=>{}})).split('</select>')[0];
+    return [...menu.matchAll(/<option value="([^"]*)"([^>]*)>([^<]*)<\/option>/g)].map(([,id,attrs,label])=>({id,label,selected:attrs.includes('selected=""')}));
+}
+test('the Claude default label resolves from the catalog, without a second selectable Opus 5.5',()=>{
+    const items=options(models);expect(items[0]).toEqual({id:'',label:t(language(),'collab.knownDefault',{value:'Opus 5.5'}),selected:true});
+    expect(items.filter(i=>i.label==='Opus 5.5').map(i=>i.id)).toEqual(['opus']);expect(items.some(i=>i.id==='claude-opus-5-5')).toBe(false);
+});
+test('remaining names are disambiguated across groups; unique names stay unchanged',()=>{
+    const list=models.map(m=>m.model==='claude-opus-5'?{...m,name:'Opus 5.5',group:'legacy'}:m);
+    const items=options(list);for(const id of ['opus','claude-opus-5'])expect(items.find(i=>i.id===id)?.label).toBe(t(language(),'relay.value1Value2',{value1:'Opus 5.5',value2:id}));
+    expect(items.find(i=>i.id==='sonnet')?.label).toBe('Sonnet 5.5');
+});
+test('a saved resolved ID stays selected as a current-value option before Other model',()=>{
+    const id='claude-opus-5-5',items=options(models,id);expect(items.filter(i=>i.selected)).toEqual([{id,label:id,selected:true}]);
+    expect(items.at(-2)?.id).toBe(id);expect(items.at(-1)?.label).toBe(t(language(),'models.other'));
+});

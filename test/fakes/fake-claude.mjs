@@ -109,7 +109,7 @@ listen(m => {
         if(m.request.subtype==='get_task_output')return reply(m.request_id,true,{output:'fixture output'});
         if(m.request.subtype==='stop_task'){const finish=jobs.get(m.request.task_id);if(!finish)return reply(m.request_id,false);reply(m.request_id,true);finish('stopped');return}
         if (m.request.subtype === 'initialize')
-            return reply(m.request_id, true);
+            return reply(m.request_id,true,{models:rows('claude-stream-plain').find(x=>x.msg.response?.response?.models).msg.response.response.models});
         if (m.request.subtype === 'interrupt') {
             interject=null;clearTimeout(burn);if (scenario === 'interrupt') {
                 interruptId = m.request_id;

@@ -1,3 +1,4 @@
+import {ModelFields,ModeField} from './model-fields';
 import {CollaborationSettings} from './collaboration';
 import {islandPurpose} from '../shared/collab';
 import {agentName,islandPreset} from '../shared/modes';
@@ -52,12 +53,12 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     </div>
     <div className="island-command" data-testid="island-command"><small>{tr('dsh.runs')}</small> <code title={fullPath||bin}>{[bin,...args].join(' ')}</code> · {actual}{named&&<p role="note">{tr('dsh.mismatch',{named,actual})}</p>}</div>
     <div className="remove-island-row"><button data-testid="remove-island" disabled={!!removalReason} aria-describedby={removalReason?'island-lock':undefined} onClick={()=>{const islands=s.islands.filter(x=>x.id!==i.id);choose(islands[0].id);set({...s,islands});msg('')}}>{tr('polish.removeIsland')}</button>{removalReason&&<small id="island-lock">{removalReason}</small>}</div>
-    {catalog&&<AgentCatalog api={api} close={()=>showCatalog(false)} add={v=>{const x={...initial.islands[0],...v};set(prev=>({...prev,islands:[...prev.islands,x]}));choose(x.id);showCatalog(false);msg('')}}/>}
+    {catalog&&<AgentCatalog api={api} close={()=>showCatalog(false)} add={v=>{const x={...initial.islands[0],defaultMode:undefined,...v};set(prev=>({...prev,islands:[...prev.islands,x]}));choose(x.id);showCatalog(false);msg('')}}/>}
     {isEndpoint(i)&&<p>{tr(agentFor(i.preset)!.account)} <code>{i.home}</code> <button onClick={()=>api.revealEndpoint(i.id).catch(e=>msg(String(e)))}>{tr('agents.showFile')}</button> {agentFor(i.preset)?.keys&&<button onClick={()=>api.agentLink(agentFor(i.preset)!.keys!).catch(e=>msg(String(e)))}>{tr('agents.keys')} <span aria-hidden="true">↗</span></button>}</p>}
     {i.provider==='acp'&&<p>{i.preset==='dsh'?tr('dsh.account'):isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {isAgy(i)&&tr('polish.agyHelp')} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
-    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
+    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,defaultMode:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
     <Appearance s={s} i={i} edit={edit}/>
     <label className="wide">{tr("settings.executablePath")}<input placeholder={tr("settings.leaveBlankToDetectAutomatically")} value={i.exe} onChange={e => edit({ exe: e.target.value })}/></label>
     <button onClick={async () => { try {
@@ -67,8 +68,8 @@ export function SettingsPane({ snapshot, initial, api, done }: {
         msg(String(e));
     } }}>{tr("settings.detectExecutableAndVersion")}</button>
     {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} readOnly={isEndpoint(i)} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
-    <label>{tr("chat.defaultModel")}<input value={i.model} placeholder={tr("settings.providerDefault")} onChange={e => edit({ model: e.target.value })}/></label>
-    <label>{tr("chat.defaultEffort")}<select value={i.effort} onChange={e => edit({ effort: e.target.value })}><option value="">{tr("settings.providerDefault")}</option>{effortChoices(i).map(x => <option key={x}>{x}</option>)}</select></label>
+    <ModelFields key={i.id} settings s={snapshot} island={i} model={i.model} effort={i.effort} probe={!!sameCommand&&persisted?.home===i.home} onChange={(model,effort)=>edit({model,effort})}/>
+    {i.provider==='acp'&&i.preset!=='dsh'&&<label>{tr('models.defaultMode')}<ModeField settings value={i.defaultMode||''} modes={snapshot.acp?.[i.id]?.modes} onChange={defaultMode=>edit({defaultMode})}/></label>}
     {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
     <label>{tr("settings.rawLogRetentionInDays0Clears")}<input type="number" min="0" max="3650" value={s.rawDays} onChange={e => set({ ...s, rawDays: Number(e.target.value) })}/></label>
     <label className="wide island-purpose">{tr('collab.purpose')}<textarea rows={3} maxLength={300} value={islandPurpose(i)} onChange={e=>edit({purpose:e.target.value})}/></label>

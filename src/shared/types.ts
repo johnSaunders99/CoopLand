@@ -11,6 +11,7 @@ export interface Options {
     permission: Permission;
 }
 export interface Island {
+    defaultMode?:string;
     purpose?:string;
     preset?: string;
     character?: string; theme?: string; room?: string;
@@ -46,7 +47,7 @@ export interface Project {
 }
 export const firstThreadTitle=(prompt:string)=>Array.from(prompt.trim()).slice(0,40).join('');
 export interface Thread {
-    delegatedFrom?:{thread:string;turn:string;depth:number};workerEndedTurn?:string;workerAccess?:'ask'|'read';workerReadTurn?:string;workerReports?:(string|{worker:string;turn:string;text:string})[];workerQueue?:string[];
+    delegatedFrom?:{thread:string;turn:string;depth:number};workerEndedTurn?:string;workerAccess?:Permission;workerReadTurn?:string;workerReports?:(string|{worker:string;turn:string;text:string})[];workerQueue?:string[];
     archivedAt?:number;
     id: string;
     project: string;
@@ -72,7 +73,7 @@ export const keys = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] 
 export type Counts = Record<typeof keys[number], number>;
 export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
 export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
-export type Kind = 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
+export type Kind = 'permission.auto' | 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
 export interface Event {
     folded?:number[]; foldedCount?:number;
     seq: number;
@@ -101,7 +102,9 @@ export interface Snapshot {
     quota?:Record<string,import('./quota').Quota>;quotaHolds?:string[];activeServers?:string[];
     inbox:InboxItem[]; minuteMs:number; waits:Record<string,number>;
     logs: Record<string, Event[]>;
+    modelStatus?:Record<string,{at?:number;failed?:boolean;loading?:boolean}>;
     models: Record<string, {
+        description?:string;
         group?:string;groupName?:string;
         model: string;
         name?: string;
@@ -131,6 +134,7 @@ export interface Api {
     shortcut(action:'create'|'remove'|'status'|'test'):Promise<{exists:boolean;valid:boolean}>;
     task(command:Command):Promise<string|void>;
     files(task:string,assignment:string):Promise<boolean[]>;
+    refreshModels(id:string,force:boolean):Promise<void>;
     snapshot(): Promise<Snapshot>;
     project(): Promise<string | null>;
     create(project: string, island: string, options?: Options): Promise<string>;

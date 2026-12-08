@@ -1,5 +1,6 @@
+import {probeModels,mergeAgy,type Models} from './model-probe';
 import {Collaboration} from './collaboration';
-import {isAgy} from '../shared/agents';
+import {isAgy,islandOptions} from '../shared/agents';
 import {workCounts,type WorkItem} from '../shared/work';
 import {isEndpoint} from '../shared/agents';
 import {concat} from '../shared/i18n';
@@ -30,8 +31,10 @@ import {TaskEngine} from './task-engine';
 import {Deliveries,settle} from './receipts';
 import type {Receipt} from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
-function turnOptions(i:Island,o:Options):Options {
-    return {...o,budget:o.budget===undefined ? i.turnBudget?.[o.effort]??null : o.budget};
+function turnOptions(i:Island,o:Options,models:Models=[]):Options {
+    const model=o.model||i.model, row=models.find(m=>model?m.model===model:m.default);
+    const effort=o.effort||(!row||row.efforts.includes(i.effort)?i.effort:'');
+    return {...o,model,effort,budget:o.budget===undefined ? i.turnBudget?.[effort]??null : o.budget};
 }
 export class Service {
     collab=new Collaboration(this);private retiring=new Map<string,Set<Promise<void>>>();
@@ -39,6 +42,26 @@ export class Service {
     limits:Limits; monitor:Monitor;tasks:TaskEngine;
     checkpoints=new Checkpoints(this);readonly preparing=new Map<string,AbortController>();
     record(t:string,u:string|undefined,k:Kind,d:Event['data']){if(!this.closing)this.notify({event:this.db.add(t,u,k,d)})}
+    modelStatus:NonNullable<Snapshot['modelStatus']>={};
+    private probes=new Map<string,{ctl:AbortController;done:Promise<void>}>();
+    private modelFile(id:string){return path.join(this.db.root,'models',id+'.json')}
+    private storeModels(id:string,list:Models){
+        if(this.closing||!list.length)return;
+        this.models[id]=list;const at=Date.now();this.modelStatus[id]={at};
+        const file=this.modelFile(id);fs.mkdirSync(path.dirname(file),{recursive:true});atomic(file,{at,list});this.pushIndex();
+    }
+    refreshModels(id:string,force:boolean):Promise<void>{
+        check(typeof force==='boolean');const i=this.island(id),state=this.modelStatus[id],pending=this.probes.get(id);
+        if(pending)return pending.done;
+        if(this.closing||i.provider==='acp'&&!isAgy(i)||!force&&state?.at&&Date.now()-state.at<43200000)return Promise.resolve();
+        const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),30000);this.modelStatus[id]={...state,loading:true,failed:false};this.pushIndex();
+        const done=(async()=>{try{
+            const c=this.pool.get(id),live=c instanceof Codex&&c.wire&&!c.wire.dead?c:undefined;if(live)await Promise.race([live.ready,new Promise<never>((_,reject)=>ctl.signal.addEventListener('abort',()=>reject(Error('Model probe stopped')),{once:true}))]);
+            if(ctl.signal.aborted)throw Error('Model probe stopped');const rows=await probeModels(i,this.db.root,ctl.signal,live?.wire);if(!rows.length)throw Error('Empty model list');
+            if(this.probes.get(id)?.ctl===ctl&&!ctl.signal.aborted)this.storeModels(id,isAgy(i)?mergeAgy(rows,this.acp[id]?.models??[]):rows);
+        }catch{if(!this.closing&&this.probes.get(id)?.ctl===ctl){this.modelStatus[id]={at:this.modelStatus[id]?.at,failed:true};this.pushIndex()}}
+        finally{clearTimeout(timer);if(this.probes.get(id)?.ctl===ctl)this.probes.delete(id)}})();this.probes.set(id,{ctl,done});return done;
+    }
     models: Snapshot['models'] = {};
     acp:Record<string,AcpInfo>={};
     active = new Map<string, Run>();
@@ -107,14 +130,14 @@ export class Service {
                 }
             } catch { /* No usable discovery cache; the next real session supplies it. */ }
         }
+        for(const i of db.settings.islands){try{const {list,at}=JSON.parse(fs.readFileSync(this.modelFile(i.id),'utf8'));if(Number.isFinite(at)&&Array.isArray(list)&&list.length&&list.every(m=>typeof m?.model==='string'&&Array.isArray(m.efforts))){this.models[i.id]=list;this.modelStatus[i.id]={at}}}catch{/* No valid list yet. */}}
         this.limits=new Limits(this);this.tasks=new TaskEngine(this);
         const ms=Number(process.env.COOPLAND_MINUTE_MS);this.monitor=new Monitor(this,fake()&&Number.isSafeInteger(ms)&&ms>=4?ms:60000,focused,onNew);this.monitor.tasks();this.deliveries.syncInbox();
         this.hooks = {prices:()=>db.settings.prices??[],auto:prev=>this.beginAuto(prev),workIssue:(r,id)=>this.workIssue(r.thread,{id,turnId:r.localTurn!,title:id},true), serverChanged:()=>{if(!this.closing)this.pushIndex()},refresh:id=>this.limits.refresh(id,true),quota:this.limits.update,raw: db.raw.bind(db), save: () => {
                 db.save();
                 this.changed();
             }, models: (island, list) => {
-                this.models[island] = list;
-                this.changed();
+                this.storeModels(island,list);
             } };
         for(const t of db.state.threads)for(const w of this.work(t.id))if(w.status==='lost'||w.status==='failed')this.workIssue(t,w);
         this.collab.recover();
@@ -128,12 +151,12 @@ export class Service {
     private acpAdapter(id:string){
         return new Acp(this.hooks, info => {
             if (this.closing) return;
-            this.acp[id] = info;
+            const previous=this.acp[id];this.acp[id] = info;
             const file=this.acpFile(id);fs.mkdirSync(path.dirname(file),{recursive:true});atomic(file,info);
-            this.hooks.models(id,info.models);
+            if(info.models.length&&previous?.models!==info.models)this.hooks.models(id,isAgy(this.island(id))?mergeAgy(this.models[id]??[],info.models):info.models);
         }, this.acp[id] || {defaults:{}, modes:[], models:[]});
     }
-    index() { return {islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
+    index() { return {modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
     changed(){this.monitor.tasks();this.pushIndex()}
     pushClock(clock:number) { this.notify({clock}); }
     private sentUsage?:Store['removedUsage'];
@@ -165,13 +188,13 @@ export class Service {
     }
     create(project: string, island: string, options?: Options) { return this.createThread(project,island,options) }
     createWorker(parent:Thread,island:string,options:Options,title:string,turn:string){
-        return this.createThread(parent.project,island,options,{title,delegatedFrom:{thread:parent.id,turn,depth:(parent.delegatedFrom?.depth??0)+1},workerAccess:options.permission==='read'?'read':'ask'});
+        return this.createThread(parent.project,island,options,{title,delegatedFrom:{thread:parent.id,turn,depth:(parent.delegatedFrom?.depth??0)+1},workerAccess:options.permission});
     }
     private createThread(project:string,island:string,options?:Options,worker?:Pick<Thread,'title'|'delegatedFrom'|'workerAccess'>) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
         if (options !== undefined) validOptions(options, i.provider,i.preset);
-        const t: Thread = { id: uuid(), project, island, title: '', options: options ? turnOptions(i,options) : { model: i.model, effort: i.effort, permission: 'ask' } };
+        const t: Thread = { id: uuid(), project, island, title: '', options: options ? turnOptions(i,options,this.models[i.id]) : islandOptions(i,this.acp[i.id]?.modes) };
         if(worker)Object.assign(t,worker);
         this.db.state.threads.push(t);this.db.work[t.id]=[];
         this.db.save();
@@ -235,12 +258,12 @@ export class Service {
             if(r?.thread===key&&r.status!=='running')check(task.assignments.filter(a=>a.attempts.at(-1)?.status==='running').length<task.maxParallel,tr("relay.parallelTurnLimitReached"));
         }
         const reports:string[]=[];if(auto!=='background'&&!receipt){for(const report of t.workerReports??[]){const note=typeof report==='string'?report:report.text;const combined=prompt?prompt+'\n\n'+note:note;if(combined.length>200000)break;reports.push(note);prompt=combined}}
-        if(t.workerAccess)check(o.permission!=='full'&&(t.workerAccess!=='read'||o.permission==='read')&&(!o.mode||o.mode==='default'||o.mode==='plan'));
+        if(t.workerAccess&&t.workerAccess!=='full')check(o.permission!=='full'&&(t.workerAccess!=='read'||o.permission==='read')&&(!o.mode||o.mode==='default'||o.mode==='plan'));
         check(auto==='background'||text(prompt, 200000) && prompt.trim(), tr("thread.messageIsEmptyOrTooLong"));
         const i = this.island(t.island);
         validOptions(o,i.provider,i.preset);
         if(auto!=='background'&&t.task){const task=this.tasks.task(t.task);this.limits.preflight(task,task.assignments.find(a=>a.id===t.assignment))}
-        o=turnOptions(i,o);
+        o=turnOptions(i,o,this.models[i.id]);
         const model = this.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);
         if (auto!=='background'&&model?.efforts.length && o.effort)
             check(model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));
@@ -371,7 +394,7 @@ export class Service {
         input.answer(answers);
     }
     affectedWork(s:Settings){return this.db.settings.islands.flatMap(prev=>{const next=s.islands.find(i=>i.id===prev.id);return this.configChanged(prev,next)?this.db.state.threads.filter(t=>t.island===prev.id).flatMap(t=>this.work(t.id).filter(w=>w.status==='running').map(w=>`${t.id}:${w.turnId}:${w.id}`)):[]})}
-    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,purpose:undefined,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined,room:undefined});return config(prev)!==config(next)}
+    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,defaultMode:undefined,purpose:undefined,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined,room:undefined});return config(prev)!==config(next)}
     settings(s: Settings,confirmed:string[] = []) {
         s=prepareSettings(this.db.root,s);
         check(this.affectedWork(s).every(id=>confirmed.includes(id)),tr('work.wait'));
@@ -387,10 +410,10 @@ export class Service {
                     this.pool.get(k)?.close();
                     this.pool.delete(k);this.idleClaude.delete(k);
                 }
-                delete this.models[prev.id];
+
             }
         }
-        const previous=this.db.settings;this.db.configure(s);if(s.collab?.enabled===false&&previous.collab?.enabled!==false)for(const t of this.db.state.threads)this.collab.forget(t.id);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.preset!==prev.preset||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
+        const previous=this.db.settings;this.db.configure(s);if(s.collab?.enabled===false&&previous.collab?.enabled!==false)for(const t of this.db.state.threads)this.collab.forget(t.id);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.preset!==prev.preset||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){this.probes.get(prev.id)?.ctl.abort();this.probes.delete(prev.id);delete this.models[prev.id];delete this.modelStatus[prev.id];fs.rmSync(this.modelFile(prev.id),{force:true});if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
         this.changed();
     }
     sendContinuation(t:Thread,prompt:string,o:Options,auto?:'resume'){
@@ -415,7 +438,7 @@ export class Service {
     close() {
         // Persist coalesced terminal output before rejecting new provider events.
         for(const p of this.pool.values())if(p instanceof Codex)p.flushOutputs();
-        this.closing = true;this.collab.close();for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
+        this.closing = true;for(const p of this.probes.values())p.ctl.abort();this.collab.close();for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
         for (const p of this.pool.values())
             p.close();
     }

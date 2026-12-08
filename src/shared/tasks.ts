@@ -143,7 +143,7 @@ export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
         const target=islands.find(i=>(typeof i==='string'?i:i.id)===a.island);
         if (!target)
             err(msg("plan.specifiedIslandNotFound"));
-        if (!(target&&typeof target!=='string'&&target.preset==='dsh'?effortChoices(target):efforts).includes(a.effort) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
+        if ((a.effort!==''&&!(target&&typeof target!=='string'&&target.provider==='acp'?effortChoices(target):[...efforts,'minimal','none']).includes(a.effort)) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
             err(msg("plan.invalidEffortPermissionsOrReviewMethod"));
         if(a.budget!==undefined&&!validCap(a.budget))err(msg("plan.invalidAssignmentLimit"));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 150))

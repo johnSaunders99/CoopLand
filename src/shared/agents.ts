@@ -40,3 +40,9 @@ export const isEndpoint=(i?:Pick<Island,'preset'|'provider'>)=>i?.provider==='cl
 export const nodeDocs='https://nodejs.org/en/download';
 const official=new Set([nodeDocs,'https://github.com/chen-006/meow-ai-arena',...agents.flatMap(a=>[a.source,a.install,...(a.keys?[a.keys]:[])])]);
 export const allowedAgentLink=(url:unknown):url is string=>typeof url==='string'&&official.has(url);
+
+// Turbo is a local permission policy, never an ACP mode identifier.
+export function modeOptions(value:string,modes?:{value:string}[]):Pick<import('./types').Options,'permission'|'mode'>{
+    return value==='turbo'?{permission:'full',mode:modes?.some(m=>m.value==='accept-edits')?'accept-edits':'default'}:{permission:'ask',...(value?{mode:value}:{})};
+}
+export function islandOptions(i:Island,modes?:{value:string}[]):import('./types').Options{return {model:i.model,effort:i.effort,...modeOptions(i.provider==='acp'&&i.preset!=='dsh'?i.defaultMode||'':'',modes)}}

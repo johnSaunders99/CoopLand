@@ -73,6 +73,7 @@ export function view(events: Event[], now = Date.now()) {
             }
             case 'input.requested':add(k+':input','input',{...d,turn:e.turnId});break;
             case 'input.resolved':add(k+':input','input',{resolved:d});break;
+            case 'permission.auto':add(k+':turbo','turbo',{...d});break;
             case 'approval.requested':
                 add(k + ':approval', 'approval', { ...d, turn: e.turnId });
                 break;

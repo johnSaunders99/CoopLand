@@ -4,6 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { uid, rows, listen, send, scenario, remember, recall } from './tape.mjs';
 import { editFiles } from './task-turn.mjs';
+if(process.argv.at(-1)==='models'){if(scenario==='models-error')process.exit(1);console.log('Fetching available models...\ngemini-4-carbon-low\tGemini 4 Carbon (Low)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\ngemini-pro-orchestrator\tOrchestrator (Carbon)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)');process.exit(0)}
 if(process.argv.includes('usage')&&process.argv.includes('--json')){
     if(scenario==='usage-error'){console.error('Unsupported usage command');process.exit(1)}
     const b=(id,window,remaining_fraction,reset_time)=>({id,window,remaining_fraction,reset_time});
@@ -35,6 +36,9 @@ function prompt(s, sid, id, text) {
     s.mode = mode;
     s.turn++;
     remember('acp', sid, { mode, turn: s.turn });
+    if(['twice','no-once'].includes(mode)){
+        let count=0;const ask=()=>{if(count++===2){end(s,{stopReason:'end_turn'});return}const key=String(++next);permissions.set(key,{s,sid,step:ask});out({id:key,method:'session/request_permission',params:{sessionId:sid,toolCall:{toolCallId:key,title:'Fixture '+count,kind:'execute',rawInput:{CommandLine:'fixture '+count}},options:[{kind:'allow_always',optionId:'always'},...(mode==='twice'?[{kind:'allow_once',optionId:'once'}]:[]),{kind:'reject_once',optionId:'deny'}]}})};ask();return;
+    }
     if (mode === 'unsupported') {
         for (const method of ['fs/readTextFile', 'terminal/create'])
             out({ id: 'test-' + method, method, params: { sessionId: sid } });

@@ -1,5 +1,15 @@
 import type { zhTW } from './zh-TW';
 export const de: { [K in keyof typeof zhTW]: string } = {
+  "models.other": "Anderes Modell…",
+  "models.fetched": "Zuletzt abgerufen: {time}",
+  "models.refresh": "Modellliste aktualisieren",
+  "models.failed": "Modellliste nicht verfügbar",
+  "models.reset": "Das neue Modell unterstützt die bisherige Denkstufe nicht. Die Standardstufe gilt wieder.",
+  "models.defaultMode": "Standardmodus",
+  "models.turbo": "Turbo",
+  "models.turboOption": "Turbo (alles automatisch erlauben)",
+  "models.auto": "Von Turbo automatisch erlaubt: {title}",
+  "models.warning": "Turbo erlaubt in diesem Gespräch automatisch alle Dateiänderungen und Befehle.",
   "collab.checking": "Wird geprüft…",
   "collab.mcpRequest": "{server} möchte das Werkzeug {tool} ausführen",
   "collab.knownDefault": "Inselstandard ({value})",

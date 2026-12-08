@@ -1,5 +1,6 @@
+﻿import {codexModels} from '../model-probe';
 import {codexMcp,tools} from '../collab-mcp';
-﻿import { version } from '../../../package.json';
+import { version } from '../../../package.json';
 import { tr, fields, msg } from '../../shared/i18n';
 import { Wire } from './wire';
 import { approval, type Hooks, type Run, type ProviderAdapter } from './types';
@@ -49,7 +50,7 @@ export class Codex implements ProviderAdapter {
         const w = this.wire = new Wire(island, ['app-server'], cwd, id, (owner, dir, m) => {
             if (dir === 'in' && m?.result?.thread?.id)
                 this.byRemote.set(m.result.thread.id, owner);
-            if(owner!=='quota' && m?.method!=='account/rateLimits/updated' && m?.method!=='account/rateLimits/read' && !m?.result?.rateLimits)this.h.raw(owner, dir, m);
+            if(owner!=='models'&&owner!=='quota' && m?.method!=='account/rateLimits/updated' && m?.method!=='account/rateLimits/read' && !m?.result?.rateLimits)this.h.raw(owner, dir, m);
         }, m => this.byRemote.get(m.params?.threadId || m.params?.thread?.id), m => this.message(m), s => {
             for (const t of this.live.values())
                 t.n.end('failed', s, 'crash');
@@ -60,7 +61,7 @@ export class Codex implements ProviderAdapter {
             await w.rpc(id, 'initialize', { clientInfo: { name: 'coopland', title: tr("provider.coopland"), version }, capabilities: { experimentalApi: false, requestAttestation: false } });
             w.write(id, { method: 'initialized' });
 
-            void w.rpc(id, 'model/list').then(v => this.h.models(island.id, (v.data || []).map((m: any) => ({ model: m.model, default: !!m.isDefault, ...(typeof m.defaultReasoningEffort==='string'?{defaultEffort:m.defaultReasoningEffort}:{}), efforts: (m.supportedReasoningEfforts || []).map((x: any) => x.reasoningEffort) })))).catch(() => { });
+            void codexModels(w,id).then(rows=>this.h.models(island.id,rows)).catch(()=>{});
         })().catch(e => {
             w.close();
             throw e;

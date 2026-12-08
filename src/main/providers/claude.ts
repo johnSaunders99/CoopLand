@@ -1,3 +1,4 @@
+import {claudeModels} from '../model-probe';
 import {claudeMcp} from '../collab-mcp';
 import {runningWork,visibleWork,type WorkItem} from '../../shared/work';
 import {plus,zero,type Counts} from '../../shared/types';
@@ -155,7 +156,8 @@ export class Claude implements ProviderAdapter {
             });
             this.wire = w;
             const key = randomUUID();
-            await w.ask(id, { type: 'control_request', request_id: key, request: { subtype: 'initialize', hooks: null } }, key);
+            const init=await w.ask(id, { type: 'control_request', request_id: key, request: { subtype: 'initialize', hooks: null } }, key);
+            const list=claudeModels(init.response?.models);if(list.length)this.h.models(r.island.id,list);
         }
         // A session saved by an older build has no reliable cost checkpoint.
         r.n.costBase = r.thread.lastCostUsd ?? (r.thread.remote ? null : 0);
@@ -278,5 +280,5 @@ export async function readClaude(i:Run['island'],cwd:string,h:Hooks,signal?:Abor
  const w=new Wire(i,['-p','--input-format','stream-json','--output-format','stream-json','--verbose','--no-session-persistence'],cwd,'quota',()=>{},()=>undefined,()=>{},()=>{});
  const ask=(subtype:string)=>{const key=randomUUID();return w.ask('quota',{type:'control_request',request_id:key,request:{subtype,...(subtype==='initialize'?{hooks:null}:{})}},key)};
  const cancel=()=>w.close();signal?.addEventListener('abort',cancel,{once:true});
- let timer:NodeJS.Timeout|undefined;try{const response=await Promise.race([(async()=>{await ask('initialize');return await ask('get_usage')})(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(tr("provider.quotaReadTimedOut"))),30000)})]);h.quota?.(i.id,'claude-usage',response.response)}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);w.child.stdin.end();w.close()}
+ let timer:NodeJS.Timeout|undefined;try{const response=await Promise.race([(async()=>{const init=await ask('initialize'),rows=claudeModels(init.response?.models);if(rows.length)h.models(i.id,rows);return await ask('get_usage')})(),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error(tr("provider.quotaReadTimedOut"))),30000)})]);h.quota?.(i.id,'claude-usage',response.response)}finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel);w.child.stdin.end();w.close()}
 }

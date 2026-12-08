@@ -42,9 +42,24 @@ test('島參數、家目錄與回合模式的供應者邊界', () => { for (cons
     expect(() => validIsland({ ...i, args })).toThrow(); expect(() => validIsland({ ...i, home: root })).toThrow(); for (const provider of ['codex', 'claude'] as const) {
     expect(() => validIsland({ ...i, provider })).toThrow();
     expect(() => validOptions({ ...t.options, mode: 'plan' }, provider)).toThrow();
-} expect(() => validOptions({ ...t.options, permission: 'full' }, 'acp')).toThrow(); });
+} expect(() => validOptions({ ...t.options, permission: 'full' }, 'acp')).not.toThrow(); });
 test('同程序雙 session：回覆、批准與原始紀錄按串分派', async () => { const other = s.thread(s.create(t.project, i.id)), a = send('approval'), b = send('plain', {}, other); await wait(() => s.active.get(t.id)?.approvals.size); await done(b, other); s.decide(t.id, '1', 'allow'); await done(a); expect(s.pool.size).toBe(1); expect(s.index().activeServers).toContain(i.id); expect(other.remote).not.toBe(t.remote); for (const th of [other, t])
     expect(raw(th).filter(x => x.msg.method === 'session/update').every(x => x.msg.params.sessionId === th.remote)).toBe(true); expect(records(other).some(e => e.kind === 'approval.requested')).toBe(false); });
 test('未宣告的檔案與終端能力回 -32601，晚到的批准直接取消', async () => { await done(send('unsupported')); await wait(() => outgoing().find(m => m.id === 'late')); for (const method of ['fs/readTextFile', 'terminal/create'])
     expect(outgoing().find(m => m.id === 'test-' + method)?.error.code).toBe(-32601); expect(outgoing().find(m => m.id === 'late')?.result.outcome).toEqual({ outcome: 'cancelled' }); expect(records().some(e => e.kind === 'approval.requested')).toBe(false); });
 test('舊版本仍可工作，初始化資訊採用 agent 回報版本', async () => { vi.stubEnv('COOPLAND_SCENARIO', 'old'); expect((await done(send('plain'))).status).toBe('completed'); expect(s.acp[i.id].version).toBe('1.5.10'); });
+test('Turbo is conversation-local and only answers allow_once',async()=>{
+ const u=send('twice',{permission:'full'});expect((await done(u)).status).toBe('completed');
+ const decisions=outgoing().flatMap(m=>m.result?.outcome?.optionId??[]);expect(decisions).toEqual(['once','once']);
+ expect(records().filter(e=>e.kind==='permission.auto').map(e=>e.data.params)).toEqual([expect.stringContaining('fixture 1'),expect.stringContaining('fixture 2')]);
+ expect(records().some(e=>e.kind==='approval.requested')).toBe(false);expect(s.index().inbox.filter(i=>i.thread===t.id&&i.kind==='approval')).toHaveLength(0);
+ expect(t.options.mode).toBe('accept-edits');expect(outgoing().some(m=>m.params?.value==='turbo')).toBe(false);
+ const v=send('approval',{permission:'ask',mode:'default'});await wait(()=>s.active.get(t.id)?.approvals.size);s.decide(t.id,[...s.active.get(t.id)!.approvals.keys()][0],'deny');await done(v);
+ expect(records().filter(e=>e.kind==='permission.auto')).toHaveLength(2);
+});
+test('Turbo without allow_once asks, never grants persistent access; new threads inherit island mode',async()=>{
+ s.settings({...s.db.settings,islands:s.db.settings.islands.map(x=>x.id===i.id?{...x,defaultMode:'turbo'}:x)});const th=s.thread(s.create(t.project,i.id));expect(th.options).toMatchObject({permission:'full',mode:'default'});
+ const u=send('no-once',{},th);await wait(()=>s.active.get(th.id)?.approvals.size);const key=[...s.active.get(th.id)!.approvals.keys()][0];expect(()=>s.decide(th.id,key,'session')).toThrow();s.decide(th.id,key,'deny');await done(u,th);
+ expect(records(th).some(e=>e.kind==='permission.auto')).toBe(false);expect(outgoing(th).flatMap(m=>m.result?.outcome?.optionId??[])).toEqual(['deny']);
+ expect(()=>validOptions({...t.options,permission:'read'},'acp')).toThrow();expect(()=>validOptions({...th.options},'acp','dsh')).toThrow();expect(()=>validOptions({...t.options,mode:'turbo'},'acp')).toThrow();
+});

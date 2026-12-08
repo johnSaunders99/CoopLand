@@ -1,3 +1,4 @@
+import {ModelFields} from './model-fields';
 import {date} from '../shared/i18n/format';
 import {countText,tokens} from '../shared/i18n';
 import {useT} from './language';
@@ -43,8 +44,7 @@ function Editor({ xs, set, t, s }: {
  </div>
  <div className="draft-config">
     <label>{tr("chat.island")}<select value={a.island} onChange={e=>{const target=s.settings.islands.find(j=>j.id===e.target.value)!;change(i,{island:target.id,effort:effortChoices(target).includes(a.effort)?a.effort:'high',...(target.provider==='acp'?{permission:'ask'}:{})})}}>{s.settings.islands.map(is=><option key={is.id} value={is.id}>{is.name}</option>)}</select></label>
-    <label>{tr("chat.model")}<input value={a.model??''} onChange={e=>change(i,{model:e.target.value})}/></label>
-    <label>effort<select value={a.effort} onChange={e=>change(i,{effort:e.target.value})}>{effortChoices(s.settings.islands.find(j=>j.id===a.island)).map(k=><option key={k}>{k}</option>)}</select></label>
+    {s.settings.islands.some(j=>j.id===a.island)&&<ModelFields labels s={s} island={s.settings.islands.find(j=>j.id===a.island)!} model={a.model??''} effort={a.effort} onChange={(model,effort)=>change(i,{model,effort})}/>}
     <Cap label={tr("task.assignmentLimit")} value={a.budget} change={budget=>change(i,{budget})}/><small>{forecast(s,a.island,a.effort,'assignment')}</small>
     {s.settings.islands.find(j=>j.id===a.island)?.provider!=='acp'&&<label>{tr("chat.permissions")}<select value={a.permission} onChange={e=>change(i,{permission:e.target.value as Input['permission']})}><option value="read">{tr("chat.readOnly")}</option><option value="ask">{tr("chat.askEachTime")}</option><option value="full">{tr("chat.fullAccess")}</option></select></label>}
     <label>{tr("task.reviewMethod")}<select value={a.gate} onChange={e=>change(i,{gate:e.target.value as Input['gate']})}><option value="auto">{tr("inbox.automatic")}</option><option value="review">{tr("task.manualReview")}</option></select></label>

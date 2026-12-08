@@ -15,10 +15,11 @@ type Option = {
     options: {
         group?:string;groupName?:string;
         value: string;
-        name: string;
+        name: string;description?:string;
     }[];
 };
 type Session = {
+    dsh?:boolean;
     mcpToken?:string;
     options: Option[];
     defaults?: Record<string, string>;
@@ -82,21 +83,27 @@ export class Acp implements ProviderAdapter {
         for (const k of categories)
             if (defaults[k] === undefined && field(s, k))
                 defaults[k] = field(s, k)!.currentValue;
-        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, group:o.group, groupName:o.groupName, default: o.value === defaults.model, ...(o.value===defaults.model&&defaults.thought_level?{defaultEffort:defaults.thought_level}:{}), efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
+        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, description:o.description, group:o.group, groupName:o.groupName, default: o.value === defaults.model, ...(o.value===defaults.model&&defaults.thought_level?{defaultEffort:defaults.thought_level}:{}), efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : s.dsh||o.value === model?.currentValue ? levels : [] })) };
         this.publish(this.info);
     }
     private message(m: any) {
         const p = m.params || {}, sid = p.sessionId, owner = this.owners.get(sid), r = owner ? this.runs.get(owner) : undefined;
         const reply = (result: any) => this.wire!.write(owner || this.wire!.first, { id: m.id, result });
         if (m.method === 'session/request_permission') {
-            if (!r || r.cancel || r.n.ended || !this.turns.has(r)) {
+            if (!r || r.thread.remote!==sid || r.cancel || r.n.ended || !this.turns.has(r)) {
                 reply({ outcome: { outcome: 'cancelled' } });
                 return;
             }
             const id = String(m.id);
-            this.pending.get(r)!.set(id, m.id);
             const tool=this.turns.get(r)!.permissionTool(p.toolCall);
-            approval(r, id, tool.titleMsg!, '', d => { reply({ outcome: { outcome: 'selected', optionId: optionId(p.options, d) } }); this.pending.get(r)?.delete(id); }, p.options.some((o: any) => o.kind === 'allow_always'),undefined,tool.preview);
+            const choices=Array.isArray(p.options)?p.options:[];
+            const once=choices.find((o:any)=>o.kind==='allow_once'&&typeof o.optionId==='string');
+            if(r.options.permission==='full'&&r.island.preset!=='dsh'&&(!r.thread.workerAccess||r.thread.workerAccess==='full')&&once){
+                r.n.emit('permission.auto',{id,...fields('title',tool.titleMsg!),detail:tool.target,params:JSON.stringify(p.toolCall?.rawInput,(k,v)=>/api.?key|authorization|password|secret|token|cookie/i.test(k)?'[redacted]':v,2)?.slice(0,12000)});
+                reply({outcome:{outcome:'selected',optionId:once.optionId}});return;
+            }
+            this.pending.get(r)!.set(id, m.id);
+            approval(r, id, tool.titleMsg!, '', d => { reply({ outcome: { outcome: 'selected', optionId: optionId(choices, d) } }); this.pending.get(r)?.delete(id); }, r.options.permission!=='full'&&choices.some((o: any) => o.kind === 'allow_always'),undefined,tool.preview,once?{}:{allowUnavailable:'yes'});
             return;
         }
         if (m.id !== undefined && m.method) {
@@ -151,11 +158,15 @@ export class Acp implements ProviderAdapter {
                     this.h.save();
                 }
                 this.owners.set(sid, id);
-                const s: Session = { mcpToken:r.collab?.token,options: [] };
+                const s: Session = { dsh:r.island.preset==='dsh',mcpToken:r.collab?.token,options: [] };
                 this.sessions.set(sid, s);
                 this.config(s, v);
             }
             const s = this.sessions.get(sid)!;
+            if(r.options.permission==='full'){
+                const mode=field(s,'mode')?.options.some(o=>o.value==='accept-edits')?'accept-edits':'default';
+                r.thread.options=r.options={...r.options,mode};this.h.save();
+            }
             let model=r.options.model;
             if(r.island.preset==='dsh'){
                 const o=field(s,'model');model=modelForDsh(model||r.island.model,o?.options??[],o?.currentValue);
@@ -164,7 +175,7 @@ export class Acp implements ProviderAdapter {
             for (const [idx, k] of categories.entries()) {
                 if (r.cancel || r.n.ended)
                     return;
-                const value = [model || s.defaults?.model, r.options.effort, r.options.mode || (r.thread.workerAccess && field(s,'mode')?.options.some(x=>x.value==='default')?'default':s.defaults?.mode)][idx], o = field(s, k);
+                const value = [model || s.defaults?.model, r.options.effort || (model&&s.combos&&!s.combos.some(c=>c.modelId===model+'-'+s.defaults?.thought_level)?undefined:s.defaults?.thought_level), (!field(s,'mode')&&r.options.permission==='full'?undefined:r.options.mode) || (r.thread.workerAccess && field(s,'mode')?.options.some(x=>x.value==='default')?'default':s.defaults?.mode)][idx], o = field(s, k);
                 if (!value || value === o?.currentValue)
                     continue;
                 if (!o)

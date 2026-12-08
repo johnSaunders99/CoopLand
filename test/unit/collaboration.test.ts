@@ -143,3 +143,8 @@ test('agy delegation polls only the effective family and lists default effort, i
  s.limits.values[acp.id].windows.find(w=>w.id==='gemini-weekly')!.usedPct=100;
  expect(s.limits.held(acp.id,'other')).toBe(true);expect((await call('start_worker',{island:acp.id,prompt:'hello',model:'other'})).isError).toBe(true);
 });
+test('a worker can use Turbo only with explicit full access from a full parent',async()=>{
+ const {s,db,project,claude,acp}=setup(),p=s.thread(s.create(project,claude.id)),request=text('start_worker',{island:acp.id,prompt:'[[fake:twice]]',access:'full'});
+ s.settings({...db.settings,collab:{...s.collab.cfg,autoResume:false,pairs:[claude.id+'>'+acp.id]}});s.send(p.id,request,p.options);await until(()=>!s.active.has(p.id));expect(reply(s,p)).toMatch(/full-access or Turbo parent/);expect(db.state.threads).toHaveLength(1);
+ s.send(p.id,request,{...p.options,permission:'full'});await until(()=>s.active.get(p.id)?.approvals.size);expect(db.logs[p.id].filter(e=>e.kind==='approval.requested').at(-1)?.data.reason).toContain('Turbo');s.decide(p.id,[...s.active.get(p.id)!.approvals.keys()][0],'allow');await until(()=>db.state.threads.length===2&&!s.active.size);const w=db.state.threads[1];expect(w.workerAccess).toBe('full');expect(db.logs[w.id].filter(e=>e.kind==='permission.auto')).toHaveLength(2);
+});

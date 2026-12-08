@@ -76,7 +76,7 @@ test('草案依派工順序排列，路徑輸入仍逐行可編輯',()=>{
     const draft:Task={...t,phase:'draft',assignments:[],draft:{assignments:[{...a,writeScope:['docs/','src/']}]}};
     const html=renderToStaticMarkup(createElement(TaskPage,{t:draft,s,open:()=>{},act:async()=>{},now:from,answer:()=>{},leave:()=>{}}));
     const fields=html.split('<fieldset')[1].split('</fieldset>')[0];
-    const order=['代號','標題','島<select','模型','effort<select','權限','驗收方式','任務書','寫入區（一行一項）','交付物（一行一項）','依賴'];
+    const order=['代號','標題','島<select','aria-label="模型"','推理強度','aria-label="effort"','權限','驗收方式','任務書','寫入區（一行一項）','交付物（一行一項）','依賴'];
     let i=-1;for(const label of order){const next=fields.indexOf(label);expect(next).toBeGreaterThan(i);i=next}
     expect(fields).toContain('docs/\nsrc/');
 });

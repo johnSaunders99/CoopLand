@@ -1,3 +1,5 @@
+import {ModelFields,ModeField} from './model-fields';
+import {islandOptions,modeOptions} from '../shared/agents';
 import {Collaborate} from './collaboration';
 import {DshWeb} from './dsh-web';
 import {dshEfforts,isAgy} from '../shared/agents';
@@ -113,8 +115,9 @@ function App() {
         if (t)
             O(t.options);
         else if (isl)
-            O({ model: isl.model, effort: isl.effort, permission: 'ask' });
+            O(islandOptions(isl,s?.acp?.[isl.id]?.modes));
     }, [tid, isl?.id]);
+    useEffect(()=>{if(room&&room!=='dock')void api.refreshModels(room,false).catch(()=>{})},[room]);
     // ACP negotiates the account model after thread creation. Adopt it without resetting other fields.
     useEffect(()=>{if(isl?.preset==='dsh'&&t?.options.model){const model=t.options.model;O(prev=>prev.model?prev:{...prev,model})}},[tid,t?.options.model,isl?.preset]);
     useEffect(() => { if (follow.current)
@@ -209,7 +212,7 @@ function App() {
                     <b>{localText(s.settings.language,d,'title')}</b>
                     <p className={d.collabTarget?'collab-prompt':undefined}>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
                         {active ? <div className="row">
-                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
+                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session||k==='allow'&&!!d.allowUnavailable} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
                         </div> : <small>{({ allow: tr("chat.allowed"), session: tr("chat.allowedForThisThread"), deny: tr("chat.denied") } as Record<string, string>)[String(d.decision)] || tr("chat.requestClosed")}</small>}
                     </section>;
                 }
@@ -235,29 +238,22 @@ function App() {
     const defaultCap=isl.turnBudget?.[opts.effort]??null, cap=opts.budget===undefined?defaultCap:opts.budget;
     const modeName=(value:string,name:string)=>({default:tr('chat.defaultAgyPermissions'),'accept-edits':tr('chat.autoAcceptEdits'),plan:tr('chat.planFirst')} as Record<string,string>)[value]||name;
     const changedOptions=opts.model!==isl.model||opts.effort!==isl.effort||opts.permission!=='ask'||!!opts.mode||cap!==defaultCap;
-    const access=isl.provider==='acp'?(opts.mode?modeName(opts.mode,s.acp?.[isl.id]?.modes?.find(m=>m.value===opts.mode)?.name||opts.mode):tr('chat.useDefaultMode')):tr({ask:'chat.askEachTime',read:'chat.readOnly',full:'chat.fullAccess'}[opts.permission]);
+    const turbo=isl.provider==='acp'&&opts.permission==='full';
+    const access=turbo?tr('models.turbo'):isl.provider==='acp'?(opts.mode?modeName(opts.mode,s.acp?.[isl.id]?.modes?.find(m=>m.value===opts.mode)?.name||opts.mode):tr('chat.useDefaultMode')):tr({ask:'chat.askEachTime',read:'chat.readOnly',full:'chat.fullAccess'}[opts.permission]);
     const optionSummary=[
         tr('chat.model')+tr('punct.colon')+((dsh&&modelList.find(m=>m.model===opts.model)?.name)||opts.model||tr('chat.defaultModel')), tr('stats.effort')+tr('punct.colon')+(opts.effort||tr('chat.defaultEffort')),
         tr(isl.provider==='acp'?'chat.mode':'chat.permissions')+tr('punct.colon')+access, tr('chat.turnLimit')+tr('punct.colon')+(cap==null?tr('chat.noLimit'):fmt(cap))
     ].join('\n');
     const optionFields=<>
-            {dsh?<select aria-label={tr('chat.model')} value={opts.model} disabled={v.busy} onChange={e=>O({...opts,model:e.target.value})}>
-              <option value="">{tr('chat.defaultModel')}</option>{opts.model&&!modelList.some(m=>m.model===opts.model)&&<option>{opts.model}</option>}
-              {Array.from(new Set(modelList.map(m=>m.group))).map(group=>{const rows=modelList.filter(m=>m.group===group),options=rows.map(m=><option key={m.model} value={m.model}>{m.name||m.model}</option>);return group?<optgroup key={group} label={rows[0].groupName||group}>{options}</optgroup>:<React.Fragment key="ungrouped">{options}</React.Fragment>})}
-            </select>:<><input aria-label={tr("chat.model")} list="models" placeholder={tr("chat.defaultModel")} disabled={v.busy} value={opts.model} onChange={e => O({ ...opts, model: e.target.value })}/>
-            <datalist id="models">{modelList.map(m => <option key={m.model} value={m.model}>{m.name||m.model}</option>)}</datalist></>}
-            <select aria-label="effort" disabled={v.busy} value={opts.effort||(dsh?s.acp?.[isl.id]?.defaults.thought_level||'high':'')} onChange={e => O({ ...opts, effort: e.target.value,budget:opts.budget===(isl.turnBudget?.[opts.effort]??null)?undefined:opts.budget })}>
-            {!dsh&&<option value="">{tr("chat.defaultEffort")}</option>}
-            {(dsh?dshEfforts:allowed.length ? allowed : isl.provider==='acp'?efforts.filter(e=>e!=='max'):efforts).map(k => <option key={k}>{k}</option>)}
-            </select>
-            {dsh?null:isl.provider==='acp'?<><select aria-label={tr("chat.mode")} disabled={v.busy} value={opts.mode??''} onChange={e=>O({...opts,mode:e.target.value})}><option value="">{tr("chat.useDefaultMode")}</option>{(s.acp?.[isl.id]?.modes??[{value:'default',name:''},{value:'accept-edits',name:''},{value:'plan',name:''}]).map(m=><option key={m.value} value={m.value}>{modeName(m.value,m.name)}</option>)}</select>{s.acp?.[isl.id]?.cached&&<small>{tr("chat.lastKnownList")}</small>}</>:<select aria-label={tr("chat.permissions")} disabled={v.busy} value={opts.permission} onChange={e => O({ ...opts, permission: e.target.value as Options['permission'] })}>
+            <ModelFields key={isl.id} s={s} island={isl} model={opts.model} effort={opts.effort} disabled={v.busy} onChange={(model,effort)=>O({...opts,model,effort,budget:effort!==opts.effort&&opts.budget===defaultCap?undefined:opts.budget})}/>
+            {dsh?null:isl.provider==='acp'?<ModeField disabled={v.busy} value={turbo?'turbo':opts.mode||''} modes={s.acp?.[isl.id]?.modes} onChange={value=>O({...opts,mode:undefined,...modeOptions(value,s.acp?.[isl.id]?.modes)})}/>:<select aria-label={tr("chat.permissions")} disabled={v.busy} value={opts.permission} onChange={e => O({ ...opts, permission: e.target.value as Options['permission'] })}>
             <option value="ask">{tr("chat.askEachTime")}</option>
             <option value="read">{tr("chat.readOnly")}</option>
             <option value="full">{tr("chat.fullAccess")}</option>
             </select>}
             <Cap value={cap} change={budget=>O({...opts,budget})}/>
         </>;
-    const chat=()=><>{islandMode?<ChatPicker s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')}/>:<header>
+    const chat=()=><>{islandMode?<ChatPicker turbo={turbo} s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')}/>:<header>
         <div className="eyebrow">{tr("chat.workspace334")} {project?.name || tr("chat.projectOverview")}</div>
         <div className="heading">
             {t && rename===t.id ? <form onSubmit={e => {
@@ -279,7 +275,7 @@ function App() {
 
         {t?.relayTo&&<button onClick={()=>N({type:'thread',id:t.relayTo!})}>{tr('chat.relayDestination',{island:s.settings.islands.find(i=>i.id===s.state.threads.find(x=>x.id===t.relayTo)?.island)?.name??''})} <span aria-hidden="true">→</span></button>}
         {t&&!t.relayTo&&threadWatch(s,t,now).state==='limit'&&<Pause key={t.id} s={s} t={t} act={act} go={id=>N({type:'thread',id})}/>}
-        {t && <small>{ledger(rows).ctx}</small>}
+        {turbo&&<strong>{access}</strong>}{t && <small>{ledger(rows).ctx}</small>}
         {agyWarning(isl,s.acp?.[isl.id]?.version)}{t && <details className="rules"><summary>{isl.provider==='acp'?tr("chat.noRuleFilesReportedByThisIsland"):countText('count.ruleFiles',v.sources.length)}</summary>{v.sources.join('\n') || tr("chat.noRecordedRuleFiles")}</details>}
         </header>}{t&&<Working s={s} t={t} now={now}/>} {!islandMode&&t && <section className="meter">
             <div className="meterHead"><b>{tr("chat.usageHistory")}</b><span>{fmt(v.rate)} {tr("chat.outputTokensMin")}</span></div>
@@ -303,6 +299,7 @@ function App() {
             {!project && !islandMode && <button className="primary" onClick={add}>{tr('polish.addProject')}</button>}
             </div> : v.cards.map(c => {
                 const d = c.d;
+                if(c.kind==='turbo')return <details className="tool turbo-record" key={c.key}><summary>{tr('models.auto',{title:localText(s.settings.language,d,'title')})}</summary><pre>{d.params||d.detail}</pre></details>;
                 if(c.kind==='work')return workCard(c);if(c.kind==='auto')return <div className="auto-divider" key={c.key}>{tr('work.auto')}</div>;
                 if (c.kind === 'message')
                     return <article key={c.key} data-turn={c.key.split(':')[0]} className={'bubble ' + d.role}>
@@ -324,8 +321,8 @@ function App() {
         <div ref={bottom}/>
         </section>
  {(project||islandMode) && <footer>{!project&&<button className="folder-choice" onClick={add}>{tr('modes.folder')}</button>}
-            <div className="status"><i />{needsKey?tr(authHint):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}{islandMode&&dsh&&t&&<small>{ledger(rows).ctx}</small>}</div>
-            <div className="compose">
+            <div className="status"><i />{turbo&&<strong>{access} · </strong>}{needsKey?tr(authHint):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}{islandMode&&dsh&&t&&<small>{ledger(rows).ctx}</small>}</div>
+            <div className="compose">{turbo&&<p className="turbo-warning" role="status">{tr('models.warning')}</p>}
             <textarea aria-label={tr("chat.message")} placeholder={tr("chat.enterAMessage")} value={draft} onChange={e => { const value = e.target.value, key = keyRef.current; setDrafts(prev => ({ ...prev, [key]: value })); }} onKeyDown={e => { if (project && e.key === 'Enter' && (e.ctrlKey || e.metaKey))
                 void send(); }}/>
             <div className="controls"><Collaborate s={s.settings} source={isl.id} insert={value=>setDrafts(prev=>({...prev,[keyRef.current]:value}))}/>

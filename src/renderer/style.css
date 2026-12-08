@@ -43,3 +43,5 @@ aside:has(.work-overview [aria-expanded="true"]) .thread{padding-block:4px;line-
 
 .settings .island-purpose{display:grid;gap:.35em}.island-purpose textarea{width:100%;box-sizing:border-box;resize:vertical}
 .collab-preferences{display:grid;gap:.4em;margin:.6em 0}.collab-preferences label{display:flex;align-items:center;gap:.5em}.collab-preferences input[type=checkbox]{flex:none;width:auto;height:auto;margin:0}.collab-preferences input[type=number]{width:5em}
+
+.model-field{min-width:0;display:grid;align-content:start;gap:.2rem}.model-field select,.model-field input{max-width:100%}.model-meta{display:flex;align-items:center;gap:.3em;color:var(--muted);font-size:.8em}.model-meta:empty{display:none}.model-meta button{padding:0 .4em}.turbo-warning{grid-column:1/-1;font-weight:600;color:var(--ink);border-inline-start:3px solid #b48219;padding:.3em .7em;margin:.2em 0}

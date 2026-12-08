@@ -32,7 +32,7 @@ export class Collaboration {
     private children(id: string) { return this.s.db.state.threads.filter(t => t.delegatedFrom?.thread === id); }
     private defaults(i:Island,model?:string){
         const id=model||i.model,entry=this.s.models[i.id]?.find(m=>id?m.model===id:m.default);
-        return {model:id||entry?.model||'',effort:i.effort||entry?.defaultEffort||''};
+        return {model:id||entry?.model||'',effort:(i.effort&&(!entry||entry.efforts.includes(i.effort))?i.effort:entry?.defaultEffort)||''};
     }
     private quota(i:Island,model?:string){
         const q=this.s.limits.values[i.id],actual=this.defaults(i,model).model,grouped=isAgy(i)&&groupedUsage(q,actual);
@@ -44,7 +44,7 @@ export class Collaboration {
     private available(i:Island,model?:string){const q=this.quota(i,model);check(!q.blocked,'Island quota paused; resets: '+(q.resetsAt?new Date(q.resetsAt).toISOString():'unknown'))}
     private agreed(run:Run,island:Island,title:string,options:Options,prompt:string,signal:AbortSignal){
         const id=uuid(),pair=run.island.id+'>'+island.id;
-        if(this.cfg.pairs.includes(pair))return Promise.resolve();
+        if(options.permission!=='full'&&this.cfg.pairs.includes(pair))return Promise.resolve();
         return new Promise<void>((resolve,reject)=>{
             const finish=()=>{clearTimeout(timer);signal.removeEventListener('abort',expire);this.pending.delete(id)};
             const expire=()=>{
@@ -56,14 +56,14 @@ export class Collaboration {
             const heading=msg('collab.fromTo',{from:run.island.name,to:island.name});
             const known=this.defaults(island,options.model),hint=[known.model,known.effort].filter(Boolean).join(' · ');
             const fallback=(value:string)=>value?msg('collab.knownDefault',{value}):msg('collab.default');
-            const detail=msg('collab.request',{title,model:options.model||fallback(known.model),effort:options.effort||fallback(known.effort?hint:''),access:msg(options.permission==='read'?'collab.read':'collab.ask'),prompt});
+            const detail=msg('collab.request',{title,model:options.model||fallback(known.model),effort:options.effort||fallback(known.effort?hint:''),access:msg(options.permission==='full'?(island.provider==='acp'?'models.turbo':'chat.fullAccess'):options.permission==='read'?'collab.read':'collab.ask'),prompt});
             approval(run,id,heading,detail,d=>{
                 finish();if(d==='deny'){reject(Error('User denied'));return}
                 try{
                     if(d==='session'&&!this.cfg.pairs.includes(pair))this.s.settings({...this.s.db.settings,collab:{...this.cfg,pairs:[...this.cfg.pairs,pair]}});
                     resolve();
                 }catch(e){reject(e)}
-            },true,undefined,undefined,{collabTarget:island.id});
+            },options.permission!=='full',undefined,undefined,{collabTarget:island.id});
             if(signal.aborted)expire();
         });
     }
@@ -128,7 +128,7 @@ export class Collaboration {
         }
         if (name === 'send_worker') {
             this.available(s.island(t.island),t.options.model);
-            if (r.options.permission === 'read' && t.workerAccess !== 'read')
+            if ((t.workerAccess==='full'&&r.options.permission!=='full')||(r.options.permission === 'read' && t.workerAccess !== 'read'))
                 throw Error('Worker exceeds caller access');
             const active = s.active.get(t.id);
             if (!active) {
@@ -158,10 +158,11 @@ export class Collaboration {
         const islands = s.db.settings.islands, match = islands.find(i => i.id === a.island), matches = match ? [match] : islands.filter(i => i.name === a.island);
         check(matches.length === 1, 'Select an unambiguous island: ' + islands.map(i => `${i.name} (${i.id})`).join(', '));
         const i = matches[0];
+        check(a.access!=='full'||r.options.permission==='full'&&(!parent.workerAccess||parent.workerAccess==='full')&&i.preset!=='dsh','Full worker access requires a full-access or Turbo parent and a compatible target');
         this.available(i,a.model);
         const reserved = this.reservations.get(id) ?? 0;
         check(reserved + children.filter(t => s.active.has(t.id)).length < this.cfg.maxWorkers, 'Concurrent worker limit');
-        const o: Options = { model: a.model ?? i.model, effort: a.effort ?? i.effort, permission: r.options.permission === 'read' || a.access === 'readonly' ? 'read' : 'ask' };
+        const o: Options = { model: a.model ?? i.model, effort: a.effort ?? (i.effort&&this.defaults(i,a.model).effort===i.effort?i.effort:''), permission: a.access==='full'?'full':r.options.permission === 'read' || a.access === 'readonly' ? 'read' : 'ask' };
         check(i.provider !== 'acp' || o.permission !== 'read', 'This ACP island cannot guarantee read-only access');
         validOptions(o, i.provider, i.preset);
         const model = s.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);

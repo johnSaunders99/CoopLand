@@ -1,5 +1,15 @@
 ﻿import type { zhTW } from './zh-TW';
 export const zhCN: { [K in keyof typeof zhTW]: string } = {
+  "models.other": "其他模型…",
+  "models.fetched": "上次获取：{time}",
+  "models.refresh": "刷新模型列表",
+  "models.failed": "无法获取模型列表",
+  "models.reset": "新模型不支持原来的推理强度，已恢复默认。",
+  "models.defaultMode": "默认模式",
+  "models.turbo": "Turbo",
+  "models.turboOption": "Turbo（自动允许所有操作）",
+  "models.auto": "Turbo 已自动允许：{title}",
+  "models.warning": "Turbo 会自动允许此对话中的所有文件修改和命令。",
   "collab.checking": "正在检查…",
   "collab.mcpRequest": "{server} 请求运行工具 {tool}",
   "collab.knownDefault": "岛屿默认（{value}）",
