@@ -1,3 +1,4 @@
+import {isAgy} from '../../shared/agents';
 import { tr,msg,concat,MessageError,type Msg } from '../../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -61,12 +62,12 @@ export function command(i: Island, args: string[], fixtureScenario?:string) {
         env.ELECTRON_RUN_AS_NODE = '1';
         env.CODEX_HOME = path.join(env.COOPLAND_DATA, 'fake-codex');
         env.CLAUDE_CONFIG_DIR = path.join(env.COOPLAND_DATA, 'fake-claude');
-        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? 'fake-codex-app-server.mjs' : i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
+        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? 'fake-codex-app-server.mjs' : i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
     }
     const exe = locate(i);
     if (!exe)
         throw Error(tr("provider.executableNotFoundSetItsPathIn"));
-    if(i.preset==='antigravity'||(!i.preset&&i.provider==='acp'&&i.args[0]==='acp'))env.AGY_CLI_DISABLE_AUTO_UPDATE='true';
+    if(isAgy(i))env.AGY_CLI_DISABLE_AUTO_UPDATE='true';
     if(isEndpoint(i))for(const k of Object.keys(env))if(/^ANTHROPIC_|^CLAUDE_CODE_OAUTH_TOKEN$/i.test(k))delete env[k];
     return { ...launchArgs(exe,args), env };
 }

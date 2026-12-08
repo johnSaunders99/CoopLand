@@ -1,5 +1,14 @@
 ﻿import type { zhTW } from './zh-TW';
 export const zhCN: { [K in keyof typeof zhTW]: string } = {
+  "dsh.name": "DeepSeek",
+  "dsh.endpoint": "DeepSeek（Claude Code 端点）",
+  "dsh.account": "在终端运行 dsh web，在 Settings → Models 中设置 DeepSeek 密钥或登录 DeepSeek 账号。码屿不会读取密钥。",
+  "dsh.node": "需要 Node 24.9 或更高版本",
+  "dsh.quota": "由 DeepSeek 账号管理",
+  "dsh.auth": "请在 dsh 中设置 DeepSeek 密钥或登录账号",
+  "dsh.starting": "正在启动",
+  "dsh.runs": "此岛运行的命令",
+  "dsh.mismatch": "岛名中包含 {named}，实际运行的是 {actual}。",
   "arch.smallDeepSeek": "DeepSeek（小）",
   "arch.reef": "珊瑚泻湖",
   "arch.techlab": "科技平台",

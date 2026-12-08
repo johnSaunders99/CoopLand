@@ -21,7 +21,7 @@ const fixture=(name:string)=>fs.readFileSync(path.resolve('test/fixtures/cmd-shi
 const legacy=fixture('legacy-node'),latest=fixture('final-pathext-node');
 afterEach(()=>{vi.unstubAllEnvs()});
 test('catalog sources, ACP argv, character overrides and exact external destinations',()=>{
-    const i=defaults().islands[0];expect(new Set(agents.map(a=>a.id)).size).toBe(14);
+    const i=defaults().islands[0];expect(new Set(agents.map(a=>a.id)).size).toBe(15);
     for(const a of agents){expect(a.verified).toMatch(/^\d{4}-\d{2}-\d{2}$/);expect(a.source).toMatch(/^https:\/\//);
         expect(allowedAgentLink(a.source)).toBe(true);expect(allowedAgentLink(a.source+'?redirect=elsewhere')).toBe(false);
         if(a.kind==='acp'&&a.bin)expect(a.args.length).toBeGreaterThan(0);

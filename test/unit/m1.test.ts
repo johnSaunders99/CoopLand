@@ -14,11 +14,12 @@ const fixture = (name: string) => fs.readFileSync(path.join(dir, name), 'utf8').
 for (const file of fs.readdirSync(dir)) {
     test('逐行重播 ' + file, () => {
         const codex = file.startsWith('codex'), items = fixture(file);
-        if(file.startsWith('agy-acp-')){
+        if(/^(agy|dsh)-acp-/.test(file)){
             const live=new Map<string,AcpTurn>(),requests=new Map<number,string>();let finished=0;
             for(const {dir,msg:m} of items){if(dir==='out'&&m.method==='session/prompt'){const sid=m.params.sessionId,n=new Normalizer(()=>{},'acp');n.start('測試');live.set(sid,new AcpTurn(n));requests.set(m.id,sid)}
                 if(dir!=='in')continue;if(m.method==='session/update')live.get(m.params.sessionId)?.update(m.params.update);
-                if(m.result?.stopReason){const sid=requests.get(m.id)!,turn=live.get(sid)!;turn.finish(m.result);expect(turn.n.ended).toBe(true);expect(turn.n.counts.input).toBe(m.result.usage.inputTokens);live.delete(sid);finished++}}
+                if(m.error&&requests.has(m.id)){expect(m.error.message).toContain('no API key for provider route');live.delete(requests.get(m.id)!);finished++}
+                if(m.result?.stopReason){const sid=requests.get(m.id)!,turn=live.get(sid)!;turn.finish(m.result);expect(turn.n.ended).toBe(true);if(m.result.usage)expect(turn.n.counts.input).toBe(m.result.usage.inputTokens);else expect(turn.n.official).toBe(false);live.delete(sid);finished++}}
             expect(finished).toBeGreaterThan(0);expect(live.size).toBe(0);return;
         }
         let n: Normalizer | undefined, cost = 0, previous = zero(), turn = 0;

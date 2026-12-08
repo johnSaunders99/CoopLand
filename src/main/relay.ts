@@ -81,8 +81,8 @@ export function relayDraft(s: Service, id: string) {
 }
 export function relay(s: Service, id: string, island: string, msg: string, o: Options) {
     const { t, task, a } = context(s, id);
-    s.island(island);
-    validOptions(o,s.island(island).provider);
+    const destination=s.island(island);
+    validOptions(o,destination.provider,destination.preset);
     check(text(msg, 200000) && msg.trim());
     const model = s.models[island]?.find(x => o.model ? x.model === o.model : x.default);
     check(!model?.efforts.length || !o.effort || model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));

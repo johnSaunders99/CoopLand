@@ -31,3 +31,5 @@
  .island-chat .compose>.option-fields{margin-top:4px;padding-top:4px}
  .island-chat .compose:has(.option-fields:not([hidden])){padding-block:4px}
 }
+
+.island-command{padding:9px 12px;margin:8px 0;background:var(--side);border-inline-start:3px solid var(--accent);overflow-wrap:anywhere}.island-command small{margin-inline-end:.5em}.island-command p{margin:.35em 0 0}.option-fields select{max-inline-size:min(100%,24em)}

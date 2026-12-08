@@ -1,3 +1,5 @@
+import {agentName,islandPreset} from '../shared/modes';
+import {agents,effortChoices,isAgy} from '../shared/agents';
 import {AgentCatalog} from './agent-catalog';
 import {isEndpoint,agentFor,nodeDocs} from '../shared/agents';
 import {Appearance,ArtCredits} from './islands/Appearance';
@@ -17,6 +19,13 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     const [s, set] = useState<Settings>(() => structuredClone(initial)), [id, choose] = useState(initial.islands[0].id), [note, msg] = useState('');
     const [catalog,showCatalog]=useState(false);
     const i = s.islands.find(x => x.id === id)!;
+    const [resolved,setResolved]=useState<{id:string;path:string}>();
+    const persisted=initial.islands.find(x=>x.id===i.id),sameCommand=persisted&&persisted.exe===i.exe&&persisted.provider===i.provider&&persisted.preset===i.preset&&JSON.stringify(persisted.args)===JSON.stringify(i.args);
+    useEffect(()=>{let live=true;setResolved(undefined);if(sameCommand&&!i.exe)api.islandExecutable(i.id).then(p=>{if(live)setResolved({id:i.id,path:p})},()=>{});return()=>{live=false}},[i.id,sameCommand,i.exe,api]);
+    const fullPath=(i.exe||(sameCommand&&resolved?.id===i.id?resolved.path:'')).replace(/([\\/](?:Users|home)[\\/])[^\\/]+/ig,'$1…');
+    const bin=fullPath.split(/[\\/]/).pop()||agentFor(i.preset)?.bin||(isAgy(i)?'agy':i.provider),args=i.provider==='codex'?['app-server']:i.args;
+    const selected=agentFor(islandPreset(i)),stem=bin.toLowerCase().replace(/\.(exe|cmd|bat)$/,''),agent=i.exe&&selected?.bin!==stem?agents.find(a=>a.bin===stem) : selected,actual=agent?agentName(agent,s.language):bin;
+    const family=agent?.id==='dsh'?'deepseek':agent?.id,named=['DeepSeek','Claude','Codex','Antigravity'].find(n=>n.toLowerCase()!==family&&i.name.toLowerCase().includes(n.toLowerCase())&&!(agent?.id==='deepseek'&&n==='Claude'));
     const [detected,setDetected]=useState<Record<string,string>>({});
     const [shortcut,link]=useState({exists:false,valid:false});
     useEffect(()=>{api.shortcut('status').then(link).catch(e=>msg(String(e)))},[]);
@@ -39,10 +48,11 @@ export function SettingsPane({ snapshot, initial, api, done }: {
             }}>{x.name}</button>)}
     <button aria-expanded={catalog} onClick={()=>showCatalog(!catalog)}>{tr('settings.addIsland')}</button>
     </div>
+    <div className="island-command" data-testid="island-command"><small>{tr('dsh.runs')}</small> <code title={fullPath||bin}>{[bin,...args].join(' ')}</code> · {actual}{named&&<p role="note">{tr('dsh.mismatch',{named,actual})}</p>}</div>
     <div className="remove-island-row"><button data-testid="remove-island" disabled={!!removalReason} aria-describedby={removalReason?'island-lock':undefined} onClick={()=>{const islands=s.islands.filter(x=>x.id!==i.id);choose(islands[0].id);set({...s,islands});msg('')}}>{tr('polish.removeIsland')}</button>{removalReason&&<small id="island-lock">{removalReason}</small>}</div>
     {catalog&&<AgentCatalog api={api} close={()=>showCatalog(false)} add={v=>{const x={...initial.islands[0],...v};set(prev=>({...prev,islands:[...prev.islands,x]}));choose(x.id);showCatalog(false);msg('')}}/>}
     {isEndpoint(i)&&<p>{tr(agentFor(i.preset)!.account)} <code>{i.home}</code> <button onClick={()=>api.revealEndpoint(i.id).catch(e=>msg(String(e)))}>{tr('agents.showFile')}</button> {agentFor(i.preset)?.keys&&<button onClick={()=>api.agentLink(agentFor(i.preset)!.keys!).catch(e=>msg(String(e)))}>{tr('agents.keys')} <span aria-hidden="true">↗</span></button>}</p>}
-    {i.provider==='acp'&&<p>{isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {i.preset==='antigravity'&&tr('polish.agyHelp')} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
+    {i.provider==='acp'&&<p>{i.preset==='dsh'?tr('dsh.account'):isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {isAgy(i)&&tr('polish.agyHelp')} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
     <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
@@ -56,7 +66,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     } }}>{tr("settings.detectExecutableAndVersion")}</button>
     {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} readOnly={isEndpoint(i)} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
     <label>{tr("chat.defaultModel")}<input value={i.model} placeholder={tr("settings.providerDefault")} onChange={e => edit({ model: e.target.value })}/></label>
-    <label>{tr("chat.defaultEffort")}<select value={i.effort} onChange={e => edit({ effort: e.target.value })}><option value="">{tr("settings.providerDefault")}</option>{efforts.filter(x=>i.provider!=='acp'||x!=='max').map(x => <option key={x}>{x}</option>)}</select></label>
+    <label>{tr("chat.defaultEffort")}<select value={i.effort} onChange={e => edit({ effort: e.target.value })}><option value="">{tr("settings.providerDefault")}</option>{effortChoices(i).map(x => <option key={x}>{x}</option>)}</select></label>
     {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
     <label>{tr("settings.rawLogRetentionInDays0Clears")}<input type="number" min="0" max="3650" value={s.rawDays} onChange={e => set({ ...s, rawDays: Number(e.target.value) })}/></label>
     </div>
@@ -85,5 +95,4 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     </section>;
 }
 
-function isAgy(i:Island){return i.provider==='acp'&&(i.preset?i.preset==='antigravity':i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy\.exe$/i.test(i.exe)))}
 export function agyWarning(i:Island,v?:string){if(!isAgy(i)||!v)return '';const [a,b,c]=v.split('.').map(Number);return a<1||a===1&&(b<5||b===5&&c<16)?tr("settings.olderAgyVersionVRunAgyUpdate", {v: v}):''}

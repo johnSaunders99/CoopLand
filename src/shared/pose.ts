@@ -4,7 +4,7 @@ import {resetAt} from './quota';
 import {threadWatch} from './watch';
 import {categories,type Snapshot,type Thread,type Event} from './types';
 export type Anim = 'idle'|'wave'|'test'|'type'|'think'|'sleep'|'confused'|'cheer';
-export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:number; at:number; thread?:Thread; flair?:'think'|'wave'};
+export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:number; at:number; thread?:Thread; hint?:'dsh.auth'; flair?:'think'|'wave'};
 export type LongTurn = {key:string; thread:string; ms:number};
 const empty:Event[]=[];
 function summarize(rows:Event[]) {
@@ -35,12 +35,15 @@ export function pose(s:Snapshot, th:Thread|undefined, now:number, idleSince:numb
     if(w?.state==='approval')return result(0,'wave','!');
     if(w?.state==='question')return result(1,'wave','?');
     if(missing)return result(2,'confused','!',t(lang,'arch.missing'));
+    const dsh=s.settings.islands.find(i=>i.id===th?.island)?.preset==='dsh';
+    if(dsh&&w?.state==='failed'&&info.category==='auth')return {...result(2,'wave','!',t(lang,'dsh.auth')),hint:'dsh.auth'};
     if(w?.state==='failed'&&info.category==='auth'&&s.settings.islands.find(i=>i.id===th?.island)?.preset==='deepseek')return result(2,'wave','!',t(lang,'modes.keyNeeded'));
     if(w?.state==='failed')return result(2,'confused','×',t(lang,'chat.error')+t(lang,categories[info.category]??categories.other));
     if(w?.state==='stuck')due(info.activityAt+(Math.floor((now-info.activityAt)/s.minuteMs)+1)*s.minuteMs);
     if(w && ['stuck','loop'].includes(w.state))return result(2,'confused','!');
     if(w && th && ['running','quiet'].includes(w.state)){
         const i=s.settings.islands.find(i=>i.id===th.island)!;
+        if(w.code==='dsh.starting')due(info.activityAt+120000);
         due(info.activityAt+s.minuteMs);
         due(Math.max(info.activityAt+(i.quietMinutes[th.options.effort]??i.quietMinutes.high)*s.minuteMs,s.waits[th.id]??0));
         if(w.state==='quiet')return result(3,'think','…',t(lang,'activity.thinking'));

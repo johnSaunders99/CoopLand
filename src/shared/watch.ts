@@ -93,7 +93,9 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
     if (loop)
         return { ...loop, since: Math.max(loop.since, runningSince) };
     const minutes = Math.floor((now - last) / minute), threshold = (o.quietMinutes || quietDefaults as Record<string, number>)[o.effort || 'high'] ?? o.quietMinutes?.high ?? 8;
-    const due = Math.max(last + threshold * minute, o.waitUntil || 0);
+    const starting=activityCode(signal)==='dsh.starting';
+    if(starting&&now-last<120000)return state('running',signal,last);
+    const due = Math.max(last + threshold * minute, o.waitUntil || 0, starting?last+120000:0);
     const tool = [...tools.values()].at(-1);
     if (now >= due) {
         const target = tool && (tool.target?Array.from(tool.target).slice(0,40).join(''):msg('checkpoint.tool'));

@@ -8,7 +8,7 @@ import {amount} from '../shared/quota';
 import {forecast,history,prediction,aggregate,costText} from '../shared/history';
 import React, { useState, useEffect } from 'react';
 import type { Snapshot } from '../shared/types';
-import { efforts } from '../shared/types';
+import {effortChoices} from '../shared/agents';
 import { done,fresh, status, terminal, current, validate, warnings, covers, overlaps, type Task, type Input, type Assignment, type Action, type Command } from '../shared/tasks';
 import { assignmentUsage, tokenSum, combine, ledger, display, rate, fields, overview } from './ledger';
 import { Timeline, color } from './timeline';
@@ -42,9 +42,9 @@ function Editor({ xs, set, t, s }: {
     <label>{tr("task.title")}<input value={a.title} onChange={e=>change(i,{title:e.target.value})}/></label>
  </div>
  <div className="draft-config">
-    <label>{tr("chat.island")}<select value={a.island} onChange={e=>change(i,{island:e.target.value,...(s.settings.islands.find(j=>j.id===e.target.value)?.provider==='acp'?{permission:'ask',effort:a.effort==='max'?'high':a.effort}:{})})}>{s.settings.islands.map(is=><option key={is.id} value={is.id}>{is.name}</option>)}</select></label>
+    <label>{tr("chat.island")}<select value={a.island} onChange={e=>{const target=s.settings.islands.find(j=>j.id===e.target.value)!;change(i,{island:target.id,effort:effortChoices(target).includes(a.effort)?a.effort:'high',...(target.provider==='acp'?{permission:'ask'}:{})})}}>{s.settings.islands.map(is=><option key={is.id} value={is.id}>{is.name}</option>)}</select></label>
     <label>{tr("chat.model")}<input value={a.model??''} onChange={e=>change(i,{model:e.target.value})}/></label>
-    <label>effort<select value={a.effort} onChange={e=>change(i,{effort:e.target.value})}>{efforts.filter(k=>k!=='max'||s.settings.islands.find(j=>j.id===a.island)?.provider!=='acp').map(k=><option key={k}>{k}</option>)}</select></label>
+    <label>effort<select value={a.effort} onChange={e=>change(i,{effort:e.target.value})}>{effortChoices(s.settings.islands.find(j=>j.id===a.island)).map(k=><option key={k}>{k}</option>)}</select></label>
     <Cap label={tr("task.assignmentLimit")} value={a.budget} change={budget=>change(i,{budget})}/><small>{forecast(s,a.island,a.effort,'assignment')}</small>
     {s.settings.islands.find(j=>j.id===a.island)?.provider!=='acp'&&<label>{tr("chat.permissions")}<select value={a.permission} onChange={e=>change(i,{permission:e.target.value as Input['permission']})}><option value="read">{tr("chat.readOnly")}</option><option value="ask">{tr("chat.askEachTime")}</option><option value="full">{tr("chat.fullAccess")}</option></select></label>}
     <label>{tr("task.reviewMethod")}<select value={a.gate} onChange={e=>change(i,{gate:e.target.value as Input['gate']})}><option value="auto">{tr("inbox.automatic")}</option><option value="review">{tr("task.manualReview")}</option></select></label>
@@ -121,7 +121,7 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
     const [dirty, Dirty] = useState(false);
     useEffect(() => Dirty(false), [t.draft?.raw, t.coordinator?.planning]);
     const cleaned = xs.map(a => ({ ...a, writeScope: a.writeScope.filter(Boolean), deliverables: a.deliverables.filter(Boolean) }));
-    const issues = [...new Set([...validate(cleaned, s.settings.islands.map(i => i.id)).map(m=>say(s.settings.language,m)), ...(!dirty && t.phase === 'draft' ? listText(s.settings.language,t.draft??{},'problems') : [])])];
+    const issues = [...new Set([...validate(cleaned, s.settings.islands).map(m=>say(s.settings.language,m)), ...(!dirty && t.phase === 'draft' ? listText(s.settings.language,t.draft??{},'problems') : [])])];
     const run=(c:Command)=>void act(async()=>{if(c.op==='action'&&['dispatch','continue','revise','redispatch'].includes(c.action)){const a=t.assignments.find(a=>a.id===c.assignment)!;if(!await permit(s,a.island,a.effort,'assignment'))return}return window.coop.task(c)});
     const rows=history(s),pending=(t.phase==='draft'?xs:t.assignments.filter(a=>!done(a))).map(a=>prediction(rows,a.island,a.effort,'assignment')),sum=pending.reduce((n,x)=>n+(x?.median??0),0);
     const prefs = (p: Partial<Task>) => run({ op: 'settings', task: t.id, title: t.title, autoDispatch: t.autoDispatch, reportToCoordinator: t.reportToCoordinator, maxParallel: t.maxParallel, ...p } as Command);

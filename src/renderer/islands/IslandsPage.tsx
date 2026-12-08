@@ -1,3 +1,4 @@
+import {DshWeb} from '../dsh-web';
 import {countLabel} from '../work';
 import React,{useState,useRef,useEffect,useLayoutEffect,useMemo} from 'react';
 import {t} from '../../shared/i18n';
@@ -101,7 +102,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
                     <span className="arch-tag">{name}</span>
                     {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
                     <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} style={{bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
-                        <span>{shorten(label)}</span>{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
+                        <span>{a?.pose.hint?label:shorten(label)}</span>{a?.pose.hint==='dsh.auth'&&<DshWeb/>}{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
                     </div>
                     {cards.length>0&&<div className="arch-cards">{cards.map(c=><button key={c.key} onClick={()=>{
                         const ack=new Set(dismissed);ack.add(c.key);dismiss(ack);try{localStorage.setItem('islands.ack',JSON.stringify([...ack]))}catch{}open(c.thread);

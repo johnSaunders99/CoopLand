@@ -1,3 +1,4 @@
+import {isAgy} from '../../shared/agents';
 import {agentFor} from '../../shared/agents';
 import { version } from '../../../package.json';
 import { tr, msg, fields, concat, errorValue, MessageError } from '../../shared/i18n';
@@ -11,6 +12,7 @@ type Option = {
     category: string;
     currentValue: string;
     options: {
+        group?:string;groupName?:string;
         value: string;
         name: string;
     }[];
@@ -24,6 +26,7 @@ type Session = {
 };
 const categories = ['model', 'thought_level', 'mode'] as const;
 const field = (s: Session, k: string) => s.options.find(o => o.category === k);
+export function modelForDsh(saved:string,choices:Option['options'],current?:string){return saved||choices.find(m=>m.group==='deepseek-account')?.value||current||''}
 export function optionId(options: any[], d: Decision) { const o = options.find(x => x.kind === ({ allow: 'allow_once', deny: 'reject_once', session: 'allow_always' })[d]); if (!o)
     throw new MessageError(msg("provider.noMatchingApprovalOption")); return o.optionId; }
 export class Acp implements ProviderAdapter {
@@ -67,7 +70,7 @@ export class Acp implements ProviderAdapter {
             return;
         // ACP select options may be grouped, and non-select controls need not have options at all.
         s.options = v.configOptions.filter((o:any)=>o && categories.includes(o.category) && Array.isArray(o.options)).map((o:any)=>({...o,
-            options:o.options.flatMap((item:any)=>Array.isArray(item?.options)?item.options:[item]).filter((item:any)=>typeof item?.value==='string'&&typeof item.name==='string')
+            options:o.options.flatMap((item:any)=>Array.isArray(item?.options)?item.options.map((child:any)=>({...child,group:item.group,groupName:item.name})):[item]).filter((item:any)=>typeof item?.value==='string'&&typeof item.name==='string')
         }));
         if (v.models)
             s.combos = v.models.availableModels;
@@ -77,7 +80,7 @@ export class Acp implements ProviderAdapter {
         for (const k of categories)
             if (defaults[k] === undefined && field(s, k))
                 defaults[k] = field(s, k)!.currentValue;
-        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, default: o.value === defaults.model, efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
+        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, group:o.group, groupName:o.groupName, default: o.value === defaults.model, efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
         this.publish(this.info);
     }
     private message(m: any) {
@@ -111,7 +114,7 @@ export class Acp implements ProviderAdapter {
         this.pending.set(r, new Map());
         let stage = 'connect';
         try {
-            r.n.emit('activity', { ...fields('label',msg("provider.connecting")) });
+            r.n.emit('activity', { ...fields('label',msg(r.island.preset==='dsh'&&!this.caps?'dsh.starting':'provider.connecting')) });
             await this.connect(r);
             if (r.cancel || r.n.ended)
                 return;
@@ -150,11 +153,15 @@ export class Acp implements ProviderAdapter {
                 this.config(s, v);
             }
             const s = this.sessions.get(sid)!;
+            let model=r.options.model;
+            if(r.island.preset==='dsh'){
+                const o=field(s,'model');model=modelForDsh(model||r.island.model,o?.options??[],o?.currentValue);
+            }
             stage = 'config';
             for (const [idx, k] of categories.entries()) {
                 if (r.cancel || r.n.ended)
                     return;
-                const value = [r.options.model || s.defaults?.model, r.options.effort, r.options.mode || s.defaults?.mode][idx], o = field(s, k);
+                const value = [model || s.defaults?.model, r.options.effort, r.options.mode || s.defaults?.mode][idx], o = field(s, k);
                 if (!value || value === o?.currentValue)
                     continue;
                 if (!o)
@@ -163,6 +170,7 @@ export class Acp implements ProviderAdapter {
             }
             if (r.cancel || r.n.ended)
                 return;
+            if(r.island.preset==='dsh'&&model&&!r.options.model){r.thread.options={...r.options,model};r.options=r.thread.options;this.h.save()}
             r.n.emit('model', { name: field(s, 'model')?.currentValue || r.options.model });
             // Connected: after this the fallback label between tools is "waiting", not "connecting".
             r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
@@ -177,8 +185,9 @@ export class Acp implements ProviderAdapter {
                     code?: number;
                     category?: string;
                 };
-                if (err.code === -32000 || /Authentication required/i.test(err.message))
-                    r.n.end('failed', r.island.preset&&r.island.preset!=='antigravity'?msg('agents.acpLogin',{name:agentFor(r.island.preset)?.bin||r.island.name}):msg('provider.antigravityIsNotSignedInRunAgy'), 'auth');
+                if(r.island.preset==='dsh'&&(/no API key for provider route|authentication required/i.test(err.message)||err.code===-32000))r.n.end('failed',msg('dsh.auth'),'auth',undefined,false,msg('dsh.auth'));
+                else if (err.code === -32000 || /Authentication required/i.test(err.message))
+                    r.n.end('failed', !isAgy(r.island)?msg('agents.acpLogin',{name:agentFor(r.island.preset)?.bin||r.island.name}):msg('provider.antigravityIsNotSignedInRunAgy'), 'auth');
                 // 撞額度的訊息規則未驗證（僅有假供應者案例）。
                 else if (stage === 'prompt' && /quota|rate limit|RESOURCE_EXHAUSTED|exhausted|credits/i.test(err.message))
                     r.n.end('limit', err.message, 'limit');

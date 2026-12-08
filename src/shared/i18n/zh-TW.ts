@@ -1,4 +1,13 @@
 export const zhTW = {
+  "dsh.name": "DeepSeek",
+  "dsh.endpoint": "DeepSeek（Claude Code 端點）",
+  "dsh.account": "在終端機執行 dsh web，在 Settings → Models 設定 DeepSeek 金鑰或登入 DeepSeek 帳號。碼嶼不讀取金鑰。",
+  "dsh.node": "需要 Node 24.9 以上",
+  "dsh.quota": "由 DeepSeek 帳號管理",
+  "dsh.auth": "需要在 dsh 設定 DeepSeek 金鑰或登入帳號",
+  "dsh.starting": "啟動中",
+  "dsh.runs": "這座島執行",
+  "dsh.mismatch": "島名提到 {named}，但實際執行的是 {actual}。",
   "arch.smallDeepSeek": "DeepSeek（小）",
   "arch.reef": "珊瑚潟湖",
   "arch.techlab": "科技平台",

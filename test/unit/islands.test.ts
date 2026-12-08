@@ -29,7 +29,7 @@ test('only the first automatic island in each family takes its default terrain',
 test('settings restrict character/theme/scale; the dock cannot be assigned',()=>{
     for(const patch of [{theme:'dock'},{theme:'custom'},{room:'shared'},{room:'unknown'},{character:'../../x'},{character:null}])expect(()=>validSettings({...s0,islands:[{...s0.islands[0],...patch} as Island]})).toThrow();
     for(const scale of [0,1.5,4])expect(()=>validSettings({...s0,islandView:{scale} as any})).toThrow();
-    const q={windows:[{usedPct:50},{usedPct:91}]} as any;expect(quotaPercent(island({args:['acp']}),q)).toBe(0);expect(quotaPercent(island({}),q)).toBe(91);
+    const q={windows:[{usedPct:50},{usedPct:91}]} as any;expect(quotaPercent(island({args:['acp']}),q)).toBe(91);expect(quotaPercent(island({}),q)).toBe(0);
     expect([69,70,89,90].map(quotaBand)).toEqual(['normal','yellow','yellow','red']);
 });
 const opt={model:'',effort:'high',permission:'ask' as const},th:Thread={id:'t',project:'p',island:s0.islands[0].id,title:'',options:opt};

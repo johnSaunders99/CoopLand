@@ -1,7 +1,8 @@
+import {effortChoices} from './agents';
 import {counted} from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
 import {validCap} from './quota';
-import { efforts, type Options, type Permission } from './types';
+import { efforts, type Island, type Options, type Permission } from './types';
 export interface Input {
     budget?:number|null;
     key: string;
@@ -122,7 +123,8 @@ export function cleanPath(s: string, file = false): string {
         throw new MessageError(msg(file?'plan.expected.file':'plan.expected.item'));
     return parts.join('/') + (p.endsWith('/') ? '/' : '');
 }
-export function validate(xs: Input[], islands: string[]): Msg[] {
+type PlanIsland=string|Pick<Island,'id'|'provider'|'preset'>;
+export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
     const errors: Msg[] = [];
     if (!Array.isArray(xs) || xs.length > 128)
         return [msg("plan.invalidListOrMoreThan128Assignments")];
@@ -138,9 +140,10 @@ export function validate(xs: Input[], islands: string[]): Msg[] {
             err(msg("plan.keyTitleAndBriefMustBeNonempty"));
         if (graph.has(a.key))
             err(msg("plan.duplicateKey"));
-        if (!islands.includes(a.island))
+        const target=islands.find(i=>(typeof i==='string'?i:i.id)===a.island);
+        if (!target)
             err(msg("plan.specifiedIslandNotFound"));
-        if (!efforts.includes(a.effort) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
+        if (!(target&&typeof target!=='string'&&target.preset==='dsh'?effortChoices(target):efforts).includes(a.effort) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
             err(msg("plan.invalidEffortPermissionsOrReviewMethod"));
         if(a.budget!==undefined&&!validCap(a.budget))err(msg("plan.invalidAssignmentLimit"));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 150))
@@ -182,7 +185,7 @@ export function validate(xs: Input[], islands: string[]): Msg[] {
         visit(k);
     return errors;
 }
-export function parsePlan(raw: string, islands: string[]) {
+export function parsePlan(raw: string, islands: PlanIsland[]) {
     try {
         const m = [...raw.matchAll(/```json\s*([\s\S]*?)```/gi)].at(-1);
         if (!m)

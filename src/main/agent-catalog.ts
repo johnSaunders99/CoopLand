@@ -13,19 +13,21 @@ function belowMinimum(version:string,minimum:string){
 export async function probeAgent(a:Agent,exe:string|null,run:(exe:string,args:string[])=>Promise<string>):Promise<AgentStatus>{
     if(!a.bin)return {state:'setup'};
     if(!exe)return {state:'missing'};
+    let node:string|undefined;
     try{
-        const cmd=launchArgs(exe,[...a.versionArgs]);const out=await run(cmd.exe,cmd.args);
+        const cmd=launchArgs(exe,[...a.versionArgs]);if(a.id==='dsh'&&/\.cmd$/i.test(exe)&&/node\.exe$/i.test(cmd.exe))node=cmd.exe;const out=await run(cmd.exe,cmd.args);
         const version=out.match(/\bv?(\d+\.\d+\.\d+(?:-[\da-z.-]+)?)/i)?.[1];
-        if(!version)return {state:'setup',reason:'agents.probeFailed'};
+        if(!version)throw Error('VERSION');
         return {state:a.minimum&&belowMinimum(version,a.minimum)?'old':a.kind==='claude-endpoint'?'setup':'installed',exe,version};
     }catch(e){
+        if(node)try{const v=(await run(node,['--version'])).trim().match(/^v?(\d+\.\d+\.\d+)/);if(v&&belowMinimum(v[1],'24.9.0'))return {state:'old',exe,reason:'dsh.node'}}catch{/* Keep original probe failure. */}
         const reason=['agents.node','agents.badShim'].find(key=>e instanceof Error&&e.message===tr(key));
-        return {state:'setup',reason:reason??'agents.probeFailed'};
+        return {state:'setup',exe,reason:reason??'agents.probeFailed'};
     }
 }
 async function scan(a:Agent,demo:boolean):Promise<AgentStatus>{
     try{
-        const exe=demo?(a.bin==='qwen'?null:process.execPath):locate({provider:a.kind==='claude-endpoint'?'claude':a.kind,preset:a.id,exe:'',args:a.args});
+        const exe=demo?(a.bin==='qwen'||a.id==='dsh'&&!process.env.COOPLAND_SCENARIO?.startsWith('dsh')?null:process.execPath):locate({provider:a.kind==='claude-endpoint'?'claude':a.kind,preset:a.id,exe:'',args:a.args});
         const fixture=path.join(__dirname,'../../test/fakes/catalog-version.cjs');
         const status=await probeAgent(a,exe,(bin,args)=>new Promise((ok,fail)=>{
             const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;

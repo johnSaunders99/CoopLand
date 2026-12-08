@@ -129,7 +129,7 @@ export class TaskEngine {
             if (kind === 'turn.ended' && t.phase === 'draft' && t.coordinator?.planning) {
                 t.coordinator.planning = false;
                 if(data.status==='completed')t.draftTurn=turn;
-                const parsed=parsePlan(replies((this.s.db.logs[th.id] || []).filter(e => e.turnId === turn)).join('\n\n'), this.islands);t.draft={...parsed,problemsMsg:parsed.problems,problems:parsed.problems.map(m=>say('zh-TW',m))};
+                const parsed=parsePlan(replies((this.s.db.logs[th.id] || []).filter(e => e.turnId === turn)).join('\n\n'), this.s.db.settings.islands);t.draft={...parsed,problemsMsg:parsed.problems,problems:parsed.problems.map(m=>say('zh-TW',m))};
                 this.save();
             }
             else if (kind === 'turn.ended' && t.phase === 'active'){
@@ -281,8 +281,11 @@ export class TaskEngine {
         check(!t.coordinator?.planning);
         if (c.op === 'approve')
             check(!t.draft?.problems?.length, tr("engine.fixTheDraftIssuesFirst"));
-        const xs = editable(c.op === 'approve' ? t.draft?.assignments || [] : 'assignments' in c ? c.assignments : []), issues = validate(xs, this.islands);
-        for(const a of xs)if(this.s.db.settings.islands.find(i=>i.id===a.island)?.provider==='acp'&&(a.permission!=='ask'||a.effort==='max'))issues.push(concat(a.key,makeMsg('engine.acpAssignmentsRequireDefaultPermissionsAndEffort')));
+        const xs = editable(c.op === 'approve' ? t.draft?.assignments || [] : 'assignments' in c ? c.assignments : []), issues = validate(xs, this.s.db.settings.islands);
+        for(const a of xs){
+            const i=this.s.db.settings.islands.find(i=>i.id===a.island);
+            if(i?.provider==='acp'&&(a.permission!=='ask'||(a.effort==='max'&&i.preset!=='dsh')))issues.push(concat(a.key,makeMsg('engine.acpAssignmentsRequireDefaultPermissionsAndEffort')));
+        }
         if (c.op === 'draft') {
             check(t.phase === 'draft');
             t.draft = { ...t.draft, assignments: xs, ...(!xs.length && t.draft?.raw && t.draft.problems?.length ? {problems:t.draft.problems,problemsMsg:t.draft.problemsMsg} : {problemsMsg:issues,problems:issues.map(m=>say('zh-TW',m))}) };

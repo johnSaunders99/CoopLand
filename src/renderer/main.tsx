@@ -1,3 +1,5 @@
+import {DshWeb} from './dsh-web';
+import {dshEfforts,isAgy} from '../shared/agents';
 import {ModeSwitch,ChatPicker} from './mode-controls';
 import {AgentCatalog} from './agent-catalog';
 import {summary} from '../shared/pose';
@@ -112,6 +114,8 @@ function App() {
         else if (isl)
             O({ model: isl.model, effort: isl.effort, permission: 'ask' });
     }, [tid, isl?.id]);
+    // ACP negotiates the account model after thread creation. Adopt it without resetting other fields.
+    useEffect(()=>{if(isl?.preset==='dsh'&&t?.options.model){const model=t.options.model;O(prev=>prev.model?prev:{...prev,model})}},[tid,t?.options.model,isl?.preset]);
     useEffect(() => { if (follow.current)
         bottom.current?.scrollIntoView({ block: 'end' }); }, [rows.length, tid, settings]);
     const act = async (f: () => Promise<any>) => {
@@ -213,7 +217,8 @@ function App() {
     const launchMenu=(id:string,el:HTMLElement,x?:number,y?:number)=>{const r=el.getBoundingClientRect();M({id,el,x:x??r.left,y:y??r.bottom})};
     const actions=(id:string)=>({'aria-haspopup':'menu' as const,onContextMenu:(e:React.MouseEvent<HTMLButtonElement>)=>{e.preventDefault();launchMenu(id,e.currentTarget,e.clientX,e.clientY)},onKeyDown:(e:React.KeyboardEvent<HTMLButtonElement>)=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();launchMenu(id,e.currentTarget)}}});
     const islandMode=s.settings.mode==='island';
-    const needsKey=isl.preset==='deepseek'&&summary(rows).category==='auth'&&t&&threadWatch(s,t,now).state==='failed';
+    const dsh=isl.preset==='dsh',authHint=dsh?'dsh.auth':'modes.keyNeeded';
+    const needsKey=(dsh||isl.preset==='deepseek')&&summary(rows).category==='auth'&&t&&threadWatch(s,t,now).state==='failed';
     const home=()=>{creating.current=null;S(false);Q('islands');T('');enterRoom('');F('')};
     const recent=(id:string,includeArchived=false)=>{let last='';try{last=localStorage.getItem('recent:'+id)??''}catch{}return recentThreads(s,id,last,includeArchived)};
     const visit=(id:string,reports:Record<string,number>={})=>{creating.current=null;arrivals.current=reports;enterRoom(id);S(false);if(!islandMode)return;
@@ -231,17 +236,20 @@ function App() {
     const changedOptions=opts.model!==isl.model||opts.effort!==isl.effort||opts.permission!=='ask'||!!opts.mode||cap!==defaultCap;
     const access=isl.provider==='acp'?(opts.mode?modeName(opts.mode,s.acp?.[isl.id]?.modes?.find(m=>m.value===opts.mode)?.name||opts.mode):tr('chat.useDefaultMode')):tr({ask:'chat.askEachTime',read:'chat.readOnly',full:'chat.fullAccess'}[opts.permission]);
     const optionSummary=[
-        tr('chat.model')+tr('punct.colon')+(opts.model||tr('chat.defaultModel')), tr('stats.effort')+tr('punct.colon')+(opts.effort||tr('chat.defaultEffort')),
+        tr('chat.model')+tr('punct.colon')+((dsh&&modelList.find(m=>m.model===opts.model)?.name)||opts.model||tr('chat.defaultModel')), tr('stats.effort')+tr('punct.colon')+(opts.effort||tr('chat.defaultEffort')),
         tr(isl.provider==='acp'?'chat.mode':'chat.permissions')+tr('punct.colon')+access, tr('chat.turnLimit')+tr('punct.colon')+(cap==null?tr('chat.noLimit'):fmt(cap))
     ].join('\n');
     const optionFields=<>
-            <input aria-label={tr("chat.model")} list="models" placeholder={tr("chat.defaultModel")} disabled={v.busy} value={opts.model} onChange={e => O({ ...opts, model: e.target.value })}/>
-            <datalist id="models">{modelList.map(m => <option key={m.model} value={m.model}>{m.name||m.model}</option>)}</datalist>
-            <select aria-label="effort" disabled={v.busy} value={opts.effort} onChange={e => O({ ...opts, effort: e.target.value,budget:opts.budget===(isl.turnBudget?.[opts.effort]??null)?undefined:opts.budget })}>
-            <option value="">{tr("chat.defaultEffort")}</option>
-            {(allowed.length ? allowed : isl.provider==='acp'?efforts.filter(e=>e!=='max'):efforts).map(k => <option key={k}>{k}</option>)}
+            {dsh?<select aria-label={tr('chat.model')} value={opts.model} disabled={v.busy} onChange={e=>O({...opts,model:e.target.value})}>
+              <option value="">{tr('chat.defaultModel')}</option>{opts.model&&!modelList.some(m=>m.model===opts.model)&&<option>{opts.model}</option>}
+              {Array.from(new Set(modelList.map(m=>m.group))).map(group=>{const rows=modelList.filter(m=>m.group===group),options=rows.map(m=><option key={m.model} value={m.model}>{m.name||m.model}</option>);return group?<optgroup key={group} label={rows[0].groupName||group}>{options}</optgroup>:<React.Fragment key="ungrouped">{options}</React.Fragment>})}
+            </select>:<><input aria-label={tr("chat.model")} list="models" placeholder={tr("chat.defaultModel")} disabled={v.busy} value={opts.model} onChange={e => O({ ...opts, model: e.target.value })}/>
+            <datalist id="models">{modelList.map(m => <option key={m.model} value={m.model}>{m.name||m.model}</option>)}</datalist></>}
+            <select aria-label="effort" disabled={v.busy} value={opts.effort||(dsh?s.acp?.[isl.id]?.defaults.thought_level||'high':'')} onChange={e => O({ ...opts, effort: e.target.value,budget:opts.budget===(isl.turnBudget?.[opts.effort]??null)?undefined:opts.budget })}>
+            {!dsh&&<option value="">{tr("chat.defaultEffort")}</option>}
+            {(dsh?dshEfforts:allowed.length ? allowed : isl.provider==='acp'?efforts.filter(e=>e!=='max'):efforts).map(k => <option key={k}>{k}</option>)}
             </select>
-            {isl.provider==='acp'?<><select aria-label={tr("chat.mode")} disabled={v.busy} value={opts.mode??''} onChange={e=>O({...opts,mode:e.target.value})}><option value="">{tr("chat.useDefaultMode")}</option>{(s.acp?.[isl.id]?.modes??[{value:'default',name:''},{value:'accept-edits',name:''},{value:'plan',name:''}]).map(m=><option key={m.value} value={m.value}>{modeName(m.value,m.name)}</option>)}</select>{s.acp?.[isl.id]?.cached&&<small>{tr("chat.lastKnownList")}</small>}</>:<select aria-label={tr("chat.permissions")} disabled={v.busy} value={opts.permission} onChange={e => O({ ...opts, permission: e.target.value as Options['permission'] })}>
+            {dsh?null:isl.provider==='acp'?<><select aria-label={tr("chat.mode")} disabled={v.busy} value={opts.mode??''} onChange={e=>O({...opts,mode:e.target.value})}><option value="">{tr("chat.useDefaultMode")}</option>{(s.acp?.[isl.id]?.modes??[{value:'default',name:''},{value:'accept-edits',name:''},{value:'plan',name:''}]).map(m=><option key={m.value} value={m.value}>{modeName(m.value,m.name)}</option>)}</select>{s.acp?.[isl.id]?.cached&&<small>{tr("chat.lastKnownList")}</small>}</>:<select aria-label={tr("chat.permissions")} disabled={v.busy} value={opts.permission} onChange={e => O({ ...opts, permission: e.target.value as Options['permission'] })}>
             <option value="ask">{tr("chat.askEachTime")}</option>
             <option value="read">{tr("chat.readOnly")}</option>
             <option value="full">{tr("chat.fullAccess")}</option>
@@ -305,15 +313,17 @@ function App() {
                 if (c.kind === 'tool')
                     return <ToolCard key={c.key} card={c} lang={s.settings.language} thread={tid!}/>;
                 if(c.kind==='input'||c.kind==='approval')return requestCard(c);
+                if(c.kind==='error'&&dsh&&d.category==='auth')return null; // The corresponding turn receipt carries the actionable hint.
                 if(c.kind==='error'&&isl.preset==='deepseek'&&d.category==='auth')return <div key={c.key} className="receipt">{tr('modes.keyNeeded')} · <button onClick={()=>act(()=>api.revealEndpoint(isl.id))}>{tr('agents.showFile')}</button></div>;
                 if (c.kind === 'error')
                     return <div key={c.key} className="alert">{tr("chat.error")}{tr(categories[d.category]??categories.other)} · {localText(s.settings.language,d,'message')}{d.resume && t&&!t.role&&!t.relayTo&&!v.busy&&<button onClick={()=>act(()=>handoff(s,t,id=>N({type:'thread',id})))}>{tr("chat.openANewThreadWithTheHandoff")}</button>}</div>;
+                if(dsh&&d.reasonMsg?.code==='dsh.auth')return <div key={c.key} className="receipt">{tr('dsh.auth')} · <DshWeb/></div>;
                 return <React.Fragment key={c.key}><div className="receipt">{(isl.preset==='deepseek'&&d.reasonMsg?.code==='agents.checkKey'?tr('modes.keyNeeded'):d.reason==='budget'?budgetLabel(d.budget):localText(s.settings.language,d,'reason')) || ({ completed: tr("chat.done"), interrupted: tr("inbox.stopped"), failed: tr("chat.error380"), limit: tr("chat.errorQuota") } as Record<string, string>)[d.status]} · {d.usage.unreported ? tr("chat.cliDidNotReportUsage") : tokens(sum(d.usage),(d.usage.estimated?'≈':'')+fmt(sum(d.usage)))}{costs.get(c.key.slice(4))&&!(d.usage.unreported&&costNotReported.has(c.key.slice(4)))&&' · '+costs.get(c.key.slice(4))}</div>{!islandMode&&t&&<Changes api={api.checkpoints} s={s} t={t} u={c.key.slice(4)}/>}</React.Fragment>;
             })}
         <div ref={bottom}/>
         </section>
  {(project||islandMode) && <footer>{!project&&<button className="folder-choice" onClick={add}>{tr('modes.folder')}</button>}
-            <div className="status"><i />{needsKey?tr('modes.keyNeeded'):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}</div>
+            <div className="status"><i />{needsKey?tr(authHint):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}{islandMode&&dsh&&t&&<small>{ledger(rows).ctx}</small>}</div>
             <div className="compose">
             <textarea aria-label={tr("chat.message")} placeholder={tr("chat.enterAMessage")} value={draft} onChange={e => { const value = e.target.value, key = keyRef.current; setDrafts(prev => ({ ...prev, [key]: value })); }} onKeyDown={e => { if (project && e.key === 'Enter' && (e.ctrlKey || e.metaKey))
                 void send(); }}/>
@@ -325,7 +335,7 @@ function App() {
             {v.busy&&<button className="primary" title={isl.provider==='acp'?tr('work.noSteer'):undefined} disabled={!draft.trim()||isl.provider==='acp'} onClick={send}>{tr(v.auto?'work.queued':'work.steer')}</button>}{v.busy ? <button className="stop" onClick={() => act(() => api.stop(tid))}>{tr("chat.stop")}</button> : <button className="primary" disabled={!project||!draft.trim()} onClick={send}>{tr("chat.send")}</button>}
             </div>
             {islandMode&&<div id="island-options" hidden={!optionsOpen} className="controls option-fields">{optionsOpen&&optionFields}</div>}
-            <div className="send-hint">{isl.provider==='acp'&&(!isl.preset||isl.preset==='antigravity')&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}<br/>{tr("chat.antigravityReportsUsageOnlyAtTheEnd")}</small>}<small>{forecast(s,isl.id,opts.effort,t?.role??(t?.assignment?'assignment':'chat'))}</small><Meter used={officialTokens(ledger(rows).turns.get(v.turn)??{})} cap={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget}/>{isl.provider==='codex'&&<small>{tr("chat.codexReportsUsageAfterToolsFinishApproval")}</small>}</div>
+            <div className="send-hint">{isAgy(isl)&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}<br/>{tr("chat.antigravityReportsUsageOnlyAtTheEnd")}</small>}<small>{forecast(s,isl.id,opts.effort,t?.role??(t?.assignment?'assignment':'chat'))}</small><Meter used={officialTokens(ledger(rows).turns.get(v.turn)??{})} cap={opts.budget===undefined?isl.turnBudget?.[opts.effort]:opts.budget}/>{isl.provider==='codex'&&<small>{tr("chat.codexReportsUsageAfterToolsFinishApproval")}</small>}</div>
             </div>
             </footer>}</>;
     const inbox=<InboxPage pendingOnly s={s} act={act} go={N} focus={focus} now={now}/>;

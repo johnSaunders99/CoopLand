@@ -1,5 +1,14 @@
 import type { zhTW } from './zh-TW';
 export const fr: { [K in keyof typeof zhTW]: string } = {
+  "dsh.name": "DeepSeek",
+  "dsh.endpoint": "DeepSeek (via Claude Code)",
+  "dsh.account": "Exécutez dsh web dans un terminal. Dans Settings → Models, saisissez une clé API DeepSeek ou connectez-vous à votre compte DeepSeek. CoopLand ne lit pas les clés.",
+  "dsh.node": "Node 24.9 ou ultérieur requis",
+  "dsh.quota": "Géré par votre compte DeepSeek",
+  "dsh.auth": "Configurez une clé API DeepSeek dans dsh ou connectez-vous à votre compte",
+  "dsh.starting": "Démarrage en cours",
+  "dsh.runs": "Commande de cette île",
+  "dsh.mismatch": "Le nom de l’île mentionne {named}, mais elle exécute {actual}.",
   "arch.smallDeepSeek": "DeepSeek (petit)",
   "arch.reef": "Lagon de corail",
   "arch.techlab": "Plateforme technologique",

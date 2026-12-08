@@ -14,7 +14,7 @@ for(const lang of languages)test(`catalog / ${lang}: local version states and sc
     await p.getByTestId('agent-antigravity').locator('summary').click();const catalog=p.getByTestId('agent-catalog');
     const height=await catalog.evaluate(el=>Math.ceil(el.getBoundingClientRect().height)+160);
     await p.setViewportSize({width:1280,height:Math.max(800,height)});await catalog.evaluate(el=>el.scrollIntoView({block:'center'}));
-    await expect(catalog.locator('.agent-row')).toHaveCount(14);await expect(catalog).toBeInViewport({ratio:1});
+    await expect(catalog.locator('.agent-row')).toHaveCount(15);await expect(catalog).toBeInViewport({ratio:1});
     await expect(p.getByTestId('agent-custom-acp')).toBeInViewport({ratio:1});await catalog.screenshot({path:path.join(screens,'agents-'+lang+'.png')});
 });
 test('DeepSeek setup, exact external URL policy and an unpriced fake turn',async({desktop})=>{
@@ -24,7 +24,7 @@ test('DeepSeek setup, exact external URL policy and an unpriced fake turn',async
     await p.getByLabel('建立回合檢查點').uncheck();await p.getByRole('button',{name:'儲存設定'}).click();
     await expect(p.locator('.settings')).toBeHidden();
     const island=await p.evaluate(async()=>(await window.coop.snapshot()).settings.islands.find(i=>i.preset==='deepseek')!);
-    await p.locator('.prefs').click();await p.locator('.tabs').getByRole('button',{name:'DeepSeek',exact:true}).click();
+    await p.locator('.prefs').click();await p.locator('.tabs').getByRole('button',{name:t('zh-TW','dsh.endpoint'),exact:true}).click();
     await p.getByRole('button',{name:t('zh-TW','agents.showFile')}).click();
     await expect.poll(()=>desktop.application().evaluate(()=>(globalThis as any).coopTest().revealed)).toEqual(Array(2).fill(path.join(island.home,'settings.json')));
     await p.getByRole('button',{name:'儲存設定'}).click();await expect(p.locator('.settings')).toBeHidden();

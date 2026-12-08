@@ -99,6 +99,7 @@ export interface Snapshot {
     inbox:InboxItem[]; minuteMs:number; waits:Record<string,number>;
     logs: Record<string, Event[]>;
     models: Record<string, {
+        group?:string;groupName?:string;
         model: string;
         name?: string;
         efforts: string[];
@@ -138,6 +139,8 @@ export interface Api {
     decide(thread: string, id: string, decision: Decision): Promise<void>;
     settings(value: Settings): Promise<void>;
     copyAgentCommand(id:string):Promise<void>;
+    islandExecutable(id:string): Promise<string>;
+    copyDshWeb():Promise<void>;
     agentCatalog(): Promise<Record<string,import('./agents').AgentStatus>>;
     revealEndpoint(id:string):Promise<void>;
     endpoint(preset:string):Promise<{id:string;home:string}>;

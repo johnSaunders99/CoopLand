@@ -1,3 +1,4 @@
+import {isAgy} from '../shared/agents';
 import {removalPending} from '../shared/types';
 import {readAgy} from './providers/agy-usage';
 import {isEndpoint} from '../shared/agents';
@@ -28,12 +29,12 @@ export class Limits {
     afterTurn(id:string){if(Date.now()-(this.readAt.get(id)??0)>=600000)void this.refresh(id).catch(()=>{})}
     held(id: string) { if(this.values[id]?.provider==='acp')return false;return this.holds.has(id) || blocked(this.values[id]); }
     constructor(private s: Service) {
-        if(s.db.settings.islands.some(i=>i.preset==='antigravity'))this.startup=setTimeout(()=>{for(const i of s.db.settings.islands)if(i.preset==='antigravity')void this.refresh(i.id).catch(()=>{})},30000);
+        if(s.db.settings.islands.some(i=>isAgy(i)))this.startup=setTimeout(()=>{for(const i of s.db.settings.islands)if(isAgy(i))void this.refresh(i.id).catch(()=>{})},30000);
         const f = this.file();
         this.values = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
         for(const q of Object.values(this.values)){
             q.windows.forEach(legacyQuotaWindow);
-            if(s.db.settings.islands.some(i=>i.id===q.island&&i.preset==='antigravity')){q.allowed=null;delete q.awaitingRead}
+            if(s.db.settings.islands.some(i=>i.id===q.island&&isAgy(i))){q.allowed=null;delete q.awaitingRead}
             if(q.source==='codex-read'||q.source==='claude-usage'||q.source==='agy-usage')this.readAt.set(q.island,q.observedAt);
             if(q.provider!=='acp'&&(q.awaitingRead||blocked(q)))this.holds.add(q.island);
         }
@@ -97,7 +98,7 @@ export class Limits {
     }
     refresh(id: string, force = false): Promise<Quota> {
         const i = this.s.island(id), pending = this.reads.get(id);
-        if (isEndpoint(i)||(i.provider==='acp'&&i.preset!=='antigravity'))return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
+        if (isEndpoint(i)||(i.provider==='acp'&&!isAgy(i)))return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
         if (pending)
             return pending;
         const old = this.values[id];

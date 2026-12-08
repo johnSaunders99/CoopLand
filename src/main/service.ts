@@ -1,3 +1,4 @@
+import {isAgy} from '../shared/agents';
 import {workCounts,type WorkItem} from '../shared/work';
 import {isEndpoint} from '../shared/agents';
 import {concat} from '../shared/i18n';
@@ -161,7 +162,7 @@ export class Service {
     create(project: string, island: string, options?: Options) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
-        if (options !== undefined) validOptions(options, i.provider);
+        if (options !== undefined) validOptions(options, i.provider,i.preset);
         const t: Thread = { id: uuid(), project, island, title: '', options: options ? turnOptions(i,options) : { model: i.model, effort: i.effort, permission: 'ask' } };
         this.db.state.threads.push(t);this.db.work[t.id]=[];
         this.db.save();
@@ -225,8 +226,8 @@ export class Service {
             if(r?.thread===key&&r.status!=='running')check(task.assignments.filter(a=>a.attempts.at(-1)?.status==='running').length<task.maxParallel,tr("relay.parallelTurnLimitReached"));
         }
         check(auto==='background'||text(prompt, 200000) && prompt.trim(), tr("thread.messageIsEmptyOrTooLong"));
-        validOptions(o,this.island(t.island).provider);
         const i = this.island(t.island);
+        validOptions(o,i.provider,i.preset);
         if(auto!=='background'&&t.task){const task=this.tasks.task(t.task);this.limits.preflight(task,task.assignments.find(a=>a.id===t.assignment))}
         o=turnOptions(i,o);
         const model = this.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);
@@ -244,7 +245,7 @@ export class Service {
             if(kind==='turn.started'){delete t.resumeHold;Object.assign(data,{effort:o.effort,kind:auto==='background'?'auto':t.role??(t.assignment?'assignment':'chat'),...(auto==='background'?{trigger:'background'}:{}),task:t.task});this.monitor.box.close(i=>i.thread===key&&i.kind==='limit',auto==='resume'?'auto':'user')}
             if(kind==='message.done'&&data.role==='user'&&auto)data.auto=auto;
             if(kind==='turn.ended'&&data.status==='interrupted'&&r.budget){data.reason='budget';data.budget=r.budget}
-            if(kind==='turn.ended'&&data.status==='limit'){if(isEndpoint(i)||i.provider==='acp'){t.resumeHold={turn,reason:'unknown'};this.db.save()}if(i.preset!=='antigravity')this.hooks.quota?.(i.id,'turn-limit',{provider:i.provider})}
+            if(kind==='turn.ended'&&data.status==='limit'){if(isEndpoint(i)||i.provider==='acp'){t.resumeHold={turn,reason:'unknown'};this.db.save()}if(!isAgy(i))this.hooks.quota?.(i.id,'turn-limit',{provider:i.provider})}
             if(kind==='turn.ended'&&t.role==='coordinator'&&t.task&&this.tasks.task(t.task).coordinator?.planning)data.planning=true;
             const write = (k: typeof kind, d: typeof data) => this.notify({ event: this.db.add(key, turn, k, d) });
             if (kind !== 'activity') write(kind, data);
@@ -263,7 +264,7 @@ export class Service {
             }
             if (kind === 'turn.ended'){
                 if(receipt&&settle(receipt)){this.db.save();this.deliveries.syncInbox()}
-                this.active.delete(key);const slot=this.reservedClaude.get(key);if(r.backgroundAuto&&slot?.wait){this.active.set(key,slot.run);slot.release?.();slot.wait=undefined}const next=this.afterAuto.get(key);this.afterAuto.delete(key);next?.();if(i.provider==='claude')queueMicrotask(()=>this.settleClaude(t));if(i.preset==='antigravity')this.limits.afterTurn(i.id);if(skip)this.record(key,turn,'checkpoint',{phase:'after',ms:0,...skip});else r.afterPoint=this.checkpoints.capture(t,turn,'after').then(data=>{const at=Date.now();this.record(key,turn,'checkpoint',data);return {data,at}});
+                this.active.delete(key);const slot=this.reservedClaude.get(key);if(r.backgroundAuto&&slot?.wait){this.active.set(key,slot.run);slot.release?.();slot.wait=undefined}const next=this.afterAuto.get(key);this.afterAuto.delete(key);next?.();if(i.provider==='claude')queueMicrotask(()=>this.settleClaude(t));if(isAgy(i))this.limits.afterTurn(i.id);if(skip)this.record(key,turn,'checkpoint',{phase:'after',ms:0,...skip});else r.afterPoint=this.checkpoints.capture(t,turn,'after').then(data=>{const at=Date.now();this.record(key,turn,'checkpoint',data);return {data,at}});
             }
             const updated=this.monitor.event(t,turn,kind,data);
             this.tasks.event(t,turn,kind,data);
