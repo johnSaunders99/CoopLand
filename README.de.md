@@ -1,0 +1,85 @@
+# CoopLand · 碼嶼
+
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · **Deutsch**
+
+CoopLand bringt Claude Code, Codex, Antigravity, DeepSeek und weitere Coding-Agenten in eine Windows-Desktop-App. Jeder Agent lebt auf einer Pixel-Art-Insel mit einem eigenen Raum. Chatten Sie mit einer Insel, lassen Sie Inseln einander Arbeit übergeben, oder öffnen Sie den Arbeitsbereich und verteilen Sie eine Aufgabe auf mehrere Agenten.
+
+**[Für Windows x64 herunterladen](https://github.com/johnSaunders99/CoopLand/releases/latest)**
+
+![Die Inseln von Codex, Claude und Antigravity rund um einen gemeinsamen Hafen.](docs/images/pixel-islands.png)
+
+## Warum CoopLand
+
+- **Alle Agenten an einem Ort.** Nutzen Sie die CLIs, die Sie bereits installiert und angemeldet haben. CoopLand startet sie und zeigt ihre Arbeit, speichert aber nie Ihre Schlüssel.
+- **Inseln, die zusammenarbeiten.** Ein Agent kann eine Aufgabe an eine andere Insel übergeben, auf das Ergebnis warten und weitermachen. Jede Übergabe geben Sie selbst frei.
+- **Sehen, wohin die Tokens gehen.** Tokens erscheinen live für jeden Durchlauf, jeden Auftrag und jede Insel, dazu Kontingente und ein Nutzungsbuch.
+- **Wissen, wann Sie gebraucht werden.** Freigaben, Rückfragen und mögliche Hänger landen in einem Posteingang und als Windows-Benachrichtigungen.
+
+## Erste Schritte
+
+1. Verwenden Sie Windows 10 oder 11 **x64**. Installieren Sie mindestens einen Agenten und melden Sie sich an: Claude Code, Codex (die CLI aus der ChatGPT-Desktop-App), Antigravity oder DeepSeek Harness.
+2. Laden Sie `CoopLand-1.2.0-win-x64.zip` aus dem [neuesten Release](https://github.com/johnSaunders99/CoopLand/releases/latest) herunter. Vergleichen Sie die SHA-256-Prüfsumme mit den Release-Notes, entpacken Sie den **ganzen Ordner** und öffnen Sie `CoopLand.exe`. Die Datei ist nicht signiert, daher kann Windows SmartScreen beim ersten Start warnen.
+3. Beim ersten Start prüft CoopLand, welche Agenten installiert sind, und führt dabei nur `--version` aus. Wählen Sie die gewünschten aus, und jeder wird zu einer Insel.
+4. Klicken Sie auf eine Insel, um ihren Raum zu öffnen und daneben zu chatten. Die erste Nachricht fragt nach einem Projektordner. Wird eine CLI nicht gefunden, geben Sie ihre ausführbare Datei in den **Inseleinstellungen** an.
+
+Chats und Einstellungen liegen in `%APPDATA%\CoopLand`, nicht neben der ausführbaren Datei.
+
+## Funktionen
+
+### Inseln und Räume
+
+![Inselmodus: links der Raum von Claude Code, rechts der Chat.](docs/images/island-chat.png)
+
+- **Inselmodus und AGENT-Modus.** Ein Schalter wechselt zwischen einem einfachen Chat neben dem Raum einer Insel und dem vollen Arbeitsbereich mit Projekten, Chats, Aufgabenübersicht und Statistik. Der geöffnete Chat bleibt dabei offen.
+- **Räume.** Unteragenten betreten den Raum, arbeiten an einem Schreibtisch, übergeben ihren Bericht an die Hauptfigur und gehen wieder. Hintergrundbefehle laufen als Maschinen. Klicken Sie auf eine Figur oder Maschine, um zu sehen, was sie tut, ihre Karte zu öffnen oder sie zu stoppen. Jeder Raum folgt dem Thema seiner Insel, oder Sie wählen selbst einen.
+- **Zusammenarbeit der Inseln.** Ein Agent kann auf einer anderen Insel einen Arbeitsagenten starten, auf dessen Ergebnis warten und weitermachen. Die Freigabekarte zeigt beide Inseln, Modell, Aufwand, Zugriff und den vollständigen Prompt. Das Menü **Zusammenarbeiten** bietet vier Vorlagen: Übergabe, Zweitmeinung, Gemeinsame Prüfung und Bis zur Abnahme. Solange die Arbeit läuft, besucht der Arbeitsagent den Raum der auftraggebenden Insel, und ein Papierflieger bringt den Bericht zurück.
+- **Desktop-Inseln.** Schalten Sie sie ein, um eine kompakte Inselleiste auf dem Desktop zu behalten, während Sie in anderen Fenstern arbeiten. Freigaben erledigen Sie dort, ohne das Hauptfenster zu öffnen.
+
+### Agenten und Modelle
+
+- **Empfohlene Agenten.** Claude Code, Codex, Antigravity und DeepSeek. DeepSeek läuft über DeepSeek Harness, wenn es installiert ist, sonst über Claude Code mit Ihrem eigenen API-Schlüssel.
+- **Weitere Agenten.** **+ Insel hinzufügen** listet Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code und Grok Build über ACP sowie DeepSeek, GLM und Kimi über Claude Code. CoopLand prüft die installierte Version und verlinkt die offizielle Installationsanleitung. Es installiert nie selbst eine CLI.
+- **Modellauswahl.** Jede Insel zeigt die Modelle, die ihre CLI meldet, mit den Aufwandsstufen, die jedes Modell unterstützt. Das Abrufen der Liste sendet keine Nachricht.
+- **Turbo für Antigravity.** Turbo erlaubt jeden Schritt eines Antigravity-Chats automatisch und hält jede automatische Freigabe im Chat fest.
+- **Hintergrundarbeit und Unteragenten.** Unteragenten und Hintergrundbefehle von Claude und Codex erscheinen live als Karten mit eigenen Token-Zahlen und, wo die CLI es unterstützt, mit einer Stopp-Schaltfläche.
+
+### Arbeitsbereich
+
+![Eine Aufgabenübersicht mit Token-Aufschlüsselung und Ablaufzeitleiste.](docs/images/assignment-board.png)
+
+- **Chats.** Chats aus verschiedenen CLIs liegen gemeinsam unter demselben Projekt. Setzen Sie einen Chat fort, prüfen Sie eine vorgeschlagene Aktion oder stoppen Sie einen Durchlauf, ohne das Terminal zu wechseln.
+- **Aufgabenübersicht.** Verteilen Sie eine Aufgabe auf mehrere Inseln und legen Sie fest, welche Aufträge auf andere warten. Token-Zahlen erscheinen live für jeden Auftrag und für die ganze Aufgabe.
+- **Posteingang.** Stilles Nachdenken, ein langsamer Befehl und ein möglicher Hänger sind getrennte Zustände. Freigaben, Rückfragen und Arbeit, die einen Blick braucht, landen im Posteingang und als Windows-Benachrichtigungen.
+- **Schatten-Git-Prüfpunkte.** Vergleichen Sie ein Projekt vor und nach einem Durchlauf und sehen Sie sich eine Wiederherstellung an, bevor Sie sie anwenden. Die Snapshots liegen im Datenordner von CoopLand, nicht in der Git-Historie des Projekts.
+- **Zustellbelege.** Kann CoopLand nach einem Neustart nicht bestätigen, dass ein Bericht oder eine Übergabe angekommen ist, sendet es sie nicht automatisch erneut. Prüfen Sie den Beleg und entscheiden Sie dann.
+
+### Nutzung und Kontingente
+
+![Statistik: tägliche Nutzung und Tokens nach Insel und Modell.](docs/images/usage-statistics.png)
+
+- **Kontingente und Kosten.** Prüfen Sie vor dem Verteilen die Limits, die jede CLI meldet, und kontrollieren Sie abgeschlossene Durchläufe im Nutzungsbuch. Von einer CLI gemeldete Kosten, Schätzungen und Durchläufe ohne Preis werden getrennt geführt.
+- **Statistik und Zeitleiste.** Tagessummen und Aufschlüsselungen nach Insel und Modell zeigen, wohin die Tokens gegangen sind. Die Zeitleiste einer Aufgabe zeigt, wann jeder Auftrag lief und wann er wartete.
+
+### Sprachen
+
+Die Oberfläche gibt es in traditionellem Chinesisch, vereinfachtem Chinesisch, Englisch, Französisch und Deutsch. Beim ersten Start folgt sie der Anzeigesprache von Windows; in den Einstellungen können Sie sie jederzeit ändern.
+
+## Datenschutz und Grenzen
+
+- CoopLand läuft lokal und sendet keine Telemetrie. Es startet Ihre installierten CLIs und liest ihre Ausgabe; jede CLI verbindet sich mit ihrem eigenen Anbieter.
+- CoopLand liest, speichert und extrahiert keine Schlüssel oder Anmeldedaten und ändert keine Konfigurationsdateien der CLIs. Inseln für DeepSeek, GLM und Kimi, die über Claude Code laufen, erhalten jeweils eine eigene Einstellungsdatei. Den Schlüssel fügen Sie dort selbst ein, und CoopLand liest ihn nie.
+- Die Zusammenarbeit der Inseln nutzt einen lokalen Server, der nur auf 127.0.0.1 lauscht und nur Chats von CoopLand selbst antwortet.
+- CoopLand liest das Git-Repository des Projekts, ohne hineinzuschreiben. Eine Wiederherstellung ändert nur die Arbeitsdateien, die Sie freigeben.
+- Unterstützt wird nur Windows x64. Die ausführbare Datei behält das Electron-Symbol und aktualisiert sich nicht selbst. Die App weist auf ein mögliches Risiko gegenüber den Nutzungsbedingungen hin, wenn Sie sich mit einem AI-Pro-Abo bei Antigravity anmelden.
+
+## Aus dem Quellcode bauen
+
+Installieren Sie Node.js 18.16 oder neuer. Führen Sie im Projektordner `npm ci` aus und doppelklicken Sie dann auf `啟動碼嶼.cmd`, oder führen Sie `npm run build` und danach `npm start` aus.
+
+Für die Entwicklung startet `npm test` die Unit-Tests, `npm run e2e` die Desktop-Abläufe und `npm run l10n` die Sprachprüfungen. Die Tests nutzen nur simulierte Anbieter und rufen nie eine echte Agenten-CLI oder einen Modelldienst auf. `npm run pack:win` erstellt das portable Windows-ZIP.
+
+## Grafik und Lizenz
+
+CoopLand steht unter der [MIT-Lizenz](LICENSE). Inseln und Figuren wurden mit GPT Image im Stil von [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) erzeugt und anschließend zu Pixel-Art nachbearbeitet. Siehe [Grafik-Credits und MIT-Hinweis](src/renderer/assets/island/CREDITS.md).
+
+> Referenz für das Figurendesign: 小叶子XIYZ (Bilibili); Grafik und Umsetzung: 喵了个猫了个咪了个猫.
