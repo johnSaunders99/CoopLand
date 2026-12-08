@@ -4,7 +4,7 @@ import type {Anim,Route} from './model';
 
 type Motion={anim:Anim;since:number;blink:number};
 export type Motions=Map<string,Motion>;
-export type Flight=Route & {at:number};
+export type Flight=Route & {at:number;ongoing?:boolean};
 type Point={x:number;y:number};
 const round=Math.round, mix=(a:number,b:number,k:number)=>round(a+(b-a)*k);
 const between=(min:number,max:number)=>min+Math.random()*(max-min);
@@ -138,9 +138,9 @@ export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeo
         if(r.y+r.height>=scroll.y/scale&&r.y<=scroll.y/scale+h)ctx.drawImage(img[lane.cloud.image],r.x,r.y);
     }
     ctx.globalAlpha=1;
-    if(moving)for(const f of flights){
+    for(const f of flights){if(!moving&&!f.ongoing)continue;
         const a=live.find(s=>s.id===f.from),b=live.find(s=>s.id===f.to);
-        if(a&&b)route(ctx,img,f,a,b,Math.max(0,wall-f.at));
+        if(a&&b)route(ctx,img,f,a,b,f.ongoing?(adjacent(a,b)?1000:moving?(wall-f.at)%2000:1000):Math.max(0,wall-f.at));
     }
     ctx.restore();
 }

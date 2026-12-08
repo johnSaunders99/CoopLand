@@ -1,3 +1,4 @@
+import {Collaborate} from './collaboration';
 import {DshWeb} from './dsh-web';
 import {dshEfforts,isAgy} from '../shared/agents';
 import {ModeSwitch,ChatPicker} from './mode-controls';
@@ -206,14 +207,14 @@ function App() {
                     return <section key={c.key} id={'request-'+tid+'-'+c.key} className="approval">
                     <small>{tr("chat.approvalRequired")}</small>
                     <b>{localText(s.settings.language,d,'title')}</b>
-                    <p>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
+                    <p className={d.collabTarget?'collab-prompt':undefined}>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
                         {active ? <div className="row">
-                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr("inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
+                        {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
                         </div> : <small>{({ allow: tr("chat.allowed"), session: tr("chat.allowedForThisThread"), deny: tr("chat.denied") } as Record<string, string>)[String(d.decision)] || tr("chat.requestClosed")}</small>}
                     </section>;
                 }
     };
-    const workCard=(c:Card):React.ReactNode=><WorkCard key={c.key} w={c.d as WorkItem} thread={tid} now={now} provider={isl.provider}>{c.children?.map(k=>k.kind==='work'?workCard(k):k.kind==='approval'||k.kind==='input'?requestCard(k):k.kind==='tool'?<ToolCard key={k.key} title={c.d.type==='subagent'&&k.d.id===c.d.origin?tr('work.call'):undefined} card={k} lang={s.settings.language} thread={tid}/>:<p className="child-message" key={k.key}>{k.d.text}</p>)}</WorkCard>;
+    const workCard=(c:Card):React.ReactNode=><WorkCard key={c.key} w={c.d as WorkItem} s={s} openWorker={x=>N({type:'thread',id:x.id})} thread={tid} now={now} provider={isl.provider}>{c.children?.map(k=>k.kind==='work'?workCard(k):k.kind==='approval'||k.kind==='input'?requestCard(k):k.kind==='tool'?<ToolCard key={k.key} title={c.d.type==='subagent'&&k.d.id===c.d.origin?tr('work.call'):undefined} card={k} lang={s.settings.language} thread={tid}/>:<p className="child-message" key={k.key}>{k.d.text}</p>)}</WorkCard>;
     const launchMenu=(id:string,el:HTMLElement,x?:number,y?:number)=>{const r=el.getBoundingClientRect();M({id,el,x:x??r.left,y:y??r.bottom})};
     const actions=(id:string)=>({'aria-haspopup':'menu' as const,onContextMenu:(e:React.MouseEvent<HTMLButtonElement>)=>{e.preventDefault();launchMenu(id,e.currentTarget,e.clientX,e.clientY)},onKeyDown:(e:React.KeyboardEvent<HTMLButtonElement>)=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();launchMenu(id,e.currentTarget)}}});
     const islandMode=s.settings.mode==='island';
@@ -305,7 +306,7 @@ function App() {
                 if(c.kind==='work')return workCard(c);if(c.kind==='auto')return <div className="auto-divider" key={c.key}>{tr('work.auto')}</div>;
                 if (c.kind === 'message')
                     return <article key={c.key} data-turn={c.key.split(':')[0]} className={'bubble ' + d.role}>
-                    <small>{d.steer?tr('work.steer')+(d.state==='failed'?' · '+tr('work.failed'):''):d.auto==='resume'?tr("chat.sentAutomaticallyByCoopland"):d.auto==='relay'?tr("chat.relayHandoff"):d.role === 'user' ? tr("chat.you") : isl.name}</small>
+                    <small>{d.steer?tr('work.steer')+(d.state==='failed'?' · '+tr('work.failed'):''):(d.auto==='resume'||d.auto==='worker')?tr("chat.sentAutomaticallyByCoopland"):d.auto==='relay'?tr("chat.relayHandoff"):d.role === 'user' ? tr("chat.you") : isl.name}</small>
                     <Markdown skipHtml components={{ a: ({ children }: {
                             children?: React.ReactNode;
                         }) => <span>{children}</span>, img: () => null }}>{d.text || ''}</Markdown>{d.role==='user'&&<ReceiptLabel value={s.state.receipts?.find(r=>r.thread===tid&&r.turn===c.key.split(':')[0])}/>}
@@ -327,7 +328,7 @@ function App() {
             <div className="compose">
             <textarea aria-label={tr("chat.message")} placeholder={tr("chat.enterAMessage")} value={draft} onChange={e => { const value = e.target.value, key = keyRef.current; setDrafts(prev => ({ ...prev, [key]: value })); }} onKeyDown={e => { if (project && e.key === 'Enter' && (e.ctrlKey || e.metaKey))
                 void send(); }}/>
-            <div className="controls">
+            <div className="controls"><Collaborate s={s.settings} source={isl.id} insert={value=>setDrafts(prev=>({...prev,[keyRef.current]:value}))}/>
             {!islandMode&&<select aria-label={tr("chat.island")} value={isl.id} onChange={e => changeIsland(e.target.value)}>{s.settings.islands.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select>}
             {islandMode?<button className="options-toggle" aria-expanded={optionsOpen} aria-controls="island-options" title={optionSummary} onClick={()=>setExpandedOptions(prev=>({...prev,[isl.id]:!prev[isl.id]}))}>
                 {tr('modes.options')}{!optionsOpen&&changedOptions&&<span className="option-dot" aria-hidden="true"/>}

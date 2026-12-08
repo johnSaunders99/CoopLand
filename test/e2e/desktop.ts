@@ -5,6 +5,10 @@ import path from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {test as baseTest, expect, _electron as electron, type ElectronApplication, type Page} from '@playwright/test';
 
+export async function enterIsland(p:Page,tile:import('@playwright/test').Locator){
+    await expect(p.getByTestId('archipelago')).toHaveAttribute('data-ready','true');
+    await expect(tile).toBeVisible();await tile.focus();await expect(tile).toBeFocused();await tile.press('Enter');
+}
 export const base=path.resolve('.cache/e2e'), screens=path.join(base,'screens');
 fs.mkdirSync(screens,{recursive:true});
 interface Desktop {

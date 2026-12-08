@@ -8,10 +8,11 @@ export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:numb
 export type LongTurn = {key:string; thread:string; ms:number};
 const empty:Event[]=[];
 function summarize(rows:Event[]) {
-    let start:Event|undefined, model='', category='other', activityAt=0;
+    let busy=false,start:Event|undefined, model='', category='other', activityAt=0;
     const cards:LongTurn[]=[], commands=new Map<string, number>();
     for(const e of rows) {
-        if(e.kind==='turn.started'){start=e;commands.clear();model='';category='other'}
+        if(e.kind==='turn.ended'&&e.turnId===start?.turnId)busy=false;
+        if(e.kind==='turn.started'){busy=true;start=e;commands.clear();model='';category='other'}
         if(e.kind==='model' && e.data.name)model=e.data.name;
         if(e.turnId!==start?.turnId)continue;
         if(!['activity','checkpoint','restore'].includes(e.kind))activityAt=e.at;
@@ -21,7 +22,7 @@ function summarize(rows:Event[]) {
         if(e.kind==='turn.ended' && start && e.data.status==='completed' && e.at-start.at>600000)
             cards.push({key:e.threadId+':'+e.seq,thread:e.threadId,ms:e.at-start.at});
     }
-    return {cards, category, command:[...commands.values()].at(-1), activityAt, model};
+    return {busy,cards, category, command:[...commands.values()].at(-1), activityAt, model};
 }
 const summaries=new WeakMap<Event[],{seq:number;info:ReturnType<typeof summarize>}>();
 export function summary(rows:Event[]){const seq=rows.at(-1)?.seq??0;let entry=summaries.get(rows);if(entry?.seq!==seq){entry={seq,info:summarize(rows)};summaries.set(rows,entry)}return entry.info}

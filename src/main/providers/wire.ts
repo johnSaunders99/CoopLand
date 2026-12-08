@@ -1,3 +1,4 @@
+import {redact} from '../collab-mcp';
 import {isAgy} from '../../shared/agents';
 import { tr,msg,concat,MessageError,type Msg } from '../../shared/i18n';
 import fs from 'node:fs';
@@ -79,6 +80,7 @@ export class Wire {
     child: ChildProcessWithoutNullStreams;
     dead = false;
     private finish:(reason:string|Msg)=>void;
+    exited(){const c=this.child;if(c.exitCode!==null||c.signalCode!==null)return Promise.resolve();return new Promise<void>(resolve=>{const done=()=>{clearTimeout(timer);c.off('exit',done);c.off('error',done);resolve()},timer=setTimeout(done,3000);c.once('exit',done);c.once('error',done)})}
     checkAlive(){
         // A descendant may still hold the pipe: exitCode can precede close.
         if(!this.dead&&(this.child.exitCode!==null||this.child.signalCode!==null))this.finish(msg("inbox.providerExitedWithoutEndingTheTurn"));
@@ -111,7 +113,7 @@ export class Wire {
             stopTree(this.child);
         });
         createInterface({ input: this.child.stderr }).on('line', line => {
-            raw(first, 'stderr', line);
+            line=redact(line);raw(first, 'stderr', line);
             if (line.trim())
                 stderr = line.slice(-400);
         });
@@ -119,10 +121,12 @@ export class Wire {
             if (this.dead)
                 return;
             try {
-                const m = JSON.parse(line);
+                line=redact(line);const m=JSON.parse(line,(_key,v)=>typeof v==='string'&&v.includes('clmcp_')?redact(v):v);
                 const key = m.type === 'control_response' ? m.response?.request_id : !m.method ? m.id : undefined;
                 const p = this.pending.get(String(key));
-                raw(p?.owner || route(m) || first, 'in', m);
+                // Elicitations can carry provider-defined input (including redundant display values).
+                // The approval UI uses the sanitized tool arguments; don't archive arbitrary form data.
+                raw(p?.owner || route(m) || first, 'in', m.method==='mcpServer/elicitation/request'?{id:m.id,method:m.method,params:{threadId:m.params?.threadId,turnId:m.params?.turnId,mode:m.params?.mode,serverName:m.params?.serverName}}:m);
                 if (p) {
                     p.onReply?.(!m.error&&m.response?.subtype!=='error');
                     this.pending.delete(String(key));
@@ -145,7 +149,7 @@ export class Wire {
         if (this.dead)
             throw new MessageError(msg("provider.processExited"));
         if(this.i.provider==='acp') m={jsonrpc:'2.0',...m};
-        this.raw(owner, 'out', m);
+        this.raw(owner, 'out', JSON.parse(redact(JSON.stringify(m))));
         this.child.stdin.write(JSON.stringify(m) + '\n',flushed);
     }
     ask(owner: string, m: any, key = m.id,onReply?:(success:boolean)=>void) {

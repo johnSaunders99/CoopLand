@@ -1,0 +1,145 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { request } from 'node:http';
+import { afterEach, expect, test, vi } from 'vitest';
+import { McpServer, tools, validate, firstObject, claudeMcp, codexMcp, acpMcp, type Endpoint } from '../../src/main/collab-mcp';
+import {history,aggregate} from '../../src/shared/history';
+import {tokenSum} from '../../src/shared/ledger';
+import { Store, uuid } from '../../src/main/store';
+import { Service } from '../../src/main/service';
+import { tempDir } from '../fixtures/temp-dir';
+import type { Thread } from '../../src/shared/types';
+const services: Service[] = [];
+afterEach(() => { for (const s of services.splice(0))
+    s.close(); vi.unstubAllEnvs(); });
+const until = async (f: () => unknown) => { for (let i = 0; i < 400 && !f(); i++)
+    await new Promise(r => setTimeout(r, 15)); expect(!!f()).toBe(true); };
+const post = (e: Endpoint, body: any, headers: Record<string, string> = {}, method = 'POST') => new Promise<{
+    code: number;
+    body: any;
+}>((resolve, reject) => { const q = request(e.url, { method, headers: { Authorization: 'Bearer ' + e.token, ...headers } }, r => { let data = ''; r.on('data', b => data += b); r.on('end', () => resolve({ code: r.statusCode!, body: data ? JSON.parse(data) : null })); }); q.on('error', reject); q.end(JSON.stringify(body)); });
+const args = (name: string, args: any = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'coopland_' + name, arguments: args } });
+const text = (name: string, args: any = {}) => '[[coop-tool]] ' + JSON.stringify({ name, args });
+function setup() { vi.stubEnv('COOPLAND_COLLAB_DELAY', '300'); const root = tempDir(path.resolve('.cache/test/collab-')); vi.stubEnv('COOPLAND_DATA', root); vi.stubEnv('COOPLAND_SCENARIO', 'plain'); const db = new Store(root), s = new Service(db, () => { }); services.push(s); db.settings.checkpoints.enabled = false; const project = s.project(root), [codex, claude] = db.settings.islands, acp = { ...codex, id: uuid(), provider: 'acp' as const, name: 'ACP', args: ['acp'] }; s.settings({ ...db.settings, islands: [codex, claude, acp] }); return { s, db, project, codex, claude, acp, root }; }
+const reply = (s: Service, t: Thread) => s.db.logs[t.id]?.slice().reverse().find(e => e.kind === 'message.done' && e.data.role === 'assistant')?.data.text;
+test('loopback transport rejects forged identities, Origin (even empty), Host and GET; revoke one conversation', async () => { const m = new McpServer(() => tools, async (id) => id); try {
+    const e = await m.endpoint('a'), b = await m.endpoint('b');
+    expect(e.token).not.toBe(b.token);
+    const req = args('list_workers');
+    for (const headers of [{ Authorization: '' }, { Authorization: 'Bearer wrong' }, { Origin: '' }, { Origin: 'null' }, { Host: 'localhost' }])
+        expect((await post(e, req, headers as unknown as Record<string, string>)).code).toBe(403);
+    expect((await post(e, req, {}, 'GET')).code).toBe(405);
+    expect((await post(e, { jsonrpc: '2.0', method: 'notifications/initialized' })).code).toBe(202);
+    expect((await post(e, { id: 1, jsonrpc: '2.0', method: 'initialize' })).body.result.capabilities.tools).toEqual({});
+    expect((await post(e, req)).body.result.content[0].text).toBe('"a"');
+    m.forget('a');
+    expect((await post(e, req)).code).toBe(403);
+    expect((await post(b, req)).code).toBe(200);
+}
+finally {
+    m.close();
+} });
+test('all eight schemas reject unknown keys, missing fields and out-of-range values; first JSON object handles fences and nested strings', () => { expect(tools).toHaveLength(8); for (const t of tools) {
+    expect(() => validate(t.name, { extra: 1 })).toThrow();
+    if (t.inputSchema.required.length)
+        expect(() => validate(t.name, {})).toThrow();
+} for (const [name, a] of [['start_worker', { island: 'i', prompt: ' ', access: 'full' }], ['wait_worker', { worker: 'id', seconds: 51 }], ['worker_result', { worker: 'id', json: 1 }], ['send_worker', { worker: 'id', prompt: 'p', behavior: 'overwrite' }]] as const)
+    expect(() => validate('coopland_' + name, a)).toThrow(); expect(firstObject('text ```json\n{"a":{"s":"escaped \\\" }"}}\n```{}')).toEqual({ a: { s: 'escaped " }' } }); expect(firstObject('plain')).toBeUndefined(); });
+test('adapter configuration includes only the session endpoint; stdio keeps authorization off argv', () => { const e = { url: 'http://127.0.0.1:54321/mcp', token: 'fixture' }; expect(JSON.parse(claudeMcp(e)[1]).mcpServers.coopland.headers.Authorization).toBe('Bearer fixture'); expect(codexMcp(e).config?.['mcp_servers.coopland'].tool_timeout_sec).toBeGreaterThan(600); const http = acpMcp(e, true)[0], stdio = acpMcp(e, false)[0]; expect('headers' in http && http.headers[0].value).toBe('Bearer fixture'); expect('args' in stdio && stdio.args.join(' ')).not.toContain('fixture'); expect('env' in stdio && stdio.env).toContainEqual({ name: 'COOPLAND_MCP_TOKEN', value: 'fixture' }); expect([claudeMcp(), codexMcp(), acpMcp()]).toEqual([[], {}, []]); });
+test.each(['claude', 'codex', 'acp', 'dsh'] as const)('fake %s uses its negotiated transport to discover islands; no token on disk', async (family) => { const f = setup(), { s, db, project, root } = f, i = family === 'dsh' ? { ...f.acp, id: uuid(), preset: 'dsh', args: ['--profile', 'acp'] } : f[family]; if (family === 'dsh')
+    s.settings({ ...db.settings, islands: [f.codex, f.claude, i] }); const t = s.thread(s.create(project, i.id)); s.send(t.id, text('list_islands'), t.options); await until(() => !s.active.has(t.id)); expect(JSON.parse(reply(s, t))).toHaveLength(3); const ep = await s.collab.endpoint(t.id)!; expect(JSON.stringify(s.snapshot())).not.toContain(ep.token); const walk = (p: string) => { for (const d of fs.readdirSync(p, { withFileTypes: true })) {
+    const name = path.join(p, d.name);
+    if (d.isDirectory())
+        walk(name);
+    else
+        expect(fs.readFileSync(name, 'utf8').includes(ep.token)).toBe(false);
+} }; walk(root); expect(db.logs[t.id].at(-1)).toBeTruthy(); });
+test('delegation requires human consent; parent resumes, worker access and checkpoint relationship survive restart', async () => { const { s, db, root, project, codex, claude } = setup(), p = s.thread(s.create(project, claude.id)); await s.limits.refresh(codex.id,true); s.send(p.id, text('start_worker', { island: codex.id, prompt: '[[coop-review]]', access: 'readonly' }), p.options); await until(() => s.active.get(p.id)?.approvals.size); expect(db.state.threads).toHaveLength(1); expect(db.logs[p.id].find(e=>e.kind==='approval.requested')!.data.reason).toContain('fixture · high'); const approval = [...s.active.get(p.id)!.approvals.keys()][0]; s.decide(p.id, approval, 'session'); await until(() => db.logs[p.id].filter(e => e.kind === 'turn.ended').length === 2); const w = db.state.threads[1]; expect(w.delegatedFrom).toMatchObject({ thread: p.id, depth: 1 }); expect(w.options.permission).toBe('read'); expect(w.project).toBe(p.project); expect(db.logs[p.id].some(e => e.kind === 'message.done' && e.data.role === 'user' && e.data.text.includes('criteria_met'))).toBe(true); expect(s.work(p.id).at(-1)).toMatchObject({ worker: w.id, status: 'completed' }); expect(db.settings.collab?.pairs).toContain(claude.id + '>' + codex.id); expect(new Store(root).state.threads[1].delegatedFrom).toEqual(w.delegatedFrom); });
+test('deny, foreign worker, quota, depth, concurrent reservation, bounded wait and stop over HTTP', async () => {
+    const { s, db, project, codex, claude } = setup(), p = s.thread(s.create(project, claude.id));
+    s.settings({ ...db.settings, collab: { ...s.collab.cfg, maxWorkers: 1, autoResume: false } });
+    const turn = s.send(p.id, text('start_worker', { island: codex.name, prompt: '[[coop-review]]' }), p.options);
+    const ep = await s.collab.endpoint(p.id)!, call = async (name: string, a: any) => (await post(ep, args(name, a))).body.result;
+    await until(() => s.active.get(p.id)?.approvals.size);
+    expect((await call('start_worker', { island: codex.id, prompt: 'next' })).content[0].text).toMatch(/limit/);
+    s.decide(p.id, [...s.active.get(p.id)!.approvals.keys()][0], 'deny');
+    await until(() => !s.active.has(p.id));
+    expect(reply(s, p)).toMatch(/denied/);
+    expect(db.state.threads).toHaveLength(1);
+    // Keep a real parent turn open while exercising multiple protocol calls.
+    s.send(p.id, '[[fake:approval]]', p.options);
+    await until(() => s.active.get(p.id)?.approvals.size);
+    s.settings({ ...db.settings, collab: { ...s.collab.cfg, pairs: [claude.id + '>' + codex.id] } });
+    const res = await call('start_worker', { island: codex.id, prompt: '[[coop-review]]' }), { worker } = JSON.parse(res.content[0].text), child = await s.collab.endpoint(worker)!;
+    expect((await post(child, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).body.result.tools.map((t: any) => t.name)).not.toContain('coopland_start_worker');
+    expect((await post(child, args('start_worker', { island: claude.id, prompt: 'nested' }))).body.result.isError).toBe(true);
+    for (const name of ['worker_status', 'worker_result', 'wait_worker', 'send_worker', 'stop_worker'])
+        expect((await call(name, { worker: p.id, ...(name === 'send_worker' ? { prompt: 'x' } : {}) })).isError).toBe(true);
+    expect(JSON.parse((await call('wait_worker', { worker, seconds: 0 })).content[0].text).status).toBe('running');
+    await call('stop_worker', { worker });
+    await until(() => !s.active.has(worker));
+    // Finish the startup read before injecting the quota rejection.
+    await s.limits.refresh(codex.id);
+    s.limits.update(codex.id,'codex-read',{ordinaryUsageAllowed:false});
+    expect((await call('start_worker', { island: codex.id, prompt: 'q' })).content[0].text).toMatch(/quota/);
+    expect(db.state.threads).toHaveLength(2);
+    expect(turn).toBeTruthy();
+});
+test('worker delivery modes, parsed result, inheritance and opt-out reports use the same service rules', async () => { const { s, db, project, codex, claude } = setup(), p = s.thread(s.create(project, claude.id, { effort: '', model: '', permission: 'read' })); s.settings({ ...db.settings, collab: { ...s.collab.cfg, autoResume: false, pairs: [claude.id + '>' + codex.id] } }); s.send(p.id, '[[fake:approval]]', p.options); await until(() => s.active.get(p.id)?.approvals.size); const ep = await s.collab.endpoint(p.id)!, call = async (name: string, a: any) => { const v = (await post(ep, args(name, a))).body.result; expect(v.isError).not.toBe(true); return JSON.parse(v.content[0].text); }; const { worker } = await call('start_worker', { island: codex.id, prompt: '[[coop-review]]', access: 'ask', wait: true }); expect(s.thread(worker).options.permission).toBe('read'); expect((await call('worker_result', { worker, json: true })).json).toEqual({ criteria_met: true, reasons: [] }); await call('send_worker', { worker, prompt: '[[fake:steer]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'review the edge cases', behavior: 'steer' }); await until(() => !s.active.has(worker)); expect(reply(s, s.thread(worker))).toContain('edge cases'); await call('send_worker', { worker, prompt: '[[fake:interrupt]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'queued follow-up', behavior: 'queue' }); await call('send_worker', { worker, prompt: 'urgent correction', behavior: 'interrupt' }); await until(() => db.logs[worker].some(e => e.kind === 'message.done' && e.data.text === 'queued follow-up')); const requests = db.logs[worker].filter(e => e.kind === 'message.done' && e.data.role === 'user').map(e => e.data.text); expect(requests.indexOf('urgent correction')).toBeLessThan(requests.indexOf('queued follow-up')); await until(() => !s.active.has(worker)); expect((await call('list_workers', {}))[0].worker).toBe(worker); expect(p.workerReports!.length).toBeGreaterThan(1); s.decide(p.id, [...s.active.get(p.id)!.approvals.keys()][0], 'deny'); await until(() => !s.active.has(p.id)); s.send(p.id, 'summarize', p.options); expect(s.db.logs[p.id].filter(e => e.kind === 'message.done' && e.data.role === 'user').at(-1)?.data.text).not.toContain('criteria_met'); expect(p.workerReports).toHaveLength(0); }, 15000);
+test('disable expires approval and revokes the active endpoint; requester cannot grant itself access', async () => { const { s, db, project, claude, codex } = setup(), p = s.thread(s.create(project, claude.id)); s.send(p.id, text('start_worker', { island: codex.id, prompt: 'review' }), p.options); await until(() => s.active.get(p.id)?.approvals.size); const request = [...s.active.get(p.id)!.approvals.keys()][0], ep = await s.collab.endpoint(p.id)!; s.settings({ ...db.settings, collab: { ...s.collab.cfg, enabled: false } }); expect((await post(ep, args('list_workers'))).code).toBe(403); expect(() => s.decide(p.id, request, 'allow')).toThrow(); await until(() => !s.active.has(p.id)); expect(db.state.threads).toHaveLength(1); expect(s.collab.endpoint(p.id)).toBeUndefined(); });
+test('approved nested work stops at depth two; concurrent reports merge, and approvals expire without creating a thread',async()=>{
+ const {s,db,project,claude,codex}=setup(),p=s.thread(s.create(project,codex.id));
+ // Isolate provider timing but exercise the real HTTP boundary, consent and persistence.
+ const adapter={async send(){},async stop(){},close(){}};s.pool.set(codex.id,adapter);
+ s.settings({...db.settings,collab:{...s.collab.cfg,nested:true,pairs:[codex.id+'>'+codex.id]}});
+ s.send(p.id,'Plan',p.options);const ep=await s.collab.endpoint(p.id)!;
+ const start=async(e:Endpoint,prompt:string)=>JSON.parse((await post(e,args('start_worker',{island:codex.id,prompt}))).body.result.content[0].text).worker;
+ const w1=await start(ep,'One'),w2=await start(ep,'Two'),w3=await start((await s.collab.endpoint(w1))!,'Nested');
+ expect(s.thread(w3).delegatedFrom?.depth).toBe(2);expect((await post((await s.collab.endpoint(w3))!,args('start_worker',{island:codex.id,prompt:'Too far'}))).body.result.isError).toBe(true);
+ const pending=post(ep,args('start_worker',{island:claude.id,prompt:'Needs consent'}));await until(()=>s.active.get(p.id)?.approvals.size);s.active.get(p.id)!.n.end('completed');expect((await pending).body.result.content[0].text).toContain('No response');expect(db.state.threads).toHaveLength(4);
+ for(const w of [w1,w2]){s.active.get(w)!.n.emit('message.done',{role:'assistant',id:'answer',text:'v'.repeat(1600)});s.active.get(w)!.n.end('completed')}
+ await until(()=>s.active.has(p.id));const notices=db.logs[p.id].filter(e=>e.data.auto==='worker');expect(notices).toHaveLength(1);expect(notices[0].data.text).toContain(w1);expect(notices[0].data.text).toContain(w2);expect(notices[0].data.text).not.toContain('v'.repeat(1501));expect(notices[0].data.text).toContain('coopland_worker_result');
+});
+test.each(['builtin','external-allow','external-deny','fields','url'])('Codex MCP elicitation: %s',async kind=>{
+ const {s,db,project,codex}=setup(),t=s.thread(s.create(project,codex.id));
+ const external=kind.startsWith('external');s.send(t.id,'[[fake:elicit-'+(external?'external':kind)+']]',t.options);
+ if(external){await until(()=>s.active.get(t.id)?.approvals.size);const card=db.logs[t.id].find(e=>e.kind==='approval.requested')!;
+   expect(card.data.title).toContain('fixture_server');expect(card.data.reason).toContain('"topic": "fixture"');expect(card.data.session).toBe(false);
+   s.decide(t.id,card.data.id,kind==='external-allow'?'allow':'deny')}
+ await until(()=>!s.active.has(t.id));const accept=kind==='builtin'||kind==='external-allow';
+ expect(JSON.parse(reply(s,t))).toEqual({action:accept?'accept':'decline',content:accept?{}:null,_meta:null});
+ expect(db.logs[t.id].filter(e=>e.kind==='approval.requested')).toHaveLength(external?1:0);
+});
+test('waiting Claude receives a context-only dsh result once, without a synthetic zero or a continuation',async()=>{
+ const {s,db,project,claude,acp}=setup(),target={...acp,preset:'dsh',args:['--profile','acp']};
+ s.settings({...db.settings,islands:db.settings.islands.map(i=>i.id===acp.id?target:i),collab:{...s.collab.cfg,pairs:[claude.id+'>'+acp.id]}});
+ const parent=s.thread(s.create(project,claude.id));s.send(parent.id,text('start_worker',{island:acp.id,prompt:'hi',wait:true}),parent.options);
+ await until(()=>!s.active.has(parent.id));const result=JSON.parse(reply(s,parent));expect(result.status).toBe('completed');expect(result.tokens).toBeNull();expect(result.reply).toBeTruthy();
+ expect(s.work(parent.id).find(w=>w.worker===result.worker)?.usage).toBeUndefined();expect(parent.workerReports??[]).toHaveLength(0);
+ const totals=aggregate(history(s.snapshot()).filter(row=>row.thread===result.worker),[]);expect(totals.missing).toBe(1);expect(tokenSum(totals.counts)).toBeUndefined();
+ await new Promise(r=>setTimeout(r,160));expect(db.logs[parent.id].filter(e=>e.kind==='turn.started')).toHaveLength(1);
+});
+test('only unread worker completions are delivered, including acknowledgment before ended()',async()=>{
+ const {s,db,project,codex}=setup(),p=s.thread(s.create(project,codex.id));s.pool.set(codex.id,{async send(){},async stop(){},close(){}});
+ s.settings({...db.settings,collab:{...s.collab.cfg,pairs:[codex.id+'>'+codex.id]}});s.send(p.id,'Plan',p.options);
+ const e=await s.collab.endpoint(p.id)!,call=async(name:string,a:any)=>JSON.parse((await post(e,args(name,a))).body.result.content[0].text);
+ const {worker:a}=await call('start_worker',{island:codex.id,prompt:'First'}),{worker:b}=await call('start_worker',{island:codex.id,prompt:'Second'});
+ const deferred=vi.spyOn(s.collab,'ended').mockImplementationOnce(()=>{});s.active.get(a)!.n.end('completed');
+ expect((await call('worker_status',{worker:a})).status).toBe('completed');deferred.mockRestore();s.collab.ended(s.thread(a));
+ s.active.get(b)!.n.end('completed');s.active.get(p.id)!.n.end('completed');await until(()=>s.active.has(p.id));
+ const reports=db.logs[p.id].filter(e=>e.data.auto==='worker');expect(reports).toHaveLength(1);expect(reports[0].data.text).toContain(b);expect(reports[0].data.text).not.toContain(a);
+});
+test('agy delegation polls only the effective family and lists default effort, including an unknown model',async()=>{
+ const {s,db,project,claude,acp}=setup(),p=s.thread(s.create(project,claude.id));
+ s.settings({...db.settings,collab:{...s.collab.cfg,pairs:[claude.id+'>'+acp.id]}});s.models[acp.id]=[{model:'gemini-fixture',default:true,efforts:['high'],defaultEffort:'high'}];
+ s.db.settings.islands.find(i=>i.id===acp.id)!.preset='antigravity';
+ await s.limits.refresh(acp.id,true);s.send(p.id,'[[fake:approval]]',p.options);await until(()=>s.active.get(p.id)?.approvals.size);
+ const e=await s.collab.endpoint(p.id)!,call=async(name:string,a:any={})=>(await post(e,args(name,a))).body.result;
+ const row=JSON.parse((await call('list_islands')).content[0].text).find((x:any)=>x.id===acp.id);
+ expect(row).toMatchObject({model:'gemini-fixture',defaultEffort:'high',quota:{blocked:false,blockedGroups:['3p']}});expect(row.quota.groups).toHaveLength(2);
+ expect((await call('start_worker',{island:acp.id,prompt:'hello',model:'claude-fixture'})).isError).toBe(true);
+ expect((await call('start_worker',{island:acp.id,prompt:'hello'})).isError).not.toBe(true);
+ expect(s.limits.held(acp.id,'other')).toBe(false);
+ s.limits.values[acp.id].windows.find(w=>w.id==='gemini-weekly')!.usedPct=100;
+ expect(s.limits.held(acp.id,'other')).toBe(true);expect((await call('start_worker',{island:acp.id,prompt:'hello',model:'other'})).isError).toBe(true);
+});

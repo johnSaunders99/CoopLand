@@ -1,3 +1,4 @@
+import {marker,toolReply} from './collab.mjs';
 // Replay only recorded protocol messages. Tool payloads are data, never commands.
 import {rows,listen,send,uid,scenario} from './tape.mjs';
 const plain=rows('dsh-acp-plain').map(r=>r.msg), nokey=rows('dsh-acp-nokey').map(r=>r.msg), sessions=new Map();
@@ -7,7 +8,7 @@ listen(({id,method,params:p})=>{
  if(method==='session/new'||method==='session/resume'){
   const sessionId=p.sessionId||uid(),configOptions=structuredClone(plain[3].result.configOptions);
   if(scenario==='dsh-nokey')configOptions[0].options=configOptions[0].options.filter(g=>g.group!=='deepseek-account');
-  sessions.set(sessionId,{configOptions,n:0});return answer(id,{sessionId,configOptions});
+  sessions.set(sessionId,{configOptions,n:0,mcp:p.mcpServers?.[0]});return answer(id,{sessionId,configOptions});
  }
  const s=sessions.get(p.sessionId);
  if(method==='session/set_config_option'){
@@ -16,6 +17,7 @@ listen(({id,method,params:p})=>{
   field.currentValue=p.value;return answer(id,{configOptions:s.configOptions});
  }
  if(method==='session/prompt'){
+  const text=p.prompt?.[0]?.text;if(text?.startsWith(marker)){void toolReply(s.mcp,text).then(text=>{send({jsonrpc:'2.0',method:'session/update',params:{sessionId:p.sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text}}}});answer(id,{stopReason:'end_turn'})});return}
   if(!s.configOptions[0].options.find(g=>g.group==='deepseek-account')?.options.some(o=>o.value===s.configOptions[0].currentValue))return send({jsonrpc:'2.0',id,error:nokey.find(m=>m.error).error});
   const call=plain.filter(m=>m.method==='session/prompt')[Math.min(s.n++,1)],start=plain.indexOf(call);
   for(const m of plain.slice(start+1)){if(m.method==='session/update')send({...m,params:{...m.params,sessionId:p.sessionId}});else if(m.id===call.id)return answer(id,m.result)}

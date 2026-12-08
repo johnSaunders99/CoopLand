@@ -2,7 +2,7 @@ import {isAgy} from './agents';
 import manifest from '../renderer/assets/island/island-manifest.json';
 import {isEndpoint} from './agents';
 import type { Island } from './types';
-import type { Quota } from './quota';
+import { groupedUsage,type Quota } from './quota';
 
 export const characters = manifest.characters;
 export const terrains = manifest.islands.filter(t => t.key !== manifest.dock);
@@ -15,7 +15,8 @@ export const rooms=manifest.rooms;
 export const roomKeys=rooms.filter(r=>r.key!=='shared').map(r=>r.key);
 export const subCharacter=(character:typeof characters[number])=>characters.find(c=>c.key===character.sub)??character;
 export const roomFor=(island:Island,theme:string)=>rooms.find(r=>r.key===island.room)??rooms.find(r=>r.island===theme)??rooms.find(r=>r.defaultFor===artKind(island))??rooms.find(r=>r.key==='shared')!;
-export function quotaPercent(i: Island, q?: Quota) {
+export function quotaPercent(i: Island, q?: Quota,model=i.model) {
+    const grouped=isAgy(i)&&groupedUsage(q,model);if(grouped)return grouped.usedPct;
     return i.provider==='acp'&&!isAgy(i) ? 0 : Math.max(0, ...(q?.windows ?? []).filter(w=>!w.inactive).map(w => w.usedPct));
 }
 export const quotaBand = (pct: number):'red'|'yellow'|'normal' => pct >= 90 ? 'red' : pct >= 70 ? 'yellow' : 'normal';

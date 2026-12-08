@@ -1,11 +1,11 @@
 ﻿import fs from 'node:fs';
 import path from 'node:path';
 import {expect,type Page} from '@playwright/test';
-import {test,base,screens} from './desktop';
+import {test,enterIsland,base,screens} from './desktop';
 import {t} from '../../src/shared/i18n';
 const root=()=>fs.mkdtempSync(path.join(base,'rooms-'));
 const shot=(p:Page,name:string)=>p.screenshot({path:path.join(screens,'19-'+name+'.png')});
-async function enter(p:Page,id:string,skin:string){await p.getByTestId('open-islands').click();await p.getByTestId('island-'+id).press('Enter');await expect(p.getByTestId('room')).toHaveAttribute('data-room',skin);await expect(p.locator('.room-hit').first()).toBeVisible()}
+async function enter(p:Page,id:string,skin:string){await p.getByTestId('open-islands').click();await enterIsland(p,p.getByTestId('island-'+id));await expect(p.getByTestId('room')).toHaveAttribute('data-room',skin);await expect(p.locator('.room-hit').first()).toBeVisible()}
 async function thread(p:Page,island:string,name:string){return p.evaluate(async({island,name})=>{const api=window.coop,id=await api.create((await api.project())!,island);await api.rename(id,name);return id},{island,name})}
 async function send(p:Page,id:string,mode:string){await p.evaluate(async({id,mode})=>{const api=window.coop,s=await api.snapshot();await api.send(id,`[[fake:${mode}]]`,s.state.threads.find(t=>t.id===id)!.options)},{id,mode})}
 const child=(p:Page)=>p.locator('[data-testid^="room-sub-"]');

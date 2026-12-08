@@ -1,3 +1,4 @@
+import {codexMcp,tools} from '../collab-mcp';
 ﻿import { version } from '../../../package.json';
 import { tr, fields, msg } from '../../shared/i18n';
 import { Wire } from './wire';
@@ -59,7 +60,7 @@ export class Codex implements ProviderAdapter {
             await w.rpc(id, 'initialize', { clientInfo: { name: 'coopland', title: tr("provider.coopland"), version }, capabilities: { experimentalApi: false, requestAttestation: false } });
             w.write(id, { method: 'initialized' });
 
-            void w.rpc(id, 'model/list').then(v => this.h.models(island.id, (v.data || []).map((m: any) => ({ model: m.model, default: !!m.isDefault, efforts: (m.supportedReasoningEfforts || []).map((x: any) => x.reasoningEffort) })))).catch(() => { });
+            void w.rpc(id, 'model/list').then(v => this.h.models(island.id, (v.data || []).map((m: any) => ({ model: m.model, default: !!m.isDefault, ...(typeof m.defaultReasoningEffort==='string'?{defaultEffort:m.defaultReasoningEffort}:{}), efforts: (m.supportedReasoningEfforts || []).map((x: any) => x.reasoningEffort) })))).catch(() => { });
         })().catch(e => {
             w.close();
             throw e;
@@ -82,6 +83,18 @@ export class Codex implements ProviderAdapter {
         const method=m.method,item=p.item??{},at=m.emittedAtMs??Date.now();let child=this.children.get(p.threadId);
         if(method==='turn/started'&&p.turn?.rootTurnId&&p.turn.rootTurnId!==p.turn.id){const root=[...this.live.values()].find(v=>v.remoteTurn===p.turn.rootTurnId);if(root)child=this.child(p.threadId,root,child?.w.origin??p.threadId,{},at)}
         const key=this.commandKey(p),command=this.commands.get(key),local=child?.r.thread.id??this.byRemote.get(p.threadId)??'',active=this.live.get(local),r=command?.r??child?.r??active;
+        if(method==='mcpServer/elicitation/request'&&m.id!=null){
+            const meta=p._meta, schema=p.requestedSchema, tool=meta?.tool_name, server=p.serverName;
+            const wire=this.wire!,reply=(allow:boolean)=>wire.write(local||wire.first,{id:m.id,result:{action:allow?'accept':'decline',content:allow?{}:null,_meta:null}});
+            const owner=active&&active===r&&!r.cancel&&!r.n.ended&&typeof p.turnId==='string'&&!!p.turnId&&p.turnId===(child?.turn??r.remoteTurn);
+            const empty=p.mode==='form'&&schema?.type==='object'&&(schema.properties===undefined||schema.properties&&typeof schema.properties==='object'&&!Array.isArray(schema.properties)&&!Object.keys(schema.properties).length)&&!schema.required?.length;
+            if(!owner||!empty||meta?.codex_approval_kind!=='mcp_tool_call'||typeof server!=='string'||!server||typeof tool!=='string'||!tool){reply(false);return}
+            if(server==='coopland'){reply(!!r.collab&&tools.some(t=>t.name===tool));return}
+            if(r.thread.workerAccess==='read'){reply(false);return}
+            const params=JSON.stringify(meta.tool_params??{},(k,v)=>/^(authorization|cookie|password|secret|api[_-]?key|(?:access|refresh|id)[_-]?token)$/i.test(k)?'[redacted]':v,2);
+            approval(r,`${r.localTurn}:${m.id}`,msg('collab.mcpRequest',{server,tool}),params,d=>reply(d==='allow'&&this.live.get(local)===r&&!r.cancel&&!r.n.ended),false);
+            return;
+        }
         if(r&&item.type==='collabAgentToolCall')for(const cid of item.receiverThreadIds??[]){
             const c=this.child(cid,r,item.id,item,item.startedAtMs??at,child?.w.id),state=item.agentsStates?.[cid];
             if(state){const status=({completed:'completed',errored:'failed',failed:'failed',shutdown:'stopped',interrupted:'stopped',running:'running'} as const)[state.status as 'running'];if(status){c.w.status=status;if(status!=='running')c.w.endedAt??=at}if(state.message)c.w.summary=state.message}
@@ -121,6 +134,7 @@ export class Codex implements ProviderAdapter {
         }
         if (m.id != null && m.method) {
             if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(m.method)) {
+                if(r.thread.workerAccess==='read'){this.wire!.write(local,{id:m.id,result:{decision:p.availableDecisions&&!p.availableDecisions.includes('decline')?'cancel':'decline'}});return}
                 // JSON-RPC IDs belong to a process, not to a persisted conversation.
                 approval(r, `${r.localTurn}:${m.id}`, child?`${child.w.title} · ${child.n.approvalTarget(p)}`:r.n.approvalTarget(p), p.reason || msg("provider.providerAsksYouToConfirmThisOperation"), d => this.wire!.write(local, { id: m.id, result: { decision: { allow: 'accept', session: 'acceptForSession', deny: Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('decline') ? 'cancel' : 'decline' }[d] } }), !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),(child?.n??r.n).approvalCommand(p),(child?.n??r.n).approvalPreview(p.itemId),{origin:p.itemId,...(child?{workId:child.w.id}:{})});
             }
@@ -150,9 +164,10 @@ export class Codex implements ProviderAdapter {
             await this.open(r.island,r.cwd,id);if(starting)void (this.h.refresh?.(r.island.id)??this.read(r.island,r.cwd)).catch(()=>{});
             if (starting && !r.n.ended) r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
             const w = this.wire!, [sandbox, approvalPolicy] = policies[r.options.permission];
-            const conf = JSON.stringify([sandbox, r.options.model]);
+            if(r.getMcp)r.collab=await r.getMcp();if(r.cancel||r.n.ended){r.n.end('interrupted');if(this.live.get(id)===r)this.live.delete(id);return}
+            const conf = JSON.stringify([sandbox, r.options.model,r.collab?.token]);
             if (this.loaded.get(id) !== conf) {
-                const res = await w.rpc(id, r.thread.remote ? 'thread/resume' : 'thread/start', { ...(r.thread.remote ? { threadId: r.thread.remote } : { ephemeral: false }), cwd: r.cwd, sandbox, approvalPolicy, ...(r.options.model ? { model: r.options.model } : {}) });
+                const res = await w.rpc(id, r.thread.remote ? 'thread/resume' : 'thread/start', { ...(r.thread.remote ? { threadId: r.thread.remote } : { ephemeral: false }), ...codexMcp(r.collab),cwd: r.cwd, sandbox, approvalPolicy, ...(r.options.model ? { model: r.options.model } : {}) });
                 r.thread.remote = res.thread.id;
                 this.byRemote.set(res.thread.id, id);
                 this.loaded.set(id, conf);this.models.set(id,res.model??'');

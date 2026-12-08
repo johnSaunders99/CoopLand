@@ -3,7 +3,7 @@ import {removalPending} from '../shared/types';
 import {readAgy} from './providers/agy-usage';
 import {isEndpoint} from '../shared/agents';
 import {legacyQuotaWindow} from '../shared/i18n/legacy';
-import {pauseMessage} from '../shared/quota';
+import {pauseMessage,groupedUsage} from '../shared/quota';
 import { tr, errorValue, resumeMessage, fields, msg as makeMsg, concat, type Msg } from '../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,7 +27,9 @@ export class Limits {
     private startup?:NodeJS.Timeout;
     close() { clearTimeout(this.startup);this.abort.abort(); }
     afterTurn(id:string){if(Date.now()-(this.readAt.get(id)??0)>=600000)void this.refresh(id).catch(()=>{})}
-    held(id: string) { if(this.values[id]?.provider==='acp')return false;return this.holds.has(id) || blocked(this.values[id]); }
+    held(id: string,model?:string) { if(this.values[id]?.provider==='acp'){
+        const i=this.s.db.settings.islands.find(i=>i.id===id);return !!i&&isAgy(i)&&!!groupedUsage(this.values[id],model||i.model||this.s.models[id]?.find(m=>m.default)?.model||'')?.blocked;
+    }return this.holds.has(id) || blocked(this.values[id]); }
     constructor(private s: Service) {
         if(s.db.settings.islands.some(i=>isAgy(i)))this.startup=setTimeout(()=>{for(const i of s.db.settings.islands)if(isAgy(i))void this.refresh(i.id).catch(()=>{})},30000);
         const f = this.file();

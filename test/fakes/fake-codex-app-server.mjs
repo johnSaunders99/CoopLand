@@ -1,3 +1,4 @@
+import {marker,toolReply} from './collab.mjs';
 import {codexQuota,exhaust} from './quota.mjs';
 import { uid, send, scenario, rows, listen, Tape, remember, recall } from './tape.mjs';
 const base = rows('codex-appserver-plain'), frames = new Map(), approvals = new Map(), sums = new Map();
@@ -12,6 +13,7 @@ const traceResult = (method) => {
 function end(f, status, error = null) {
     clearTimeout(f.burn);f.tape?.stop();
     frames.delete(f.threadId);
+    for(const [id,gate] of eliciting)if(gate.f===f)eliciting.delete(id);
     for (const [id, a] of approvals)
         if (a === f)
             approvals.delete(id);
@@ -31,7 +33,26 @@ function workTurn(f,mode){const delay=Math.max(120,Number(process.env.COOPLAND_M
         child.burn=setTimeout(()=>{event('item/completed',{threadId:child.threadId,turnId:child.turnId,item:{type:'agentMessage',id:uid(),text:'beta'}});sums.set(child.threadId,{inputTokens:11,outputTokens:2,totalTokens:13});reportTotal(child);end(child,'completed')},delay);f.burn=setTimeout(()=>{sums.set(f.threadId,{inputTokens:20,outputTokens:5,totalTokens:25});reply('parent only')},delay*2);return}
     const command={id,type:'commandExecution',command:'fixture command',processId:'123',source:'unifiedExecStartup'};event('item/started',{item:{...command,status:'inProgress'}});const output=mode==='longfg'?'BEGIN\n'+'fixture line\n'.repeat(260)+'END':'done';if(mode==='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:output});if(mode==='bgleave')reply('launched');setTimeout(()=>{if(mode!=='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:'done'});event('item/completed',{item:{...command,aggregatedOutput:output,exitCode:0,status:'completed'}});if(mode!=='bgleave')reply('complete')},delay*3);
 }
+const endpoints=new Map();
+const sample=rows('codex-mcp-elicitation').find(row=>row.msg.method==='mcpServer/elicitation/request').msg;
+const eliciting=new Map();let elicitationId=sample.id;
+function askMcp(f,tool,params,server,properties,after,mode='form'){
+    const id=elicitationId++,base=sample.params;
+    const _meta={...base._meta,tool_name:tool,tool_description:'Fixture tool',tool_params:params,
+        tool_params_display:Object.entries(params).map(([name,value])=>({name,value,display_name:name}))};
+    eliciting.set(id,{f,after});
+    send({method:sample.method,id,params:{...base,threadId:f.threadId,turnId:f.turnId,serverName:server,mode,_meta,
+        message:`Allow the ${server} MCP server to run tool "${tool}"?`,requestedSchema:{...base.requestedSchema,properties}}});
+}
 function play(f) {
+    if(f.opt.mode.startsWith('elicit-')){
+        const k=f.opt.mode.slice(7);
+        send({method:'turn/started',params:{threadId:f.threadId,turn:{id:f.turnId,status:'inProgress'}}});
+        askMcp(f,k==='builtin'?'coopland_list_islands':'inspect',{topic:'fixture'},k==='builtin'?'coopland':'fixture_server',k==='fields'?{query:{type:'string'}}:{},res=>{
+            send({method:'item/completed',params:{threadId:f.threadId,turnId:f.turnId,item:{type:'agentMessage',id:uid(),text:JSON.stringify(res)}}});end(f,'completed')
+        },k==='url'?'url':'form');return
+    }
+    if(f.prompt.startsWith(marker)||f.prompt.startsWith('[[coop-review]]')){const emit=(method,params)=>send({method,params:{threadId:f.threadId,turnId:f.turnId,...params}});emit('turn/started',{turn:{id:f.turnId,status:'inProgress'}});const finish=text=>{if(frames.get(f.threadId)!==f)return;emit('item/completed',{item:{type:'agentMessage',id:uid(),text}});reportTotal(f);end(f,'completed')};if(f.prompt.startsWith(marker)){const {name,args}=JSON.parse(f.prompt.slice(marker.length));askMcp(f,'coopland_'+name,args??{},'coopland',{},res=>{if(res.action==='accept')void toolReply(endpoints.get(f.threadId),f.prompt).then(finish);else finish('user rejected MCP tool call')})}else f.burn=setTimeout(()=>finish('Review complete. {"criteria_met":true,"reasons":[]}'),Number(process.env.COOPLAND_COLLAB_DELAY)||(f.opt.mode==='collab-demo'?6500:1600));return}
     const scenario=f.opt.mode;if(['subagent','bg','bgleave','steer','longfg'].includes(scenario))return workTurn(f,scenario);
     const mode = ['preview','preview-external'].includes(scenario)?'edit':scenario === 'approval' ? 'approval' : scenario === 'interrupt' ? 'interrupt' : 'plain';
     const source = rows('codex-appserver-' + mode);
@@ -104,6 +125,7 @@ function play(f) {
 listen(m => {
     const ok = result => send({ id: m.id, result }), bad = () => send({ id: m.id, error: { code: -32601, message: 'Unknown request' } }), p = m.params || {};
     if (!m.method) {
+        const gate=eliciting.get(m.id);if(gate){eliciting.delete(m.id);if(frames.get(gate.f.threadId)===gate.f)gate.after(m.result??m.error);return}
         const f = approvals.get(m.id);
         if (!f)
             return bad();
@@ -126,7 +148,7 @@ listen(m => {
             break;
         case 'initialized': break;
         case 'model/list':
-            ok({ data: [{ model: 'fixture', isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' },{reasoningEffort:'max'}] }] });
+            ok({ data: [{ model: 'fixture', isDefault: true, defaultReasoningEffort:'high', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' },{reasoningEffort:'max'}] }] });
             break;
         case 'thread/start':
         case 'thread/resume': {
@@ -139,12 +161,12 @@ listen(m => {
             }
             else
                 remember('codex', id, {});
-            dirs.set(id,p.cwd);
+            endpoints.set(id,p.config?.['mcp_servers.coopland']);dirs.set(id,p.cwd);
             ok({ ...r, thread: { ...r.thread, id }, instructionSources: [p.cwd + '\\AGENTS.md'] });
             break;
         }
         case 'turn/start': {
-            const f = { threadId: p.threadId, turnId: uid(),opt:options(p.input?.[0]?.text||'',scenario) };
+            const f = { threadId: p.threadId, turnId: uid(),prompt:p.input?.[0]?.text??'',opt:options(p.input?.[0]?.text||'',scenario) };
             frames.set(f.threadId, f);
             ok({ turn: { id: f.turnId, status: 'inProgress' } });
             play(f);

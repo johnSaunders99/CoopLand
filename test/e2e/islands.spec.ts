@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import {expect,type Page} from '@playwright/test';
-import {test,base,screens,type Desktop} from './desktop';
+import {test,enterIsland,base,screens,type Desktop} from './desktop';
 import {pose} from '../../src/renderer/islands/model';
 import {states,sampleState} from '../fixtures/island-states';
 import {languages,t} from '../../src/shared/i18n';
@@ -50,7 +50,7 @@ test('three default outfits, navigation and normalized state replay',async({desk
         await expect(p.getByTestId('archipelago')).toHaveAttribute('data-loop','on');
         await island.focus();await expect(p.locator('.arch-spot:focus-within .arch-bubble')).toHaveAttribute('title',pose(sample,th,Date.now(),0,name==='missing').label);await shot(p,'state-'+name);
     }
-    await island.press('Enter');await p.getByTestId('room-open').click();await expect(p.locator('.arch-page')).toHaveCount(0);await expect(p.locator('.thread.selected')).toBeVisible();
+    await enterIsland(p,island);await p.getByTestId('room-open').click();await expect(p.locator('.arch-page')).toHaveCount(0);await expect(p.locator('.thread.selected')).toBeVisible();
     await p.getByTestId('open-islands').click();await p.getByTestId('island-dock').click();
     await expect(p.getByTestId('room')).toHaveAttribute('data-room','shared');await p.locator('.room-header button').first().click();await expect(p.locator('.inboxpage')).toBeVisible();
 });

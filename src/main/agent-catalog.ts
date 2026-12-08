@@ -26,6 +26,7 @@ export async function probeAgent(a:Agent,exe:string|null,run:(exe:string,args:st
     }
 }
 async function scan(a:Agent,demo:boolean):Promise<AgentStatus>{
+    if(demo&&a.id==='dsh'&&process.env.COOPLAND_SCENARIO==='dsh-delayed')await new Promise(r=>setTimeout(r,1000));
     try{
         const exe=demo?(a.bin==='qwen'||a.id==='dsh'&&!process.env.COOPLAND_SCENARIO?.startsWith('dsh')?null:process.execPath):locate({provider:a.kind==='claude-endpoint'?'claude':a.kind,preset:a.id,exe:'',args:a.args});
         const fixture=path.join(__dirname,'../../test/fakes/catalog-version.cjs');

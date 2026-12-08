@@ -1,3 +1,4 @@
+import {Collaboration} from './collaboration';
 import {isAgy} from '../shared/agents';
 import {workCounts,type WorkItem} from '../shared/work';
 import {isEndpoint} from '../shared/agents';
@@ -33,6 +34,7 @@ function turnOptions(i:Island,o:Options):Options {
     return {...o,budget:o.budget===undefined ? i.turnBudget?.[o.effort]??null : o.budget};
 }
 export class Service {
+    collab=new Collaboration(this);private retiring=new Map<string,Set<Promise<void>>>();
     deliveries=new Deliveries(this); revealed:string[]=[];
     limits:Limits; monitor:Monitor;tasks:TaskEngine;
     checkpoints=new Checkpoints(this);readonly preparing=new Map<string,AbortController>();
@@ -52,7 +54,7 @@ export class Service {
     }
     private afterAuto=new Map<string,()=>void>();
     work(key?:string){return key?(this.db.work[key]??[]):Object.values(this.db.work).flat()}
-    private busyWork(key:string){return workCounts(this.work(key)).n>0}
+    private busyWork(key:string){return workCounts(this.work(key).filter(w=>!w.worker)).n>0}
     private workIssue(t:Thread,w:Pick<WorkItem,'id'|'turnId'|'title'>,declined=false){this.monitor.add({kind:'failed',thread:t.id,turn:w.turnId,key:`work:${t.id}:${w.turnId}:${w.id}:${declined?'approval':'end'}`,...this.monitor.titleFields(t),...fields('detail',msg(declined?'work.declined':'work.problem',{title:w.title}))});this.pushIndex()}
     async interactive(key:string,prompt:string,o:Options){const provider=this.pool.get(key);if(provider instanceof Claude&&provider.followup)await provider.followup;if(this.active.get(key)?.backgroundAuto){check(!this.afterAuto.has(key)&&!this.reservedClaude.has(key),tr('work.queued'));await new Promise<void>(resolve=>this.afterAuto.set(key,resolve))}this.send(key,prompt,o)}
     async steer(key:string,turn:string,value:string){
@@ -67,6 +69,7 @@ export class Service {
     }
     async workAction(key:string,id:string,action:'stop'|'output'){
         const t=this.thread(key),w=this.work(key).find(w=>w.id===id),adapter=this.pool.get(this.key(t)),p=this.island(t.island).provider;
+        if(w?.worker){const child=this.thread(w.worker);check(action==='stop'&&child.delegatedFrom?.thread===key);await this.stop(child.id);return ''}
         check(w&&adapter?.workAction&&(action==='stop'?w.status==='running'&&(p==='claude'||p==='codex'&&w.type==='subagent'):action==='output'&&w.type==='command'&&p==='claude'),tr('work.refused'));
         try{return await adapter.workAction(key,id,action)}catch(e){
             const current=this.work(key).find(v=>v.id===id);if(current)this.record(key,current.turnId,'work.updated',{...current,controlError:String(e)});throw e;
@@ -82,7 +85,7 @@ export class Service {
         if(a instanceof Claude&&(!a.wire||a.wire.dead)){a.close();this.forgetClaude(t,a);return}
         this.idleClaude.delete(t.id);this.idleClaude.set(t.id,t.island);
         const idle=[...this.idleClaude].filter(([id,island])=>island===t.island&&!this.active.has(id)&&!this.busyWork(id)&&this.pool.has(id));
-        for(const [id] of idle.slice(0,-2)){const old=this.pool.get(id)!;this.idleClaude.delete(id);this.pool.delete(id);old.close()}
+        for(const [id] of idle.slice(0,-2)){const old=this.pool.get(id)!;this.idleClaude.delete(id);this.pool.delete(id);if(old instanceof Claude&&old.wire){const exit=old.wire.exited(),all=this.retiring.get(t.island)??new Set();this.retiring.set(t.island,all);all.add(exit);void exit.then(()=>all.delete(exit))}old.close()}
     }
     hooks: Hooks;
     closing = false;
@@ -114,6 +117,7 @@ export class Service {
                 this.changed();
             } };
         for(const t of db.state.threads)for(const w of this.work(t.id))if(w.status==='lost'||w.status==='failed')this.workIssue(t,w);
+        this.collab.recover();
         const warning=db.ledgerRecovery;
         if(warning)this.monitor.add({kind:'ledgerRecovery',key:'ledger:'+warning.file,...fields('title',msg('polish.ledgerDamaged')),...fields('detail',msg(warning.blocked?'polish.ledgerLocked':'polish.ledgerBackup',{file:warning.file}))});
         for(const key of pendingRemovals(db.state)){
@@ -159,11 +163,16 @@ export class Service {
         this.changed();
         return key;
     }
-    create(project: string, island: string, options?: Options) {
+    create(project: string, island: string, options?: Options) { return this.createThread(project,island,options) }
+    createWorker(parent:Thread,island:string,options:Options,title:string,turn:string){
+        return this.createThread(parent.project,island,options,{title,delegatedFrom:{thread:parent.id,turn,depth:(parent.delegatedFrom?.depth??0)+1},workerAccess:options.permission==='read'?'read':'ask'});
+    }
+    private createThread(project:string,island:string,options?:Options,worker?:Pick<Thread,'title'|'delegatedFrom'|'workerAccess'>) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
         if (options !== undefined) validOptions(options, i.provider,i.preset);
         const t: Thread = { id: uuid(), project, island, title: '', options: options ? turnOptions(i,options) : { model: i.model, effort: i.effort, permission: 'ask' } };
+        if(worker)Object.assign(t,worker);
         this.db.state.threads.push(t);this.db.work[t.id]=[];
         this.db.save();
         this.changed();
@@ -180,7 +189,7 @@ export class Service {
         check(id(key),'INVALID_THREAD_ID');const t=this.db.state.threads.find(x=>x.id===key);check(t,'THREAD_NOT_FOUND');
         check(retry||!removalPending(this.db.state,key),'THREAD_REMOVAL_PENDING');
         check(!t.task,'TASK_THREAD: '+tr('polish.task'));
-        check(!this.busyWork(key)&&!this.active.has(key)&&!this.preparing.has(key)&&!this.checkpoints.pending().includes(t.project)&&!this.checkpoints.exclusive.has(t.project),'THREAD_BUSY: '+tr('polish.busy'));
+        check(!workCounts(this.work(key)).n&&!this.active.has(key)&&!this.preparing.has(key)&&!this.checkpoints.pending().includes(t.project)&&!this.checkpoints.exclusive.has(t.project),'THREAD_BUSY: '+tr('polish.busy'));
         check(!this.deliveries.rows.some(r=>(r.thread===key||r.source===key)&&!['accepted','dismissed','resent'].includes(r.state)),'DELIVERY_PENDING: '+tr('polish.pending'));
         return t;
     }
@@ -202,7 +211,7 @@ export class Service {
     private finishRemoval(key:string){
         const t=this.mutableThread(key,true),relates=(r:Receipt)=>r.thread===key||r.source===key;
         const turns=(this.db.logs[key]??[]).map(e=>e.turnId);
-        this.db.purgeThread(t);
+        this.collab.forget(key);this.db.purgeThread(t);
         this.idleClaude.delete(key);
         const shared=this.pool.get(t.island);if(shared instanceof Codex||shared instanceof Acp)shared.forget(key);
         if(this.key(t)===key){this.pool.get(key)?.close();this.pool.delete(key)}
@@ -217,7 +226,7 @@ export class Service {
         this.db.save();this.changed();
     }
     key(t: Thread) { return this.island(t.island).provider !== 'claude' ? t.island : t.id; }
-    send(key: string, prompt: string, o: Options,auto?:'resume'|'relay'|'background',receipt?:Receipt,previous?:Run) {
+    send(key: string, prompt: string, o: Options,auto?:'resume'|'relay'|'background'|'worker',receipt?:Receipt,previous?:Run) {
         const t = this.thread(key);
         check(!this.checkpoints.exclusive.has(t.project),tr("thread.aRestoreOrCleanupIsInProgress"));
         check(!this.active.has(key), tr("thread.turnHasNotEnded"));
@@ -225,6 +234,8 @@ export class Service {
             const task=this.tasks.task(t.task),r=this.tasks.assignment(task,t.assignment).attempts.at(-1);
             if(r?.thread===key&&r.status!=='running')check(task.assignments.filter(a=>a.attempts.at(-1)?.status==='running').length<task.maxParallel,tr("relay.parallelTurnLimitReached"));
         }
+        const reports:string[]=[];if(auto!=='background'&&!receipt){for(const report of t.workerReports??[]){const note=typeof report==='string'?report:report.text;const combined=prompt?prompt+'\n\n'+note:note;if(combined.length>200000)break;reports.push(note);prompt=combined}}
+        if(t.workerAccess)check(o.permission!=='full'&&(t.workerAccess!=='read'||o.permission==='read')&&(!o.mode||o.mode==='default'||o.mode==='plan'));
         check(auto==='background'||text(prompt, 200000) && prompt.trim(), tr("thread.messageIsEmptyOrTooLong"));
         const i = this.island(t.island);
         validOptions(o,i.provider,i.preset);
@@ -233,6 +244,7 @@ export class Service {
         const model = this.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);
         if (auto!=='background'&&model?.efforts.length && o.effort)
             check(model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));
+        if(reports?.length)t.workerReports?.splice(0,reports.length);
         const turn = receipt?.turn??uuid(), act = new Activity();
         let last = '';
         const cwd = this.db.state.projects.find(p => p.id === t.project)!.path;
@@ -268,6 +280,7 @@ export class Service {
             }
             const updated=this.monitor.event(t,turn,kind,data);
             this.tasks.event(t,turn,kind,data);
+            if(kind==='turn.ended')this.collab.ended(t,r.afterPoint);else if(kind==='usage'||kind==='approval.requested'||kind==='approval.resolved'||kind==='activity')this.collab.activity(t);
             if(updated||kind==='turn.started'||kind==='turn.ended')this.pushIndex();
         }, i.id, t.baseline, 0, cwd);
         const r: Run = { backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted')},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
@@ -302,6 +315,8 @@ export class Service {
                 n.emit('activity',fields('label',msg('provider.waitingForResponse')));
             }else{if(reserve)await admit();this.record(key,turn,'checkpoint',{phase:'before',ms:0,...skip})}
             if (!n.ended && !this.closing) {
+                const exits=i.provider==='claude'?this.retiring.get(i.id):undefined;if(exits?.size){n.emit('activity',fields('label',msg('provider.connecting')));await Promise.all(exits)}
+                r.getMcp=()=>this.closing||n.ended||r.cancel?undefined:this.collab.endpoint(t.id);if(this.closing||n.ended||r.cancel)return;r.dispatching=true;
                 const key=this.key(t);let adapter=this.pool.get(key);
                 if (!adapter || (adapter instanceof Acp && !adapter.alive())) {
                     adapter=i.provider==='codex'?new Codex(this.hooks):i.provider==='acp'?this.acpAdapter(i.id):new Claude(this.hooks,()=>this.forgetClaude(t,adapter!));
@@ -324,8 +339,9 @@ export class Service {
     async stop(key: string) {
         const t = this.thread(key), r = this.active.get(key);
         check(r, tr("thread.noActiveTurn"));
-        if(r.fixtureHold){r.n.end('interrupted');return}
+        this.collab.expire(key);if(r.fixtureHold){r.n.end('interrupted');return}
         const preparing=this.preparing.get(key);if(preparing&&!r.backgroundAuto){preparing.abort();return}
+        if(!r.dispatching&&!r.backgroundAuto){r.cancel=true;r.n.end('interrupted');return}
         await this.pool.get(this.key(t))!.stop(r);
     }
     retainsRequest(key:string,turn:string,id?:string){const p=this.pool.get(key);return !!id&&p instanceof Claude&&p.retainsRequest(turn,id)}
@@ -355,7 +371,7 @@ export class Service {
         input.answer(answers);
     }
     affectedWork(s:Settings){return this.db.settings.islands.flatMap(prev=>{const next=s.islands.find(i=>i.id===prev.id);return this.configChanged(prev,next)?this.db.state.threads.filter(t=>t.island===prev.id).flatMap(t=>this.work(t.id).filter(w=>w.status==='running').map(w=>`${t.id}:${w.turnId}:${w.id}`)):[]})}
-    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined,room:undefined});return config(prev)!==config(next)}
+    private configChanged(prev:Island,next?:Island){const config=(i:Island|undefined)=>JSON.stringify(i&&{...i,purpose:undefined,quietMinutes:undefined,turnBudget:undefined,character:undefined,theme:undefined,room:undefined});return config(prev)!==config(next)}
     settings(s: Settings,confirmed:string[] = []) {
         s=prepareSettings(this.db.root,s);
         check(this.affectedWork(s).every(id=>confirmed.includes(id)),tr('work.wait'));
@@ -374,7 +390,7 @@ export class Service {
                 delete this.models[prev.id];
             }
         }
-        const previous=this.db.settings;this.db.configure(s);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.preset!==prev.preset||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
+        const previous=this.db.settings;this.db.configure(s);if(s.collab?.enabled===false&&previous.collab?.enabled!==false)for(const t of this.db.state.threads)this.collab.forget(t.id);this.rememberIslands();for(const prev of previous.islands){const next=s.islands.find(i=>i.id===prev.id);if(!next||next.provider!==prev.provider||next.preset!==prev.preset||next.home!==prev.home||next.exe!==prev.exe||JSON.stringify(next.args)!==JSON.stringify(prev.args)){if(prev.provider==='acp'){delete this.acp[prev.id];fs.rmSync(this.acpFile(prev.id),{force:true})}for(const t of this.db.state.threads.filter(t=>t.island===prev.id&&this.limits.waiting(t))){t.autoResume=false;t.resumeHold={turn:this.limits.last(t)!.turnId!,reason:'blocked'};this.db.save();const item=this.monitor.box.items.find(i=>i.thread===t.id&&i.turn===t.resumeHold?.turn&&i.kind==='limit');if(item)this.monitor.box.revise(item,msg("thread.islandEnvironmentChangedCheckItAndResume"))}this.limits.forget(prev.id)}}
         this.changed();
     }
     sendContinuation(t:Thread,prompt:string,o:Options,auto?:'resume'){
@@ -399,7 +415,7 @@ export class Service {
     close() {
         // Persist coalesced terminal output before rejecting new provider events.
         for(const p of this.pool.values())if(p instanceof Codex)p.flushOutputs();
-        this.closing = true;for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
+        this.closing = true;this.collab.close();for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
         for (const p of this.pool.values())
             p.close();
     }

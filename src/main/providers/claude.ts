@@ -1,3 +1,4 @@
+import {claudeMcp} from '../collab-mcp';
 import {runningWork,visibleWork,type WorkItem} from '../../shared/work';
 import {plus,zero,type Counts} from '../../shared/types';
 import {priceFor} from '../../shared/history';
@@ -133,16 +134,16 @@ export class Claude implements ProviderAdapter {
     async send(r: Run) {
         clearTimeout(this.timer);
         const id = r.thread.id;
-        const config = JSON.stringify([{...r.options,budget:undefined}, r.island.exe, r.island.home]);
+        const endpoint=r.getMcp?.();if(endpoint){r.collab=await endpoint;if(r.cancel||r.n.ended){r.n.end('interrupted');return}}
+        const config = JSON.stringify([{...r.options,budget:undefined}, r.island.exe, r.island.home,...(r.collab?[r.collab.token]:[])]);
         if(this.busy&&this.config!==config)throw Error(tr('work.wait'));
-        if (this.config !== config)
-            this.close();
+        if (this.config !== config){const exit=this.wire?.exited();this.close();if(exit){r.n.emit('activity',fields('label',msg('provider.connecting')));await exit;if(r.cancel||r.n.ended){r.n.end('interrupted');return}}}
         this.previous=this.run = r;
         const opts = r.options;
         this.config = config;
         r.n.emit('instructions', { sources: instructions(r) });
         if (!this.wire || this.wire.dead) {
-            const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', 'host', '--permission-prompt-tool', 'stdio', '--permission-mode', ({ read: 'plan', ask: 'manual', full: 'bypassPermissions' })[opts.permission], ...(opts.model ? ['--model', opts.model] : []), ...(opts.effort ? ['--effort', opts.effort] : []), ...(r.thread.remote ? ['--resume', r.thread.remote] : [])];
+            const args = ['-p', ...claudeMcp(r.collab),'--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-prompts', 'host', '--permission-prompt-tool', 'stdio', '--permission-mode', ({ read: 'plan', ask: 'manual', full: 'bypassPermissions' })[opts.permission], ...(r.thread.workerAccess==='read'?['--disallowedTools','Edit','Write','NotebookEdit','Bash','PowerShell','Agent','Task']:[]), ...(opts.model ? ['--model', opts.model] : []), ...(opts.effort ? ['--effort', opts.effort] : []), ...(r.thread.remote ? ['--resume', r.thread.remote] : [])];
             const w: Wire = new Wire(r.island, args, r.cwd, id, (owner,dir,m)=>{if(dir==='in'&&this.wire===w&&this.awaitingAck===this.run&&this.awaitingAck){this.awaitingAck.accepted?.();this.awaitingAck=undefined}this.h.raw(owner,dir,m?.type==='rate_limit_event'?{type:m.type,rate_limit_info:safeClaudeRate(m.rate_limit_info)}:m)}, () => id, m => { if (this.wire === w)
                 this.message(m); }, s => {
                 if (this.wire === w) {
@@ -185,6 +186,9 @@ export class Claude implements ProviderAdapter {
         const r=job?.r??this.run!,wire=this.wire!,context={...(job?{workId:job.w.id,workTitle:job.w.title}:{}),...(q.tool_use_id?{origin:q.tool_use_id}:{})};
         const reply=(frame:any)=>{wire.write(r.thread.id,frame);this.controls.delete(key)};
         if (q.subtype === 'can_use_tool') {
+            // These calls already enforce caller ownership and delegation consent at the host.
+            if(r.collab&&/^mcp__coopland__coopland_(list_islands|start_worker|send_worker|worker_status|wait_worker|worker_result|stop_worker|list_workers)$/.test(q.tool_name)){reply({type:'control_response',response:{subtype:'success',request_id:key,response:{behavior:'allow',updatedInput:q.input}}});return}
+            if(r.thread?.workerAccess==='read'&&!['Read','Grep','Glob','LS','AskUserQuestion'].includes(q.tool_name)){reply({type:'control_response',response:{subtype:'success',request_id:key,response:{behavior:'deny',message:tr('chat.readOnly')}}});return}
             if(q.tool_name==='AskUserQuestion'){
                 const questions=q.input?.questions;
                 if(!Array.isArray(questions)||!questions.length||questions.some(v=>!v||typeof v.question!=='string'||!Array.isArray(v.options)||v.options.some((o:any)=>typeof o?.label!=='string'))||new Set(questions.map(v=>v.question)).size!==questions.length){

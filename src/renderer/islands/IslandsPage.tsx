@@ -61,7 +61,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     useLayoutEffect(()=>{const ids=new Set(snapshot.settings.islands.map(i=>i.id)),at=Date.now();for(const [id,born] of births.current)if(!ids.has(id)||at-born>=600)births.current.delete(id);
         if(snapshot.settings.mode==='island')for(const id of ids)if(!previousIds.current.has(id))births.current.set(id,at);
         previousIds.current=ids},[snapshot.settings.islands,snapshot.settings.mode]);
-    const drawing=useRef({map,flights});drawing.current={map,flights};
+    const drawing=useRef({map,flights});const bridges:Flight[]=snapshot.state.threads.flatMap(t=>(snapshot.work?.[t.id]??[]).filter(w=>w.worker&&w.island&&w.island!==t.island&&w.status==='running').map(w=>({kind:'relay',from:t.island,to:w.island!,at:w.startedAt,ongoing:true})));drawing.current={map,flights:[...bridges,...flights]};
     useLayoutEffect(()=>{
         if(!ready||!env.front)return;const el=canvas.current!,ctx=el.getContext('2d',{alpha:false}),pan=scroll.current!;
         if(!ctx)return;
@@ -78,11 +78,30 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         if(moving)request=requestAnimationFrame(frame);else{still();pan.addEventListener('scroll',still)}
         return()=>{cancelAnimationFrame(request);pan.removeEventListener('scroll',still)};
     },[ready,atlas,moving?null:map,size,scale,env.dpr,env.front,moving,moving?null:flights,sample]);
+    // A tall translated bubble, or a scrolled map, can put the normal anchor behind the header.
+    useLayoutEffect(()=>{
+        const pan=scroll.current;if(!pan||!ready)return;
+        const bubbles=Array.from(pan.querySelectorAll<HTMLElement>('.arch-bubble'));
+        const place=()=>{
+            const view=pan.getBoundingClientRect();
+            for(const b of bubbles){
+                const spot=b.parentElement!.getBoundingClientRect(),height=b.offsetHeight;
+                if(!height||spot.bottom<=view.top||spot.top>=view.bottom){b.style.removeProperty('top');continue}
+                const normal=spot.height-parseFloat(getComputedStyle(b).bottom)-height;
+                const below=Number(b.dataset.below);
+                const top=spot.top+normal<view.top+4?below:normal;
+                b.style.top=Math.max(view.top+4-spot.top,Math.min(top,view.top+pan.clientHeight-4-height-spot.top))+'px';
+            }
+        };
+        const observer=new ResizeObserver(place);bubbles.forEach(b=>observer.observe(b));place();
+        pan.addEventListener('scroll',place,{passive:true});
+        return ()=>{observer.disconnect();pan.removeEventListener('scroll',place)};
+    },[map,ready]);
     const pending=snapshot.inbox.filter(i=>i.state==='open'&&i.kind!=='delivery').length;
     const open=(id?:string)=>{if(id)go({type:'thread',id})};
     return <section className="arch-page">
         <div className="arch-title"><span aria-hidden="true">◇</span><h1>{t(lang,'arch.title')}</h1></div>
-        <div className="arch-window" data-testid="archipelago" data-loop={ready&&moving?'on':'off'} data-reports={sent}>
+        <div className="arch-window" data-testid="archipelago" data-ready={ready} data-loop={ready&&moving?'on':'off'} data-reports={sent} data-worker-routes={bridges.length}>
         {!ready&&<p className="arch-loading" role="status">{t(lang,failed?'arch.assetError':'checkpoint.loading')}</p>}
         <canvas ref={canvas} aria-hidden="true" style={{width:size.width,height:size.height}}/>
         <div className="arch-scroll" ref={scroll}><div className="arch-map" style={{width:map.width*scale,height:map.height*scale,visibility:ready?'visible':'hidden'}}>
@@ -101,7 +120,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
                         style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
                     <span className="arch-tag">{name}</span>
                     {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
-                    <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} style={{bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
+                    <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} data-below={(spot.terrain.stand[1]+3)*scale} style={{height:'max-content',bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
                         <span>{a?.pose.hint?label:shorten(label)}</span>{a?.pose.hint==='dsh.auth'&&<DshWeb/>}{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
                     </div>
                     {cards.length>0&&<div className="arch-cards">{cards.map(c=><button key={c.key} onClick={()=>{

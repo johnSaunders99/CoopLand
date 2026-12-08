@@ -11,6 +11,7 @@ export interface Options {
     permission: Permission;
 }
 export interface Island {
+    purpose?:string;
     preset?: string;
     character?: string; theme?: string; room?: string;
     id: string;
@@ -26,6 +27,7 @@ export interface Island {
     idleMinutes: number;
 }
 export interface Settings {
+    collab?:import('./collab').CollabSettings;
     onboarded:boolean; mode:'island'|'agent';
     float:{enabled:boolean;when:'hidden'|'always';x?:number;y?:number};
     islandView: {scale: 1|2|3};
@@ -44,6 +46,7 @@ export interface Project {
 }
 export const firstThreadTitle=(prompt:string)=>Array.from(prompt.trim()).slice(0,40).join('');
 export interface Thread {
+    delegatedFrom?:{thread:string;turn:string;depth:number};workerEndedTurn?:string;workerAccess?:'ask'|'read';workerReadTurn?:string;workerReports?:(string|{worker:string;turn:string;text:string})[];workerQueue?:string[];
     archivedAt?:number;
     id: string;
     project: string;
@@ -102,7 +105,7 @@ export interface Snapshot {
         group?:string;groupName?:string;
         model: string;
         name?: string;
-        efforts: string[];
+        defaultEffort?:string;efforts: string[];
         default: boolean;
     }[]>;
 }

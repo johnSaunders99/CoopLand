@@ -1,3 +1,4 @@
+import {marker,toolReply} from './collab.mjs';
 import {claudeQuota,claudeEvent,exhaust} from './quota.mjs';
 import {join} from 'node:path';
 import fs from 'node:fs';
@@ -39,6 +40,7 @@ function fakeWork(mode){const agent=['bgagent','bgapprove','bgquestion'].include
     }else timer=setTimeout(()=>finish('completed'),waitMs()*3);
 }
 function play(prompt) {
+    if(prompt.startsWith(marker)){const i=process.argv.indexOf('--mcp-config'),cfg=i<0?null:JSON.parse(process.argv[i+1]).mcpServers.coopland;send({type:'system',subtype:'init',session_id:session});void toolReply(cfg,prompt).then(text=>{send({type:'assistant',session_id:session,message:{id:uid(),content:[{type:'text',text}]}});terminal('completed')});return}
     if(interject)return interject(prompt);
     const opt=options(prompt,fallback);scenario=opt.mode;if(['bg','bgagent','steer','bgapprove','bgquestion'].includes(scenario))return fakeWork(scenario);
     if(scenario==='endpoint-auth'){send({type:'result',subtype:'error_during_execution',is_error:true,errors:['401 Authentication required'],usage:{input_tokens:1,output_tokens:0},total_cost_usd:1});return}

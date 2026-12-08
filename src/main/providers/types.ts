@@ -2,6 +2,7 @@ import { tr, fields, type Msg } from '../../shared/i18n';
 import { type Decision, type Island, type Options, type Thread, type Snapshot } from '../../shared/types';
 import { Normalizer } from './normalize';
 export interface Run {
+    getMcp?:()=>Promise<import('../collab-mcp').Endpoint>|undefined;collab?:import('../collab-mcp').Endpoint;dispatching?:boolean;
     afterPoint?:Promise<{data:Record<string,any>;at:number}>;
     backgroundAuto?:boolean;fixtureHold?:boolean;handoff?:()=>void;accepted?:()=>void;
     thread: Thread;

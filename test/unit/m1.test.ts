@@ -14,6 +14,15 @@ const fixture = (name: string) => fs.readFileSync(path.join(dir, name), 'utf8').
 for (const file of fs.readdirSync(dir)) {
     test('逐行重播 ' + file, () => {
         const codex = file.startsWith('codex'), items = fixture(file);
+        if(file==='codex-mcp-elicitation.jsonl'){
+            // A single tool exchange, not a complete turn. The fake tests replay the corrected response.
+            const [start,request,response,end]=items.map(row=>row.msg);
+            expect(start.params.item.type).toBe('mcpToolCall');
+            expect(request).toMatchObject({id:0,method:'mcpServer/elicitation/request',params:{turnId:start.params.turnId,
+                serverName:'coopland',_meta:{codex_approval_kind:'mcp_tool_call',tool_name:start.params.item.tool}}});
+            expect(response).toMatchObject({id:request.id,error:{code:-32601}});
+            expect(end.params.item).toMatchObject({id:start.params.item.id,status:'failed'});return;
+        }
         if(/^(agy|dsh)-acp-/.test(file)){
             const live=new Map<string,AcpTurn>(),requests=new Map<number,string>();let finished=0;
             for(const {dir,msg:m} of items){if(dir==='out'&&m.method==='session/prompt'){const sid=m.params.sessionId,n=new Normalizer(()=>{},'acp');n.start('測試');live.set(sid,new AcpTurn(n));requests.set(m.id,sid)}

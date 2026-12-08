@@ -20,7 +20,7 @@ export function requestData(i:InboxItem,s:Snapshot){
 export function ApprovalContent({i,s,floating=false}:{i:InboxItem;s:Snapshot;floating?:boolean}){
     const d=requestData(i,s),lang=s.settings.language,detail=text(lang,i,'detail');
     const raw=d?.rawCommand,reason=d&&text(lang,d,'reason');
-    return <div className="request-content"><p>{detail}</p><ChangesPreview value={d?.preview} thread={floating?undefined:i.thread}/>{raw&&raw!==detail&&<pre>{raw}</pre>}{reason&&reason!==detail&&<p>{reason}</p>}</div>;
+    return <div className="request-content"><p>{detail}</p><ChangesPreview value={d?.preview} thread={floating?undefined:i.thread}/>{raw&&raw!==detail&&<pre>{raw}</pre>}{reason&&reason!==detail&&<p className={d?.collabTarget?'collab-prompt':undefined}>{reason}</p>}</div>;
 }
 export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, previewShown=false }: {
     waitForRemoval?:boolean;previewShown?:boolean;
@@ -40,7 +40,7 @@ export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, pre
     if (!d)
         return null;
     if (i.kind === 'approval')
-        return <>{!previewShown&&<ChangesPreview value={d.preview} thread={i.thread}/>}<div className="actions">{(['allow', 'session', 'deny'] as const).map((k, j) => (k !== 'session' || d.session) && <button key={k} disabled={busy} onClick={() => submit(() => window.coop.decide(i.thread!, i.request!, k))}>{[tr("inbox.allow"), tr("inbox.allowForThread"), tr("inbox.deny")][j]}</button>)}</div></>;
+        return <>{!previewShown&&<ChangesPreview value={d.preview} thread={i.thread}/>}<div className="actions">{(['allow', 'session', 'deny'] as const).map((k, j) => (k !== 'session' || d.session) && <button key={k} disabled={busy} onClick={() => submit(() => window.coop.decide(i.thread!, i.request!, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][j]}</button>)}</div></>;
     const questions: Question[] = d.questions, answers = collectAnswers(questions, choices, other);
     return <div className="questions">{questions.map(q => <fieldset key={q.question}><legend>{q.question}</legend>{q.multiSelect && <small>{tr("inbox.multipleSelections")}</small>}<div className="actions">{q.options.map(o => { const labels = selection(choices, q.question, []), on = labels.includes(o.label); return <button key={o.label} title={o.description} aria-pressed={on} onClick={() => { C({ ...choices, [q.question]: on ? labels.filter(l => l !== o.label) : q.multiSelect ? [...labels, o.label] : [o.label] }); if (!q.multiSelect)
         O({ ...other, [q.question]: '' }); }}>{on && <span aria-hidden="true">✓ </span>}{o.label}</button>; })}</div><label>{tr("inbox.other")}<input maxLength={2000} value={selection(other, q.question, '')} onChange={e => { O({ ...other, [q.question]: e.target.value }); if (!q.multiSelect)

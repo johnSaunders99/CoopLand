@@ -1,7 +1,7 @@
 ﻿import fs from 'node:fs';
 import path from 'node:path';
 import {expect,type Page} from '@playwright/test';
-import {test,base,screens} from './desktop';
+import {test,enterIsland,base,screens} from './desktop';
 import {defaults} from '../../src/main/store';
 import {t} from '../../src/shared/i18n';
 const root=()=>fs.mkdtempSync(path.join(base,'modes-'));
@@ -22,7 +22,7 @@ test('fresh scan, room chat, folder, approval, thread selection and mode continu
  test.setTimeout(90000);const p=await desktop.open(root(),'plain',true,{firstRun:true});const api=()=>p.evaluate(()=>window.coop.snapshot()),mode=(key:string)=>p.getByTestId('mode-'+key),T=(id:string)=>p.getByTestId(id);
  await expect(mode('island')).toHaveAttribute('aria-pressed','true');await expect(p.locator('.app > aside')).toHaveCount(0);await expect(T('agent-antigravity').locator('input')).toBeChecked();await expect(T('agent-deepseek').locator('input')).not.toBeChecked();await shot(p,'welcome-zh-TW');
  await B(p,'modes.create').click();await expect(p.locator('dialog')).toHaveCount(0);let s=await api();expect(s.settings.islands.map(i=>i.preset).sort()).toEqual(['antigravity','claude','codex']);expect(s.settings.islands.map(i=>i.name).sort()).toEqual(['Antigravity','Claude Code','Codex']);expect(s.settings.onboarded).toBe(true);const i=s.settings.islands.find(i=>i.preset==='claude')!;
- await B(p,'modes.scan').click();await expect(T('agent-claude')).toHaveAttribute('data-state','installed');await expect(T('agent-claude').locator('input')).toBeDisabled();await B(p,'modes.later').click();await T('island-'+i.id).press('Enter');
+ await B(p,'modes.scan').click();await expect(T('agent-claude')).toHaveAttribute('data-state','installed');await expect(T('agent-claude').locator('input')).toBeDisabled();await B(p,'modes.later').click();await enterIsland(p,T('island-'+i.id));
  const chat=T('island-chat'),input=chat.locator('textarea'),title='[[fake:plain]] '+'Island notes '.repeat(4);await expect(T('room')).toHaveAttribute('data-room','claude');const toggle=B(p,'modes.options'),effort=chat.getByLabel('effort',{exact:true});
  await expect(toggle).toHaveAttribute('aria-expanded','false');await expect(effort).toHaveCount(0);
  await toggle.click();await effort.selectOption('low');await toggle.click();await expect(toggle.locator('.option-dot')).toBeVisible();await expect(toggle).toHaveAttribute('title',/low/);
@@ -32,7 +32,7 @@ test('fresh scan, room chat, folder, approval, thread selection and mode continu
  await layout(p,true);await shot(p,'island-chat-zh-TW');await toggle.click();await p.screenshot({path:path.join(screens,'20b-island-options-open-zh-TW.png')});await toggle.click();
  await desktop.application().evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1024,700));await layout(p,false);await shot(p,'island-chat-narrow-zh-TW');await desktop.application().evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1280,800));
  const language=(language:'en'|'zh-TW')=>p.evaluate(async language=>{const a=window.coop,{settings}=await a.snapshot();await a.settings({...settings,language})},language);await language('en');await expect(p.locator('.island-chat-head label')).toContainText(t('en','modes.localChat'));await shot(p,'island-chat-en');await language('zh-TW');
- await T('local-thread').selectOption('');await input.fill('[[fake:plain]] second conversation');await input.press('Control+Enter');await expect(chat.locator('.bubble.assistant')).toBeVisible();expect(await T('local-thread').inputValue()).not.toBe(tid);await T('local-thread').selectOption(tid);await B(p,'modes.inAgent').click();await expect(p.locator('nav .thread.selected')).toContainText(title.trim().slice(0,40));await shot(p,'agent-mode-zh-TW');await mode('island').click();await expect(T('local-thread')).toHaveValue(tid);await T('room-open').click();await expect(chat).toBeFocused();await p.keyboard.press('Escape');await expect(T('archipelago')).toBeVisible();await T('island-dock').press('Enter');await expect(T('dock-inbox').locator('.inboxpage')).toBeVisible();await expect(chat).toHaveCount(0);
+ await T('local-thread').selectOption('');await input.fill('[[fake:plain]] second conversation');await input.press('Control+Enter');await expect(chat.locator('.bubble.assistant')).toBeVisible();expect(await T('local-thread').inputValue()).not.toBe(tid);await T('local-thread').selectOption(tid);await B(p,'modes.inAgent').click();await expect(p.locator('nav .thread.selected')).toContainText(title.trim().slice(0,40));await shot(p,'agent-mode-zh-TW');await mode('island').click();await expect(T('local-thread')).toHaveValue(tid);await T('room-open').click();await expect(chat).toBeFocused();await p.keyboard.press('Escape');await expect(T('archipelago')).toBeVisible();await enterIsland(p,T('island-dock'));await expect(T('dock-inbox').locator('.inboxpage')).toBeVisible();await expect(chat).toHaveCount(0);
  await p.locator('.prefs').click();await B(p,'settings.addIsland').click();await expect(T('agent-claude')).toHaveAttribute('data-state','installed');await T('agent-catalog').evaluate(e=>e.scrollIntoView({block:'center'}));await shot(p,'catalog-featured-zh-TW');
 });
 test('opt-in endpoint shows setup, without reading the endpoint file',async({desktop})=>{

@@ -1,2 +1,2 @@
 import { defineConfig } from 'electron-vite';
-export default defineConfig({ main: { build: { rollupOptions: { input: 'src/main/index.ts' } } }, preload: { build: { rollupOptions: { input: 'src/preload/index.ts' } } }, renderer: { root: 'src/renderer', cacheDir: '../../.cache/vite', build: { rollupOptions: { input: 'src/renderer/index.html' } } } });
+export default defineConfig({ main: { build: { rollupOptions: { input: {index:'src/main/index.ts','collab-bridge':'src/main/collab-bridge.ts'} } } }, preload: { build: { rollupOptions: { input: 'src/preload/index.ts' } } }, renderer: { root: 'src/renderer', cacheDir: '../../.cache/vite', build: { rollupOptions: { input: 'src/renderer/index.html' } } } });

@@ -1,3 +1,4 @@
+import {usage} from '../work';
 import React,{useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {htmlLanguage,setLanguage,t,tn,text} from '../../shared/i18n';
 import type {FloatTarget,Question,Snapshot,Update} from '../../shared/types';
@@ -159,7 +160,8 @@ function Row({s,first,countFrame}:{s:Snapshot;first:Map<string,number>;countFram
                 <div ref={pan} className="float-pan" onScroll={e=>scrolled(e.currentTarget.scrollLeft)}>
                 <div className="float-map" style={{width:map.width}}>
                     {map.spots.map(({id,x,y,tagTop,actor:a})=>{
-                        const label=a.pose.label,name=a.island.name,aria=[name,characterName(lang,a.character.key),label].join(' · ');
+                        const th=a.pose.thread,worker=th?.delegatedFrom&&s.work?.[th.delegatedFrom.thread]?.find(w=>w.worker===th.id);
+                        const label=[a.pose.label,worker&&usage(worker)].filter(Boolean).join(' · '),name=a.island.name,aria=[name,characterName(lang,a.character.key),label].join(' · ');
                         const jump=()=>{if(a.pose.thread)open({type:'thread',id:a.pose.thread.id})};
                         return <div key={id} className="float-island" style={{left:x,width:strip.pitch}}>
                             <button className="float-art" data-float-island={id} data-testid={'float-island-'+id}

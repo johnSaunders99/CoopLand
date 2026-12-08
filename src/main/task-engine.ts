@@ -169,12 +169,12 @@ export class TaskEngine {
             return;
         if (t.autoDispatch)
             for (const a of [...t.assignments].sort((a, b) => a.key.localeCompare(b.key)))
-                if (status(t, a) === 'ready'&&!this.s.limits.held(a.island)&&!this.s.limits.exhausted(t,a))
+                if (status(t, a) === 'ready'&&!this.s.limits.held(a.island,a.model)&&!this.s.limits.exhausted(t,a))
                     try {
                         this.launch(t, a, 'dispatch');
                     }
                     catch { /* attempt records rejected sends */ }
-        if (t.reportToCoordinator && t.coordinator?.thread && !this.s.limits.held(t.coordinator.island) && !this.s.active.has(t.coordinator.thread) && this.finished(t) && t.reportedSignature !== signature(t))
+        if (t.reportToCoordinator && t.coordinator?.thread && !this.s.limits.held(t.coordinator.island,t.coordinator.options.model) && !this.s.active.has(t.coordinator.thread) && this.finished(t) && t.reportedSignature !== signature(t))
             void this.report(t,true).catch(()=>{}); // Report errors are persisted for manual retry.
     }
     finished(t: Task) { return t.assignments.length > 0 && t.assignments.every(a => terminal(status(t, a))); }
@@ -184,7 +184,7 @@ export class TaskEngine {
         // still resolves asynchronously (including projects nested inside a worktree).
         if(pending.length&&fs.existsSync(path.join(this.root(t),'.git'))){let timer:NodeJS.Timeout|undefined;try{await Promise.race([Promise.all(pending),new Promise(resolve=>{timer=setTimeout(resolve,1000)})])}finally{clearTimeout(timer)}}
         if(this.s.closing||!this.tasks.includes(t))return;
-        if(automatic&&(!t.reportToCoordinator||!t.coordinator?.thread||this.s.active.has(t.coordinator.thread)||this.s.limits.held(t.coordinator.island)||this.s.limits.exhausted(t)||!this.finished(t)))return;
+        if(automatic&&(!t.reportToCoordinator||!t.coordinator?.thread||this.s.active.has(t.coordinator.thread)||this.s.limits.held(t.coordinator.island,t.coordinator.options.model)||this.s.limits.exhausted(t)||!this.finished(t)))return;
         check(t.coordinator?.thread && this.finished(t), tr("engine.assignmentsAreUnfinishedOrTheCoordinatorThread"));
         const sig = signature(t);
         if (sig === t.reportedSignature)

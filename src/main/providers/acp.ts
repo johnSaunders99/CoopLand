@@ -1,3 +1,4 @@
+import {acpMcp} from '../collab-mcp';
 import {isAgy} from '../../shared/agents';
 import {agentFor} from '../../shared/agents';
 import { version } from '../../../package.json';
@@ -18,6 +19,7 @@ type Option = {
     }[];
 };
 type Session = {
+    mcpToken?:string;
     options: Option[];
     defaults?: Record<string, string>;
     combos?: {
@@ -80,7 +82,7 @@ export class Acp implements ProviderAdapter {
         for (const k of categories)
             if (defaults[k] === undefined && field(s, k))
                 defaults[k] = field(s, k)!.currentValue;
-        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, group:o.group, groupName:o.groupName, default: o.value === defaults.model, efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
+        this.info = { defaults, version: this.version, tier: v._meta?.antigravity?.tier?.name ?? this.info.tier, modes: field(s, 'mode')?.options.map(({ value, name }) => ({ value, name })) || [], models: (model?.options || []).map(o => ({ model: o.value, name: o.name, group:o.group, groupName:o.groupName, default: o.value === defaults.model, ...(o.value===defaults.model&&defaults.thought_level?{defaultEffort:defaults.thought_level}:{}), efforts: s.combos ? ['low', 'medium', 'high', 'xhigh'].filter(e => s.combos!.some(c => c.modelId === o.value + '-' + e)) : o.value === model?.currentValue ? levels : [] })) };
         this.publish(this.info);
     }
     private message(m: any) {
@@ -118,11 +120,12 @@ export class Acp implements ProviderAdapter {
             await this.connect(r);
             if (r.cancel || r.n.ended)
                 return;
+            r.collab=await r.getMcp?.();if(r.cancel||r.n.ended)return;
             let sid = r.thread.remote;
-            const conn = { cwd: fs.realpathSync.native(r.cwd), mcpServers: [] };
+            const conn = { cwd: fs.realpathSync.native(r.cwd), mcpServers: acpMcp(r.collab,this.caps?.mcpCapabilities?.http===true) };
             if (sid && this.blocked.has(sid))
                 throw new MessageError(msg("provider.waitForOtherTurnsOnThisIsland"));
-            if (!sid || !this.sessions.has(sid)) {
+            if (!sid || !this.sessions.has(sid)||this.sessions.get(sid)?.mcpToken!==r.collab?.token) {
                 let v: any;
                 if (sid) {
                     stage = 'resume';
@@ -148,7 +151,7 @@ export class Acp implements ProviderAdapter {
                     this.h.save();
                 }
                 this.owners.set(sid, id);
-                const s: Session = { options: [] };
+                const s: Session = { mcpToken:r.collab?.token,options: [] };
                 this.sessions.set(sid, s);
                 this.config(s, v);
             }
@@ -161,7 +164,7 @@ export class Acp implements ProviderAdapter {
             for (const [idx, k] of categories.entries()) {
                 if (r.cancel || r.n.ended)
                     return;
-                const value = [model || s.defaults?.model, r.options.effort, r.options.mode || s.defaults?.mode][idx], o = field(s, k);
+                const value = [model || s.defaults?.model, r.options.effort, r.options.mode || (r.thread.workerAccess && field(s,'mode')?.options.some(x=>x.value==='default')?'default':s.defaults?.mode)][idx], o = field(s, k);
                 if (!value || value === o?.currentValue)
                     continue;
                 if (!o)

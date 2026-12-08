@@ -96,6 +96,27 @@ export function normalizeQuota(island: string, source: Quota['source'], v: any, 
     q.windows = [...w.values()];
     return q;
 }
+// An agy window limits its model family, not every model on the island.
+export function agyGroup(model:string){return /gemini/i.test(model)?'gemini':/claude|gpt|opus|sonnet/i.test(model)?'3p':undefined}
+export function groupedUsage(q:Quota|undefined,model:string,now=Date.now()){
+    if(q?.provider!=='acp')return;
+    const groups=['gemini','3p'].flatMap(id=>{
+        const windows=q.windows.filter(w=>!w.inactive&&w.id.startsWith(id+'-'));
+        if(!windows.length)return [];
+        // A reset crossed since the observation expires that window, not its siblings.
+        const current=windows.filter(w=>!w.resetsAt||w.resetsAt<=q.observedAt||w.resetsAt>now);
+        const usedPct=Math.max(0,...current.map(w=>w.usedPct));
+        const full=current.filter(w=>w.usedPct>=100);
+        const resetsAt=full.length&&full.every(w=>w.resetsAt&&w.resetsAt>now)?Math.max(...full.map(w=>w.resetsAt!)):null;
+        return [{id,windows,usedPct,blocked:full.length>0,resetsAt}];
+    });
+    if(!groups.length)return;
+    const family=agyGroup(model),chosen=groups.find(g=>g.id===family),blockedGroups=groups.filter(g=>g.blocked).map(g=>g.id);
+    const blocked=family?!!chosen?.blocked:groups.every(g=>g.blocked);
+    const resets=groups.flatMap(g=>g.resetsAt?[g.resetsAt]:[]);
+    return {groups,blockedGroups,blocked,usedPct:family?chosen?.usedPct??0:Math.min(...groups.map(g=>g.usedPct)),
+        resetsAt:chosen?chosen.resetsAt:blocked&&resets.length?Math.min(...resets):null};
+}
 export const resetAt = (q?: Quota) => Math.max(0, q?.rejectedReset ?? 0, ...(q?.windows ?? []).filter(w => !w.inactive && w.usedPct >= 100).map(w => w.resetsAt ?? 0)) || null;
 export const blocked = (q?: Quota) => q?.allowed === false;
 export const confirmNeeded = (q: Quota | undefined, effort: string) => blocked(q) || (['xhigh', 'max'].includes(effort) && !!q?.windows.some(w => !w.inactive && w.usedPct >= 80));

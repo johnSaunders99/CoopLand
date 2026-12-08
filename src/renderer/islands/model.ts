@@ -21,7 +21,7 @@ export function projectScene(s:Snapshot, now:number, opened:number, firstSeen?:R
     const actors=outfits(s.settings.islands,models).map(o=>{
         const p=winners.get(o.island.id)??pose(s,undefined,now,firstSeen?.get(o.island.id)??opened);
         next=Math.min(next,p.next);
-        return {...o,pose:p,cards:cards.get(o.island.id)??[],band:quotaBand(quotaPercent(o.island,s.quota?.[o.island.id]))};
+        return {...o,pose:p,cards:cards.get(o.island.id)??[],band:quotaBand(quotaPercent(o.island,s.quota?.[o.island.id],(p.thread&&summary(s.logs[p.thread.id]??empty).busy?models[o.island.id]:'')||o.island.model||s.models?.[o.island.id]?.find(m=>m.default)?.model||''))};
     });
     return {actors,next};
 }
@@ -54,6 +54,7 @@ export function transitions(before:State,after:State):Route[]{
         if(task.reportTurn && task.reportTurn!==prev.reportTurn && task.coordinator)routes.push({kind:'report',from:pier,to:task.coordinator.island});
     }
     for(const th of after.threads){
+        if(th.delegatedFrom&&th.workerEndedTurn&&th.workerEndedTurn!==before.threads.find(t=>t.id===th.id)?.workerEndedTurn){const p=after.threads.find(t=>t.id===th.delegatedFrom!.thread);if(p&&p.island!==th.island)routes.push({kind:'report',from:th.island,to:p.island})}
         if(!th.relayTo||!before.threads.some(t=>t.id===th.id&&!t.relayTo))continue;
         const dest=after.threads.find(t=>t.id===th.relayTo);
         if(dest&&dest.island!==th.island)routes.push({kind:'relay',from:th.island,to:dest.island});

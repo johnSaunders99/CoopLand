@@ -1,3 +1,4 @@
+import {marker,toolReply} from './collab.mjs';
 // Fixture transport only. No provider credentials, executable, shell, or network.
 import path from 'node:path';
 import fs from 'node:fs';
@@ -15,10 +16,10 @@ const sessions = new Map(), permissions = new Map();
 let next = 0;
 const out = m => send({ jsonrpc: '2.0', ...m }), result = (id, result) => out({ id, result }), err = (id, code, message) => out({ id, error: { code, message } });
 const update = (sid, update) => out({ method: 'session/update', params: { sessionId: sid, update } });
-function open(id, sid, cwd, existing) {
+function open(id, sid, cwd, existing,mcp) {
     const original = structuredClone(plain.find(m => m.result?.sessionId).result);
     original.sessionId = sid;
-    const s = { cwd, config: original.configOptions, turn: existing?.turn || 0, mode: existing?.mode };
+    const s = { cwd,mcp, config: original.configOptions, turn: existing?.turn || 0, mode: existing?.mode };
     sessions.set(sid, s);
     remember('acp', sid, { turn: s.turn, mode: s.mode });
     result(id, original);
@@ -30,7 +31,7 @@ function approvalFile(cwd) { const base = fs.realpathSync(process.env.COOPLAND_D
     throw Error('模擬路徑超出隔離範圍'); const file = path.join(dir, 'approval-' + uid() + '.txt'); fs.writeFileSync(file, 'hi', { flag: 'wx' }); return file; }
 function prompt(s, sid, id, text) {
     const mode = /\[\[fake:([\w-]+)\]\]/.exec(text)?.[1] || scenario;
-    s.prompt = id;
+    s.prompt = id;if(text.startsWith(marker)){void toolReply(s.mcp,text).then(text=>{if(s.prompt===id){update(sid,{sessionUpdate:'agent_message_chunk',content:{type:'text',text}});end(s,{stopReason:'end_turn'})}});return}
     s.mode = mode;
     s.turn++;
     remember('acp', sid, { mode, turn: s.turn });
@@ -121,7 +122,7 @@ listen(m => {
                 v.protocolVersion = 2;
             return result(id, v);
         }
-        case 'session/new': return scenario === 'auth' ? err(id, -32000, 'Authentication required') : open(id, uid(), p.cwd);
+        case 'session/new': return scenario === 'auth' ? err(id, -32000, 'Authentication required') : open(id, uid(), p.cwd,undefined,p.mcpServers?.[0]);
         case 'session/resume':
         case 'session/load': {
             const saved = recall('acp', sid);
@@ -130,7 +131,7 @@ listen(m => {
             if (method === 'session/load')
                 for (const x of fixture('load').filter(m => ['user_message_chunk', 'agent_message_chunk'].includes(m.params?.update?.sessionUpdate)).slice(0, 4))
                     update(sid, x.params.update);
-            return open(id, sid, p.cwd, saved);
+            return open(id, sid, p.cwd, saved,p.mcpServers?.[0]);
         }
         case 'session/set_config_option': {
             const o = s?.config.find(o => o.id === p.configId);

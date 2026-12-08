@@ -72,12 +72,12 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
   rows.sort((a,b)=>Number(!previous.seats[a.key])-Number(!previous.seats[b.key])||a.job.startedAt-b.job.startedAt||a.key.localeCompare(b.key));
   const occupied={sub:new Set<number>(),machine:new Set<number>()};
   for(const {job:w,thread,key} of rows){const machine=w.type==='command',kind=machine?'machine':'sub',points=machine?room.machines:room.subs,end=w.endedAt;
-   if(memory.retired[key])continue;
+   if(memory.retired[key]){if(w.status==='running')delete memory.retired[key];else continue}
    if(end!=null&&(machine?now>=end+2000:reduce)){memory.retired[key]=end+10000;continue};
    const old=previous.seats[key],seat=old?.seat!=null&&old.seat<points.length&&!occupied[kind].has(old.seat)?old.seat:points.findIndex((_,i)=>!occupied[kind].has(i));
    if(seat<0){if(!machine&&w.status==='running')overflow++;continue}
    const slot=old??{seat,since:end==null?now:Math.min(w.startedAt,end),serial:memory.serial},pos=points[seat];
-   const f=base(key,kind,machine?['computer','engine','server','boiler'][slot.serial%4]:subCharacter(actor.character).key,pos,seat,machine?'run':('action' in w?String(w.action):'think'));
+   const f=base(key,kind,machine?['computer','engine','server','boiler'][slot.serial%4]:(projected.actors.find(a=>a.island.id===w.island)?.character.key??subCharacter(actor.character).key),pos,seat,machine?'run':('action' in w?String(w.action):'think'));
    f.id=w.id;f.thread=thread;f.job=w;f.label=w.title;f.since=slot.since;
    if(machine){f.period=end==null?333:Infinity;if(end!=null){f.phase='leave';f.next=end+2000;if(w.exitCode!=null&&w.exitCode!==0)f.sign='×'}}
    else{const enter=stride(room.door,pos,slot.since);

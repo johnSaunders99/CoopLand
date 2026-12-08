@@ -22,6 +22,8 @@ const sample=(name:string)=>fs.readFileSync(path.join('test/fixtures/cli-samples
 // Intercept only transport. The real Service owns the turns, subscriptions, ledger and approvals.
 async function replay(name:string,priced=false){
  const cl=name.startsWith('claude'),{s,t}=setup(cl?'claude':'codex'),tape=sample(name),start=tape.findIndex(r=>r.dir==='out'&&(cl?r.msg.type==='user':r.msg.method==='turn/start'));
+ // The recorded wire predates MCP; replay it with injection disabled.
+ s.settings({...s.db.settings,collab:{...s.collab.cfg,enabled:false}});
  if(priced)s.db.settings.prices=[{id:'fixture',model:'claude-opus-5-5',provider:'claude',input:5,cacheRead:.5,cacheWrite:6.25,output:25}];
  const main=tape[start].msg.params?.threadId,remote=tape.find(r=>r.msg.method==='turn/started')?.msg.params.turn.id;
  const adapter=cl?new Claude(s.hooks):new Codex(s.hooks),wire={write:vi.fn((_owner:string,_msg:any,flushed?:()=>void)=>flushed?.()),rpc:vi.fn(async(_t:string,method:string,_p:any)=>method==='thread/start'?{thread:{id:main}}:method==='turn/start'?{turn:{id:remote}}:{turnId:remote}),close:vi.fn(),checkAlive:()=>true};
