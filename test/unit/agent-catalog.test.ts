@@ -82,7 +82,8 @@ test('explicit npm shim drives the fake ACP agent through initialize, session/ne
         expect(await w.rpc('test','session/prompt',{sessionId,prompt:[{type:'text',text:'[[fake:plain]]'}]})).toMatchObject({stopReason:'end_turn',usage:{}});
     }finally{w.child.stdin.end();w.close()}
 });
-test('fixed agy directory and explicit paths resolve independently of npm and PATH',()=>{
+// Windows install folders and .exe names; macos.test.ts covers the macOS folders.
+test.skipIf(process.platform!=='win32')('fixed agy directory and explicit paths resolve independently of npm and PATH',()=>{
     const local=temp(),bin=path.join(local,'agy','bin');fs.mkdirSync(bin,{recursive:true});fs.writeFileSync(path.join(bin,'agy.exe'),'');vi.stubEnv('PATH','');vi.stubEnv('LOCALAPPDATA',local);vi.stubEnv('USERPROFILE',local);
     const i={...defaults().islands[0],provider:'acp' as const,args:['acp']};expect(locate(i)).toBe(path.join(bin,'agy.exe'));expect(locate({...i,preset:'kiro'})).toBeNull();expect(locate({...i,exe:fakeShim})).toBe(fakeShim);
     const native=defaults().islands[0],codex=path.join(bin,'codex.exe');fs.writeFileSync(codex,'');vi.stubEnv('PATH',bin);

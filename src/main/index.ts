@@ -1,10 +1,11 @@
 import {floatSnapshot} from '../shared/log-memory';
-import {agentFor,allowedAgentLink} from '../shared/agents';
+import {agentFor,allowedAgentLink,installCommand} from '../shared/agents';
+import {loadShellPath,mergePath} from './providers/shell-path';
 import {probeCatalog} from './agent-catalog';
 import {createEndpoint,endpointFile} from './endpoints';
 import {pickLanguage} from '../shared/i18n/system';
 import { tr, setLanguage } from '../shared/i18n';
-import { app, BrowserWindow, dialog, clipboard, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, clipboard, ipcMain, Menu, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,21 +18,52 @@ import {DesktopShell} from './desktop-shell';
 import type {InboxItem,Options} from '../shared/types';
 import { Service } from './service';
 import { fake,locate } from './providers/wire';
-const root = path.resolve(process.env.COOPLAND_DATA || path.join(app.getPath('appData'), 'CoopLand'));
-if (fake() && !process.env.COOPLAND_DATA)
+import {workCounts} from '../shared/work';
+import {byteSize} from '../shared/bytes';
+import type {StorageInfo} from '../shared/types';
+import {cancelMove,completeMove,currentFolder,dismissFailure,folderSize,forgetOld,locationFile,planMove,readLocation,removeOld,usage} from './data-folder';
+// COOPLAND_DATA fixes the data folder (tests, trials). Otherwise the default folder's location.json may point
+// elsewhere; a pointed folder that is gone is reported and never recreated empty.
+const home = path.join(app.getPath('appData'), 'CoopLand'), fixed = !!process.env.COOPLAND_DATA;
+if (fake() && !fixed)
     throw Error(tr("app.simulationRequiresAnIsolatedFolder"));
-for (const dir of [root,path.join(root,'session'),path.join(root,'crashes')]) fs.mkdirSync(dir, { recursive: true });
-app.setPath('userData', root);
-app.setPath('sessionData', path.join(root, 'session'));
-app.setPath('crashDumps', path.join(root, 'crashes'));
-app.setAppUserModelId('CoopLand');
+const start = fixed ? {root:path.resolve(process.env.COOPLAND_DATA!)} as {root:string;missing?:string} : currentFolder(home);
+let root = start.root;
+const usePaths = () => {
+    for (const dir of [root,path.join(root,'session'),path.join(root,'crashes')]) fs.mkdirSync(dir, { recursive: true });
+    app.setPath('userData', root);
+    app.setPath('sessionData', path.join(root, 'session'));
+    app.setPath('crashDumps', path.join(root, 'crashes'));
+};
+// The lock is taken on the folder that holds the data now, so a pending copy never runs beside another instance.
+let locked = false;
+if (!start.missing) {
+    usePaths();
+    locked = app.requestSingleInstanceLock();
+    if (locked && !fixed) {
+        const moved = completeMove(home);
+        if (moved.root !== root) {
+            app.releaseSingleInstanceLock();
+            root = moved.root;
+            usePaths();
+            locked = app.requestSingleInstanceLock();
+        }
+    }
+}
+if (process.platform === 'win32') app.setAppUserModelId('CoopLand');
+const mac = process.platform === 'darwin';
 const dev = process.env.NODE_ENV === 'development' && process.env.ELECTRON_RENDERER_URL;
 const page = new URL(dev || pathToFileURL(path.join(__dirname, '../renderer/index.html')).href).href;
 const preload=path.join(__dirname,'../preload/index.js');
 let float:FloatWindow|undefined;
 let win: BrowserWindow | null = null, svc: Service, desktop:DesktopShell|undefined;
 const focused=()=>!(fake()&&process.env.COOPLAND_NOTIFY_UNFOCUSED==='1')&&!!win?.isVisible()&&!win.isMinimized()&&win.isFocused();
-if (!app.requestSingleInstanceLock()) {
+if (start.missing) {
+    try { setLanguage(pickLanguage(app.getPreferredSystemLanguages())); } catch { /* keep the default language */ }
+    dialog.showErrorBox(tr('storage.missingTitle'), tr('storage.missingBody', {path:start.missing, file:locationFile(home)}));
+    app.exit(1);
+}
+else if (!locked) {
     app.quit();
 }
 else {
@@ -42,6 +74,9 @@ else {
     });
     app.whenReady().then(async () => {
         setLanguage(pickLanguage(app.getPreferredSystemLanguages()));const early:InboxItem[]=[];
+        if(mac&&!fake()){const extra=await loadShellPath();if(extra)process.env.PATH=mergePath(process.env.PATH??'',extra)}
+        // Without an application menu, Cmd+C / Cmd+V / Cmd+Q do nothing on macOS.
+        if(mac)Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]));
         svc = new Service(new Store(root,()=>app.getPreferredSystemLanguages()), u => {
             if(win&&!win.isDestroyed()){
                 win.webContents.send('coop:update',u);
@@ -65,7 +100,26 @@ else {
             if(fake()){svc.revealed.push(file);svc.revealed=svc.revealed.slice(-10)}
             else shell.showItemInFolder(file);
         };
-        const actions = {refreshModels:[2,svc.refreshModels.bind(svc)],steer:[3,svc.steer.bind(svc)],workAction:[3,svc.workAction.bind(svc)],copyAgentCommand:[1,(id:string)=>{const cmd=agentFor(id)?.command;check(cmd);clipboard.writeText(cmd)}],copyDshWeb:[0,()=>clipboard.writeText('dsh web')],islandExecutable:[1,(id:string)=>{const i=svc.island(id);return (i.exe||(!fake()&&locate(i))||'').replace(/([\\/](?:Users|home)[\\/])[^\\/]+/ig,'$1…')}],agentCatalog:[0,probeCatalog],agentLink:[1,(url:unknown)=>{check(allowedAgentLink(url));if(!fake())return shell.openExternal(url)}],endpoint:[1,(preset:string)=>{const v=createEndpoint(root,preset);showFile(endpointFile(root,v.id));return v}],revealEndpoint:[1,(id:unknown)=>showFile(endpointFile(root,id))],receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
+        const storageInfo=async():Promise<StorageInfo>=>{
+            const loc=fixed?{}:readLocation(home) as ReturnType<typeof readLocation>,old=loc.moveFrom?undefined:loc.previous;
+            return {root,fixed,...(loc.moveFrom&&loc.path?{pending:loc.path}:{}),...(loc.failed?{failed:loc.failed}:{}),...(old?{previous:{path:old,bytes:await folderSize(old)}}:{}),usage:await usage(root)};
+        };
+        const movable=()=>check(!fixed,tr('storage.fixedByEnv'));
+        const storage={
+            'storage.info':[0,storageInfo],
+            'storage.move':[0,async()=>{movable();const r=await dialog.showOpenDialog(win!,{title:tr('storage.pickFolder'),properties:['openDirectory','createDirectory']});if(!r.canceled&&r.filePaths[0])planMove(home,root,r.filePaths[0]);return storageInfo()}],
+            'storage.cancelMove':[0,()=>{movable();cancelMove(home);return storageInfo()}],
+            'storage.restart':[0,()=>{movable();check(readLocation(home).moveFrom);check(!svc.active.size&&!workCounts(svc.work()).n,tr('storage.restartBusy'));app.relaunch();app.quit()}],
+            'storage.removeOld':[0,async()=>{movable();const old=readLocation(home).previous;
+                if(old&&(await dialog.showMessageBox(win!,{type:'warning',message:tr('storage.confirmRemoveOld',{path:old,size:byteSize(await folderSize(old))}),buttons:[tr('storage.delete'),tr('tray.cancel')],defaultId:1,cancelId:1})).response===0)removeOld(home,root);
+                return storageInfo()}],
+            'storage.forgetOld':[0,()=>{movable();forgetOld(home);return storageInfo()}],
+            'storage.dismissFailure':[0,()=>{movable();dismissFailure(home);return storageInfo()}],
+            'storage.clearCache':[0,async()=>{await session.defaultSession.clearCache();await session.defaultSession.clearCodeCaches({}).catch(()=>{});return storageInfo()}],
+            'storage.reveal':[0,()=>showFile(root)],
+            'checkpoints.prune':[2,(keepDays:number,capMB:number)=>{check(Number.isInteger(keepDays)&&keepDays>=0&&keepDays<=3650&&Number.isInteger(capMB)&&capMB>=0&&capMB<=1000000);return svc.checkpoints.pruneAll(keepDays,capMB)}],
+        } as const;
+        const actions = {...storage,refreshModels:[2,svc.refreshModels.bind(svc)],steer:[3,svc.steer.bind(svc)],workAction:[3,svc.workAction.bind(svc)],copyAgentCommand:[1,(id:string)=>{const a=agentFor(id),cmd=a&&installCommand(a,process.platform);check(cmd);clipboard.writeText(cmd)}],copyDshWeb:[0,()=>clipboard.writeText('dsh web')],islandExecutable:[1,(id:string)=>{const i=svc.island(id);return (i.exe||(!fake()&&locate(i))||'').replace(/([\\/](?:Users|home)[\\/])[^\\/]+/ig,'$1…')}],agentCatalog:[0,probeCatalog],agentLink:[1,(url:unknown)=>{check(allowedAgentLink(url));if(!fake())return shell.openExternal(url)}],endpoint:[1,(preset:string)=>{const v=createEndpoint(root,preset);showFile(endpointFile(root,v.id));return v}],revealEndpoint:[1,(id:unknown)=>showFile(endpointFile(root,id))],receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
             const th=svc.thread(thread),project=svc.db.state.projects.find(p=>p.id===th.project)!;const target=revealTarget(project.path,file);
             showFile(target.path);return {revealed:target.revealed};
         }],floatOpen:[1,(target:FloatTarget)=>{
@@ -92,6 +146,8 @@ else {
                 return (fn as Function)(...args);
             });
         await win.loadURL(page);desktop.notices.recovered(early);
+        // Checkpoint cleanup: a minute after start, then daily. Tests run it directly instead.
+        if(!fake()){const prune=()=>void svc.checkpoints.pruneAll().catch(()=>{});setTimeout(prune,60_000).unref();setInterval(prune,86_400_000).unref()}
         float=new FloatWindow(win,svc,page,preload);
         float.sync();
         win.on('closed', () => { win = null; });
@@ -99,6 +155,8 @@ else {
         dialog.showErrorBox(tr("app.cooplandCouldNotOpen"), String(e.message));
         app.quit();
     });
-    app.on('before-quit', () => {float?.close();float=undefined;desktop?.close();desktop=undefined;svc?.close()});
+    app.on('before-quit', e => {if(mac&&desktop?.holdQuit(e))return;float?.close();float=undefined;desktop?.close();desktop=undefined;svc?.close()});
     app.on('window-all-closed', () => {if(!svc?.db.settings.notify.closeToTray)app.quit()});
+    // Clicking the Dock icon brings the window back after it was closed to the menu bar.
+    app.on('activate', () => {if(win&&!win.isDestroyed())desktop?.show()});
 }

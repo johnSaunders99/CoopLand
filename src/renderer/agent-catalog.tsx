@@ -1,5 +1,5 @@
 ﻿import React,{useEffect,useRef,useState} from 'react';
-import {agents,nodeDocs,type Agent} from '../shared/agents';
+import {agents,nodeDocs,installCommand,type Agent} from '../shared/agents';
 import {choices,featuredFor,agentName,catalogIsland,mergeSelection,type Scan} from '../shared/modes';
 import {language,tr} from '../shared/i18n';
 import type {Api,Island,Snapshot} from '../shared/types';
@@ -24,7 +24,7 @@ export function AgentCatalog({api,add,close,welcome}:Props){
    const ep=created.find(i=>i.preset==='deepseek');if(ep)setSetup(ep);else close();
  });
  const link=(href:string,label:string)=><button className="agent-link" onClick={()=>api.agentLink(href).catch(e=>message(String(e)))}>{label} <span aria-hidden="true">↗</span></button>;
- const install=(a:Agent)=><>{link(a.install,tr('agents.guide'))}{a.command&&<div className="agent-command"><code>{a.command}</code><button title={a.command} onClick={()=>api.copyAgentCommand(a.id).then(()=>message(tr('agents.copied')),e=>message(String(e)))}>{tr('agents.copy')}</button></div>}</>;
+ const install=(a:Agent,command=installCommand(a,api.platform))=><>{link(a.install,tr('agents.guide'))}{command&&<div className="agent-command"><code>{command}</code><button title={command} onClick={()=>api.copyAgentCommand(a.id).then(()=>message(tr('agents.copied')),e=>message(String(e)))}>{tr('agents.copy')}</button></div>}</>;
  const featured=featuredFor(rows);
  function row(a:Agent,top:boolean){const p=rows[a.id],deep=a.id==='deepseek',missing=!!p&&p.state==='missing',needed=deep&&rows.claude?.state!=='installed',opt=options.find(c=>c.a===a),can=p?.state==='installed'||p?.state==='setup'&&(!!p.version&&a.kind==='claude-endpoint'||a.id==='custom-acp');
   const c=top&&characters.find(c=>c.defaultFor===(a.id==='dsh'?'deepseek':a.id)),frame=c?frames(c.meta,'idle')[0]:0,name=top&&a.id==='dsh'?tr('dsh.name'):agentName(a,language());

@@ -1,10 +1,10 @@
-import {win32 as path} from 'node:path';
+import {pathFor} from './path-for';
 import type {Preview,PreviewFile} from '../shared/flow';
 type Mark=PreviewFile['lines'][number]['t'];
 // Work only from protocol data, including for paths which no longer exist.
 export function preview(tool:string,input:any,cwd:string):Preview|undefined {
  if(!input||typeof input!=='object')return;
- const result:Preview={files:[]};let total=0;
+ const result:Preview={files:[]};let total=0;const path=pathFor(cwd);
  const label=(p:string)=>cwd?path.relative(cwd,path.resolve(cwd,tool==='acp'?p.replace(/^\/(?=[A-Za-z]:\/)/,''):p)).replace(/\\/g,'/'):p;
  function file(p:unknown,kind:PreviewFile['kind'],parts:[Mark|'hunk',unknown][],note?:PreviewFile['note'],move?:string){
   if(typeof p!=='string'||!p)return;const f:PreviewFile={path:label(p),kind,lines:[],...(note?{note}:{}),...(typeof move==='string'&&move?{movePath:label(move)}:{})};

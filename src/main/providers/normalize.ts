@@ -1,5 +1,5 @@
 import { tr, msg, fields, concat, type Msg, isAuthored } from '../../shared/i18n';
-import { win32 } from 'node:path';
+import { pathFor, escapes } from '../path-for';
 import { estimate, zero, plus, type Counts, type Emit } from '../../shared/types';
 import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
 import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
@@ -32,9 +32,8 @@ function commands(input: any): string {
 // Compare path components, not text prefixes; leave provider inputs untouched.
 export function pathLabel(cwd: string, file: string) {
     if (!cwd) return file;
-    const full = win32.resolve(cwd, file);
-    const rel = win32.relative(cwd, full);
-    return rel === '..' || rel.startsWith('..\\') || win32.isAbsolute(rel) ? (win32.isAbsolute(file) ? file : full) : rel || '.';
+    const P = pathFor(cwd), full = P.resolve(cwd, file), rel = P.relative(cwd, full);
+    return escapes(P, rel) ? (P.isAbsolute(file) ? file : full) : rel || '.';
 }
 import {preview} from '../preview';
 function tool(id: string, name: string, input: any, cwd: string) {
@@ -43,7 +42,7 @@ function tool(id: string, name: string, input: any, cwd: string) {
     const paths: string[] = candidates.filter((p: unknown) => typeof p === 'string' && p.length > 0);
     const target = (type === 'agent' && input?.description) || commands(input) || input?.command || paths.map(p => pathLabel(cwd, p)).join(tr("punct.list")) || input?.pattern || input?.url || input?.tool || name;
     const change=preview(name,input,cwd);
-    return { id, type, target,...(type==='agent'&&typeof input?.prompt==='string'?{prompt:input.prompt}:{}),...(change?{preview:change}:{}), ...(paths.length ? { fullPaths: paths.map(p => cwd ? win32.resolve(cwd, p) : p), ...(cwd ? {relativePaths:paths.map(p=>win32.relative(cwd,win32.resolve(cwd,p)).replace(/\\/g,'/'))} : {}) } : {}), ...(name === 'commandExecution' && input.command ? { rawCommand: input.command } : {}), ...fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'mcp'|'agent'|'other'}`,{target})) };
+    return { id, type, target,...(type==='agent'&&typeof input?.prompt==='string'?{prompt:input.prompt}:{}),...(change?{preview:change}:{}), ...(paths.length ? { fullPaths: paths.map(p => cwd ? pathFor(cwd).resolve(cwd, p) : p), ...(cwd ? {relativePaths:paths.map(p=>pathFor(cwd).relative(cwd,pathFor(cwd).resolve(cwd,p)).replace(/\\/g,'/'))} : {}) } : {}), ...(name === 'commandExecution' && input.command ? { rawCommand: input.command } : {}), ...fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'mcp'|'agent'|'other'}`,{target})) };
 }
 // All usage events are replacement snapshots for one turn, never increments.
 export class Normalizer {

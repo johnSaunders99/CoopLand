@@ -1,7 +1,7 @@
 {
   "name": "coopland",
   "productName": "CoopLand",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A local desktop workspace for coding agents on pixel-art islands.",
   "license": "MIT",
   "private": true,
@@ -10,6 +10,7 @@
     "dev": "node scripts/run.cjs dev",
     "build": "tsc --noEmit && electron-vite build",
     "pack:win": "npm run build && node scripts/pack-win.cjs",
+    "pack:mac": "npm run build && node scripts/pack-mac.cjs",
     "start": "electron .",
     "test": "node scripts/run.cjs test",
     "l10n": "node scripts/run.cjs test test/unit/l10n.test.ts",

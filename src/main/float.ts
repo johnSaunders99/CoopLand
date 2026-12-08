@@ -48,6 +48,8 @@ export class FloatWindow {
             webPreferences:{preload:this.preload,contextIsolation:true,nodeIntegration:false,sandbox:true}});
         w.removeMenu();
         w.setAlwaysOnTop(true,topLevel);
+        // macOS: stay on every Space and over full-screen apps without hiding the Dock icon.
+        if(process.platform==='darwin')w.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true,skipTransformProcessType:true});
         this.ignoring=true;
         w.setIgnoreMouseEvents(true,{forward:true});
         w.webContents.setWindowOpenHandler(()=>({action:'deny'}));

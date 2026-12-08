@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  build-win:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -30,42 +30,89 @@ jobs:
       # Unit tests use fake providers only; they never start a real agent CLI.
       - name: Unit and language tests
         run: npm test
-      # Builds, packs the portable zip and writes its size and SHA-256 into docs/release-<version>.md.
       - name: Build and pack the portable zip
         run: npm run pack:win
       - uses: actions/upload-artifact@v4
         with:
           name: coopland-win-x64
-          path: |
-            release/CoopLand-${{ env.VERSION }}-win-x64.zip
-            docs/release-${{ env.VERSION }}.md
+          path: release/CoopLand-${{ env.VERSION }}-win-x64.zip
+          if-no-files-found: error
+
+  # npm installs the Electron runtime for the runner's own CPU, so each Mac runner packs its own zip.
+  build-mac:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.16.0'
+          cache: npm
+      - name: Read the version
+        run: echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - name: Check the tag matches package.json
+        if: github.ref_type == 'tag'
+        run: test "v$VERSION" = "$GITHUB_REF_NAME"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Unit and language tests
+        run: npm test
+      - name: Build and pack the app zip
+        run: npm run pack:mac
+      - name: Smoke test the packed zip
+        run: |
+          base="CoopLand-$VERSION-mac-${{ matrix.arch }}"
+          mkdir -p .cache/smoke
+          ditto -x -k "release/$base.zip" .cache/smoke
+          app=".cache/smoke/$base/CoopLand.app"
+          codesign --verify --deep --strict "$app"
+          node scripts/smoke-packed.mjs "$app/Contents/MacOS/CoopLand" .cache/smoke/run
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coopland-mac-${{ matrix.arch }}
+          path: release/CoopLand-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [build-win, build-mac]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.16.0'
       - uses: actions/download-artifact@v4
         with:
-          name: coopland-win-x64
+          pattern: coopland-*
           path: dist
-      - name: Check both language blocks carry the zip's SHA-256
-        working-directory: dist
+          merge-multiple: true
+      # Writes every zip's size and SHA-256 into both language blocks and SHA256SUMS.txt; fails if any is missing.
+      - name: Fill in sizes and SHA-256
         env:
           TAG: ${{ github.ref_name }}
         run: |
           v="${TAG#v}"
-          sum="$(sha256sum "release/CoopLand-$v-win-x64.zip" | cut -d' ' -f1)"
-          test "$(grep -c "$sum" "docs/release-$v.md")" -eq 2
+          for f in win-x64 mac-arm64 mac-x64; do test -f "dist/CoopLand-$v-$f.zip"; done
+          node scripts/release-notes.cjs "docs/release-$v.md" dist/CoopLand-$v-win-x64.zip dist/CoopLand-$v-mac-arm64.zip dist/CoopLand-$v-mac-x64.zip
+          (cd dist && sha256sum -c SHA256SUMS.txt)
       - name: Publish the release for the existing tag
-        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
           v="${TAG#v}"
-          gh release create "$TAG" "release/CoopLand-$v-win-x64.zip" --repo "$REPO" --verify-tag --title "CoopLand $v · 碼嶼 $v" --notes-file "docs/release-$v.md"
+          gh release create "$TAG" dist/CoopLand-$v-win-x64.zip dist/CoopLand-$v-mac-arm64.zip dist/CoopLand-$v-mac-x64.zip dist/SHA256SUMS.txt --repo "$REPO" --verify-tag --title "CoopLand $v · 碼嶼 $v" --notes-file "docs/release-$v.md"

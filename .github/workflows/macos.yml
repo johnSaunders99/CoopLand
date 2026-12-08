@@ -1,0 +1,67 @@
+name: macOS preview
+# Runs the macOS build on both CPUs for a macos-* branch. Results are written as annotations, so they can be read
+# from the run page without the job log.
+on:
+  push:
+    branches: ['macos-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.16.0'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      # Fake providers only; no real agent CLI is started.
+      - name: Unit and language tests
+        continue-on-error: true
+        run: node scripts/run.cjs test --reporter=default --reporter=json --outputFile.json=.cache/ci/unit.json
+      - name: Report unit tests
+        run: node scripts/ci-annotate.cjs .cache/ci/unit.json "unit mac-${{ matrix.arch }}"
+      - name: Build and pack
+        id: pack
+        if: ${{ !cancelled() }}
+        run: npm run pack:mac
+      - name: Smoke test the packed zip
+        if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          base="CoopLand-$v-mac-${{ matrix.arch }}"
+          mkdir -p .cache/smoke
+          ditto -x -k "release/$base.zip" .cache/smoke
+          app=".cache/smoke/$base/CoopLand.app"
+          codesign --verify --deep --strict "$app"
+          lipo -archs "$app/Contents/MacOS/CoopLand"
+          node scripts/smoke-packed.mjs "$app/Contents/MacOS/CoopLand" .cache/smoke/run
+      - name: End-to-end tests
+        if: ${{ !cancelled() }}
+        run: node scripts/run.cjs e2e --reporter=list,github
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: coopland-mac-${{ matrix.arch }}-preview
+          path: |
+            release/*.zip
+            .cache/smoke/run/shots
+            .cache/e2e/results
+          if-no-files-found: ignore
+          retention-days: 7

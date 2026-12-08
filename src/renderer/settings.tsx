@@ -9,6 +9,8 @@ import {Appearance,ArtCredits} from './islands/Appearance';
 import {useT} from './language';
 import { tr, resumeMessage,languages,languageNames,type Lang } from '../shared/i18n';
 import {CheckpointSettings} from './checkpoints';
+import {StorageSettings} from './storage';
+import {ledger} from '../shared/ledger';
 import {Cap} from './quota';
 import {quotaDefaults,budgets} from '../shared/quota';
 import React, { useState,useEffect } from 'react';
@@ -75,6 +77,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     <label className="wide island-purpose">{tr('collab.purpose')}<textarea rows={3} maxLength={300} value={islandPurpose(i)} onChange={e=>edit({purpose:e.target.value})}/></label>
     </div>
     <CollaborationSettings s={s} set={set}/><h2>{tr("settings.quotaAndBudgets")}</h2><div className="fields">{efforts.map(k=><Cap key={k} label={tr('settings.effortLimit',{effort:k})} value={i.turnBudget?.[k]} change={v=>edit({turnBudget:{...budgets(),...i.turnBudget,[k]:v}})}/>)}<label>{tr("settings.whenOverLimit")}<select value={s.budgetAction} onChange={e=>set({...s,budgetAction:e.target.value as Settings['budgetAction']})}><option value="stop">{tr("settings.stopTurn")}</option><option value="warn">{tr("settings.warnOnly")}</option></select></label></div>{(['alerts','autoResume'] as const).map((k,j)=><label key={k}><input type="checkbox" checked={s.quota?.[k]} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,[k]:e.target.checked}})}/>{[tr("settings.quotaAlerts"),tr("limit.resumeAutomaticallyAtReset")][j]}</label>)}<label>{tr("settings.resumeMessage")}<textarea maxLength={2000} value={resumeMessage(initial.language,s.quota?.resumeText??quotaDefaults.resumeText)} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,resumeText:e.target.value}})}/></label>
+    <StorageSettings api={api.storage} busy={snapshot.state.threads.some(t=>ledger(snapshot.logs[t.id]).busy)}/>
     <CheckpointSettings api={api.checkpoints} c={s.checkpoints} s={snapshot} edit={checkpoints=>set({...s,checkpoints})}/>
     <h2>{tr("settings.waitingAndStalls")}</h2><p>{tr('settings.islandQuiet',{island:i.name})}</p><div className="fields">{efforts.map(k=><label key={k}>{k}<input type="number" min="1" max="240" value={i.quietMinutes[k]} onChange={e=>edit({quietMinutes:{...i.quietMinutes,[k]:Number(e.target.value)}})}/></label>)}<label>{tr("settings.repeatedToolFailures")}<input type="number" min="2" max="20" value={s.loopRepeats} onChange={e=>set({...s,loopRepeats:Number(e.target.value)})}/></label></div>
     <section className="float-settings" data-testid="float-settings"><h2>{tr('float.title')}</h2>
@@ -84,7 +87,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
             onChange={e=>api.settings({...initial,float:{...initial.float,when:e.target.value as Settings['float']['when']}}).catch(e=>msg(String(e)))}>
             <option value="hidden">{tr('float.hidden')}</option><option value="always">{tr('float.always')}</option></select></label>
     </section>
-    <h2>{tr("settings.windowsNotifications")}</h2>{(['sound','dnd','closeToTray'] as const).map((k,n)=><label key={k}><input type="checkbox" checked={s.notify[k]} onChange={e=>set({...s,notify:{...s.notify,[k]:e.target.checked}})}/>{[tr("settings.notificationSound"),tr("tray.dnd"),tr("settings.minimizeToTrayOnClose")][n]}</label>)}<p>{shortcut.valid?tr("settings.systemNotificationsAvailable"):tr("settings.windowsNeedsAStartMenuShortcutTo")}</p><div className="actions">{!shortcut.valid&&<button onClick={()=>shortcutAction('create')}>{tr("settings.createStartMenuShortcut")}</button>}{shortcut.exists&&<button onClick={()=>shortcutAction('remove')}>{tr("settings.removeShortcut")}</button>}<button onClick={()=>shortcutAction('test')}>{tr("settings.sendTestNotification")}</button></div>
+    <h2>{tr(api.platform==='win32'?"settings.windowsNotifications":"settings.systemNotifications")}</h2>{(['sound','dnd','closeToTray'] as const).map((k,n)=><label key={k}><input type="checkbox" checked={s.notify[k]} onChange={e=>set({...s,notify:{...s.notify,[k]:e.target.checked}})}/>{[tr("settings.notificationSound"),tr("tray.dnd"),tr(api.platform==='darwin'?"settings.minimizeToMenuBarOnClose":"settings.minimizeToTrayOnClose")][n]}</label>)}<p>{shortcut.valid?tr("settings.systemNotificationsAvailable"):tr("settings.windowsNeedsAStartMenuShortcutTo")}</p><div className="actions">{!shortcut.valid&&<button onClick={()=>shortcutAction('create')}>{tr("settings.createStartMenuShortcut")}</button>}{shortcut.exists&&<button onClick={()=>shortcutAction('remove')}>{tr("settings.removeShortcut")}</button>}<button onClick={()=>shortcutAction('test')}>{tr("settings.sendTestNotification")}</button></div>
     <p role="status">{note}{note.includes(tr('agents.node'))&&<button onClick={()=>api.agentLink(nodeDocs).catch(e=>msg(String(e)))}>Node.js <span aria-hidden="true">↗</span></button>}</p>
     <div className="row"><button onClick={done}>{tr("tray.cancel")}</button><button className="primary" onClick={async () => {
             try {

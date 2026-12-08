@@ -18,6 +18,18 @@ export const stat = (f: string) => fs.lstat(f).catch(e => {
     if (!missing(e))
         throw e;
 });
+// On a Mac without the Command Line Tools, /usr/bin/git is a stub that opens an install dialog when run.
+// xcode-select -p only prints the active developer folder and never opens that dialog.
+export const macStub = (candidate: string, platform: string = process.platform) => platform === 'darwin' && candidate === '/usr/bin/git';
+const xcodeGit = () => new Promise<boolean>(resolve => {
+    try {
+        execFile('/usr/bin/xcode-select', ['-p'], { timeout: 3000, killSignal: 'SIGKILL' }, (e, out) => {
+            const dir = String(out ?? '').trim();
+            if (e || !path.posix.isAbsolute(dir)) return resolve(false);
+            fs.stat(path.posix.join(dir, 'usr', 'bin', 'git')).then(s => resolve(s.isFile()), () => resolve(false));
+        });
+    } catch { resolve(false) }
+});
 // Resolve PATH ourselves: Windows otherwise searches the project directory before PATH.
 export async function gitPath(configured: string) {
     if (configured)
@@ -28,7 +40,7 @@ export async function gitPath(configured: string) {
         if (path.isAbsolute(dir)) {
             const candidate = path.join(dir, exe);
             try {
-                if ((await fs.stat(candidate)).isFile())
+                if ((await fs.stat(candidate)).isFile() && (!macStub(candidate) || await xcodeGit()))
                     return candidate;
             }
             catch { /* not on this PATH entry */ }
@@ -72,7 +84,7 @@ export class Shadow {
             out: Buffer;
             warn: string;
         }>((resolve, reject) => {
-            const opts = ['diff.ignoreSubmodules=dirty', 'core.autocrlf=false', 'core.safecrlf=false', 'core.fsmonitor=false', 'core.quotepath=false', 'core.longpaths=true', 'gc.auto=0', 'commit.gpgSign=false', 'advice.addEmbeddedRepo=false', 'core.hooksPath=' + path.join(this.dir, 'disabled-hooks'), 'core.excludesFile=' + this.defaults, 'user.name=CoopLand', 'user.email=coopland@localhost'];
+            const opts = ['diff.ignoreSubmodules=dirty', 'core.autocrlf=false', 'core.safecrlf=false', 'core.fsmonitor=false', 'core.quotepath=false', 'core.longpaths=true', 'gc.auto=0', 'core.logAllRefUpdates=false', 'commit.gpgSign=false', 'advice.addEmbeddedRepo=false', 'core.hooksPath=' + path.join(this.dir, 'disabled-hooks'), 'core.excludesFile=' + this.defaults, 'user.name=CoopLand', 'user.email=coopland@localhost'];
             const a = [...opts.flatMap(x => ['-c', x]), '--no-optional-locks', '--literal-pathspecs', ...(args[0] === 'init' ? [] : ['--git-dir=' + this.dir, '--work-tree=' + this.cwd]), ...args];
             const signal = o.signal;
             signal?.throwIfAborted();
@@ -102,6 +114,41 @@ export class Shadow {
         }
     }
     async version() { return scalar((await this.git(['--version'])).out); }
+    // Snapshot refs, oldest first. They are loose files under refs/coopland (this shadow never packs refs);
+    // group is the turn folder, so all phases of one turn share it.
+    async snapshotRefs() {
+        const out: { file: string; group: string; mtimeMs: number }[] = [];
+        const walk = async (dir: string) => {
+            for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+                const f = path.join(dir, e.name);
+                if (e.isDirectory() && !e.isSymbolicLink()) await walk(f);
+                else if (e.isFile() && !e.name.endsWith('.lock')) out.push({ file: f, group: dir, mtimeMs: (await fs.lstat(f)).mtimeMs });
+            }
+        };
+        await walk(path.join(this.dir, 'refs', 'coopland'));
+        return out.sort((a, b) => a.mtimeMs - b.mtimeMs || a.file.localeCompare(b.file));
+    }
+    // Deletes the given snapshot refs, then every object no ref or the index still reaches, and the size
+    // sidecars of commits that are gone. Callers hold the project's checkpoint queue.
+    async expire(files: string[]) {
+        const refs = path.join(this.dir, 'refs', 'coopland');
+        for (const f of files) {
+            const rel = path.relative(refs, f);
+            if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new MessageError(msg("snapshot.invalidSnapshotReference"));
+            await fs.rm(f, { force: true });
+            // Drop the turn and thread folders once they are empty.
+            for (let d = path.dirname(f); d !== refs && path.relative(refs, d) && !path.relative(refs, d).startsWith('..'); d = path.dirname(d))
+                if (!(await fs.readdir(d).catch(() => ['?'])).length) await fs.rmdir(d).catch(() => { }); else break;
+        }
+        // Reflogs (written before 1.2.1) would keep every expired commit reachable. Nothing reads them.
+        await fs.rm(path.join(this.dir, 'logs'), { recursive: true, force: true });
+        await this.git(['prune', '--expire=now']);
+        const info = path.join(this.dir, 'info');
+        for (const n of await fs.readdir(info).catch(() => [] as string[])) {
+            const m = /^large-([a-f0-9]{40,64})$/.exec(n);
+            if (m && !await stat(path.join(this.dir, 'objects', m[1].slice(0, 2), m[1].slice(2)))) await fs.rm(path.join(info, n), { force: true });
+        }
+    }
     async exists(commit: string) {
         if (!/^[a-f0-9]{40,64}$/.test(commit) || !await stat(this.dir))
             return false;
@@ -215,9 +262,12 @@ export class Shadow {
                     p.detail = a.warn;
             }
             // HEAD belongs exclusively to this bare shadow. A single commit writes the
-            // index tree, uses latest as its parent, and advances latest under Git's lock.
+            // index tree and advances latest under Git's lock.
             const head=path.join(this.dir,'HEAD'), latest='refs/coopland/latest';
             if((await fs.readFile(head,'utf8')).trim()!=='ref: '+latest){const tmp=head+'.'+randomUUID();await fs.writeFile(tmp,'ref: '+latest+'\n',{flag:'wx'});await fs.rename(tmp,head)}
+            // Since 1.2.1 every snapshot is a root commit: with latest gone HEAD is unborn, so the commit has no
+            // parent. Nothing reads the parent chain, and an expired snapshot then frees its objects (expire()).
+            await fs.rm(path.join(this.dir,'refs','coopland','latest'),{force:true});
             await git('commit','--quiet','--allow-empty','--no-verify','--no-gpg-sign',...(trackedOnly?['-a']:[]),'-m',`${thread}/${turn}/${phase}`);
             const commit=(await fs.readFile(path.join(this.dir,latest),'utf8')).trim();
             if(!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit))throw new MessageError(msg("snapshot.cannotVerifySnapshotRevision"));

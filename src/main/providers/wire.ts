@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import type { Island } from '../../shared/types';
 import {agentFor,isEndpoint} from '../../shared/agents';
 import {launchArgs,pathDirs,regular as file} from './shim';
+import {macDirs} from './shell-path';
 export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
     if(i.exe)return file(i.exe)?i.exe:null;
     const preset=agentFor(i.preset);
@@ -22,9 +23,11 @@ export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
             if(found)return path.join(found,'codex.exe');
         }
     }
-    if(!preset&&i.provider==='codex')return null; // Preserve the native desktop discovery contract for existing islands.
+    // Preserve the native desktop discovery contract for existing Windows islands.
+    if(!preset&&i.provider==='codex'&&process.platform==='win32')return null;
     if((lookup==='agy'||lookup==='claude')&&home)dirs.unshift(path.join(home,'.local','bin'));
     if(lookup==='agy'&&local)dirs.unshift(path.join(local,'agy','bin'));
+    if(process.platform==='darwin')dirs.push(...macDirs(home??''));
     return dirs.flatMap(d=>(process.platform==='win32'?(!preset&&i.provider==='claude'?['.exe']:['.exe','.cmd','.bat']):['']).map(ext=>path.join(d,name+ext))).find(file)||null;
 }
 // Ported from jiechi/server/providers/process.mjs: stopTree(), using only our live child.

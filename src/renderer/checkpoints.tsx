@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { exclusions, statusText, type CheckpointAPI, type Config, type Diff, type Plan, type Receipt, type Row } from '../shared/checkpoints';
 import type { Snapshot, Thread } from '../shared/types';
 import { ledger } from '../shared/ledger';
+import { byteSize } from '../shared/bytes';
 const storageSize=(mb:number)=>mb<1?`${Math.round(mb*1024)} KB`:`${mb.toFixed(1)} MB`;
 const display = (r: Row) => r.oldPath ? `${r.oldPath} → ${r.path}` : r.path;
 const count = (r: Row) => r.binary ? tr("snapshot.binaryFile") : r.added != null ? `+${r.added} −${r.removed}` : '';
@@ -122,7 +123,7 @@ export function CheckpointSettings({ api, c, edit, s }: {
     edit: (c: Config) => void;
     s: Snapshot;
 }) {
-    const [info, set] = useState<Awaited<ReturnType<typeof api.storage>>>(), [note, msg] = useState('');
+    const [info, set] = useState<Awaited<ReturnType<typeof api.storage>>>(), [note, msg] = useState(''), [cleaning, clean] = useState(false);
     const busyKey = s.state.threads.filter(t => ledger(s.logs[t.id]).busy).map(t => t.project).join(',') + '|' + s.checkpointQueue?.join(',');
     useEffect(() => {
         let active = true;
@@ -135,7 +136,7 @@ export function CheckpointSettings({ api, c, edit, s }: {
         });
         return () => { active = false; };
     }, [s.checkpointRevision, busyKey]);
-    return <section><h2>{tr("checkpoint.checkpoint")}</h2><label><input type="checkbox" checked={c.enabled} onChange={e => edit({ ...c, enabled: e.target.checked })}/>{tr("checkpoint.createTurnCheckpoints")}</label><div className="form"><label className="wide">{tr("checkpoint.gitExecutablePath")}<input value={c.git} placeholder={tr("checkpoint.leaveBlankToSearchPath")} onChange={e => edit({ ...c, git: e.target.value })}/><small>{tr("checkpoint.savedSettings")}{info?.version ?? tr("checkpoint.detecting")}</small></label>{([['maxFileMB', tr("checkpoint.fileLimitMb"), 1, 100], ['maxFiles', tr("checkpoint.fileCountLimit"), 100, 200000], ['maxTotalMB', tr("checkpoint.totalSizeLimitMb"), 10, 5000]] as const).map(([k, l, min, max]) => <label key={k}>{l}<input type="number" min={min} max={max} value={c[k]} onChange={e => edit({ ...c, [k]: Number(e.target.value) })}/></label>)}<label>{tr("checkpoint.defaultExclusions")}<textarea readOnly value={exclusions}/></label><label>{tr("checkpoint.additionalExclusions")}<textarea maxLength={20000} value={c.exclude} onChange={e => edit({ ...c, exclude: e.target.value })}/></label></div><small>{tr("checkpoint.usesGitignoreAtEveryProjectLevelNot")}</small><h3>{tr("checkpoint.storage")}</h3>{info && !info.projects.length && <p>{tr("checkpoint.noShadowRepositoriesYet")}</p>}{info?.projects.map(p => <p key={p.id}>{tr('checkpoint.repositorySize',{project:p.name,size:storageSize(p.mb)})}　<button disabled={p.busy} onClick={async () => {
+    return <section><h2>{tr("checkpoint.checkpoint")}</h2><label><input type="checkbox" checked={c.enabled} onChange={e => edit({ ...c, enabled: e.target.checked })}/>{tr("checkpoint.createTurnCheckpoints")}</label><div className="form"><label className="wide">{tr("checkpoint.gitExecutablePath")}<input value={c.git} placeholder={tr("checkpoint.leaveBlankToSearchPath")} onChange={e => edit({ ...c, git: e.target.value })}/><small>{tr("checkpoint.savedSettings")}{info?.version ?? tr("checkpoint.detecting")}</small></label>{([['maxFileMB', tr("checkpoint.fileLimitMb"), 1, 100], ['maxFiles', tr("checkpoint.fileCountLimit"), 100, 200000], ['maxTotalMB', tr("checkpoint.totalSizeLimitMb"), 10, 5000], ['keepDays', tr("checkpoint.keepDays"), 0, 3650], ['capMB', tr("checkpoint.capMB"), 0, 1000000]] as const).map(([k, l, min, max]) => <label key={k}>{l}<input type="number" min={min} max={max} value={c[k]} onChange={e => edit({ ...c, [k]: Number(e.target.value) })}/></label>)}<label>{tr("checkpoint.defaultExclusions")}<textarea readOnly value={exclusions}/></label><label>{tr("checkpoint.additionalExclusions")}<textarea maxLength={20000} value={c.exclude} onChange={e => edit({ ...c, exclude: e.target.value })}/></label></div><small>{tr("checkpoint.usesGitignoreAtEveryProjectLevelNot")}</small><h3>{tr("checkpoint.storage")}</h3><p><small>{tr("checkpoint.autoClean")}</small>{' '}<button data-testid="checkpoint-clean" disabled={cleaning||!(c.keepDays>0||c.capMB>0)} onClick={async()=>{clean(true);msg('');try{const r=await api.prune(c.keepDays,c.capMB);msg(tr('checkpoint.cleaned',{n:r.removed,size:byteSize(r.freed)}))}catch(e){msg(String(e))}finally{clean(false)}}}>{tr("checkpoint.cleanNow")}</button></p>{info && !info.projects.length && <p>{tr("checkpoint.noShadowRepositoriesYet")}</p>}{info?.projects.map(p => <p key={p.id}>{tr('checkpoint.repositorySize',{project:p.name,size:storageSize(p.mb)})}　<button disabled={p.busy} onClick={async () => {
                 if (window.confirm(tr("checkpoint.deleteAllCheckpointsForThisProjectValue1", {value1: storageSize(p.mb)}))) {
                     try {
                         await api.clear(p.id);

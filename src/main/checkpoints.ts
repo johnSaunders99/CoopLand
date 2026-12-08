@@ -12,6 +12,12 @@ const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
 const operation = { modified: "restore.restoreOriginalContents", added: "restore.moveToRecycleBin", deleted: "restore.reCreate", renamed: "restore.restoreTheOldNameAndMoveThe" };
 const names = (r: Row) => r.oldPath ? [r.oldPath, r.path] : [r.path];
 const cleared = () => tr("restore.checkpointCleared");
+async function dirSize(dir: string): Promise<number> {
+    let n = 0;
+    for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => []))
+        n += e.isDirectory() ? await dirSize(path.join(dir, e.name)) : (await stat(path.join(dir, e.name)))?.size ?? 0;
+    return n;
+}
 async function guarded(root: string, n: string) {
     const parts = n.split('/');
     check(parts.every(s => s && !/[\\:\x00-\x1f<>"|?*]/.test(s) && !/[. ]$/.test(s) && !/^\.git$|^git~\d+$|^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)), tr("restore.unsafeRestorePath"));
@@ -76,10 +82,10 @@ export class Checkpoints {
             }
         });
     }
-    private shadow(p: string) {
+    private shadow(p: string, timeout?: number) {
         const project = this.s.db.state.projects.find(x => x.id === p);
         check(project && id(p), tr("restore.projectNotFound"));
-        return new Shadow(this.s.db.root, p, project.path, this.s.db.settings.checkpoints);
+        return new Shadow(this.s.db.root, p, project.path, this.s.db.settings.checkpoints, timeout);
     }
     capture(t: Thread, u: string, phase: 'before' | 'after', signal?: AbortSignal) { return this.serial(t.project, () => this.shadow(t.project).snapshot(t.id, u, phase, signal)); }
     private async pair(t: Thread, u: string, g: Shadow) {
@@ -271,6 +277,44 @@ export class Checkpoints {
                 projects.push({ id: p.id, name: p.name, mb: await size(g.dir) / 1048576, busy: this.busy(p.id) || this.queue.has(p.id) });
         }
         return { version, projects };
+    }
+    // Removes snapshots older than keepDays, then, while the shadow is over capMB, the oldest turns in steps.
+    // The newest turn always stays. 0 turns a limit off. A project with a turn or checkpoint running is skipped.
+    async prune(p: string, keepDays: number, capMB: number): Promise<{ removed: number; freed: number; skipped?: true }> {
+        if (this.busy(p) || this.queue.has(p) || this.exclusive.has(p)) return { removed: 0, freed: 0, skipped: true };
+        const g = this.shadow(p, 300000);
+        return this.serial(p, async () => {
+            await g.verifyLocation();
+            if (!await stat(g.dir)) return { removed: 0, freed: 0 };
+            const before = await dirSize(g.dir);
+            let refs = await g.snapshotRefs(), removed = 0, size = before;
+            const newest = refs.at(-1)?.group, older = () => refs.filter(r => r.group !== newest);
+            const cutoff = keepDays > 0 ? Date.now() - keepDays * 86400000 : -Infinity;
+            let drop = older().filter(r => r.mtimeMs < cutoff);
+            for (let round = 0; round < 8; round++) {
+                if (drop.length) {
+                    await g.expire(drop.map(r => r.file));
+                    removed += drop.length;
+                    refs = refs.filter(r => !drop.includes(r));
+                    size = await dirSize(g.dir);
+                }
+                const rest = older();
+                if (!(capMB > 0) || size <= capMB * 1048576 || !rest.length) break;
+                drop = rest.slice(0, Math.ceil(rest.length / 2));
+            }
+            if (removed) { this.plans.delete(p); this.revision++; }
+            return { removed, freed: Math.max(0, before - size) };
+        });
+    }
+    // Cleans every idle project with the saved limits. Errors stay per project so one bad shadow does not stop the rest.
+    async pruneAll(keepDays = this.s.db.settings.checkpoints.keepDays, capMB = this.s.db.settings.checkpoints.capMB) {
+        let removed = 0, freed = 0;
+        if (!(keepDays > 0) && !(capMB > 0)) return { removed, freed };
+        for (const p of this.s.db.state.projects.map(x => x.id)) {
+            try { const r = await this.prune(p, keepDays, capMB); removed += r.removed; freed += r.freed; }
+            catch (e) { console.error('checkpoint cleanup', p, (e as Error)?.message ?? e); }
+        }
+        return { removed, freed };
     }
     async clear(p: string) {
         const g = this.shadow(p);

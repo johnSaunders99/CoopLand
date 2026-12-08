@@ -1,6 +1,7 @@
 import { tr } from './i18n';
 export const exclusions = '.git\nnode_modules/\n.cache/\n.npm/\n.venv/\nvenv/\n__pycache__/\n.pytest_cache/\n.gradle/\n';
-export const checkpointDefaults = { enabled: true, git: '', maxFileMB: 5, maxFiles: 20000, maxTotalMB: 300, exclude: '' };
+// keepDays and capMB drive the automatic cleanup of each project's checkpoints; 0 turns that limit off.
+export const checkpointDefaults = { enabled: true, git: '', maxFileMB: 5, maxFiles: 20000, maxTotalMB: 300, exclude: '', keepDays: 30, capMB: 2048 };
 export type Config = typeof checkpointDefaults;
 export type Point = {
     phase: string;
@@ -77,4 +78,6 @@ export interface CheckpointAPI {
         projects: Space[];
     }>;
     clear(p: string): Promise<void>;
+    /** Cleans every idle project now with the given limits (0 = no limit). */
+    prune(keepDays: number, capMB: number): Promise<{ removed: number; freed: number }>;
 }

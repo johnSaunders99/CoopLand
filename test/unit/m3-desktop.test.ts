@@ -11,7 +11,7 @@ vi.mock('electron', async () => {
     return {
         Tray: class extends EventEmitter { setImage() {} setContextMenu() {} setToolTip() {} destroy() {} },
         Menu: {buildFromTemplate: () => ({})}, nativeImage: {createFromBuffer: () => ({addRepresentation() {}})},
-        Notification: class extends EventEmitter { show() {} },
+        Notification: class extends EventEmitter { static isSupported() { return true; } show() {} },
     };
 });
 vi.mock('../../src/main/providers/wire', () => ({fake: () => false}));

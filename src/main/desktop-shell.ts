@@ -12,6 +12,7 @@ import type { Service } from './service';
 import type { Target } from '../shared/types';
 import { check } from './store';
 const clsid = '{F9575875-ACDE-4F30-A739-06B15421CEB3}';
+const windows = process.platform === 'win32', mac = process.platform === 'darwin';
 function image(badge: boolean, dotOnly = false, band:Band='normal') { const img = nativeImage.createFromBuffer(islandPng(16, badge, dotOnly, band)); img.addRepresentation({ scaleFactor: 2, buffer: islandPng(32, badge, dotOnly, band) }); return img; }
 export class DesktopShell {
     private icons = [image(false), image(true), image(true, true)];
@@ -40,7 +41,7 @@ export class DesktopShell {
             win.hide();
             if (!prefs.trayHintShown && !prefs.dnd) {
                 s.settings({...s.db.settings, notify:{...prefs, trayHintShown:true}});
-                this.showNotice({title:tr("tray.cooplandIsStillRunningInTheSystem"), body:tr("tray.rightClickTheIconToQuit"), keys:[], silent:!prefs.sound, target:{type:'other'}});
+                this.showNotice({title:tr(mac?"tray.cooplandIsStillRunningInTheMenuBar":"tray.cooplandIsStillRunningInTheSystem"), body:tr(mac?"tray.clickTheMenuBarIconToQuit":"tray.rightClickTheIconToQuit"), keys:[], silent:!prefs.sound, target:{type:'other'}});
             }
         });
         win.on('focus', () => {
@@ -61,6 +62,11 @@ export class DesktopShell {
         this.win.focus();
         if(target?.type==='thread'){const id=target.id;if(!this.s.db.state.threads.some(t=>t.id===id))target={type:'inbox'}}
         if(target && target.type!=='other') this.win.webContents.send('coop:update',{navigate:target});
+    }
+    // Cmd+Q on macOS quits without closing the window first: ask the same question the tray's Quit asks.
+    holdQuit(e:{preventDefault():void}) {
+        if(this.quitting||(!this.s.active.size&&!workCounts(this.s.work()).n))return false;
+        e.preventDefault();void this.requestQuit();return true;
     }
     private async requestQuit() {
         const count=this.s.active.size;
@@ -88,7 +94,8 @@ export class DesktopShell {
         const iconKey = band+Boolean(n);
         if(band!=='normal'&&!this.quotaIcons.has(iconKey))this.quotaIcons.set(iconKey,image(Boolean(n),false,band));
         this.tray.setImage(this.quotaIcons.get(iconKey)??this.icons[n ? 1 : 0]);
-        this.win.setOverlayIcon(n ? this.icons[2] : null, n ? tn(language(),'attention',n) : '');
+        if (windows) this.win.setOverlayIcon(n ? this.icons[2] : null, n ? tn(language(),'attention',n) : '');
+        else if (mac) app.dock?.setBadge(n ? String(n) : '');
         this.tray.setContextMenu(Menu.buildFromTemplate([
             {label:this.labels[0],click:()=>this.show()},
             {label:this.labels[1],click:()=>this.show({type:'inbox'})},
@@ -101,7 +108,7 @@ export class DesktopShell {
         if(this.s.db.settings.notify.dnd)return;
         if(fake()) {
             fs.appendFileSync(path.join(this.s.db.root,'notifications.jsonl'),JSON.stringify({at:Date.now(),title:n.title,body:n.body,keys:n.keys})+'\n');
-        } else {
+        } else if (Notification.isSupported()) {
             const toast=new Notification({title:n.title,body:n.body,silent:n.silent});
             this.shown.add(toast);
             if (this.shown.size > 50) this.shown.delete(this.shown.values().next().value!);
@@ -115,6 +122,12 @@ export class DesktopShell {
     }
     shortcut(action: string) {
         check(['create', 'remove', 'status', 'test'].includes(action));
+        // The Start menu shortcut is how Windows routes toasts to the app; other systems need none.
+        if (!windows) {
+            check(action === 'status' || action === 'test');
+            if (action === 'test') this.showNotice({ title: tr("tray.cooplandTestNotification"), body: tr("tray.notificationTest"), keys: [], silent: !this.s.db.settings.notify.sound, target: { type: 'inbox' } });
+            return { exists: false, valid: true };
+        }
         const dir = fake() ? path.join(this.s.db.root, 'start-menu') : path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'), file = path.join(dir, '碼嶼 CoopLand.lnk'); // l10n-ignore: stable Windows shortcut filename
         if (action === 'create') {
             fs.mkdirSync(dir, { recursive: true });

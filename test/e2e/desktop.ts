@@ -61,7 +61,7 @@ export const test=baseTest.extend<{desktop:Desktop}>({
         }
         try {await use({open,crash:async()=>{if(!app)throw Error('No active application');const killed=app;const closed=killed.waitForEvent('close');// Director fix 2026-12-07: kill() on the Playwright child only ended a wrapper on Windows and left Electron running.
             // Hard-kill the real Electron main process and its children, as a crash would.
-            const pid=await killed.evaluate(()=>process.pid);execFileSync('taskkill',['/PID',String(pid),'/T','/F'],{stdio:'ignore'});await closed;
+            const pid=await killed.evaluate(()=>process.pid);if(process.platform==='win32')execFileSync('taskkill',['/PID',String(pid),'/T','/F'],{stdio:'ignore'});else process.kill(pid,'SIGKILL');await closed;
             for(let i=0;i<50;i++){try{process.kill(pid,0);await new Promise(r=>setTimeout(r,200))}catch{break}}app=undefined;page=undefined;tracing=false;
             // Director fix 2026-12-07: wait until the killed instance releases the single-instance lock in its data folder.
             const lock=path.join(dataRoot,'lockfile');for(let i=0;i<50&&fs.existsSync(lock);i++){try{fs.closeSync(fs.openSync(lock,'r+'));break}catch{await new Promise(r=>setTimeout(r,200))}}},application:()=>{if(!app)throw Error('視窗尚未開啟');return app},close:()=>finish(false)})}

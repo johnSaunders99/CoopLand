@@ -118,7 +118,33 @@ export type Update = {float:'shown'|'hidden'} | {clock:number} | {navigate:Targe
     index: Omit<Snapshot, 'logs'>;
 };
 export type FloatTarget={type:'thread';id:string}|{type:'inbox'};
+/** Bytes in the data folder, grouped by what each top-level folder holds. */
+export type StorageUsage={checkpoints:number;conversations:number;raw:number;cache:number;other:number;total:number};
+export type StorageInfo={
+    root:string;
+    /** Set by COOPLAND_DATA: the folder cannot be moved from the app. */
+    fixed:boolean;
+    /** Target of a move that is copied at the next start. */
+    pending?:string;
+    failed?:{to:string;reason:'source'|'nested'|'notEmpty'|'incomplete'|'error';detail?:string};
+    /** The folder the data was copied from, kept until the user deletes it. */
+    previous?:{path:string;bytes:number};
+    usage:StorageUsage;
+};
+export interface StorageAPI{
+    info():Promise<StorageInfo>;
+    move():Promise<StorageInfo>;
+    cancelMove():Promise<StorageInfo>;
+    restart():Promise<void>;
+    removeOld():Promise<StorageInfo>;
+    forgetOld():Promise<StorageInfo>;
+    dismissFailure():Promise<StorageInfo>;
+    clearCache():Promise<StorageInfo>;
+    reveal():Promise<void>;
+}
 export interface Api {
+    /** The operating system of the main process, e.g. 'win32' or 'darwin'. */
+    platform:string;
     steer(thread:string,turn:string,text:string):Promise<void>;
     workAction(thread:string,id:string,action:'stop'|'output'):Promise<string>;
     receipt(id:string,action:import('./flow').ReceiptAction):Promise<void>;
@@ -127,6 +153,7 @@ export interface Api {
     floatHit(inside:boolean):Promise<void>;
     floatDrag(active:boolean):Promise<void>;
     checkpoints:import('./checkpoints').CheckpointAPI;
+    storage:StorageAPI;
     continueBudget(id:string,cap:number):Promise<void>;quota(island:string,action:'refresh'):Promise<void>;relayDraft(thread:string):Promise<{text:string;island:string;options:Options}>;relay(thread:string,island:string,text:string,options:Options):Promise<string>;resume(thread:string,opts:{auto?:boolean;now?:true}):Promise<void>;
     answer(thread:string,request:string,answers:Record<string,string>|null):Promise<void>;
     inbox(id:string,action:'wait'|'dismiss'):Promise<void>;

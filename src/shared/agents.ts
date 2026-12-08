@@ -2,14 +2,23 @@
 export interface Agent {
     id:string; name:string; kind:Provider|'claude-endpoint'; bin:string; args:string[]; character:string;
     lookup:'path'|'agy'|'claude'|'codex'; versionArgs:readonly ['--version'];
-    source:string; install:string; command?:string; account:string; verified:string; minimum?:string; keys?:string;
+    source:string; install:string; command?:string; macCommand?:string; account:string; verified:string; minimum?:string; keys?:string;
 }
 export type AgentStatus = {state:'installed'|'old'|'missing'|'setup'; version?:string; exe?:string; reason?:string};
 const claudeDocs='https://code.claude.com/docs/en/setup';
 const claudeInstall='winget install Anthropic.ClaudeCode';
+// macOS commands copied from each install page on 2026-12-09. npm commands are the same on both systems;
+// an agent without a verified macOS command shows only its install guide there.
+const macCommands:Record<string,string>={
+    claude:'curl -fsSL https://claude.ai/install.sh | bash',
+    agy:'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+    kimi:'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash',
+    grok:'curl -fsSL https://x.ai/cli/unified/install.sh | bash',
+};
 function entry(id:string,name:string,kind:Agent['kind'],bin:string,args:string[],character:string,source:string,install:string,command?:string,account='agents.login'):Agent {
-    return {id,name,kind,bin,args,character,lookup:bin==='agy'||bin==='claude'||bin==='codex'?bin:'path',versionArgs:['--version'],source,install,command,account,verified:'2026-12-07'};
+    return {id,name,kind,bin,args,character,lookup:bin==='agy'||bin==='claude'||bin==='codex'?bin:'path',versionArgs:['--version'],source,install,command,macCommand:command?.startsWith('npm ')?command:command&&macCommands[bin],account,verified:'2026-12-07'};
 }
+export const installCommand=(a:Agent,platform:string)=>platform==='win32'?a.command:a.macCommand;
 function endpoint(id:string,name:string,character:string,source:string,keys?:string):Agent {
     return {...entry(id,name,'claude-endpoint','claude',[],character,source,claudeDocs,claudeInstall,id==='custom-endpoint'?'agents.customSetup':id==='glm'?'agents.glmSetup':'agents.endpointSetup'),keys};
 }
@@ -17,7 +26,7 @@ const harness='https://github.com/deepseek-ai/deepseek-harness';
 export const dshEfforts=['off','low','high','max'];
 type AgentIdentity=Pick<Island,'provider'|'preset'>;
 export const effortChoices=(i?:AgentIdentity)=>i?.preset==='dsh'?dshEfforts:i?.provider==='acp'?efforts.filter(k=>k!=='max'):efforts;
-export const isAgy=(i:Pick<Island,'provider'|'preset'|'args'|'exe'>)=>i.preset?i.preset==='antigravity':i.provider==='acp'&&i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy\.exe$/i.test(i.exe));
+export const isAgy=(i:Pick<Island,'provider'|'preset'|'args'|'exe'>)=>i.preset?i.preset==='antigravity':i.provider==='acp'&&i.args[0]==='acp'&&(!i.exe||/(?:^|[\\/])agy(?:\.exe)?$/i.test(i.exe));
 export const agents:Agent[]=[
     {...entry('dsh','DeepSeek Harness','acp','dsh',['--profile','acp'],'deepseek',harness,harness,'npm install -g @deepseek-ai/dsh','dsh.account'),verified:'2026-12-08'},
     entry('codex','Codex','codex','codex',[],'astra','https://github.com/openai/codex','https://developers.openai.com/codex/cli','npm install -g @openai/codex'),

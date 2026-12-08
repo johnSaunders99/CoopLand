@@ -1,18 +1,18 @@
 import fs from 'node:fs';
-import {win32 as path} from 'node:path';
+import {pathFor,escapes} from './path-for';
 import {tr} from '../shared/i18n';
 const local=(p:string)=>!!p&&!/^[/\\]{2}/.test(p)&&!p.includes('\0');
 const deny=():never=>{throw Error(tr('flow.outside'))};
 
 // Apply to both the lexical paths (before probing) and the native resolved paths.
 export function inside(root:string,file:string) {
+    const path=pathFor(root);
     if(!local(root)||!local(file)||!path.isAbsolute(root)||!path.isAbsolute(file))return false;
-    const rel=path.relative(root,file);
-    return !path.isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..\\');
+    return !escapes(path,path.relative(root,file));
 }
 export function revealTarget(root:string,raw:string) {
     if(typeof raw!=='string'||raw.length>4096||!local(raw)||/^[a-z]:(?![\\/])/i.test(raw)||/(?:^|[\\/])[^\\/]*\.lnk(?:[\\/]|$)/i.test(raw))return deny();
-    const full=path.resolve(root,raw);
+    const path=pathFor(root),full=path.resolve(root,raw);
     if(!inside(root,full))return deny();
     const realRoot=fs.realpathSync.native(root);
     let candidate=full;

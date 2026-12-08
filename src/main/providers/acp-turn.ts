@@ -1,6 +1,7 @@
 import { tr, msg, concat, fields } from '../../shared/i18n';
 import fs from 'node:fs';
-import { win32 as path } from 'node:path';
+import { win32 } from 'node:path';
+import { pathFor } from '../path-for';
 import { type Counts, zero } from '../../shared/types';
 import { Normalizer, pathLabel } from './normalize';
 export function acpCounts(u: any): Partial<Counts> {
@@ -12,7 +13,8 @@ export function acpCounts(u: any): Partial<Counts> {
     return result;
 }
 export function acpPath(cwd: string, raw: string, real: (p: string) => string = fs.realpathSync.native): string {
-    const full = path.resolve(cwd, raw.replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/\//g, '\\'));
+    const path = pathFor(cwd || raw);
+    const full = path === win32 ? path.resolve(cwd, raw.replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/\//g, '\\')) : path.resolve(cwd, raw);
     // Do not probe a different drive or a network share supplied by the agent.
     if (!cwd || path.parse(full).root.toLowerCase() !== path.parse(cwd).root.toLowerCase() || !path.isAbsolute(pathLabel(cwd, full)))
         return full;
@@ -39,7 +41,7 @@ export function acpTool(cwd: string, u: any) {
     const fullPaths = [...new Set<string>([...(u.locations || []), ...(u.content || []).filter((c: any) => c.type === 'diff')].filter(c => typeof c.path === 'string').map(c => acpPath(cwd, c.path)))];
     const target = (type === 'command' ? u.rawInput?.CommandLine : type === 'fileChange' ? fullPaths.map(p => pathLabel(cwd, p)).join(tr("punct.list")) : null) || u.title || u.toolCallId;
     const title=fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'other'}`,{target}));
-    return { id: u.toolCallId,...(change?{preview:change}:{}), type, target, ...title, fullPaths, relativePaths: fullPaths.map(p => path.relative(cwd, p).replace(/\\/g, '/')) };
+    return { id: u.toolCallId,...(change?{preview:change}:{}), type, target, ...title, fullPaths, relativePaths: fullPaths.map(p => pathFor(cwd).relative(cwd, p).replace(/\\/g, '/')) };
 }
 export class AcpTurn {
     private text = '';

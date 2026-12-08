@@ -2,9 +2,9 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · **Deutsch**
 
-CoopLand bringt Claude Code, Codex, Antigravity, DeepSeek und weitere Coding-Agenten in eine Windows-Desktop-App. Jeder Agent lebt auf einer Pixel-Art-Insel mit einem eigenen Raum. Chatten Sie mit einer Insel, lassen Sie Inseln einander Arbeit übergeben, oder öffnen Sie den Arbeitsbereich und verteilen Sie eine Aufgabe auf mehrere Agenten.
+CoopLand bringt Claude Code, Codex, Antigravity, DeepSeek und weitere Coding-Agenten in eine Desktop-App für Windows, mit einer Vorschauversion für macOS. Jeder Agent lebt auf einer Pixel-Art-Insel mit einem eigenen Raum. Chatten Sie mit einer Insel, lassen Sie Inseln einander Arbeit übergeben, oder öffnen Sie den Arbeitsbereich und verteilen Sie eine Aufgabe auf mehrere Agenten.
 
-**[Für Windows x64 herunterladen](https://github.com/johnSaunders99/CoopLand/releases/latest)**
+**[Für Windows x64 oder macOS (Vorschau) herunterladen](https://github.com/johnSaunders99/CoopLand/releases/latest)**
 
 ![Die Inseln von Codex, Claude und Antigravity rund um einen gemeinsamen Hafen.](docs/images/pixel-islands.png)
 
@@ -13,16 +13,18 @@ CoopLand bringt Claude Code, Codex, Antigravity, DeepSeek und weitere Coding-Age
 - **Alle Agenten an einem Ort.** Nutzen Sie die CLIs, die Sie bereits installiert und angemeldet haben. CoopLand startet sie und zeigt ihre Arbeit, speichert aber nie Ihre Schlüssel.
 - **Inseln, die zusammenarbeiten.** Ein Agent kann eine Aufgabe an eine andere Insel übergeben, auf das Ergebnis warten und weitermachen. Jede Übergabe geben Sie selbst frei.
 - **Sehen, wohin die Tokens gehen.** Tokens erscheinen live für jeden Durchlauf, jeden Auftrag und jede Insel, dazu Kontingente und ein Nutzungsbuch.
-- **Wissen, wann Sie gebraucht werden.** Freigaben, Rückfragen und mögliche Hänger landen in einem Posteingang und als Windows-Benachrichtigungen.
+- **Wissen, wann Sie gebraucht werden.** Freigaben, Rückfragen und mögliche Hänger landen in einem Posteingang und als Systembenachrichtigungen.
 
 ## Erste Schritte
 
-1. Verwenden Sie Windows 10 oder 11 **x64**. Installieren Sie mindestens einen Agenten und melden Sie sich an: Claude Code, Codex (die CLI aus der ChatGPT-Desktop-App), Antigravity oder DeepSeek Harness.
-2. Laden Sie `CoopLand-1.2.0-win-x64.zip` aus dem [neuesten Release](https://github.com/johnSaunders99/CoopLand/releases/latest) herunter. Vergleichen Sie die SHA-256-Prüfsumme mit den Release-Notes, entpacken Sie den **ganzen Ordner** und öffnen Sie `CoopLand.exe`. Die Datei ist nicht signiert, daher kann Windows SmartScreen beim ersten Start warnen.
+1. Verwenden Sie Windows 10 oder 11 **x64** oder macOS 12 oder neuer auf Apple Silicon oder Intel (Vorschau). Installieren Sie mindestens einen Agenten und melden Sie sich an: Claude Code, Codex (die CLI aus der ChatGPT-Desktop-App), Antigravity oder DeepSeek Harness.
+2. Laden Sie das ZIP für Ihr System aus dem [neuesten Release](https://github.com/johnSaunders99/CoopLand/releases/latest) herunter und vergleichen Sie die SHA-256-Prüfsumme mit den Release-Notes.
+   - **Windows:** Entpacken Sie den **ganzen Ordner** aus `CoopLand-1.2.1-win-x64.zip` und öffnen Sie `CoopLand.exe`. Die Datei ist nicht signiert, daher kann SmartScreen beim ersten Start warnen.
+   - **macOS:** Entpacken Sie `CoopLand-1.2.1-mac-arm64.zip` (Apple Silicon) oder `CoopLand-1.2.1-mac-x64.zip` (Intel) und öffnen Sie `CoopLand.app`. Die App ist weder signiert noch notarisiert: Öffnen Sie sie einmal und klicken Sie dann unter Systemeinstellungen › Datenschutz & Sicherheit auf **Dennoch öffnen**. CoopLand liest `PATH` aus Ihrer Login-Shell und findet so CLIs, die mit Homebrew, npm oder den offiziellen Installationsskripten installiert wurden.
 3. Beim ersten Start prüft CoopLand, welche Agenten installiert sind, und führt dabei nur `--version` aus. Wählen Sie die gewünschten aus, und jeder wird zu einer Insel.
 4. Klicken Sie auf eine Insel, um ihren Raum zu öffnen und daneben zu chatten. Die erste Nachricht fragt nach einem Projektordner. Wird eine CLI nicht gefunden, geben Sie ihre ausführbare Datei in den **Inseleinstellungen** an.
 
-Chats und Einstellungen liegen in `%APPDATA%\CoopLand`, nicht neben der ausführbaren Datei.
+Chats und Einstellungen liegen unter Windows in `%APPDATA%\CoopLand` und unter macOS in `~/Library/Application Support/CoopLand`, nicht neben der App. Um sie auf ein anderes Laufwerk zu legen, nutzen Sie **Speicherort ändern…** unter **Inseleinstellungen › Daten und Speicher**. Prüfpunkte werden nach 30 Tagen oder ab 2048 MB pro Projekt automatisch aufgeräumt; beide Grenzen lassen sich ändern.
 
 ## Funktionen
 
@@ -49,7 +51,7 @@ Chats und Einstellungen liegen in `%APPDATA%\CoopLand`, nicht neben der ausführ
 
 - **Chats.** Chats aus verschiedenen CLIs liegen gemeinsam unter demselben Projekt. Setzen Sie einen Chat fort, prüfen Sie eine vorgeschlagene Aktion oder stoppen Sie einen Durchlauf, ohne das Terminal zu wechseln.
 - **Aufgabenübersicht.** Verteilen Sie eine Aufgabe auf mehrere Inseln und legen Sie fest, welche Aufträge auf andere warten. Token-Zahlen erscheinen live für jeden Auftrag und für die ganze Aufgabe.
-- **Posteingang.** Stilles Nachdenken, ein langsamer Befehl und ein möglicher Hänger sind getrennte Zustände. Freigaben, Rückfragen und Arbeit, die einen Blick braucht, landen im Posteingang und als Windows-Benachrichtigungen.
+- **Posteingang.** Stilles Nachdenken, ein langsamer Befehl und ein möglicher Hänger sind getrennte Zustände. Freigaben, Rückfragen und Arbeit, die einen Blick braucht, landen im Posteingang und als Systembenachrichtigungen.
 - **Schatten-Git-Prüfpunkte.** Vergleichen Sie ein Projekt vor und nach einem Durchlauf und sehen Sie sich eine Wiederherstellung an, bevor Sie sie anwenden. Die Snapshots liegen im Datenordner von CoopLand, nicht in der Git-Historie des Projekts.
 - **Zustellbelege.** Kann CoopLand nach einem Neustart nicht bestätigen, dass ein Bericht oder eine Übergabe angekommen ist, sendet es sie nicht automatisch erneut. Prüfen Sie den Beleg und entscheiden Sie dann.
 
@@ -62,7 +64,7 @@ Chats und Einstellungen liegen in `%APPDATA%\CoopLand`, nicht neben der ausführ
 
 ### Sprachen
 
-Die Oberfläche gibt es in traditionellem Chinesisch, vereinfachtem Chinesisch, Englisch, Französisch und Deutsch. Beim ersten Start folgt sie der Anzeigesprache von Windows; in den Einstellungen können Sie sie jederzeit ändern.
+Die Oberfläche gibt es in traditionellem Chinesisch, vereinfachtem Chinesisch, Englisch, Französisch und Deutsch. Beim ersten Start folgt sie der Systemsprache; in den Einstellungen können Sie sie jederzeit ändern.
 
 ## Datenschutz und Grenzen
 
@@ -70,13 +72,13 @@ Die Oberfläche gibt es in traditionellem Chinesisch, vereinfachtem Chinesisch, 
 - CoopLand liest, speichert und extrahiert keine Schlüssel oder Anmeldedaten und ändert keine Konfigurationsdateien der CLIs. Inseln für DeepSeek, GLM und Kimi, die über Claude Code laufen, erhalten jeweils eine eigene Einstellungsdatei. Den Schlüssel fügen Sie dort selbst ein, und CoopLand liest ihn nie.
 - Die Zusammenarbeit der Inseln nutzt einen lokalen Server, der nur auf 127.0.0.1 lauscht und nur Chats von CoopLand selbst antwortet.
 - CoopLand liest das Git-Repository des Projekts, ohne hineinzuschreiben. Eine Wiederherstellung ändert nur die Arbeitsdateien, die Sie freigeben.
-- Unterstützt wird nur Windows x64. Die ausführbare Datei behält das Electron-Symbol und aktualisiert sich nicht selbst. Die App weist auf ein mögliches Risiko gegenüber den Nutzungsbedingungen hin, wenn Sie sich mit einem AI-Pro-Abo bei Antigravity anmelden.
+- Windows x64 wird voll unterstützt. Die macOS-Version ist eine Vorschau: Sie wurde auf den macOS-Build-Maschinen von GitHub getestet, aber noch nicht auf einem echten Mac. Keine der beiden ist signiert; beide behalten das Electron-Symbol und aktualisieren sich nicht selbst. Die App weist auf ein mögliches Risiko gegenüber den Nutzungsbedingungen hin, wenn Sie sich mit einem AI-Pro-Abo bei Antigravity anmelden.
 
 ## Aus dem Quellcode bauen
 
 Installieren Sie Node.js 18.16 oder neuer. Führen Sie im Projektordner `npm ci` aus und doppelklicken Sie dann auf `啟動碼嶼.cmd`, oder führen Sie `npm run build` und danach `npm start` aus.
 
-Für die Entwicklung startet `npm test` die Unit-Tests, `npm run e2e` die Desktop-Abläufe und `npm run l10n` die Sprachprüfungen. Die Tests nutzen nur simulierte Anbieter und rufen nie eine echte Agenten-CLI oder einen Modelldienst auf. `npm run pack:win` erstellt das portable Windows-ZIP.
+Für die Entwicklung startet `npm test` die Unit-Tests, `npm run e2e` die Desktop-Abläufe und `npm run l10n` die Sprachprüfungen. Die Tests nutzen nur simulierte Anbieter und rufen nie eine echte Agenten-CLI oder einen Modelldienst auf. `npm run pack:win` erstellt das portable Windows-ZIP, `npm run pack:mac` auf einem Mac das ZIP der macOS-App.
 
 ## Grafik und Lizenz
 
