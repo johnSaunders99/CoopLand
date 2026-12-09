@@ -29,7 +29,11 @@ try {
   await page.screenshot({ path: path.join(shots, 'welcome.png') });
   check(fs.existsSync(path.join(data, 'settings.json')) && fs.existsSync(path.join(data, 'state.json')), 'Settings were not written');
   check(!errors.length, `Console errors: ${errors.join(' | ')}`);
-  console.log(`::notice title=smoke ${main.platform}-${main.arch}::window ${ms} ms, Electron ${main.electron}, ${scan.length} agents scanned: ${scan.join(', ')}`);
+  const display = await app.evaluate(({ screen, BrowserWindow }) => {
+    const d = screen.getPrimaryDisplay(), w = BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().endsWith('#float'));
+    return `screen ${d.size.width}x${d.size.height}, work area ${d.workArea.width}x${d.workArea.height} @${d.scaleFactor}x, window content ${w?.getContentSize().join('x')}`;
+  });
+  console.log(`::notice title=smoke ${main.platform}-${main.arch}::window ${ms} ms, Electron ${main.electron}, ${display}, ${scan.length} agents scanned: ${scan.join(', ')}`);
 } finally {
   await app.close();
 }

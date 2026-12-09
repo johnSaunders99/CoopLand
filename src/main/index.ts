@@ -84,7 +84,8 @@ else {
         },focused,i=>desktop?desktop.notices.add(i):early.push(i));
         session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
         session.defaultSession.setPermissionCheckHandler(() => false);
-        win = new BrowserWindow({ title: tr("brand.name"), width: 1240, height: 810, minWidth: 820, minHeight: 600, backgroundColor: '#f6f6f0', autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload } });
+        // Simulation only: macOS shrinks windows to the screen, and CI screens are smaller than the sizes the tests set.
+        win = new BrowserWindow({ title: tr("brand.name"), width: 1240, height: 810, minWidth: 820, minHeight: 600, enableLargerThanScreen: fake(), backgroundColor: '#f6f6f0', autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload } });
         desktop=new DesktopShell(svc,win,focused,()=>float?.ignoring??true);early.filter(i=>i.kind!=='delivery').forEach(i=>desktop!.notices.add(i));
         win.removeMenu();
         win.webContents.setWindowOpenHandler(({url}) => {

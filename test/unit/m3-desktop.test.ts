@@ -27,13 +27,15 @@ test('tray desktop-islands checkbox follows settings and invalidates the menu ca
     const menu=vi.spyOn(Menu,'buildFromTemplate');
     const {service,desktop}=fixture();
     try{
-        const checkbox=()=>menu.mock.calls.at(-1)![0][2];
+        // On macOS the application menu is built too; it is the one with roles.
+        const trays=()=>menu.mock.calls.filter(([items])=>!items.some(i=>'role' in i||'submenu' in i));
+        const checkbox=()=>trays().at(-1)![0][2];
         expect(checkbox()).toMatchObject({label:'桌面小島',type:'checkbox',checked:false});
         const settings=vi.fn((s:typeof service.db.settings)=>{service.db.settings=s});Object.assign(service,{settings});
         checkbox().click!({checked:true} as MenuItem,undefined,{} as KeyboardEvent);
         expect(settings).toHaveBeenCalledOnce();expect(service.db.settings.float).toEqual({enabled:true,when:'hidden'});
         desktop.update();expect(checkbox().checked).toBe(true);
-        desktop.update();expect(menu).toHaveBeenCalledTimes(2);
+        desktop.update();expect(trays()).toHaveLength(2);
     }finally{desktop.close()}
 });
 test('原生通知：最多保留最近 50 則，點擊、關閉及失敗都釋放', () => {
