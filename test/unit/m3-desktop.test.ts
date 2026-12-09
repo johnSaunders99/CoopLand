@@ -10,7 +10,8 @@ vi.mock('electron', async () => {
     const { EventEmitter } = await import('node:events');
     return {
         Tray: class extends EventEmitter { setImage() {} setContextMenu() {} setToolTip() {} destroy() {} },
-        Menu: {buildFromTemplate: () => ({})}, nativeImage: {createFromBuffer: () => ({addRepresentation() {}})},
+        app: {dock: {setBadge() {}}, quit() {}, name: 'CoopLand'},
+        Menu: {buildFromTemplate: () => ({}), setApplicationMenu() {}}, nativeImage: {createFromBuffer: () => ({addRepresentation() {}})},
         Notification: class extends EventEmitter { static isSupported() { return true; } show() {} },
     };
 });

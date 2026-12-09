@@ -63,11 +63,6 @@ export class DesktopShell {
         if(target?.type==='thread'){const id=target.id;if(!this.s.db.state.threads.some(t=>t.id===id))target={type:'inbox'}}
         if(target && target.type!=='other') this.win.webContents.send('coop:update',{navigate:target});
     }
-    // Cmd+Q on macOS quits without closing the window first: ask the same question the tray's Quit asks.
-    holdQuit(e:{preventDefault():void}) {
-        if(this.quitting||(!this.s.active.size&&!workCounts(this.s.work()).n))return false;
-        e.preventDefault();void this.requestQuit();return true;
-    }
     private async requestQuit() {
         const count=this.s.active.size;
         if(this.confirming)return;const jobs=workCounts(this.s.work());
@@ -103,6 +98,14 @@ export class DesktopShell {
             {label:this.labels[3],type:'checkbox',checked:d,click:item=>this.s.settings({...this.s.db.settings,notify:{...this.s.db.settings.notify,dnd:item.checked}})},
             {label:this.labels[4],click:()=>this.requestQuit()}
         ]));
+        if (mac) this.appMenu();
+    }
+    // macOS: Cmd+Q asks the same question as the menu bar icon's Quit. Quitting from the Dock, at logout or
+    // through app.quit() still quits at once, as on Windows.
+    private appMenu() {
+        Menu.setApplicationMenu(Menu.buildFromTemplate([
+            {label:app.name,submenu:[{role:'about'},{type:'separator'},{role:'services'},{type:'separator'},{role:'hide'},{role:'hideOthers'},{role:'unhide'},{type:'separator'},{label:this.labels[4],accelerator:'Command+Q',click:()=>void this.requestQuit()}]},
+            {role:'editMenu'},{role:'windowMenu'}]));
     }
     private showNotice(n:Notice) {
         if(this.s.db.settings.notify.dnd)return;

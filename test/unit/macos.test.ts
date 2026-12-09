@@ -86,7 +86,8 @@ test('island executables need a Windows extension only on Windows',()=>{
     expect(()=>validIsland(i)).not.toThrow();
     pretend('win32');
     expect(()=>validIsland(i)).toThrow();
-    expect(()=>validIsland({...i,exe:'C:\\tools\\claude.exe'})).not.toThrow();
+    // store.ts checks that a path is absolute with the rules of the system it runs on.
+    expect(()=>validIsland({...i,exe:platform.value==='win32'?'C:\\tools\\claude.exe':'/opt/tools/claude.exe'})).not.toThrow();
 });
 
 test('the macOS git stub is only trusted when developer tools are installed',()=>{

@@ -54,7 +54,13 @@ jobs:
           node scripts/smoke-packed.mjs "$app/Contents/MacOS/CoopLand" .cache/smoke/run
       - name: End-to-end tests
         if: ${{ !cancelled() }}
-        run: node scripts/run.cjs e2e --reporter=list,github
+        continue-on-error: true
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/ci/e2e.json
+        run: node scripts/run.cjs e2e --reporter=list,json
+      - name: Report end-to-end tests
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-annotate.cjs .cache/ci/e2e.json "e2e mac-${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

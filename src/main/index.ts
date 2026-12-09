@@ -5,7 +5,7 @@ import {probeCatalog} from './agent-catalog';
 import {createEndpoint,endpointFile} from './endpoints';
 import {pickLanguage} from '../shared/i18n/system';
 import { tr, setLanguage } from '../shared/i18n';
-import { app, BrowserWindow, dialog, clipboard, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, clipboard, ipcMain, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -75,8 +75,6 @@ else {
     app.whenReady().then(async () => {
         setLanguage(pickLanguage(app.getPreferredSystemLanguages()));const early:InboxItem[]=[];
         if(mac&&!fake()){const extra=await loadShellPath();if(extra)process.env.PATH=mergePath(process.env.PATH??'',extra)}
-        // Without an application menu, Cmd+C / Cmd+V / Cmd+Q do nothing on macOS.
-        if(mac)Menu.setApplicationMenu(Menu.buildFromTemplate([{role:'appMenu'},{role:'editMenu'},{role:'windowMenu'}]));
         svc = new Service(new Store(root,()=>app.getPreferredSystemLanguages()), u => {
             if(win&&!win.isDestroyed()){
                 win.webContents.send('coop:update',u);
@@ -155,7 +153,7 @@ else {
         dialog.showErrorBox(tr("app.cooplandCouldNotOpen"), String(e.message));
         app.quit();
     });
-    app.on('before-quit', e => {if(mac&&desktop?.holdQuit(e))return;float?.close();float=undefined;desktop?.close();desktop=undefined;svc?.close()});
+    app.on('before-quit', () => {float?.close();float=undefined;desktop?.close();desktop=undefined;svc?.close()});
     app.on('window-all-closed', () => {if(!svc?.db.settings.notify.closeToTray)app.quit()});
     // Clicking the Dock icon brings the window back after it was closed to the menu bar.
     app.on('activate', () => {if(win&&!win.isDestroyed())desktop?.show()});

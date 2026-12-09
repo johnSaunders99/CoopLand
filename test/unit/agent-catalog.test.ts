@@ -73,7 +73,8 @@ test('direct exe wrappers preserve argv without Node and reject other target typ
     const outside=temp();fs.writeFileSync(path.join(outside,'tool.exe'),'');fs.symlinkSync(outside,path.join(dir,'linked'),'junction');
     fs.writeFileSync(shim,fixture('direct-exe').replace('node_modules\\sample\\bin','linked'));expect(()=>launchArgs(shim,[],[])).toThrow();
 });
-test('explicit npm shim drives the fake ACP agent through initialize, session/new and one full turn',async()=>{
+// npm's .cmd shims exist only on Windows; on macOS npm links the script itself.
+test.skipIf(process.platform!=='win32')('explicit npm shim drives the fake ACP agent through initialize, session/new and one full turn',async()=>{
     const root=temp();vi.stubEnv('COOPLAND_DATA',root);vi.stubEnv('COOPLAND_FAKE','0');vi.stubEnv('PATH',path.dirname(process.execPath));
     const i={...defaults().islands[0],provider:'acp' as const,exe:fakeShim,args:['--acp']};validIsland(i);
     const w=new Wire(i,i.args,root,'test',()=>{},()=>undefined,()=>{},()=>{});

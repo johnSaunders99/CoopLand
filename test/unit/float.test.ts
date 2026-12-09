@@ -22,7 +22,7 @@ vi.mock('electron',async()=>{
             webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler:vi.fn(),send:vi.fn()});
             isVisible=()=>this.visible;isDestroyed=()=>false;
             showInactive=vi.fn(()=>{this.visible=true});hide=vi.fn(()=>{this.visible=false});
-            removeMenu(){} setAlwaysOnTop(){} setIgnoreMouseEvents(){} destroy(){this.emit('closed')}
+            removeMenu(){} setAlwaysOnTop(){} setVisibleOnAllWorkspaces(){} setIgnoreMouseEvents(){} destroy(){this.emit('closed')}
             loadURL=async()=>{};
             pos=[0,0];getPosition=()=>this.pos;setBounds(b:{x:number;y:number}){this.pos=[b.x,b.y]}
         }};
