@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+// No automatic maintenance or gc: newer git on macOS runs it in the background after a commit, and its
+// objects/maintenance.lock can vanish while fingerprint() reads .git.
 export function fixtureGit(cwd: string, ...args: string[]) {
     const rel = path.relative(path.resolve('.cache/test'), fs.realpathSync(cwd));
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel))
@@ -10,7 +12,7 @@ export function fixtureGit(cwd: string, ...args: string[]) {
     for (const k of Object.keys(env))
         if (/^git_/i.test(k))
             delete env[k];
-    return execFileSync('git', ['--no-optional-locks', '-c', 'core.hooksPath=', '-c', 'core.autocrlf=false', '-c', 'user.name=CoopLand', '-c', 'user.email=coopland@localhost', ...args], { cwd, env: { ...env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, windowsHide: true });
+    return execFileSync('git', ['--no-optional-locks', '-c', 'core.hooksPath=', '-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=CoopLand', '-c', 'user.email=coopland@localhost', ...args], { cwd, env: { ...env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, windowsHide: true });
 }
 export function seed(cwd: string, rich: boolean) {
     fs.mkdirSync(cwd, { recursive: true });

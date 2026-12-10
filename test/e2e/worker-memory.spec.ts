@@ -20,8 +20,10 @@ test('the worker memory switch starts on, saves off, and only Codex islands show
  await p.screenshot({path:'.cache/e2e/screens/worker-memory-off.png'});
  await p.getByRole('button',{name:'儲存設定'}).click();
  await expect.poll(()=>p.evaluate(async id=>(await window.coop.snapshot()).settings.islands.find(i=>i.id===id)?.workerMemory,codex.id)).toBe(false);
- // Saving may leave the page: reopen the Codex island tab.
- if(!await box.isVisible()){if(!await p.locator('.tabs').isVisible())await p.locator('.prefs').click();await p.locator('.tabs').getByRole('button',{name:codex.name,exact:true}).click()}
+ // Saving closes settings. Wait for that (slower on macOS CI), then reopen the Codex island tab.
+ await expect(box).toHaveCount(0);
+ await p.locator('.prefs').click();
+ await p.locator('.tabs').getByRole('button',{name:codex.name,exact:true}).click();
  await expect(box).not.toBeChecked();
  await box.check();
  await p.getByRole('button',{name:'儲存設定'}).click();
