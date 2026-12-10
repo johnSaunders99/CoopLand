@@ -50,7 +50,7 @@ export interface Project {
 }
 export const firstThreadTitle=(prompt:string)=>Array.from(prompt.trim()).slice(0,40).join('');
 export interface Thread {
-    delegatedFrom?:{thread:string;turn:string;depth:number};workerEndedTurn?:string;workerAccess?:Permission;workerReadTurn?:string;workerReports?:(string|{worker:string;turn:string;text:string})[];workerQueue?:string[];
+    delegatedFrom?:{thread:string;turn:string;depth:number};workerEndedTurn?:string;workerAccess?:Permission;workerReadTurn?:string;workerReports?:WorkerReport[];workerQueue?:string[];
     archivedAt?:number;
     id: string;
     project: string;
@@ -207,3 +207,7 @@ export const kindLabels={removal:"polish.removalFailed",ledgerRecovery:"polish.l
 export interface InboxItem {receipt?:string;titleMsg?:import('./i18n').Msg;detailMsg?:import('./i18n').Msg;id:string;key:string;kind:keyof typeof kindLabels;at:number;thread?:string;turn?:string;request?:string;quotaReset?:number|null;budget?:import('./quota').Budget;task?:string;assignment?:string;attempt?:string;title:string;detail:string;state:'open'|'closed'|'expired';closedAt?:number;closedBy?:'user'|'auto';notifiedAt?:number}
 export const quietDefaults={low:2,medium:4,high:8,xhigh:12,max:20};
 export const notifyDefaults={sound:true,dnd:false,closeToTray:true,trayHintShown:false};
+
+// A worker report waits in the parent until the CLI accepts the parent turn that carries it.
+// receipt links it to that delivery; while the receipt is open the report is not sent again.
+export type WorkerReport=string|{worker:string;turn:string;text:string;receipt?:string};

@@ -6,7 +6,7 @@ import { approval, type Run } from './providers/types';
 import { check, uuid, validOptions } from './store';
 import { collabDefaults, islandPurpose } from '../shared/collab';
 import { effortChoices,isAgy } from '../shared/agents';
-import { firstThreadTitle, type Thread, type Island, type Options } from '../shared/types';
+import { firstThreadTitle, type Thread, type Island, type Options, type WorkerReport } from '../shared/types';
 import { msg } from '../shared/i18n';
 import type { WorkItem } from '../shared/work';
 export class Collaboration {
@@ -85,9 +85,11 @@ export class Collaboration {
         t.workerReadTurn=last.turnId;
         const p=caller.thread;
         if(p.workerReports){
-            p.workerReports=p.workerReports.filter(report=>typeof report==='string'?
+            const keep=(report:WorkerReport)=>typeof report==='string'?
                 report.split('\n',1)[0].match(/ \(([^()]+)\): (?:completed|failed|stopped|quota_paused)$/)?.[1]!==t.id:
-                report.worker!==t.id||report.turn!==last.turnId);
+                report.worker!==t.id||report.turn!==last.turnId;
+            this.s.deliveries.read(p.workerReports.flatMap(x=>!keep(x)&&typeof x!=='string'&&x.receipt?[x.receipt]:[]));
+            p.workerReports=p.workerReports.filter(keep);
         }
         this.s.db.save();
     }
@@ -109,7 +111,9 @@ export class Collaboration {
             return this.start(r, a, signal);
         const t = children.find(t => t.id === a.worker);
         check(t, 'Not your worker');
-        if (name === 'worker_status'){this.acknowledge(t,r,signal);return this.status(t)}
+        // Status says whether the worker is done, not what it said: the report stays queued for the parent.
+        if (name === 'worker_status')
+            return this.status(t);
         if (name === 'wait_worker')
             return this.wait(t, a.seconds ?? 50, signal, r);
         if (name === 'worker_result') {
@@ -217,7 +221,7 @@ export class Collaboration {
             this.schedule(t);
     } }
     private schedule(t:Thread){
-        if(this.timers.has(t.id)||(!t.workerReports?.length&&!t.workerQueue?.length))return;
+        if(this.timers.has(t.id)||(!sendable(t)&&!t.workerQueue?.length))return;
         // One short batching window per receiving conversation. Persisted items stay queued on a hold.
         this.timers.set(t.id,setTimeout(()=>{
             this.timers.delete(t.id);
@@ -225,10 +229,13 @@ export class Collaboration {
             const last=s.limits.last(t);
             if(!this.cfg.enabled||s.closing||s.active.has(t.id)||s.limits.waiting(t)||last?.data.reason==='budget'||last?.data.reasonMsg?.code==='appClosed'||this.quota(s.island(t.island),t.options.model).blocked||t.relayTo)return;
             const queue=t.workerQueue??[];
-            if(!queue.length&&(!this.cfg.autoResume||!t.workerReports?.length))return;
+            if(!queue.length&&(!this.cfg.autoResume||!sendable(t)))return;
             const next=queue.shift();
             try{s.send(t.id,next??'',t.options,next?undefined:'worker')}
             catch{if(next)queue.unshift(next)}
         },80));
     }
 }
+
+// Reports with an open delivery wait for you (resend or dismiss) instead of waking the parent again.
+const sendable=(t:Thread)=>(t.workerReports??[]).some(x=>typeof x==='string'||!x.receipt);

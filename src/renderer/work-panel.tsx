@@ -17,11 +17,20 @@ function WorkIcon({w,s,thread}:{w:WorkItem;s:Snapshot;thread:Thread}){
     const child=w.worker?s.state.threads.find(x=>x.id===w.worker):undefined;
     return <Avatar size="sm" character={child?islandCharacter(s,child.island):workerCharacter(s,thread.island)} anim={w.status==='running'?'think':'idle'}/>;
 }
+// 24a: where a finished worker's report is: waiting for the parent's next turn, delivered, or needing you.
+export function reportText(w:WorkItem,s:Snapshot,thread:Thread){
+    if(!w.worker||w.status==='running')return undefined;
+    if(thread.workerReports?.some(x=>typeof x!=='string'&&x.worker===w.worker&&!x.receipt))return tr('flow.reportWaiting');
+    const r=s.state.receipts?.filter(x=>x.kind==='worker'&&x.thread===thread.id&&x.source===w.worker).at(-1);
+    if(r)return tr('flow.reportState',{state:tr('flow.'+r.state)});
+    const child=s.state.threads.find(x=>x.id===w.worker);
+    return child?.workerReadTurn&&child.workerReadTurn===child.workerEndedTurn?tr('flow.reportState',{state:tr('flow.accepted')}):undefined;
+}
 export function processText(p?:WorkProcess){if(!p)return '';return [p.cpu!=null&&tr('work.cpu',{n:Math.round(p.cpu*10)/10}),p.rssKb!=null&&tr('work.memory',{n:Math.round(p.rssKb/1024)}),p.osPid!=null&&tr('work.pid',{n:p.osPid})].filter(Boolean).join(' · ')}
 
 // One line per subagent or background command in the conversation, like Claude Code's task rows.
 export function WorkRow({w,s,thread,now,provider,open,children}:{w:WorkItem;s:Snapshot;thread:Thread;now:number;provider:Provider;open:(id:string)=>void;children?:React.ReactNode}){
-    const meta=w.status==='running'?[w.activity,tools(w),usage(w),age(w,now)]:[statusText(w),tools(w),usage(w),age(w,now),firstLine(w.summary)];
+    const meta=w.status==='running'?[w.activity,tools(w),usage(w),age(w,now)]:[statusText(w),reportText(w,s,thread),tools(w),usage(w),age(w,now),firstLine(w.summary)];
     return <div className="work-line" id={anchor(thread.id,w.id)} data-status={w.status} data-testid="work-line">
         <button className="work-open" title={w.command??w.title} onClick={()=>open(w.id)}><WorkIcon w={w} s={s} thread={thread}/><StateMark w={w}/><b>{tr('work.'+w.type)}</b><span className="work-title">{w.title}</span><span className="work-meta">{meta.filter(Boolean).join(' · ')}</span></button>
         <Stop w={w} thread={thread.id} provider={provider}/>
@@ -42,7 +51,7 @@ export function WorkPanel({s,thread,provider,now,selected,select,close,detail,op
     const current=items.find(w=>w.id===selected);
     const row=(w:WorkItem)=><div key={w.id} className={'panel-item'+(w.id===selected?' on':'')} data-testid="panel-item" data-status={w.status}>
         <button className="panel-pick" aria-pressed={w.id===selected} onClick={()=>select(w.id)}><WorkIcon w={w} s={s} thread={thread}/><span><b>{w.title}</b>
-            <small>{[tr('work.'+w.type),w.model,w.status==='running'?undefined:statusText(w),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
+            <small>{[tr('work.'+w.type),w.model,w.status==='running'?undefined:statusText(w),reportText(w,s,thread),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
             {w.status==='running'&&w.activity&&<small>{w.activity}</small>}</span></button>
         <span className="panel-actions"><Stop w={w} thread={thread.id} provider={provider}/>
             {dismissable(w)&&<button title={tr('work.dismissHint')} onClick={()=>window.coop.workAction(thread.id,w.id,'dismiss').catch(e=>setError(String(e)))}>{tr('work.dismiss')}</button>}</span>

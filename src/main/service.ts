@@ -8,7 +8,7 @@ import {firstThreadTitle,pendingRemovals,removalPending} from '../shared/types';
 import { tr, fields,msg,errorValue,MessageError } from '../shared/i18n';
 import fs from 'node:fs';
 import {Acp} from './providers/acp';
-import type {AcpInfo} from '../shared/types';
+import type {AcpInfo,WorkerReport} from '../shared/types';
 import {atomic} from './store';
 import {Checkpoints} from './checkpoints';
 import type {Event,Kind} from '../shared/types';
@@ -261,7 +261,7 @@ export class Service {
             const task=this.tasks.task(t.task),r=this.tasks.assignment(task,t.assignment).attempts.at(-1);
             if(r?.thread===key&&r.status!=='running')check(task.assignments.filter(a=>a.attempts.at(-1)?.status==='running').length<task.maxParallel,tr("relay.parallelTurnLimitReached"));
         }
-        const reports:string[]=[];if(auto!=='background'&&!receipt){for(const report of t.workerReports??[]){const note=typeof report==='string'?report:report.text;const combined=prompt?prompt+'\n\n'+note:note;if(combined.length>200000)break;reports.push(note);prompt=combined}}
+        const reports:WorkerReport[]=[];if(auto!=='background'&&!receipt){for(const report of t.workerReports??[]){if(typeof report!=='string'&&report.receipt)continue;const note=typeof report==='string'?report:report.text;const combined=prompt?prompt+'\n\n'+note:note;if(combined.length>200000)break;reports.push(report);prompt=combined}}
         if(t.workerAccess&&t.workerAccess!=='full')check(o.permission!=='full'&&(t.workerAccess!=='read'||o.permission==='read')&&(!o.mode||o.mode==='default'||o.mode==='plan'));
         check(auto==='background'||text(prompt, 200000) && prompt.trim(), tr("thread.messageIsEmptyOrTooLong"));
         const i = this.island(t.island);
@@ -271,8 +271,7 @@ export class Service {
         const model = this.models[i.id]?.find(m => o.model ? m.model === o.model : m.default);
         if (auto!=='background'&&model?.efforts.length && o.effort)
             check(model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));
-        if(reports?.length)t.workerReports?.splice(0,reports.length);
-        const turn = receipt?.turn??uuid(), act = new Activity();
+        const turn = receipt?.turn??uuid(), act = new Activity(), carried=this.deliveries.carry(t,turn,reports);
         let last = '';
         const cwd = this.db.state.projects.find(p => p.id === t.project)!.path;
         const overlap=path.relative(cwd,this.db.root), dataInside=!path.isAbsolute(overlap)&&overlap!=='..'&&!overlap.startsWith('..'+path.sep);
@@ -302,7 +301,7 @@ export class Service {
                 write('activity', fields('label',label));
             }
             if (kind === 'turn.ended'){
-                if(receipt&&settle(receipt)){this.db.save();this.deliveries.syncInbox()}
+                if(receipt&&settle(receipt)){this.db.save();this.deliveries.syncInbox()}if(carried.map(settle).some(Boolean)){this.db.save();this.deliveries.syncInbox()}
                 this.active.delete(key);const slot=this.reservedClaude.get(key);if(r.backgroundAuto&&slot?.wait){this.active.set(key,slot.run);slot.release?.();slot.wait=undefined}const next=this.afterAuto.get(key);this.afterAuto.delete(key);next?.();if(i.provider==='claude')queueMicrotask(()=>this.settleClaude(t));if(isAgy(i))this.limits.afterTurn(i.id);if(skip)this.record(key,turn,'checkpoint',{phase:'after',ms:0,...skip});else r.afterPoint=this.checkpoints.capture(t,turn,'after').then(data=>{const at=Date.now();this.record(key,turn,'checkpoint',data);return {data,at}});
             }
             const updated=this.monitor.event(t,turn,kind,data);
@@ -310,7 +309,7 @@ export class Service {
             if(kind==='turn.ended')this.collab.ended(t,r.afterPoint);else if(kind==='usage'||kind==='approval.requested'||kind==='approval.resolved'||kind==='activity')this.collab.activity(t);
             if(updated||kind==='turn.started'||kind==='turn.ended')this.pushIndex();
         }, i.id, t.baseline, 0, cwd);
-        const r: Run = { backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted')},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
+        const r: Run = { backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending');for(const x of carried)if(x.state==='queued')this.deliveries.change(x,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted');this.deliveries.delivered(t,carried)},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
         delete t.archivedAt; t.options = o;
         if (!t.title && t.role!=='coordinator')
             t.title = firstThreadTitle(prompt);

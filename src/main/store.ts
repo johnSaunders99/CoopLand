@@ -60,6 +60,25 @@ export function validOptions(o: Options, provider?: Island['provider'], preset?:
 export function defaults(lang:Lang='zh-TW'): Settings {
     return { collab:{...collabDefaults,pairs:[]},onboarded:false,mode:'island',float:{enabled:false,when:'hidden'},islandView:{scale:2},appearance:{theme:'island',textSize:14},language:lang,checkpoints:{...checkpointDefaults},quota:{...quotaDefaults,resumeText:t(lang,'quota.resumeText')},budgetAction:"stop",prices:[],loopRepeats:3,notify:{...notifyDefaults},rawDays: 7, islands: (['codex', 'claude'] as const).map((provider, i) => ({ id: uuid(), character:'',theme:'',room:'',args:[], provider, name: i ? t(lang,"island.claude") : t(lang,"island.codex"), exe: '', home: '', model: '', effort: '', turnBudget:budgets(),quietMinutes:{...quietDefaults},idleMinutes: 15 })) };
 }
+// 1.3 writes settings and state that 1.2.x cannot read (themes, new languages, task stop), so the
+// first time it opens older data it copies both files to backup-1.2/ before anything is written.
+// The marker keeps fresh folders and already-upgraded ones from being backed up again.
+export const dataMarker = 'data-version.json', oldBackup = 'backup-1.2';
+export function backupOldData(root: string) {
+    const marker = path.join(root, dataMarker);
+    if (fs.existsSync(marker))
+        return false;
+    const old = ['settings.json', 'state.json'].filter(n => fs.existsSync(path.join(root, n)));
+    const dir = path.join(root, oldBackup);
+    const copy = old.length > 0 && !fs.existsSync(dir);
+    if (copy) {
+        fs.mkdirSync(dir);
+        for (const n of old)
+            fs.copyFileSync(path.join(root, n), path.join(dir, n), fs.constants.COPYFILE_EXCL);
+    }
+    atomic(marker, { since: '1.3.0' });
+    return copy;
+}
 export function atomic(file: string, v: unknown) {
     const tmp = file + '.' + uuid() + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8');
@@ -76,6 +95,7 @@ export class Store {
     constructor(public root: string, systemLanguages:()=>string[]=()=>[]) {
         for (const d of ['threads', 'raw'])
             fs.mkdirSync(path.join(root, d), { recursive: true });
+        backupOldData(root);
         const read = (name: string, fallback: () => unknown) => {
             const f = path.join(root, name);
             if (fs.existsSync(f))
@@ -105,7 +125,7 @@ export class Store {
         if(this.state.pendingRemoval!==undefined)check(id(this.state.pendingRemoval)&&pendingRemovals(this.state).every(k=>id(k)&&this.state.threads.some(t=>t.id===k&&!t.task)));
         const missingReceipts=!Object.hasOwn(this.state,'receipts');
         if(missingReceipts)this.state.receipts=[];
-        check(Array.isArray(this.state.receipts)&&this.state.receipts.every(r=>only(r,['id','kind','thread','task','source','turn','fingerprint','chars','state','createdAt','updatedAt','resendOf'])&&id(r.id)&&id(r.thread)&&['report','relay'].includes(r.kind)&&['queued','sending','accepted','failed','notSent','uncertain','resent','dismissed'].includes(r.state)));
+        check(Array.isArray(this.state.receipts)&&this.state.receipts.every(r=>only(r,['id','kind','thread','task','source','turn','fingerprint','chars','state','createdAt','updatedAt','resendOf'])&&id(r.id)&&id(r.thread)&&['report','relay','worker'].includes(r.kind)&&['queued','sending','accepted','failed','notSent','uncertain','resent','dismissed'].includes(r.state)));
 
         const recovered=this.state.receipts.map(settle).some(Boolean);
         const kept=retain(this.state.receipts,new Set(this.state.threads.map(t=>t.id)));const pruned=kept.length!==this.state.receipts.length;this.state.receipts=kept;

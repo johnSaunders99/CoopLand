@@ -89,7 +89,7 @@ test('deny, foreign worker, quota, depth, concurrent reservation, bounded wait a
     expect(db.state.threads).toHaveLength(2);
     expect(turn).toBeTruthy();
 });
-test('worker delivery modes, parsed result, inheritance and opt-out reports use the same service rules', async () => { const { s, db, project, codex, claude } = setup(), p = s.thread(s.create(project, claude.id, { effort: '', model: '', permission: 'read' })); s.settings({ ...db.settings, collab: { ...s.collab.cfg, autoResume: false, pairs: [claude.id + '>' + codex.id] } }); s.send(p.id, '[[fake:approval]]', p.options); await until(() => s.active.get(p.id)?.approvals.size); const ep = await s.collab.endpoint(p.id)!, call = async (name: string, a: any) => { const v = (await post(ep, args(name, a))).body.result; expect(v.isError).not.toBe(true); return JSON.parse(v.content[0].text); }; const { worker } = await call('start_worker', { island: codex.id, prompt: '[[coop-review]]', access: 'ask', wait: true }); expect(s.thread(worker).options.permission).toBe('read'); expect((await call('worker_result', { worker, json: true })).json).toEqual({ criteria_met: true, reasons: [] }); await call('send_worker', { worker, prompt: '[[fake:steer]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'review the edge cases', behavior: 'steer' }); await until(() => !s.active.has(worker)); expect(reply(s, s.thread(worker))).toContain('edge cases'); await call('send_worker', { worker, prompt: '[[fake:interrupt]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'queued follow-up', behavior: 'queue' }); await call('send_worker', { worker, prompt: 'urgent correction', behavior: 'interrupt' }); await until(() => db.logs[worker].some(e => e.kind === 'message.done' && e.data.text === 'queued follow-up')); const requests = db.logs[worker].filter(e => e.kind === 'message.done' && e.data.role === 'user').map(e => e.data.text); expect(requests.indexOf('urgent correction')).toBeLessThan(requests.indexOf('queued follow-up')); await until(() => !s.active.has(worker)); expect((await call('list_workers', {}))[0].worker).toBe(worker); expect(p.workerReports!.length).toBeGreaterThan(1); s.decide(p.id, [...s.active.get(p.id)!.approvals.keys()][0], 'deny'); await until(() => !s.active.has(p.id)); s.send(p.id, 'summarize', p.options); expect(s.db.logs[p.id].filter(e => e.kind === 'message.done' && e.data.role === 'user').at(-1)?.data.text).not.toContain('criteria_met'); expect(p.workerReports).toHaveLength(0); }, 15000);
+test('worker delivery modes, parsed result, inheritance and opt-out reports use the same service rules', async () => { const { s, db, project, codex, claude } = setup(), p = s.thread(s.create(project, claude.id, { effort: '', model: '', permission: 'read' })); s.settings({ ...db.settings, collab: { ...s.collab.cfg, autoResume: false, pairs: [claude.id + '>' + codex.id] } }); s.send(p.id, '[[fake:approval]]', p.options); await until(() => s.active.get(p.id)?.approvals.size); const ep = await s.collab.endpoint(p.id)!, call = async (name: string, a: any) => { const v = (await post(ep, args(name, a))).body.result; expect(v.isError).not.toBe(true); return JSON.parse(v.content[0].text); }; const { worker } = await call('start_worker', { island: codex.id, prompt: '[[coop-review]]', access: 'ask', wait: true }); expect(s.thread(worker).options.permission).toBe('read'); expect((await call('worker_result', { worker, json: true })).json).toEqual({ criteria_met: true, reasons: [] }); await call('send_worker', { worker, prompt: '[[fake:steer]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'review the edge cases', behavior: 'steer' }); await until(() => !s.active.has(worker)); expect(reply(s, s.thread(worker))).toContain('edge cases'); await call('send_worker', { worker, prompt: '[[fake:interrupt]]' }); await until(() => s.active.get(worker)?.remoteTurn); await call('send_worker', { worker, prompt: 'queued follow-up', behavior: 'queue' }); await call('send_worker', { worker, prompt: 'urgent correction', behavior: 'interrupt' }); await until(() => db.logs[worker].some(e => e.kind === 'message.done' && e.data.text === 'queued follow-up')); const requests = db.logs[worker].filter(e => e.kind === 'message.done' && e.data.role === 'user').map(e => e.data.text); expect(requests.indexOf('urgent correction')).toBeLessThan(requests.indexOf('queued follow-up')); await until(() => !s.active.has(worker)); expect((await call('list_workers', {}))[0].worker).toBe(worker); expect(p.workerReports!.length).toBeGreaterThan(1); s.decide(p.id, [...s.active.get(p.id)!.approvals.keys()][0], 'deny'); await until(() => !s.active.has(p.id)); s.send(p.id, 'summarize', p.options); expect(s.db.logs[p.id].filter(e => e.kind === 'message.done' && e.data.role === 'user').at(-1)?.data.text).not.toContain('criteria_met'); await until(() => !(p.workerReports ?? []).length); }, 15000);
 test('disable expires approval and revokes the active endpoint; requester cannot grant itself access', async () => { const { s, db, project, claude, codex } = setup(), p = s.thread(s.create(project, claude.id)); s.send(p.id, text('start_worker', { island: codex.id, prompt: 'review' }), p.options); await until(() => s.active.get(p.id)?.approvals.size); const request = [...s.active.get(p.id)!.approvals.keys()][0], ep = await s.collab.endpoint(p.id)!; s.settings({ ...db.settings, collab: { ...s.collab.cfg, enabled: false } }); expect((await post(ep, args('list_workers'))).code).toBe(403); expect(() => s.decide(p.id, request, 'allow')).toThrow(); await until(() => !s.active.has(p.id)); expect(db.state.threads).toHaveLength(1); expect(s.collab.endpoint(p.id)).toBeUndefined(); });
 test('approved nested work stops at depth two; concurrent reports merge, and approvals expire without creating a thread',async()=>{
  const {s,db,project,claude,codex}=setup(),p=s.thread(s.create(project,codex.id));
@@ -129,9 +129,50 @@ test('only unread worker completions are delivered, including acknowledgment bef
  const e=await s.collab.endpoint(p.id)!,call=async(name:string,a:any)=>JSON.parse((await post(e,args(name,a))).body.result.content[0].text);
  const {worker:a}=await call('start_worker',{island:codex.id,prompt:'First'}),{worker:b}=await call('start_worker',{island:codex.id,prompt:'Second'});
  const deferred=vi.spyOn(s.collab,'ended').mockImplementationOnce(()=>{});s.active.get(a)!.n.end('completed');
- expect((await call('worker_status',{worker:a})).status).toBe('completed');deferred.mockRestore();s.collab.ended(s.thread(a));
+ // 24a: reading the reply is what counts as received; a status check alone is not.
+ expect((await call('worker_result',{worker:a})).reply).toBeDefined();deferred.mockRestore();s.collab.ended(s.thread(a));
  s.active.get(b)!.n.end('completed');s.active.get(p.id)!.n.end('completed');await until(()=>s.active.has(p.id));
  const reports=db.logs[p.id].filter(e=>e.data.auto==='worker');expect(reports).toHaveLength(1);expect(reports[0].data.text).toContain(b);expect(reports[0].data.text).not.toContain(a);
+});
+test('24a: a status check keeps the report; it leaves the queue only when the parent CLI accepts the turn',async()=>{
+ const {s,db,project,codex}=setup(),p=s.thread(s.create(project,codex.id)),runs:any[]=[];
+ s.pool.set(codex.id,{async send(r:any){runs.push(r)},async stop(){},close(){}});
+ s.settings({...db.settings,collab:{...s.collab.cfg,pairs:[codex.id+'>'+codex.id]}});s.send(p.id,'Plan',p.options);
+ const e=await s.collab.endpoint(p.id)!,call=async(name:string,a:any)=>JSON.parse((await post(e,args(name,a))).body.result.content[0].text);
+ const {worker:a}=await call('start_worker',{island:codex.id,prompt:'First'});
+ s.active.get(a)!.n.emit('message.done',{role:'assistant',id:'x',text:'found it'});s.active.get(a)!.n.end('completed');
+ expect((await call('worker_status',{worker:a})).status).toBe('completed');expect(p.workerReports).toHaveLength(1);
+ s.active.get(p.id)!.n.end('completed');await until(()=>s.active.has(p.id));
+ const receipt=()=>db.state.receipts!.filter(r=>r.kind==='worker'&&r.source===a);
+ expect(receipt()).toHaveLength(1);expect(receipt()[0].state).toBe('sending');expect(p.workerReports).toHaveLength(1);
+ runs.at(-1).accepted();
+ expect(receipt()[0].state).toBe('accepted');expect(p.workerReports??[]).toHaveLength(0);
+ s.active.get(p.id)!.n.end('completed');await new Promise(r=>setTimeout(r,200));
+ expect(db.logs[p.id].filter(e=>e.kind==='turn.started')).toHaveLength(2);
+});
+test('24a: a parent turn that fails before acceptance keeps the report, asks you once, and resend or dismiss resolves it',async()=>{
+ const {s,db,project,codex}=setup(),p=s.thread(s.create(project,codex.id));let fail=true,a='';
+ s.pool.set(codex.id,{async send(r:any){if(fail&&a&&r.thread.id===p.id&&r.text.includes(a))throw Error('cli down')},async stop(){},close(){}});
+ s.settings({...db.settings,collab:{...s.collab.cfg,pairs:[codex.id+'>'+codex.id]}});s.send(p.id,'Plan',p.options);
+ const e=await s.collab.endpoint(p.id)!,call=async(name:string,a:any)=>JSON.parse((await post(e,args(name,a))).body.result.content[0].text);
+ a=(await call('start_worker',{island:codex.id,prompt:'First'})).worker;s.active.get(a)!.n.end('completed');
+ s.active.get(p.id)!.n.end('completed');await until(()=>db.state.receipts!.some(r=>r.kind==='worker'&&r.state==='uncertain'));
+ await new Promise(r=>setTimeout(r,250));
+ // The failed delivery waits for you instead of waking the parent again.
+ expect(db.logs[p.id].filter(e=>e.kind==='turn.started')).toHaveLength(2);expect(p.workerReports).toHaveLength(1);
+ const first=db.state.receipts!.find(r=>r.kind==='worker')!;expect(s.snapshot().inbox.some(i=>i.receipt===first.id&&i.state==='open')).toBe(true);
+ fail=false;s.deliveries.action(first.id,{action:'resend',confirmed:true});
+ expect(first.state).toBe('resent');await until(()=>db.logs[p.id].filter(e=>e.kind==='turn.started').length===3);
+ const second=db.state.receipts!.filter(r=>r.kind==='worker').at(-1)!;expect(second.id).not.toBe(first.id);expect(second.state).toBe('sending');
+ s.active.get(p.id)!.n.end('completed');await until(()=>second.state==='uncertain');
+ s.deliveries.action(second.id,{action:'dismiss'});
+ expect(second.state).toBe('dismissed');expect(p.workerReports??[]).toHaveLength(0);expect(s.snapshot().inbox.some(i=>i.receipt===second.id&&i.state==='open')).toBe(false);
+});
+test('24a: an open worker delivery reads back as uncertain after a restart',()=>{
+ const root=tempDir(path.resolve('.cache/test/collab-')),db=new Store(root),now=Date.now(),thread=uuid();
+ db.state.threads.push({id:thread,project:uuid(),island:db.settings.islands[0].id,title:'p',options:{permission:'ask',model:'',effort:''},workerReports:[{worker:uuid(),turn:uuid(),text:'r',receipt:'00000000-0000-4000-8000-000000000001'}]} as Thread);
+ db.state.receipts!.push({id:'00000000-0000-4000-8000-000000000001',kind:'worker',thread,source:uuid(),turn:uuid(),fingerprint:'f',chars:1,state:'sending',createdAt:now,updatedAt:now});db.save();
+ const again=new Store(root);expect(again.state.receipts![0].state).toBe('uncertain');expect(again.state.threads[0].workerReports).toHaveLength(1);
 });
 test('agy delegation polls only the effective family and lists default effort, including an unknown model',async()=>{
  const {s,db,project,claude,acp}=setup(),p=s.thread(s.create(project,claude.id));

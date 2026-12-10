@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {actionable,type Receipt,type ReceiptAction} from '../shared/flow';
 import {tr,msg,fields} from '../shared/i18n';
-import type {Options} from '../shared/types';
+import type {Options,Thread,WorkerReport} from '../shared/types';
 import type {Service} from './service';
 import {check} from './store';
 
@@ -29,9 +29,45 @@ export class Deliveries {
         box.close(i=>i.kind==='delivery'&&!this.rows.some(r=>r.id===i.receipt&&actionable(r)));
         for(const r of this.rows)if(r.state==='notSent'||r.state==='uncertain')box.add({
             key:'delivery:'+r.id,kind:'delivery',receipt:r.id,thread:r.thread,task:r.task,turn:r.turn,
-            ...fields('title',msg(r.kind==='report'?'flow.report':'flow.relay')),
+            ...fields('title',msg(r.kind==='report'?'flow.report':r.kind==='worker'?'flow.worker':'flow.relay')),
             ...fields('detail',msg(r.state==='notSent'?'flow.notSent':'flow.uncertain'))
         });
+    }
+    // Worker reports ride on the parent's next turn. Each one gets a receipt for that turn;
+    // legacy string reports cannot be tracked and leave the queue as before.
+    carry(t:Thread,turn:string,reports:WorkerReport[]) {
+        const out:Receipt[]=[],now=Date.now();
+        for(const report of reports){
+            if(typeof report==='string'){const i=t.workerReports?.indexOf(report)??-1;if(i>=0)t.workerReports!.splice(i,1);continue}
+            const r:Receipt={id:randomUUID(),kind:'worker',thread:t.id,source:report.worker,turn,state:'queued',
+                fingerprint:fingerprint(t.id,report.text),chars:report.text.length,createdAt:now,updatedAt:now};
+            report.receipt=r.id;this.rows.push(r);out.push(r);
+        }
+        if(reports.length)this.s.db.save();
+        return out;
+    }
+    // The CLI accepted the turn: those reports reached the parent and leave its queue.
+    delivered(t:Thread,rows:Receipt[]) {
+        const done=rows.filter(r=>r.state==='queued'||r.state==='sending');if(!done.length)return;
+        for(const r of done){r.state='accepted';r.updatedAt=Date.now()}
+        const ids=new Set(done.map(r=>r.id));
+        t.workerReports=t.workerReports?.filter(x=>typeof x==='string'||!x.receipt||!ids.has(x.receipt));
+        this.s.db.save();this.s.pushIndex();
+    }
+    // A coordinator tool returned the reply itself, so an open delivery for it no longer needs you.
+    read(ids:string[]) {
+        let n=0;for(const r of this.rows)if(ids.includes(r.id)&&!['accepted','resent','dismissed'].includes(r.state)){r.state='accepted';r.updatedAt=Date.now();n++}
+        if(n)this.syncInbox();
+    }
+    private worker(r:Receipt,p:ReceiptAction) {
+        const th=this.s.thread(r.thread),linked=(th.workerReports??[]).filter(x=>typeof x!=='string'&&x.receipt===r.id);
+        if(p.action==='dismiss'){th.workerReports=th.workerReports?.filter(x=>!linked.includes(x));this.change(r,'dismissed');return}
+        check(p.action==='resend'&&p.confirmed===true,tr('flow.confirmRequired'));
+        // Back in the queue: it rides on the next parent turn, now if the parent is idle.
+        const prior=r.state;for(const x of linked)if(typeof x!=='string')delete x.receipt;this.change(r,'resent');
+        if(!linked.length||this.s.active.has(th.id))return;
+        try{this.s.send(th.id,'',th.options,'worker')}
+        catch(e){for(const x of linked)if(typeof x!=='string')x.receipt=r.id;this.change(r,prior);throw e}
     }
     change(r:Receipt,state:Receipt['state']) {
         r.state=state;r.updatedAt=Date.now();this.s.db.save();this.s.pushIndex();
@@ -54,7 +90,8 @@ export class Deliveries {
     action(id:string,p:ReceiptAction) {
         const r=this.rows.find(x=>x.id===id);
         check(r&&actionable(r)&&p&&typeof p==='object',tr('flow.unavailable'));
-        if(p.action==='dismiss')this.change(r,'dismissed');
+        if(r.kind==='worker')this.worker(r,p);
+        else if(p.action==='dismiss')this.change(r,'dismissed');
         else {
             check(p.action==='resend'&&p.confirmed===true,tr('flow.confirmRequired'));
             const th=this.s.thread(r.thread),task=r.task?this.s.tasks.tasks.find(t=>t.id===r.task):undefined;
