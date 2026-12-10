@@ -1,5 +1,6 @@
 import {applyWork,changesWork,replayWork,type WorkItem} from '../shared/work';
 import {readRemovedLedger} from './removed-ledger';
+import {validVerify} from '../shared/verify';
 import {pendingRemovals,removalPending,themes,textSizes} from '../shared/types';
 import {appendLog} from '../shared/log-memory';
 import type {Thread} from '../shared/types';
@@ -121,6 +122,8 @@ export class Store {
         this.settings=prepareSettings(root,migrated);setLanguage(this.settings.language);
         if(!Object.hasOwn(old,'onboarded')||!Object.hasOwn(old,'mode')||this.settings!==migrated || !Object.hasOwn(old,'float') || !Object.hasOwn(old,'language') || !Object.hasOwn(old,'islandView') || old.islands.some(i=>i.character===undefined||i.theme===undefined||i.room===undefined))atomic(path.join(root,'settings.json'),this.settings);
         check(only(this.state,['projects','threads','tasks','receipts','pendingRemoval','morePendingRemovals']));
+        // 24b: a damaged verification command is dropped rather than run.
+        for(const p of this.state.projects)if(p.verify!==undefined&&!validVerify(p.verify))delete p.verify;
         check(this.state.morePendingRemovals===undefined||this.state.pendingRemoval&&Array.isArray(this.state.morePendingRemovals));
         if(this.state.pendingRemoval!==undefined)check(id(this.state.pendingRemoval)&&pendingRemovals(this.state).every(k=>id(k)&&this.state.threads.some(t=>t.id===k&&!t.task)));
         const missingReceipts=!Object.hasOwn(this.state,'receipts');

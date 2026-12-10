@@ -39,6 +39,8 @@ import {RequestForm,InboxPage,longCommand} from './inbox';
 import type {Target} from '../shared/types';
 import { view } from './view';
 import { SettingsPane } from './settings';
+import { VerifyRow } from './verify';
+import type { Verification } from '../shared/verify';
 import './style.css';
 import './modes.css';
 import './chat.css';
@@ -71,7 +73,7 @@ function ToolCard({card:c,lang,thread,title}:{title?:string;thread:string;card:C
 }
 const RoomPage=React.lazy(()=>import('./islands/RoomPage').then(m=>({default:m.RoomPage})));
 function App() {
-    const [s, set] = useState<Snapshot | null>(null), [pid, P] = useState(''), [tid, T] = useState(''), [island, I] = useState(''), [settings, S] = useState(false), [error, err] = useState(''), [drafts, setDrafts] = useState<Record<string, string>>({}), [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }), [now, clock] = useState(Date.now), [rename, R] = useState('');
+    const [s, set] = useState<Snapshot | null>(null), [pid, P] = useState(''), [tid, T] = useState(''), [island, I] = useState(''), [settings, S] = useState<boolean|'projects'>(false), [error, err] = useState(''), [drafts, setDrafts] = useState<Record<string, string>>({}), [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }), [now, clock] = useState(Date.now), [rename, R] = useState('');
     const [menu,M]=useState<Anchor|null>(null),lastChat=useRef('');
     const firstSeen=useRef(new Map<string,number>());
     useMemo(()=>{for(const i of s?.settings.islands??[])if(!firstSeen.current.has(i.id))firstSeen.current.set(i.id,s?.islandFirstSeen?.[i.id]??Date.now())},[s?.settings.islands]);
@@ -291,6 +293,9 @@ function App() {
             {hints.map(h=><small key={h}>{h}</small>)}
         </section></Popover>;
     const workChip=t&&items.length>0&&<button className={'chip work-chip'+(runningItems.length?' warn':'')} data-testid="work-chip" aria-expanded={workOpen} onClick={()=>setWorkOpen(!workOpen)}>{runningItems.length?tr('work.overview',{n:runningItems.length}):tr('work.all',{n:items.length})}</button>;
+    // 24b: run the project's verification command now. Without one, the button opens Settings › Projects.
+    const verifying=!!t&&rows.some(e=>e.kind==='verify'&&!e.data.auto&&!!s.verifying?.includes(e.data.id));
+    const verifyButton=t&&project&&<button className="chip" data-testid="verify-run" disabled={verifying} title={project.verify?tr('verify.runTitle',{command:project.verify.command}):tr('verify.setUp')} onClick={()=>{if(!project.verify){S('projects');return}void act(()=>api.verify(t.id))}}>{verifying?tr('verify.runningShort'):tr('verify.run')}</button>;
     const openCount=s.inbox.filter(i=>i.state==='open').length;
     const pill=<div className="focus-pill" data-testid="focus-pill">{t&&<StatusChip s={s} t={t} now={now}/>}{openCount>0&&<button className="chip warn" onClick={()=>{setFocus(false);F('');N({type:'inbox'})}}>{tr('inbox.needsAttention')} {openCount}</button>}{workChip}{usageChip}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(false)}>{tr('chat.exitFocus')}</button></div>;
     const agy=agyWarning(isl,s.acp?.[isl.id]?.version);
@@ -308,7 +313,7 @@ function App() {
     const workDetail=(id:string)=>{const c=findWork(v.cards,id);return c?.children?.filter(k=>k.kind!=='work').map(k=>childCard(k,c))};
     // Open requests stay in the conversation; the rest of a subagent's steps live in the work panel.
     const workCard=(c:Card):React.ReactNode=>{const kids=c.children??[];return <WorkRow key={c.key} w={c.d as WorkItem} s={s} thread={t!} now={now} provider={isl.provider} open={openWork}>{kids.filter(k=>(k.kind==='approval'||k.kind==='input')&&requestOpen(k)).map(requestCard)}{kids.some(k=>k.kind==='work')&&<div className="work-nest">{kids.filter(k=>k.kind==='work').map(workCard)}</div>}</WorkRow>};
-    const chat=()=><>{focusOn?null:islandMode?<><ChatPicker turbo={turbo} s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')} chips={t&&<><StatusChip s={s} t={t} now={now}/>{workChip}{usageChip}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button></>}/></>:<header className="chat-head">
+    const chat=()=><>{focusOn?null:islandMode?<><ChatPicker turbo={turbo} s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')} chips={t&&<><StatusChip s={s} t={t} now={now}/>{workChip}{usageChip}{verifyButton}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button></>}/></>:<header className="chat-head">
         <div className="chat-row heading">
         {!sidebar&&<button className="subtle" aria-label={tr('chat.showSidebar')} title="Ctrl+B" onClick={()=>setSidebar(true)}>☰</button>}
         <div className="chat-title">
@@ -325,7 +330,7 @@ function App() {
             </form> : <h1 title={t?threadTitle(s.settings.language,s.state,t):undefined}>{t?threadTitle(s.settings.language,s.state,t):tr("chat.conversationWorkspace")}{t && <button className="subtle" aria-label={tr("chat.rename")} onClick={() => R(t.id)}>✎</button>}</h1>}
             {project && <span className="path" title={project.path}>{badge(isl)} {isl.name}{modelName&&tr('punct.dot')+modelName}{tr('punct.dot')}{project.name}</span>}
         </div>
-        <div className="heading-actions">{t&&<StatusChip s={s} t={t} now={now}/>}{workChip}{usageChip}
+        <div className="heading-actions">{t&&<StatusChip s={s} t={t} now={now}/>}{workChip}{usageChip}{verifyButton}
             {t&&<button title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button>}
             {project && <button onClick={() => act(() => start(isl.id))}>{tr("chat.newThread")}</button>}
             {t&&<button aria-haspopup="menu" aria-label={tr('polish.menu')} onClick={e=>launchMenu(t.id,e.currentTarget)}>⋯</button>}</div>
@@ -347,6 +352,7 @@ function App() {
             </div> : v.cards.map(c => {
                 const d = c.d;
                 if(c.kind==='turbo')return <details className="tool turbo-record" key={c.key}><summary>{tr('models.auto',{title:localText(s.settings.language,d,'title')})}</summary><pre>{d.params||d.detail}</pre></details>;
+                if(c.kind==='verify')return <VerifyRow key={c.key} d={d as Verification} live={!!s.verifying?.includes(d.id)}/>;
                 if(c.kind==='work')return workCard(c);if(c.kind==='auto')return <div className="auto-divider" key={c.key}>{tr('work.auto')}</div>;
                 if (c.kind === 'message'){
                     const agent=d.role!=='user';
@@ -428,7 +434,7 @@ function App() {
     </aside>}
     <main>
     {error && <div role="alert" className="alert">{error}<button onClick={() => err('')}>{tr("chat.close")}</button></div>}
-        {settings ? <SettingsPane snapshot={s} initial={s.settings} api={api} done={() => S(false)}/> : islandMode&&taskId!=='quota'?room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?<div className="island-split">{roomPage}<section className="island-chat" data-testid={room==='dock'?'dock-inbox':'island-chat'} ref={panel} tabIndex={-1}>{room==='dock'?inbox:chat()}</section></div>:arch:taskId==='islands'&&room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?roomPage:taskId==='islands'?arch:taskId==='stats'?<StatsPage s={s} day={new Date(now).setHours(0,0,0,0)} openLedger={openLedger}/>:taskId==='quota'?<UsagePage s={s}/>:taskId==='inbox'?<InboxPage s={s} act={act} go={N} focus={focus} now={now}/>:taskId==='new'?<NewTask project={pid} s={s} select={Q} act={act}/>:s.state.tasks.some(q=>q.id===taskId)?<TaskPage answer={id=>{F(id);N({type:'inbox'})}} key={taskId} t={s.state.tasks.find(q=>q.id===taskId)!} s={s} now={now} act={act} leave={()=>Q('')} open={(id,turn)=>{T(id);I(s.state.threads.find(th=>th.id===id)!.island);Q('');J(turn||'')}}/>:chat()}
+        {settings ? <SettingsPane snapshot={s} initial={s.settings} api={api} tab={settings==='projects'?'projects':undefined} done={() => S(false)}/> : islandMode&&taskId!=='quota'?room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?<div className="island-split">{roomPage}<section className="island-chat" data-testid={room==='dock'?'dock-inbox':'island-chat'} ref={panel} tabIndex={-1}>{room==='dock'?inbox:chat()}</section></div>:arch:taskId==='islands'&&room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?roomPage:taskId==='islands'?arch:taskId==='stats'?<StatsPage s={s} day={new Date(now).setHours(0,0,0,0)} openLedger={openLedger}/>:taskId==='quota'?<UsagePage s={s}/>:taskId==='inbox'?<InboxPage s={s} act={act} go={N} focus={focus} now={now}/>:taskId==='new'?<NewTask project={pid} s={s} select={Q} act={act}/>:s.state.tasks.some(q=>q.id===taskId)?<TaskPage answer={id=>{F(id);N({type:'inbox'})}} key={taskId} t={s.state.tasks.find(q=>q.id===taskId)!} s={s} now={now} act={act} leave={()=>Q('')} open={(id,turn)=>{T(id);I(s.state.threads.find(th=>th.id===id)!.island);Q('');J(turn||'')}}/>:chat()}
     </main>
     {scan&&islandMode&&<AgentCatalog welcome={s} api={api} close={()=>showScan(false)}/>}
     {menu&&subject&&<ThreadMenu key={subject.id} anchor={menu} t={subject} title={threadTitle(s.settings.language,s.state,subject)} s={s} close={()=>M(null)} rename={()=>{M(null);openThread(subject);R(subject.id)}} archive={()=>act(async()=>{await api.archive(subject.id,!subject.archivedAt);M(null)})} relay={!subject.role&&!subject.relayTo&&!subject.task&&!threadLedger(s.logs[subject.id]??[]).busy?()=>{M(null);void act(()=>handoff(s,subject,id=>N({type:'thread',id})))}:undefined} showWork={()=>{M(null);openThread(subject);setWorkOpen(true)}} remove={()=>act(async()=>{M(null);await api.remove(subject.id);if(lastChat.current===subject.id)lastChat.current='';setDrafts(prev=>{const v={...prev};delete v[subject.id];return v});if(tid===subject.id){T('');P(subject.project);Q('');S(false)}})}/>}

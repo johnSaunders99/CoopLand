@@ -2,6 +2,7 @@ import {effortChoices} from './agents';
 import {counted} from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
 import {validCap} from './quota';
+import {finalVerify,verifyOk,type Verification} from './verify';
 import { efforts, type Island, type Options, type Permission } from './types';
 export interface Input {
     budget?:number|null;
@@ -19,6 +20,8 @@ export interface Input {
 }
 export interface Attempt {
     stamp?:import('./flow').Stamp;
+    // 24b: the project verification after the last completed turn. A failure turns the attempt into failed.
+    verify?:Verification;
     id: string;
     n: number;
     thread: string;
@@ -224,13 +227,17 @@ export function warnings(xs: Input[], a: Input) {
     return xs.filter(b => b !== a && !before(a, b.key) && !before(b, a.key)).flatMap(b => overlaps(a, b).map(p => msg('warning.overlap',{other:b.key,path:p})));
 }
 export const current = (a: Assignment) => a.attempts.at(-1);
-export const done = (a: Assignment) => !!a.doneBy || a.gate === 'auto' && current(a)?.status === 'completed';
+export const done = (a: Assignment) => !!a.doneBy || a.gate === 'auto' && current(a)?.status === 'completed' && verifyOk(current(a)?.verify);
+// Completed, with the project verification still queued or running.
+export const verifying = (a: Assignment) => { const r = current(a); return r?.status === 'completed' && !!r.verify && !finalVerify(r.verify.status); };
 export const blockers=(t:Task,a:Assignment)=>a.dependsOn.filter(k=>!t.assignments.some(x=>x.key===k&&done(x)));
 export function status(t: Task, a: Assignment) {
     if (t.phase === 'draft')
         return 'draft';
     if (done(a))
         return 'done';
+    if (verifying(a))
+        return 'verifying';
     const s = current(a)?.status;
     if (s)
         return ({ paused:'paused',running: 'running', completed: 'review', missing: 'missing', failed: 'failed', stopped: 'stopped', superseded: 'stopped' })[s];
@@ -245,5 +252,5 @@ export const allDone = (t: Task) => t.assignments.length > 0 && t.assignments.ev
 // The stored summary value starts with the statuses it covered (the engine appends deliverable times).
 export const reported = (t: Task) => !!t.reportedSignature && (t.reportedSignature === signature(t) || t.reportedSignature.startsWith(signature(t) + '\n'));
 
-const statusKeys:Record<string,string>={"draft": "plan.draft", "done": "chat.done", "paused": "task.pausedForQuota", "running": "engine.running", "review": "inbox.awaitingReview", "missing": "inbox.missingDeliverables", "failed": "inbox.failed", "stopped": "inbox.stopped", "blocked": "plan.waitingFor", "queued": "plan.queued", "ready": "engine.readyToDispatch"};
+const statusKeys:Record<string,string>={"verifying": "verify.verifying", "draft": "plan.draft", "done": "chat.done", "paused": "task.pausedForQuota", "running": "engine.running", "review": "inbox.awaitingReview", "missing": "inbox.missingDeliverables", "failed": "inbox.failed", "stopped": "inbox.stopped", "blocked": "plan.waitingFor", "queued": "plan.queued", "ready": "engine.readyToDispatch"};
 export function statusLabel(lang:Lang,t:Task,a:Assignment){const code=status(t,a);return translate(lang,statusKeys[code])+(code==='blocked'?blockers(t,a).join(translate(lang,'punct.list')):'')}

@@ -10,14 +10,16 @@ import {useT} from './language';
 import { tr, resumeMessage,languages,languageNames,type Lang } from '../shared/i18n';
 import {CheckpointSettings} from './checkpoints';
 import {StorageSettings} from './storage';
+import {ProjectVerify} from './verify';
 import {ledger} from '../shared/ledger';
 import {Cap} from './quota';
 import {quotaDefaults,budgets} from '../shared/quota';
 import React, { useState,useEffect } from 'react';
 import { efforts,themes,textSizes, type Api, type Island, type Settings,type Theme,type TextSize } from '../shared/types';
-const settingTabs=[['general','settings.tabGeneral'],['islands','settings.tabIslands'],['quota','settings.tabQuota'],['notify','settings.tabNotify'],['data','settings.tabData']] as const;
-export function SettingsPane({ snapshot, initial, api, done }: {
+const settingTabs=[['general','settings.tabGeneral'],['islands','settings.tabIslands'],['projects','settings.tabProjects'],['quota','settings.tabQuota'],['notify','settings.tabNotify'],['data','settings.tabData']] as const;
+export function SettingsPane({ snapshot, initial, api, done, tab: start }: {
     snapshot:import('../shared/types').Snapshot;initial: Settings;
+    tab?: 'projects';
     api: Api;
     done: () => void;
 }) {
@@ -39,7 +41,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     const shortcutAction=(a:'create'|'remove'|'test')=>api.shortcut(a).then(v=>{link(v);msg(a==='test'?(s.notify.dnd?tr("settings.doNotDisturbIsOnNoTest"):tr("settings.testNotificationRequested")):tr("settings.shortcutStatusUpdated"))}).catch(e=>msg(String(e)));
     const remaining=snapshot.state.threads.filter(th=>th.island===i.id).length;
     const removalReason=remaining?tr('polish.islandCount',{n:remaining}):snapshot.state.tasks.some(task=>task.coordinator?.island===i.id||task.assignments.some(a=>a.island===i.id))?tr('thread.aTaskIsUsingThisIsland'):s.islands.length===1?tr('polish.lastIsland'):'';
-    const [tab,setTab]=useState<typeof settingTabs[number][0]>('islands');
+    const [tab,setTab]=useState<typeof settingTabs[number][0]>(start??'islands');
     const look=initial.appearance??{theme:'island' as Theme,textSize:14 as TextSize};
     const appearance=async(v:Partial<typeof look>)=>{const next={...look,...v};try{await api.settings({...initial,appearance:next});set(prev=>({...prev,appearance:next}));msg('')}catch(error){msg(String(error))}};
     const edit = (v: Partial<Island>) => set({ ...s, islands: s.islands.map(x => x === i ? { ...i, ...v } : x) });
@@ -92,6 +94,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     </div>
     <CollaborationSettings s={s} set={set}/>
     <h2>{tr("settings.waitingAndStalls")}</h2><p>{tr('settings.islandQuiet',{island:i.name})}</p><div className="fields">{efforts.map(k=><label key={k}>{k}<input type="number" min="1" max="240" value={i.quietMinutes[k]} onChange={e=>edit({quietMinutes:{...i.quietMinutes,[k]:Number(e.target.value)}})}/></label>)}<label>{tr("settings.repeatedToolFailures")}<input type="number" min="2" max="20" value={s.loopRepeats} onChange={e=>set({...s,loopRepeats:Number(e.target.value)})}/></label></div></>}
+    {tab==='projects'&&<section className="projects-settings" data-testid="projects-settings"><h1>{tr('verify.settingsTitle')}</h1><p>{tr('verify.settingsHint')}</p><ProjectVerify api={api} projects={snapshot.state.projects}/></section>}
     {tab==='quota'&&<><h2>{tr("settings.quotaAndBudgets")}</h2><div className="fields">{efforts.map(k=><Cap key={k} label={tr('settings.effortLimit',{effort:k})} value={i.turnBudget?.[k]} change={v=>edit({turnBudget:{...budgets(),...i.turnBudget,[k]:v}})}/>)}<label>{tr("settings.whenOverLimit")}<select value={s.budgetAction} onChange={e=>set({...s,budgetAction:e.target.value as Settings['budgetAction']})}><option value="stop">{tr("settings.stopTurn")}</option><option value="warn">{tr("settings.warnOnly")}</option></select></label></div>{(['alerts','autoResume'] as const).map((k,j)=><label key={k}><input type="checkbox" checked={s.quota?.[k]} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,[k]:e.target.checked}})}/>{[tr("settings.quotaAlerts"),tr("limit.resumeAutomaticallyAtReset")][j]}</label>)}<label>{tr("settings.resumeMessage")}<textarea maxLength={2000} value={resumeMessage(initial.language,s.quota?.resumeText??quotaDefaults.resumeText)} onChange={e=>set({...s,quota:{...quotaDefaults,...s.quota,resumeText:e.target.value}})}/></label></>}
     {tab==='notify'&&<>
     <section className="float-settings" data-testid="float-settings"><h2>{tr('float.title')}</h2>

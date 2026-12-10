@@ -50,6 +50,8 @@ import {blocks,fingerprint} from './receipts';
 import {readStamp} from './stamp';
 import {fake} from './providers/wire';
 import {stampLabel} from '../shared/stamp-label';
+import {verifyReport} from './verify';
+import {finalVerify} from '../shared/verify';
 export class TaskEngine {
     private pending=new Map<Attempt,Promise<void>>();
     constructor(private s: Service) {
@@ -84,6 +86,7 @@ export class TaskEngine {
         return tr('prompt.result',{key:a.key,title:a.title,status:statusLabel(this.s.db.settings.language,t,a),attempt:summary&&r?countText('count.summaryAttempt',r.n):'',island:this.s.island(a.island).name}) +
             (a.deliverables.length ? tr("engine.deliverables") + a.deliverables.map(p => tr('prompt.file',{path:p,status:inspectFile(this.root(t),p)?tr('engine.present'):tr('relay.missing')})).join(tr("punct.list")) + '\n' : '') +
             (summary&&r?.stamp&&!('error' in r.stamp)?tr('flow.reportStamp',{stamp:stampLabel(this.s.db.settings.language,r.stamp)})+'\n':'') +
+            (r?.verify&&finalVerify(r.verify.status)?verifyReport(r.verify)+'\n':'') +
             (reply ? tr("engine.lastResponse") + (reply.length > 2000 ? reply.slice(0, 2000) + tr("provider.truncated") : reply) : '');
     }
     prompt(t: Task, a: Assignment) {
@@ -148,7 +151,7 @@ export class TaskEngine {
         if (kind === 'turn.started') {
             // A follow-up keeps the attempt ID. outcome() still notices when it changes a status or a deliverable;
             // a follow-up that only talks does not send the summary again.
-            r.turns.push(turn);delete r.stamp;
+            r.turns.push(turn);delete r.stamp;delete r.verify;
             r.startTurn ??= turn;
             if (r === current(a)) {
                 delete a.doneBy;
@@ -160,6 +163,7 @@ export class TaskEngine {
             if (r.status !== 'superseded')
                 r.status = data.status === 'completed' ? (a.deliverables.every(p => inspectFile(this.root(t), p, r.since??r.startedAt)) ? 'completed' : 'missing') : data.status==='limit'?'paused':data.status === 'interrupted' ? 'stopped' : 'failed';
             if(data.reason==='budget')Object.assign(r,fields('error',budgetMessage(data.budget)));r.endedAt = Date.now();
+            if(data.status==='completed'&&r.status!=='superseded'&&this.s.verifier.config(th))this.verify(t,r,th,turn);
             const testProject=fake() && process.env.COOPLAND_TEST_PROJECT;
             const p=readStamp(this.root(t),this.s.db.settings.checkpoints.git,testProject ? {ceiling:path.dirname(testProject)} : undefined).then(stamp=>{if(!this.s.closing&&this.tasks.includes(t)&&r.turns.at(-1)===turn){r.stamp=stamp;this.save()}}).finally(()=>{if(this.pending.get(r)===p)this.pending.delete(r)});this.pending.set(r,p);
         }
@@ -167,6 +171,28 @@ export class TaskEngine {
         if (kind === 'turn.ended' && r === current(a))
             queueMicrotask(() => { if (this.tasks.includes(t))
                 this.advance(t); });
+    }
+    // 24b: verify a completed turn in the project folder. Until it passes the assignment is not done;
+    // a failure, timeout or a command that could not run marks the attempt failed.
+    private verify(t: Task, r: Attempt, th: Thread, turn: string) {
+        const keep = (v: NonNullable<Attempt['verify']>) => { if (this.tasks.includes(t) && r.turns.at(-1) === turn) { r.verify = v; this.save(); } };
+        void this.s.verifier.run(th, turn, true, keep).then(v => {
+            if (this.s.closing || !this.tasks.includes(t) || r.turns.at(-1) !== turn) return;
+            if (!v) delete r.verify;
+            else {
+                r.verify = v;
+                if (v.status !== 'passed' && r.status === 'completed') { r.status = 'failed'; Object.assign(r, fields('error', makeMsg('verify.attemptFailed', { command: v.command }))); }
+            }
+            this.save(); this.advance(t);
+        });
+    }
+    // After a restart: verifications that had not finished run again.
+    recoverVerify() {
+        for (const t of this.tasks) for (const a of t.assignments) {
+            const r = current(a), th = r && this.s.db.state.threads.find(x => x.id === r.thread), turn = r?.turns.at(-1);
+            if (!r?.verify || finalVerify(r.verify.status)) continue;
+            if (th && turn && r.status === 'completed') this.verify(t, r, th, turn); else { delete r.verify; this.s.db.save(); }
+        }
     }
     advance(t: Task) {
         if (this.s.closing || t.phase !== 'active'||t.halted||this.s.limits.exhausted(t))

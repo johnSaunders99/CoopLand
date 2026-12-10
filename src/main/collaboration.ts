@@ -9,6 +9,8 @@ import { effortChoices,isAgy } from '../shared/agents';
 import { firstThreadTitle, type Thread, type Island, type Options, type WorkerReport } from '../shared/types';
 import { msg } from '../shared/i18n';
 import type { WorkItem } from '../shared/work';
+import { finalVerify, type Verification } from '../shared/verify';
+import { verifyReport } from './verify';
 export class Collaboration {
     private points = new Map<string, NonNullable<Run['afterPoint']>>();
     private reservations = new Map<string, number>();
@@ -17,6 +19,8 @@ export class Collaboration {
         expire: () => void;
     }>();
     private timers = new Map<string, ReturnType<typeof setTimeout>>();
+    // 24b: workers whose completed turn is being verified. Their report waits until it finishes.
+    private verifying = new Map<string, Promise<unknown>>();
     private server = new McpServer(id => this.canStart(this.s.thread(id)) ? tools : tools.filter(t => t.name !== 'coopland_start_worker'), (id, name, args, signal) => this.call(id, name, args, signal));
     constructor(private s: Service) { }
     get cfg() { return this.s.db.settings.collab ?? collabDefaults; }
@@ -72,16 +76,22 @@ export class Collaboration {
         // The ledger already holds the latest *reported* counters for each turn, including live reports.
         const tokens=tokenSum(usage.total)??null;
         const start=logs.find(e=>e.kind==='turn.started')?.at??Date.now();
-        const state=r?(r.approvals.size?'awaiting_approval':'running'):
+        const state=r?(r.approvals.size?'awaiting_approval':'running'):this.verifying.has(t.id)?'verifying':
             last?.data.status==='limit'?'quota_paused':last?.data.status==='interrupted'?'stopped':last?.data.status==='completed'?'completed':'failed';
+        const v=r?undefined:this.verification(t,last?.turnId);
         return {worker:t.id,title:t.title,island:t.island,status:state,activity:usage.activity,
-            elapsedMs:Math.max(0,(r?Date.now():last?.at??start)-start),tokens};
+            elapsedMs:Math.max(0,(r?Date.now():last?.at??start)-start),tokens,...(v?{verification:{status:v.status,command:v.command,exitCode:v.exitCode,ms:v.ms,...(v.others?{others:true}:{})}}:{})};
+    }
+    // The last automatic verification of a worker turn, from the worker's own log.
+    private verification(t:Thread,turn?:string){
+        const rows=this.s.db.logs[t.id]??[];if(!turn)return undefined;
+        for(let i=rows.length-1;i>=0;i--){const e=rows[i];if(e.kind==='verify'&&e.turnId===turn&&e.data.auto)return e.data as Verification}
     }
     private reply(t: Thread) { const last = this.s.limits.last(t); return this.s.db.logs[t.id]?.slice().reverse().find(e => e.turnId === last?.turnId && e.kind === 'message.done' && e.data.role === 'assistant' && !e.data.parent)?.data.text ?? ''; }
     // Acknowledgment is per worker *turn*. A later send to the same worker must still notify.
     private acknowledge(t:Thread,caller:Run,signal:AbortSignal){
         const last=this.s.limits.last(t);
-        if(last?.kind!=='turn.ended'||!last.turnId||this.s.active.has(t.id)||signal.aborted||caller.cancel||caller.n.ended||this.s.active.get(caller.thread.id)!==caller)return;
+        if(last?.kind!=='turn.ended'||!last.turnId||this.s.active.has(t.id)||this.verifying.has(t.id)||signal.aborted||caller.cancel||caller.n.ended||this.s.active.get(caller.thread.id)!==caller)return;
         t.workerReadTurn=last.turnId;
         const p=caller.thread;
         if(p.workerReports){
@@ -93,8 +103,8 @@ export class Collaboration {
         }
         this.s.db.save();
     }
-    private async wait(t: Thread, seconds: number, signal: AbortSignal, caller: Run) { const until = Date.now() + seconds * 1000; while (this.s.active.has(t.id) && Date.now() < until && !signal.aborted && !this.s.closing && this.cfg.enabled && this.s.active.get(caller.thread.id) === caller)
-        await new Promise(r => setTimeout(r, Math.min(100, until - Date.now()))); this.acknowledge(t,caller,signal);return { ...this.status(t), reply: this.reply(t), ...(this.s.active.has(t.id)?{stillRunning:true}:{}) }; }
+    private async wait(t: Thread, seconds: number, signal: AbortSignal, caller: Run) { const until = Date.now() + seconds * 1000; while ((this.s.active.has(t.id)||this.verifying.has(t.id)) && Date.now() < until && !signal.aborted && !this.s.closing && this.cfg.enabled && this.s.active.get(caller.thread.id) === caller)
+        await new Promise(r => setTimeout(r, Math.min(100, until - Date.now()))); this.acknowledge(t,caller,signal);return { ...this.status(t), reply: this.reply(t), ...(this.s.active.has(t.id)||this.verifying.has(t.id)?{stillRunning:true}:{}) }; }
     private async call(id: string, name: string, a: any, signal: AbortSignal) {
         const s = this.s, r = s.active.get(id);
         check(this.cfg.enabled && r && !r.n.ended && !s.closing && !r.cancel, 'No active calling turn');
@@ -118,10 +128,10 @@ export class Collaboration {
             return this.wait(t, a.seconds ?? 50, signal, r);
         if (name === 'worker_result') {
             await this.points.get(t.id);
-            const last=s.limits.last(t), terminal=last?.kind==='turn.ended'&&!s.active.has(t.id);
+            const last=s.limits.last(t), terminal=last?.kind==='turn.ended'&&!s.active.has(t.id)&&!this.verifying.has(t.id), v=this.verification(t,last?.turnId);
             const reply = this.reply(t), turn = last?.turnId, diff = turn ? await s.checkpoints.diff(t.id, turn) : undefined;
             if(terminal&&turn===s.limits.last(t)?.turnId)this.acknowledge(t,r,signal);
-            return { reply, files: diff?.rows.map(f => f.path) ?? [], checkpoint: diff?.reason, ...(a.json ? { json: firstObject(reply) } : {}) };
+            return { reply, files: diff?.rows.map(f => f.path) ?? [], checkpoint: diff?.reason, ...(v ? { verification: finalVerify(v.status) ? verifyReport(v) : v.status } : {}), ...(a.json ? { json: firstObject(reply) } : {}) };
         }
         if (name === 'stop_worker') {
             delete t.workerQueue;
@@ -194,19 +204,30 @@ export class Collaboration {
         return a.wait ? this.wait(child, 50, signal, r) : { worker: child.id };
     }
     private card(t: Thread) { const from = t.delegatedFrom; if (!from || !this.s.db.state.threads.some(x => x.id === from.thread))
-        return; const v = this.status(t), old = this.s.work(from.thread).find(w => w.id === t.id), running = this.s.active.has(t.id); const w: WorkItem = { id: t.id, worker: t.id, island: t.island, type: 'subagent', origin: t.id, turnId: from.turn, background: true, title: t.title, status: running ? 'running' : v.status === 'completed' ? 'completed' : v.status === 'stopped' ? 'stopped' : 'failed', startedAt: old?.startedAt ?? Date.now(), ...(running ? {} : { endedAt: Date.now() }), ...(v.tokens==null?{}:{usage:{total:v.tokens}}), model: t.options.model, effort: t.options.effort, activity: v.activity, workerStatus: v.status }; if (old && JSON.stringify(old) === JSON.stringify(w))
+        return; const v = this.status(t), old = this.s.work(from.thread).find(w => w.id === t.id), running = this.s.active.has(t.id); const w: WorkItem = { id: t.id, worker: t.id, island: t.island, type: 'subagent', origin: t.id, turnId: from.turn, background: true, title: t.title, status: running ? 'running' : v.status === 'completed' || v.status === 'verifying' ? 'completed' : v.status === 'stopped' ? 'stopped' : 'failed', startedAt: old?.startedAt ?? Date.now(), ...(running ? {} : { endedAt: Date.now() }), ...(v.tokens==null?{}:{usage:{total:v.tokens}}), model: t.options.model, effort: t.options.effort, activity: v.activity, workerStatus: v.status, ...(v.verification ? { verify: { status: v.verification.status, exitCode: v.verification.exitCode } } : {}) }; if (old && JSON.stringify(old) === JSON.stringify(w))
         return; this.s.record(from.thread, from.turn, 'work.updated', w); }
     ended(t: Thread, point?: Run['afterPoint']) { if (point && t.delegatedFrom) {
         this.points.set(t.id, point);
         void point.catch(() => { }).finally(() => { if (this.points.get(t.id) === point)
             this.points.delete(t.id); });
     } this.expire(t.id); if (t.delegatedFrom) {
-        t.workerEndedTurn = this.s.limits.last(t)?.turnId;
+        if (this.verifying.has(t.id)) return;
+        const last = this.s.limits.last(t), turn = last?.turnId;
+        // 24b: a completed worker turn is verified first, and its report carries the result.
+        // The worker's own queue waits too, so the next turn does not change the files under the check.
+        if (turn && last?.kind === 'turn.ended' && last.data.status === 'completed' && !this.s.active.has(t.id) && this.s.verifier.config(t) && !finalVerify(this.verification(t, turn)?.status)) {
+            const job = this.s.verifier.run(t, turn, true, () => this.card(t)).finally(() => {
+                if (this.verifying.get(t.id) === job) this.verifying.delete(t.id);
+                if (!this.s.closing && this.s.db.state.threads.includes(t)) this.ended(t);
+            });
+            this.verifying.set(t.id, job); this.card(t); return;
+        }
+        t.workerEndedTurn = turn;
         this.card(t);
         const p = this.s.db.state.threads.find(x => x.id === t.delegatedFrom!.thread);
         if (p && t.workerReadTurn!==t.workerEndedTurn) {
-            const reply = this.reply(t);
-            (p.workerReports ??= []).push({worker:t.id,turn:t.workerEndedTurn!,text:`${t.title} (${t.id}): ${this.status(t).status}\n${reply.slice(0, 1500)}${reply.length > 1500 ? '… [coopland_worker_result for full reply]' : ''}`});
+            const reply = this.reply(t), v = this.verification(t, turn), checked = v && finalVerify(v.status) ? verifyReport(v) + '\n\n' : '';
+            (p.workerReports ??= []).push({worker:t.id,turn:t.workerEndedTurn!,text:`${t.title} (${t.id}): ${this.status(t).status}\n${checked}${reply.slice(0, 1500)}${reply.length > 1500 ? '… [coopland_worker_result for full reply]' : ''}`});
             this.s.db.save();
             this.schedule(p);
         }

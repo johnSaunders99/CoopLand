@@ -1,7 +1,7 @@
 import type {Event,Snapshot,Thread} from './types';
 import {pose} from './pose';
 export interface WorkItem {
- workerStatus?:string; worker?:string; island?:string; id:string; type:'command'|'subagent'; origin:string; turnId:string; parent?:string;
+ workerStatus?:string; verify?:{status:import('./verify').VerifyStatus;exitCode?:number|null}; worker?:string; island?:string; id:string; type:'command'|'subagent'; origin:string; turnId:string; parent?:string;
  background:boolean; title:string; status:'running'|'completed'|'failed'|'stopped'|'lost'|'unknown'; dismissed?:boolean;
  startedAt:number; endedAt?:number; model?:string; effort?:string; agentType?:string;
  usage?:{total:number;toolUses?:number}; activity?:string; summary?:string; outputTail?:string; command?:string; controlError?:string; exitCode?:number;

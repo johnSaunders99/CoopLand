@@ -141,3 +141,18 @@ span.chip{border:1px solid var(--line);background:var(--card)}
 .peer-switch{display:inline-flex;gap:4px;flex-wrap:wrap}.chat-notices .peer-switch button{min-width:28px;padding:2px 8px;font-weight:700}.peer-switch button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}.peer-switch button.warn{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}
 /* Checkbox rows in the island form: box, label, then the hint under the label. */
 .form label.check,.fields label.check{grid-template-columns:auto 1fr;align-items:center;column-gap:8px}.form label.check input,.fields label.check input{width:auto}.form label.check small,.fields label.check small{grid-column:2;color:var(--muted)}
+/* 24b: verification rows, card lines and Settings › Projects */
+.verify-row{margin:0 0 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:12px}
+.verify-row>summary{display:flex;align-items:center;gap:8px;padding:7px 12px;flex-wrap:wrap}
+.verify-row>summary code{font-size:11px;color:var(--muted);max-width:40ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.verify-row>summary small{color:var(--muted);margin-left:auto}
+.verify-row pre{margin:0 12px 10px;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--side);padding:8px;border-radius:5px;font-size:11px}
+.verify-note{margin:0 12px 8px;color:var(--warn)}
+.verify-mark{font-weight:700;width:12px;text-align:center}.verify-passed .verify-mark{color:var(--accent)}
+.verify-row.verify-failed,.verify-row.verify-timeout,.verify-row.verify-error{border-color:var(--alert)}.verify-failed .verify-mark,.verify-timeout .verify-mark,.verify-error .verify-mark{color:var(--alert)}
+.verify-line{display:block;font-size:11px;color:var(--muted)}.verify-line.verify-failed,.verify-line.verify-timeout,.verify-line.verify-error{color:var(--alert)}
+.project-verify-list{display:grid;gap:14px;max-width:720px}
+.project-verify{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:8px 15px;border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.project-verify h3{margin:0;font-size:15px;grid-column:1/-1}.project-verify .path{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-verify label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.project-verify input{width:100%;color:var(--ink)}
+.project-verify .row{grid-column:1/-1;margin:0}

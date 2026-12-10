@@ -29,6 +29,7 @@ import type { Run, ProviderAdapter, Hooks } from './providers/types';
 import { detect,fake } from './providers/wire';
 import {TaskEngine} from './task-engine';
 import {Deliveries,settle} from './receipts';
+import {Verifier} from './verify';
 import type {Receipt} from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
 function turnOptions(i:Island,o:Options,models:Models=[]):Options {
@@ -38,7 +39,7 @@ function turnOptions(i:Island,o:Options,models:Models=[]):Options {
 }
 export class Service {
     collab=new Collaboration(this);private retiring=new Map<string,Set<Promise<void>>>();
-    deliveries=new Deliveries(this); revealed:string[]=[];
+    deliveries=new Deliveries(this); revealed:string[]=[];verifier=new Verifier(this);
     limits:Limits; monitor:Monitor;tasks:TaskEngine;
     checkpoints=new Checkpoints(this);readonly preparing=new Map<string,AbortController>();
     record(t:string,u:string|undefined,k:Kind,d:Event['data']){if(!this.closing)this.notify({event:this.db.add(t,u,k,d)})}
@@ -143,7 +144,7 @@ export class Service {
                 this.storeModels(island,list);
             } };
         for(const t of db.state.threads)for(const w of this.work(t.id))if(w.status==='lost'||w.status==='failed')this.workIssue(t,w);
-        this.collab.recover();
+        this.collab.recover();this.tasks.recoverVerify();
         const warning=db.ledgerRecovery;
         if(warning)this.monitor.add({kind:'ledgerRecovery',key:'ledger:'+warning.file,...fields('title',msg('polish.ledgerDamaged')),...fields('detail',msg(warning.blocked?'polish.ledgerLocked':'polish.ledgerBackup',{file:warning.file}))});
         for(const key of pendingRemovals(db.state)){
@@ -159,7 +160,7 @@ export class Service {
             if(info.models.length&&previous?.models!==info.models)this.hooks.models(id,isAgy(this.island(id))?mergeAgy(this.models[id]??[],info.models):info.models);
         }, this.acp[id] || {defaults:{}, modes:[], models:[]});
     }
-    index() { return {modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
+    index() { return {verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
     changed(){this.monitor.tasks();this.pushIndex()}
     pushClock(clock:number) { this.notify({clock}); }
     private sentUsage?:Store['removedUsage'];
@@ -441,7 +442,7 @@ export class Service {
     close() {
         // Persist coalesced terminal output before rejecting new provider events.
         for(const p of this.pool.values())if(p instanceof Codex)p.flushOutputs();
-        this.closing = true;for(const p of this.probes.values())p.ctl.abort();this.collab.close();for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
+        this.closing = true;for(const p of this.probes.values())p.ctl.abort();this.collab.close();this.verifier.close();for(const slot of this.reservedClaude.values()){slot.release?.();slot.wait=undefined}if(this.deliveries.rows.map(settle).some(Boolean))this.db.save();for(const ctl of this.preparing.values())ctl.abort();this.limits.close();
         for (const p of this.pool.values())
             p.close();
     }

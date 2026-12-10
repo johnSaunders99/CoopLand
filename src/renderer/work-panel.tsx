@@ -6,10 +6,13 @@ import {tr} from '../shared/i18n';
 import {threadTitle} from '../shared/i18n/legacy';
 import {Stop,age,usage,anchor} from './work';
 import {Avatar,islandCharacter,workerCharacter} from './chat-chrome';
+import {verifyState} from './verify';
 
 const mark:Record<WorkItem['status'],string>={running:'',completed:'✓',failed:'✕',stopped:'■',lost:'?',unknown:'?'};
 export function StateMark({w}:{w:WorkItem}){return w.status==='running'?<span className="spin" aria-hidden="true"/>:<span className={'work-mark mark-'+w.status} aria-hidden="true">{mark[w.status]}</span>}
 const statusText=(w:WorkItem)=>tr(w.dismissed?'work.dismissed':w.workerStatus==='quota_paused'?'chat.errorQuota':w.workerStatus==='awaiting_approval'?'task.awaitingApproval':'work.'+w.status);
+// 24b: the worker's verification after its last completed turn.
+const verifyText=(w:WorkItem)=>w.verify?tr('verify.line',{state:verifyState(w.verify)}):undefined;
 const tools=(w:WorkItem)=>w.usage?.toolUses?tr('work.tools',{n:w.usage.toolUses}):undefined;
 const firstLine=(text?:string)=>text?.split('\n').find(l=>l.trim())?.trim().slice(0,140);
 function WorkIcon({w,s,thread}:{w:WorkItem;s:Snapshot;thread:Thread}){
@@ -30,7 +33,7 @@ export function processText(p?:WorkProcess){if(!p)return '';return [p.cpu!=null&
 
 // One line per subagent or background command in the conversation, like Claude Code's task rows.
 export function WorkRow({w,s,thread,now,provider,open,children}:{w:WorkItem;s:Snapshot;thread:Thread;now:number;provider:Provider;open:(id:string)=>void;children?:React.ReactNode}){
-    const meta=w.status==='running'?[w.activity,tools(w),usage(w),age(w,now)]:[statusText(w),reportText(w,s,thread),tools(w),usage(w),age(w,now),firstLine(w.summary)];
+    const meta=w.status==='running'?[w.activity,tools(w),usage(w),age(w,now)]:[statusText(w),verifyText(w),reportText(w,s,thread),tools(w),usage(w),age(w,now),firstLine(w.summary)];
     return <div className="work-line" id={anchor(thread.id,w.id)} data-status={w.status} data-testid="work-line">
         <button className="work-open" title={w.command??w.title} onClick={()=>open(w.id)}><WorkIcon w={w} s={s} thread={thread}/><StateMark w={w}/><b>{tr('work.'+w.type)}</b><span className="work-title">{w.title}</span><span className="work-meta">{meta.filter(Boolean).join(' · ')}</span></button>
         <Stop w={w} thread={thread.id} provider={provider}/>
@@ -51,7 +54,7 @@ export function WorkPanel({s,thread,provider,now,selected,select,close,detail,op
     const current=items.find(w=>w.id===selected);
     const row=(w:WorkItem)=><div key={w.id} className={'panel-item'+(w.id===selected?' on':'')} data-testid="panel-item" data-status={w.status}>
         <button className="panel-pick" aria-pressed={w.id===selected} onClick={()=>select(w.id)}><WorkIcon w={w} s={s} thread={thread}/><span><b>{w.title}</b>
-            <small>{[tr('work.'+w.type),w.model,w.status==='running'?undefined:statusText(w),reportText(w,s,thread),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
+            <small>{[tr('work.'+w.type),w.model,w.status==='running'?undefined:statusText(w),verifyText(w),reportText(w,s,thread),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
             {w.status==='running'&&w.activity&&<small>{w.activity}</small>}</span></button>
         <span className="panel-actions"><Stop w={w} thread={thread.id} provider={provider}/>
             {dismissable(w)&&<button title={tr('work.dismissHint')} onClick={()=>window.coop.workAction(thread.id,w.id,'dismiss').catch(e=>setError(String(e)))}>{tr('work.dismiss')}</button>}</span>

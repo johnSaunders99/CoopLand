@@ -20,6 +20,7 @@ import { Timeline, color } from './timeline';
 import './tasks.css';
 import {ReceiptControls,ReceiptLabel,Reveal} from './flow';
 import {stampLabel} from '../shared/stamp-label';
+import {shownStatus,verifyState} from './verify';
 type Props = {
     s: Snapshot;
     open: (id: string, turn?: string) => void;
@@ -170,7 +171,7 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
     const total = addWork([...works.values(), ...(coordWork ? [coordWork] : [])]);
     const doneCount = t.assignments.filter(a => status(t, a) === 'done').length;
     const needsYou = t.assignments.filter(a => { const st = status(t, a); return requestsOf(a).length > 0 || ['review', 'missing', 'failed'].includes(st) || st === 'stopped' && !t.halted; });
-    const column = (a: Assignment) => { const st = status(t, a); return needsYou.includes(a) ? 2 : terminal(st) ? 3 : st === 'running' || st === 'paused' ? 1 : 0; };
+    const column = (a: Assignment) => { const st = status(t, a); return needsYou.includes(a) ? 2 : terminal(st) ? 3 : st === 'running' || st === 'paused' || st === 'verifying' ? 1 : 0; };
     const [have, Have] = useState<Record<string, boolean[]>>({});
     const sig = signature(t);
     useEffect(() => {
@@ -211,6 +212,7 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
             {!row && st === 'done' && a.deliverables.length > 0 && <div className="pills">{a.deliverables.map(p => <span className="pill" key={p}>{p.split(/[\\/]/).slice(-2).join('/')}</span>)}</div>}
             {requests.map(i => i.kind === 'approval' ? <RequestForm key={i.id} i={i} s={s} act={act}/> : <button key={i.id} onClick={() => answer(i.id)}>{tr("task.answer")}</button>)}
             {time && <small className="work-time">{time}</small>}
+            {r?.verify && <small className={'verify-line verify-' + shownStatus(r.verify, !!s.verifying?.includes(r.verify.id))} data-testid="card-verify" title={r.verify.command}>{tr('verify.line', { state: verifyState(r.verify, !!s.verifying?.includes(r.verify.id)) })}</small>}
             {r?.error && <p className="warning">{fieldText(lang, r, 'error')}</p>}
             {[...new Set([...listText(lang, a, 'warnings'), ...[...outside].map(p => tr("task.wroteOutsideScope") + p)])].map(m => <p className="warning" key={m}>{m}</p>)}
             <Actions a={a} t={t} run={run} open={open}/>
