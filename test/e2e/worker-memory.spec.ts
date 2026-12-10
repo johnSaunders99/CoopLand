@@ -1,0 +1,32 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {expect} from '@playwright/test';
+import {test,base} from './desktop';
+import {defaults} from '../../src/main/store';
+
+// Each Codex island decides whether its workers use the user's own Codex memory. It starts on.
+test('the worker memory switch starts on, saves off, and only Codex islands show it',async({desktop})=>{
+ const root=fs.mkdtempSync(path.join(base,'worker-memory-')),cfg=defaults('zh-TW'),[codex,claude]=cfg.islands;
+ fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...cfg,onboarded:true,mode:'agent'}));
+ const p=await desktop.open(root,'plain',true);
+ await p.locator('.prefs').click();
+ await p.locator('.tabs').getByRole('button',{name:claude.name,exact:true}).click();
+ await expect(p.getByTestId('worker-memory')).toHaveCount(0);
+ await p.locator('.tabs').getByRole('button',{name:codex.name,exact:true}).click();
+ const box=p.getByTestId('worker-memory');
+ await expect(box).toBeChecked();
+ await box.uncheck();
+ await box.scrollIntoViewIfNeeded();
+ await p.screenshot({path:'.cache/e2e/screens/worker-memory-off.png'});
+ await p.getByRole('button',{name:'儲存設定'}).click();
+ await expect.poll(()=>p.evaluate(async id=>(await window.coop.snapshot()).settings.islands.find(i=>i.id===id)?.workerMemory,codex.id)).toBe(false);
+ // Saving may leave the page: reopen the Codex island tab.
+ if(!await box.isVisible()){if(!await p.locator('.tabs').isVisible())await p.locator('.prefs').click();await p.locator('.tabs').getByRole('button',{name:codex.name,exact:true}).click()}
+ await expect(box).not.toBeChecked();
+ await box.check();
+ await p.getByRole('button',{name:'儲存設定'}).click();
+ // Back on stores nothing on disk: the island falls back to the default.
+ const saved=()=>JSON.parse(fs.readFileSync(path.join(root,'settings.json'),'utf8')).islands.find((i:{id:string})=>i.id===codex.id);
+ await expect.poll(()=>p.evaluate(async id=>(await window.coop.snapshot()).settings.islands.find(i=>i.id===id)?.workerMemory,codex.id)).toBeUndefined();
+ await expect.poll(()=>'workerMemory' in saved()).toBe(false);
+});

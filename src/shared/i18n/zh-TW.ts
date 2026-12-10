@@ -702,6 +702,8 @@ export const zhTW = {
   "settings.leaveBlankToInheritTheEnvironment": "留空以沿用環境",
   "settings.providerDefault": "供應者預設",
   "settings.idleTimeoutMinutes": "閒置關閉（分鐘）",
+  "settings.workerMemory": "工作者使用這座島自己的 Codex 記憶",
+  "settings.workerMemoryHint": "分工和協作的工作者會讀取並更新你的 Codex 記憶。關掉可以讓每個工作者的第一個請求少帶記憶摘要，也不會把短暫的工作對話寫進記憶；你自己的對話不受影響。",
   "settings.rawLogRetentionInDays0Clears": "原始紀錄保留天數（0 會清除並停用）",
   "settings.quotaAndBudgets": "額度與預算",
   "settings.whenOverLimit": "超過上限",

@@ -197,7 +197,7 @@ export class Codex implements ProviderAdapter {
             if(r.getMcp)r.collab=await r.getMcp();if(r.cancel||r.n.ended){r.n.end('interrupted');if(this.live.get(id)===r)this.live.delete(id);return}
             const conf = JSON.stringify([sandbox, r.options.model,r.collab?.token]);
             if (this.loaded.get(id) !== conf) {
-                const res = await w.rpc(id, r.thread.remote ? 'thread/resume' : 'thread/start', { ...(r.thread.remote ? { threadId: r.thread.remote } : { ephemeral: false }), ...codexThreadConfig(r.thread,r.collab),cwd: r.cwd, sandbox, approvalPolicy, ...(r.options.model ? { model: r.options.model } : {}) });
+                const res = await w.rpc(id, r.thread.remote ? 'thread/resume' : 'thread/start', { ...(r.thread.remote ? { threadId: r.thread.remote } : { ephemeral: false }), ...codexThreadConfig(r.thread,r.collab,r.island),cwd: r.cwd, sandbox, approvalPolicy, ...(r.options.model ? { model: r.options.model } : {}) });
                 r.thread.remote = res.thread.id;
                 this.byRemote.set(res.thread.id, id);
                 this.loaded.set(id, conf);this.models.set(id,res.model??'');

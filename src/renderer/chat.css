@@ -139,3 +139,5 @@ span.chip{border:1px solid var(--line);background:var(--card)}
 .receipt .receipt-action{padding:1px 9px;font:inherit;font-weight:600}.compose-note{margin:0 0 4px;color:var(--muted);font-size:.82rem}.island-chat .compose>.compose-note{grid-row:1}
 /* Task conversations: A, B, C … and the coordinator, one click apart. */
 .peer-switch{display:inline-flex;gap:4px;flex-wrap:wrap}.chat-notices .peer-switch button{min-width:28px;padding:2px 8px;font-weight:700}.peer-switch button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}.peer-switch button.warn{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}
+/* Checkbox rows in the island form: box, label, then the hint under the label. */
+.form label.check,.fields label.check{grid-template-columns:auto 1fr;align-items:center;column-gap:8px}.form label.check input,.fields label.check input{width:auto}.form label.check small,.fields label.check small{grid-column:2;color:var(--muted)}

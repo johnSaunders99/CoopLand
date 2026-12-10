@@ -703,6 +703,8 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "留空以沿用环境",
   "settings.providerDefault": "提供方默认",
   "settings.idleTimeoutMinutes": "闲置关闭（分钟）",
+  "settings.workerMemory": "工作者使用这座岛自己的 Codex 记忆",
+  "settings.workerMemoryHint": "分工和协作的工作者会读取并更新你的 Codex 记忆。关掉可以让每个工作者的第一个请求少带记忆摘要，也不会把短暂的工作对话写进记忆；你自己的对话不受影响。",
   "settings.rawLogRetentionInDays0Clears": "原始日志保留天数（0 会清除并停用）",
   "settings.quotaAndBudgets": "额度与预算",
   "settings.whenOverLimit": "超过上限",

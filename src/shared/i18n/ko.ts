@@ -702,6 +702,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "비워 두면 환경을 그대로 물려받습니다",
   "settings.providerDefault": "제공자 기본값",
   "settings.idleTimeoutMinutes": "무응답 시간 제한(분)",
+  "settings.workerMemory": "작업자가 이 섬의 Codex 메모리를 사용",
+  "settings.workerMemoryHint": "분담과 협업 작업자가 Codex 메모리를 읽고 갱신합니다. 끄면 각 작업자의 첫 요청에 메모리 요약이 들어가지 않고, 짧은 작업 대화도 메모리에 남지 않습니다. 내 대화에는 영향이 없습니다.",
   "settings.rawLogRetentionInDays0Clears": "원본 로그 보관 일수(0이면 지우고 끔)",
   "settings.quotaAndBudgets": "할당량 및 예산",
   "settings.whenOverLimit": "한도를 넘으면",

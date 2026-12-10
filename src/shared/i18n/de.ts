@@ -703,6 +703,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "Leer lassen, um die Umgebung zu übernehmen",
   "settings.providerDefault": "Anbieterstandard",
   "settings.idleTimeoutMinutes": "Leerlauf bis zum Beenden (Minuten)",
+  "settings.workerMemory": "Arbeiter nutzen das eigene Codex-Gedächtnis dieser Insel",
+  "settings.workerMemoryHint": "Arbeiter aus Aufgaben und Zusammenarbeit lesen und ergänzen dein Codex-Gedächtnis. Ausgeschaltet fehlt die Gedächtniszusammenfassung in ihrer ersten Anfrage, und kurze Arbeitsgespräche landen nicht im Gedächtnis. Deine eigenen Gespräche sind nicht betroffen.",
   "settings.rawLogRetentionInDays0Clears": "Rohprotokolle in Tagen aufbewahren (0 löscht und deaktiviert)",
   "settings.quotaAndBudgets": "Kontingent und Budgets",
   "settings.whenOverLimit": "Bei Limitüberschreitung",

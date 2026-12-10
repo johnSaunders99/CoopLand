@@ -703,6 +703,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "Leave blank to inherit the environment",
   "settings.providerDefault": "Provider default",
   "settings.idleTimeoutMinutes": "Idle timeout (minutes)",
+  "settings.workerMemory": "Workers use this island's own Codex memory",
+  "settings.workerMemoryHint": "Task and collaboration workers read and update your Codex memory. Turn it off to leave the memory summary out of each worker's first request and keep short-lived work out of your memory. Your own conversations are not affected.",
   "settings.rawLogRetentionInDays0Clears": "Raw log retention in days (0 clears and disables)",
   "settings.quotaAndBudgets": "Quota and budgets",
   "settings.whenOverLimit": "When over limit",

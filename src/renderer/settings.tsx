@@ -74,7 +74,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     {i.provider==='acp'&&<p>{i.preset==='dsh'?tr('dsh.account'):isAgy(i)?tr("settings.runsOfficialAgyOverAcpUsingYour"):tr("settings.otherAcpIslandUnverified")} {isAgy(i)&&tr('polish.agyHelp')} {agyWarning(i,snapshot.acp?.[i.id]?.version||detected[i.id])}</p>}
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
-    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,defaultMode:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
+    <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,defaultMode:undefined,workerMemory:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
     <Appearance s={s} i={i} edit={edit}/>
     <label className="wide">{tr("settings.executablePath")}<input placeholder={tr("settings.leaveBlankToDetectAutomatically")} value={i.exe} onChange={e => edit({ exe: e.target.value })}/></label>
     <button onClick={async () => { try {
@@ -86,6 +86,7 @@ export function SettingsPane({ snapshot, initial, api, done }: {
     {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} readOnly={isEndpoint(i)} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
     <ModelFields key={i.id} settings s={snapshot} island={i} model={i.model} effort={i.effort} probe={!!sameCommand&&persisted?.home===i.home} onChange={(model,effort)=>edit({model,effort})}/>
     {i.provider==='acp'&&i.preset!=='dsh'&&<label>{tr('models.defaultMode')}<ModeField settings value={i.defaultMode||''} modes={snapshot.acp?.[i.id]?.modes} onChange={defaultMode=>edit({defaultMode})}/></label>}
+    {i.provider === 'codex' && <label className="wide check" title={tr('settings.workerMemoryHint')}><input type="checkbox" data-testid="worker-memory" checked={i.workerMemory!==false} onChange={e=>edit({workerMemory:e.target.checked?undefined:false})}/>{tr('settings.workerMemory')}<small>{tr('settings.workerMemoryHint')}</small></label>}
     {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
     <label className="wide island-purpose">{tr('collab.purpose')}<textarea rows={3} maxLength={300} value={islandPurpose(i)} onChange={e=>edit({purpose:e.target.value})}/></label>
     </div>

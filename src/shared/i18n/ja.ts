@@ -702,6 +702,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "空欄なら環境を引き継ぎます",
   "settings.providerDefault": "プロバイダーの既定",
   "settings.idleTimeoutMinutes": "無応答のタイムアウト（分）",
+  "settings.workerMemory": "ワーカーはこのアイランドの Codex メモリーを使う",
+  "settings.workerMemoryHint": "分担や協働のワーカーがあなたの Codex メモリーを読み、更新します。オフにすると各ワーカーの最初のリクエストにメモリー要約が入らず、短い作業会話もメモリーに残りません。あなた自身の会話には影響しません。",
   "settings.rawLogRetentionInDays0Clears": "生ログの保存日数（0 で削除して無効化）",
   "settings.quotaAndBudgets": "クォータと予算",
   "settings.whenOverLimit": "上限を超えたとき",

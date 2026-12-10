@@ -12,6 +12,8 @@ export interface Options {
 }
 export interface Island {
     defaultMode?:string;
+    // Codex only. false: its workers run without the user's own Codex memory. Absent means on.
+    workerMemory?:boolean;
     purpose?:string;
     preset?: string;
     character?: string; theme?: string; room?: string;

@@ -703,6 +703,8 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
   "settings.leaveBlankToInheritTheEnvironment": "Laissez vide pour hériter de l’environnement",
   "settings.providerDefault": "Valeur par défaut du fournisseur",
   "settings.idleTimeoutMinutes": "Arrêt après inactivité (minutes)",
+  "settings.workerMemory": "Les travailleurs utilisent la mémoire Codex de cette île",
+  "settings.workerMemoryHint": "Les travailleurs des tâches et des collaborations lisent et complètent ta mémoire Codex. Désactivée, leur première requête n’inclut pas le résumé de mémoire et les échanges de travail éphémères n’y sont pas ajoutés. Tes propres conversations ne changent pas.",
   "settings.rawLogRetentionInDays0Clears": "Conservation des journaux bruts en jours (0 efface et désactive)",
   "settings.quotaAndBudgets": "Quota et budgets",
   "settings.whenOverLimit": "Si le plafond est dépassé",
