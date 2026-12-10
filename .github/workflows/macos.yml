@@ -33,10 +33,14 @@ jobs:
         run: npm ci
       # Fake providers only; no real agent CLI is started.
       - name: Unit and language tests
+        id: unit
         continue-on-error: true
-        run: node scripts/run.cjs test --reporter=default --reporter=json --outputFile.json=.cache/ci/unit.json
+        run: |
+          mkdir -p .cache/ci
+          set -o pipefail
+          node scripts/run.cjs test --reporter=default --reporter=json --outputFile.json=.cache/ci/unit.json 2>&1 | tee .cache/ci/unit.log
       - name: Report unit tests
-        run: node scripts/ci-annotate.cjs .cache/ci/unit.json "unit mac-${{ matrix.arch }}"
+        run: node scripts/ci-annotate.cjs .cache/ci/unit.json "unit mac-${{ matrix.arch }}" "${{ steps.unit.outcome }}" .cache/ci/unit.log
       - name: Build and pack
         id: pack
         if: ${{ !cancelled() }}
@@ -53,14 +57,18 @@ jobs:
           lipo -archs "$app/Contents/MacOS/CoopLand"
           node scripts/smoke-packed.mjs "$app/Contents/MacOS/CoopLand" .cache/smoke/run
       - name: End-to-end tests
+        id: e2e
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/ci/e2e.json
-        run: node scripts/run.cjs e2e --reporter=list,json
+        run: |
+          mkdir -p .cache/ci
+          set -o pipefail
+          node scripts/run.cjs e2e --reporter=list,json 2>&1 | tee .cache/ci/e2e.log
       - name: Report end-to-end tests
         if: ${{ !cancelled() }}
-        run: node scripts/ci-annotate.cjs .cache/ci/e2e.json "e2e mac-${{ matrix.arch }}"
+        run: node scripts/ci-annotate.cjs .cache/ci/e2e.json "e2e mac-${{ matrix.arch }}" "${{ steps.e2e.outcome }}" .cache/ci/e2e.log
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

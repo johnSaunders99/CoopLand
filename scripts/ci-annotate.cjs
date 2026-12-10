@@ -1,13 +1,24 @@
-// CI only: node scripts/ci-annotate.cjs <vitest-or-playwright-json> <title>
+// CI only: node scripts/ci-annotate.cjs <vitest-or-playwright-json> <title> [step outcome] [step output]
 // Prints failed tests as GitHub annotations and one summary notice, so failures can be read from the public
 // annotations without opening the job log.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const [file, title = 'unit'] = process.argv.slice(2);
+const [file, title = 'unit', outcome = '', log = ''] = process.argv.slice(2);
 // GitHub workflow-command escaping: message text escapes %, CR and LF; property values also escape : and ,.
 const clean = s => String(s).replace(/\x1b\[[0-9;]*m/g, '').replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const prop = s => clean(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+// The test step exited non-zero although no test failed, for example on an unhandled error after the tests. The
+// public annotations are all there is without signing in, so show the end of the step's output and fail like the
+// release workflow would.
+function unexplained() {
+  if (outcome !== 'failure') return false;
+  const lines = log && fs.existsSync(log) ? fs.readFileSync(log, 'utf8').replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).filter(l => l.trim()) : [];
+  const at = lines.findIndex(l => /unhandled|uncaught/i.test(l));
+  const tail = (at >= 0 ? lines.slice(at, at + 60) : lines.slice(-60)).join('\n');
+  console.log(`::error title=${prop(title + ' exited with an error but no test failed')}::${clean(tail.slice(-20000) || 'No output was kept')}`);
+  return true;
+}
 if (!file || !fs.existsSync(file)) {
   console.log(`::error title=${prop(title)}::No test report was written`);
   process.exit(1);
@@ -30,7 +41,7 @@ if (report.suites && report.stats) {
   if (runner.length) console.log(`::error title=${prop(title + ' runner errors')}::${clean(runner.join('\n\n').slice(0, 20000))}`);
   const st = report.stats;
   console.log(`::notice title=${prop(title)}::${st.expected ?? 0} passed, ${st.unexpected ?? 0} failed, ${st.flaky ?? 0} flaky, ${st.skipped ?? 0} skipped`);
-  process.exit(failures.length || runner.length ? 1 : 0);
+  process.exit(failures.length || runner.length || unexplained() ? 1 : 0);
 }
 let failed = 0;
 for (const suite of report.testResults ?? []) {
@@ -47,4 +58,4 @@ for (const suite of report.testResults ?? []) {
   }
 }
 console.log(`::notice title=${prop(title)}::${report.numPassedTests ?? 0} passed, ${report.numFailedTests ?? 0} failed, ${report.numPendingTests ?? 0} skipped`);
-process.exitCode = failed || report.success === false ? 1 : 0;
+process.exitCode = failed || report.success === false || unexplained() ? 1 : 0;
