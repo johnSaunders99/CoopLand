@@ -35,14 +35,17 @@ for (const provider of ['codex', 'claude'])
             }
             if(mode==='limit')await expect(page.locator('.status')).toHaveText('額度暫停：重置時間不明');else await expect(page.locator('.status')).toHaveText(mode === 'interrupt' ? '已停止' : mode === 'crash' ? '出錯：異常結束' : '完成');
             if (mode === 'interrupt') {
-                const receipt = page.locator('.receipt'), cells = page.locator('.grid span');
+                const receipt = page.locator('.receipt'), cells = page.locator('.popover .grid span');
+                await page.getByTestId('usage-chip').click();
                 if (provider === 'claude') {
                     await expect(cells.nth(1)).toHaveText('≈28,714');
                     await expect(cells.nth(3)).toHaveText(/^≈[\d,]+$/);
                     expect(Number((await cells.nth(3).innerText()).replace(/[≈,]/g, ''))).toBeGreaterThan(2);
                     await expect(receipt).toContainText('US$ 0.18191');
                 } else {
-                    await expect(receipt).toHaveText('已停止 · CLI 未回報用量');
+                    // A stopped last turn carries 繼續 between its status and usage.
+                    await expect(receipt).toHaveText('已停止 · 繼續 · CLI 未回報用量');
+                    await expect(page.getByTestId('turn-continue')).toBeVisible();
                     await expect(page.getByText('本串累計不含 1 個未回報回合')).toBeVisible();
                     await expect(cells).toHaveText(Array(10).fill('—'));
                     await expect(page.getByText(/\b0 token/)).toHaveCount(0);

@@ -64,7 +64,7 @@ test('fake Claude: output on demand, no idle timer while running, auto follow-up
 });
 test('fake controls: Claude confirms stopped, Codex command survives parent, settings cannot close without consent',async()=>{
  const {s,t,root}=setup();vi.stubEnv('COOPLAND_DATA',root);vi.stubEnv('COOPLAND_MINUTE_MS','500');s.send(t.id,'[[fake:bgagent]]',t.options);await until(()=>!s.active.has(t.id)&&workCounts(s.work()).n===1);await s.workAction(t.id,s.work()[0].id,'stop');await until(()=>s.work()[0].status==='stopped');
- const c=s.thread(s.create(t.project,s.db.settings.islands.find(i=>i.provider==='codex')!.id));s.send(c.id,'[[fake:bgleave]]',c.options);await until(()=>!s.active.has(c.id)&&s.work(c.id).some(w=>w.background));const cfg=structuredClone(s.db.settings);cfg.islands.find(i=>i.id===c.island)!.idleMinutes++;const ids=s.affectedWork(cfg);expect(ids).toHaveLength(1);expect(()=>s.settings(cfg)).toThrow();await expect(s.workAction(c.id,s.work(c.id)[0].id,'stop')).rejects.toThrow();await until(()=>s.work(c.id)[0].status==='completed');expect(s.work(c.id)[0].outputTail).toBe('done');expect(s.affectedWork(cfg)).toEqual([])
+ const c=s.thread(s.create(t.project,s.db.settings.islands.find(i=>i.provider==='codex')!.id));s.send(c.id,'[[fake:bgleave]]',c.options);await until(()=>!s.active.has(c.id)&&s.work(c.id).some(w=>w.background));const cfg=structuredClone(s.db.settings);cfg.islands.find(i=>i.id===c.island)!.idleMinutes++;const ids=s.affectedWork(cfg);expect(ids).toHaveLength(1);expect(()=>s.settings(cfg)).toThrow();await expect(s.workAction(c.id,s.work(c.id)[0].id,'output')).resolves.toBeTypeOf('string');await s.workAction(c.id,s.work(c.id)[0].id,'stop');await until(()=>s.work(c.id)[0].status==='stopped');expect(s.affectedWork(cfg)).toEqual([])
 });
 test('late or refused steer retains one failed bubble and never dispatches a new turn',async()=>{
  const {s,t}=setup();let r!:Run;s.pool.set(t.id,{send:async run=>{r=run},stop:async()=>{},close:()=>{},steer:async()=>{throw Error('fixture mismatch')}});const turn=s.send(t.id,'fixture',t.options);await expect(s.steer(t.id,turn,'first')).rejects.toThrow();r.n.end('completed');await expect(s.steer(t.id,turn,'late')).rejects.toThrow();const rows=s.db.logs[t.id];expect(rows.filter(e=>e.kind==='turn.started')).toHaveLength(1);expect(view(rows).cards.filter(c=>c.d.steer).map(c=>[c.d.text,c.d.state])).toEqual([['first','failed'],['late','failed']]);
@@ -105,3 +105,30 @@ test('ambiguous detached Claude request is denied on the wire and recorded, neve
 
 test('only a routable Claude job retains its open request across result',async()=>{const {s,t}=await replay('claude-stream-steer'),a=s.pool.get(t.id) as Claude;const turn=s.send(t.id,'fixture',t.options);await new Promise<void>(resolve=>setImmediate(resolve));a.message({type:'system',subtype:'task_started',task_type:'local_agent',is_backgrounded:true,task_id:'agent',tool_use_id:'origin',description:'review'});a.message({type:'control_request',parent_tool_use_id:'origin',request_id:'pending',request:{subtype:'can_use_tool',tool_name:'Read',input:{}}});a.message({type:'result',subtype:'success',usage:{input_tokens:2,output_tokens:1}});expect(s.retainsRequest(t.id,turn,'pending')).toBe(true);expect(s.monitor.box.items.find(i=>i.request==='pending')?.state).toBe('open');s.decide(t.id,'pending','deny');expect(s.retainsRequest(t.id,turn,'pending')).toBe(false);
  const cx=await replay('codex-appserver-steer'),ca=cx.s.pool.get(cx.t.island) as Codex,ct=cx.s.send(cx.t.id,'fixture',cx.t.options);await new Promise<void>(resolve=>setImmediate(resolve));const cr=cx.s.active.get(cx.t.id)!,params={threadId:cx.t.remote,turnId:cr.remoteTurn};ca.message({method:'turn/started',params:{threadId:'review-child',turn:{id:'child-turn',rootTurnId:cr.remoteTurn}}});ca.message({id:801,method:'item/commandExecution/requestApproval',params:{threadId:'review-child',turnId:'child-turn',itemId:'check',command:'verify'}});ca.message({method:'turn/completed',params:{...params,turn:{id:cr.remoteTurn,status:'completed'}}});expect(cx.s.monitor.box.items.find(i=>i.request===ct+':801')?.state).toBe('closed');expect(()=>cx.s.decide(cx.t.id,ct+':801','allow')).toThrow();});
+test('Codex background terminals: stop ends one, an interrupted turn reconciles to unknown, dismiss frees the thread',async()=>{
+ const {s,t,root}=setup('codex');vi.stubEnv('COOPLAND_DATA',root);
+ s.send(t.id,'[[fake:bghold]]',t.options);await until(()=>!s.active.has(t.id)&&s.work(t.id).some(w=>w.background&&w.status==='running'));
+ const held=s.work(t.id).find(w=>w.background)!;
+ expect(await s.workProcesses(t.id)).toEqual([expect.objectContaining({id:held.id,cpu:3.5,rssKb:2048})]);
+ expect(()=>s.remove(t.id)).toThrow();
+ await expect(s.workAction(t.id,held.id,'output')).resolves.toContain('started');
+ await s.workAction(t.id,held.id,'stop');await until(()=>s.work(t.id).find(w=>w.id===held.id)?.status==='stopped');
+ expect(await s.workProcesses(t.id)).toEqual([]);
+ const b=s.thread(s.create(t.project,t.island));s.send(b.id,'[[fake:bgint]]',b.options);await until(()=>s.active.has(b.id)&&JSON.stringify(s.db.logs[b.id]??[]).includes('fixture command'));
+ await s.stop(b.id);await until(()=>!s.active.has(b.id)&&s.work(b.id).some(w=>w.background));
+ await s.workProcesses(b.id);await until(()=>s.work(b.id).every(w=>w.status!=='running'));
+ expect(s.work(b.id).find(w=>w.background)?.status).toBe('unknown');expect(workCounts(s.work(b.id)).n).toBe(0);
+ s.remove(b.id);
+});
+test('without the terminal API a Codex stop explains itself and dismiss stops tracking without touching the process',async()=>{
+ const {s,t,root}=setup('codex');vi.stubEnv('COOPLAND_DATA',root);vi.stubEnv('COOPLAND_FAKE_NO_TERMINALS','1');
+ s.send(t.id,'[[fake:bghold]]',t.options);await until(()=>!s.active.has(t.id)&&s.work(t.id).some(w=>w.background&&w.status==='running'));
+ const held=s.work(t.id).find(w=>w.background)!;
+ await expect(s.workAction(t.id,held.id,'stop')).rejects.toThrow(/Codex/);
+ await expect(s.workProcesses(t.id)).rejects.toThrow(/Codex/);
+ expect(()=>s.remove(t.id)).toThrow();
+ await s.workAction(t.id,held.id,'dismiss');
+ expect(s.work(t.id).find(w=>w.id===held.id)).toMatchObject({status:'unknown',dismissed:true});
+ await expect(s.workAction(t.id,held.id,'dismiss')).rejects.toThrow();
+ s.remove(t.id);
+});

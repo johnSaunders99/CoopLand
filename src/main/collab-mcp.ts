@@ -9,6 +9,14 @@ export const redact = (s: string) => s.replace(/clmcp_[a-f0-9]{64}/gi, '[redacte
 const headers = (e: Endpoint) => ({ Authorization: `Bearer ${e.token}` });
 export const claudeMcp = (e?: Endpoint) => e ? ['--mcp-config', JSON.stringify({ mcpServers: { coopland: { type: 'http', url: e.url, headers: headers(e) } } })] : [];
 export const codexMcp = (e?: Endpoint) => e ? { config: { 'mcp_servers.coopland': { url: e.url, http_headers: headers(e), tool_timeout_sec: 660 } } } : {};
+// Workers on the task board and in collaborations get their whole brief from CoopLand. The user's Codex memory (~8-10k tokens a
+// request) is noise there, and their short-lived threads should not be summarized into it either. Per thread only:
+// the user's config.toml is never written, and their own conversations keep memory.
+export const codexWorkerConfig = (t: { assignment?: string; delegatedFrom?: unknown }) => t.assignment || t.delegatedFrom ? { 'memories.use_memories': false, 'memories.generate_memories': false } : {};
+export const codexThreadConfig = (t: { assignment?: string; delegatedFrom?: unknown }, e?: Endpoint) => {
+    const mcp: { config?: object } = codexMcp(e), config = { ...mcp.config, ...codexWorkerConfig(t) };
+    return Object.keys(config).length ? { config } : {};
+};
 export const acpMcp = (e?: Endpoint, http = false) => !e ? [] : http ? [{ type: 'http', name: 'coopland', url: e.url, headers: [{ name: 'Authorization', value: headers(e).Authorization }] }] : [{ name: 'coopland', command: process.execPath, args: [path.basename(__dirname) === 'main' && path.basename(path.dirname(__dirname)) === 'src' ? path.join(__dirname, 'collab-stdio.cjs') : path.join(__dirname, 'collab-bridge.js')], env: [{ name: 'ELECTRON_RUN_AS_NODE', value: '1' }, { name: 'COOPLAND_MCP_URL', value: e.url }, { name: 'COOPLAND_MCP_TOKEN', value: e.token }] }];
 const str = (maxLength: number) => ({ type: 'string', minLength: 1, maxLength }), opt = (...values: string[]) => ({ type: 'string', enum: values }), bool = { type: 'boolean' }, worker = str(128);
 function tool(name: string, description: string, properties: Record<string, any>, required: string[] = []) { return { name: 'coopland_' + name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } }; }

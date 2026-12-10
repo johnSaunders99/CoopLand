@@ -7,6 +7,7 @@ import { editFiles } from './task-turn.mjs';
 if(process.argv.at(-1)==='models'){if(scenario==='models-error')process.exit(1);console.log('Fetching available models...\ngemini-4-carbon-low\tGemini 4 Carbon (Low)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\ngemini-pro-orchestrator\tOrchestrator (Carbon)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)');process.exit(0)}
 if(process.argv.includes('usage')&&process.argv.includes('--json')){
     if(scenario==='usage-error'){console.error('Unsupported usage command');process.exit(1)}
+    if(scenario==='usage-verify'){console.error('HTTP 403 Forbidden: Verify your account to continue');process.exit(1)}
     const b=(id,window,remaining_fraction,reset_time)=>({id,window,remaining_fraction,reset_time});
     const groups=[{name:'Gemini Models',buckets:[b('gemini-weekly','weekly',scenario==='usage-invalid'?1.5:.7921,'2026-12-13T04:16:04Z'),b('gemini-5h','5h',.9988,'2026-12-07T15:28:42Z')]},{name:'Claude and GPT models',buckets:[b('3p-weekly','weekly',0,'2026-12-08T09:19:18Z'),{...b('3p-5h','5h',1),disabled:true}]}];
     const out=scenario==='usage-json'?'not json':scenario==='usage-large'?'x'.repeat(262145):JSON.stringify({command:{name:'usage',data:{groups}},response:'ignored',usage:{input_tokens:0}});

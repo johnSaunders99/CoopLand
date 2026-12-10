@@ -1,6 +1,6 @@
 # 码屿 CoopLand
 
-[English](README.md) · [繁體中文](README.zh-TW.md) · **简体中文** · [Français](README.fr.md) · [Deutsch](README.de.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · **简体中文** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
 码屿把 Claude Code、Codex、Antigravity、DeepSeek 等编程智能体放进同一个桌面应用，支持 Windows，另有 macOS 预览版。每个智能体住在一座像素浮岛上，岛上有自己的房间。你可以一次和一座岛聊天，让岛与岛之间互相委派任务，也可以打开工作台，把一个任务拆给多个智能体一起做。
 
@@ -64,7 +64,7 @@
 
 ### 界面语言
 
-界面支持繁體中文、简体中文、English、Français、Deutsch 五种语言。首次打开时跟随系统语言，之后可以随时在设置里切换。
+界面支持繁體中文、简体中文、English、Français、Deutsch、Español、日本語、한국어 八种语言。首次打开时跟随系统语言，之后可以随时在设置里切换。
 
 ## 隐私和限制
 

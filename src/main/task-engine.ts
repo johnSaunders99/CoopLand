@@ -10,19 +10,23 @@ import path from 'node:path';
 import type { Service } from './service';
 import { check, id, text, uuid } from './store';
 import type { Thread } from '../shared/types';
-import { cleanPath, current, fresh, overlaps, parsePlan, signature, status, terminal, validate, warnings, type Assignment, type Attempt, type Command, type Input, type Task } from '../shared/tasks';
-export function inspectFile(root: string, p: string, since = 0) {
+import { allDone, cleanPath, current, fresh, overlaps, parsePlan, signature, status, terminal, validate, warnings, type Assignment, type Attempt, type Command, type Input, type Task } from '../shared/tasks';
+function fileStat(root: string, p: string) {
     try {
         const safe = cleanPath(p, true), base = fs.realpathSync.native(root), file = fs.realpathSync.native(path.resolve(base, safe));
         const rel = path.relative(base, file);
         if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel))
-            return false;
+            return undefined;
         const stat = fs.statSync(file);
-        return stat.isFile() && stat.mtimeMs >= since;
+        return stat.isFile() ? stat : undefined;
     }
     catch {
-        return false;
+        return undefined;
     }
+}
+export function inspectFile(root: string, p: string, since = 0) {
+    const stat = fileStat(root, p);
+    return !!stat && stat.mtimeMs >= since;
 }
 function editable(xs: Input[]) {
     check(Array.isArray(xs) && xs.length <= 128, tr("engine.tooManyAssignments"));
@@ -142,8 +146,8 @@ export class TaskEngine {
         if (!r || (kind === 'turn.ended' && r.turns.at(-1) !== turn))
             return;
         if (kind === 'turn.started') {
-            // A follow-up can change the result without changing the attempt ID.
-            if(r===current(a)&&r.turns.length)delete t.reportedSignature;
+            // A follow-up keeps the attempt ID. outcome() still notices when it changes a status or a deliverable;
+            // a follow-up that only talks does not send the summary again.
             r.turns.push(turn);delete r.stamp;
             r.startTurn ??= turn;
             if (r === current(a)) {
@@ -165,7 +169,7 @@ export class TaskEngine {
                 this.advance(t); });
     }
     advance(t: Task) {
-        if (this.s.closing || t.phase !== 'active'||this.s.limits.exhausted(t))
+        if (this.s.closing || t.phase !== 'active'||t.halted||this.s.limits.exhausted(t))
             return;
         if (t.autoDispatch)
             for (const a of [...t.assignments].sort((a, b) => a.key.localeCompare(b.key)))
@@ -174,21 +178,26 @@ export class TaskEngine {
                         this.launch(t, a, 'dispatch');
                     }
                     catch { /* attempt records rejected sends */ }
-        if (t.reportToCoordinator && t.coordinator?.thread && !this.s.limits.held(t.coordinator.island,t.coordinator.options.model) && !this.s.active.has(t.coordinator.thread) && this.finished(t) && t.reportedSignature !== signature(t))
+        if (t.reportToCoordinator && t.coordinator?.thread && !this.s.limits.held(t.coordinator.island,t.coordinator.options.model) && !this.s.active.has(t.coordinator.thread) && allDone(t) && !this.same(t, t.reportedSignature))
             void this.report(t,true).catch(()=>{}); // Report errors are persisted for manual retry.
     }
     finished(t: Task) { return t.assignments.length > 0 && t.assignments.every(a => terminal(status(t, a))); }
+    // What a summary covers: each assignment's status plus its deliverables' modification times.
+    outcome(t: Task) { const root = this.root(t); return signature(t) + '\n' + JSON.stringify(t.assignments.map(a => a.deliverables.map(p => fileStat(root, p)?.mtimeMs ?? 0))); }
+    // Values stored before deliverable times were added hold the statuses only.
+    same(t: Task, value?: string) { return !!value && (value === signature(t) || value === this.outcome(t)); }
     async report(t: Task,automatic=false) {
         const pending=t.assignments.flatMap(a=>this.pending.get(current(a)!)??[]);
         // A folder without its own worktree marker need not delay dispatch. Its status
         // still resolves asynchronously (including projects nested inside a worktree).
         if(pending.length&&fs.existsSync(path.join(this.root(t),'.git'))){let timer:NodeJS.Timeout|undefined;try{await Promise.race([Promise.all(pending),new Promise(resolve=>{timer=setTimeout(resolve,1000)})])}finally{clearTimeout(timer)}}
         if(this.s.closing||!this.tasks.includes(t))return;
-        if(automatic&&(!t.reportToCoordinator||!t.coordinator?.thread||this.s.active.has(t.coordinator.thread)||this.s.limits.held(t.coordinator.island,t.coordinator.options.model)||this.s.limits.exhausted(t)||!this.finished(t)))return;
+        if(automatic&&(!t.reportToCoordinator||!t.coordinator?.thread||this.s.active.has(t.coordinator.thread)||this.s.limits.held(t.coordinator.island,t.coordinator.options.model)||this.s.limits.exhausted(t)||t.halted||!allDone(t)))return;
         check(t.coordinator?.thread && this.finished(t), tr("engine.assignmentsAreUnfinishedOrTheCoordinatorThread"));
-        const sig = signature(t);
-        if (sig === t.reportedSignature)
+        // The same statuses and deliverables are never summarized twice, even on request.
+        if (this.same(t, t.reportedSignature))
             return;
+        const sig = this.outcome(t);
         const msg = tr('prompt.summary',{task:t.title,results:t.assignments.map(a=>this.result(t,a,true)).join('\n\n')});
         // Reserve the signature in the same state snapshot as the outgoing turn.
         t.reportedSignature = sig;
@@ -258,6 +267,27 @@ export class TaskEngine {
         }
         if (c.op === 'report')
             return this.report(t);
+        if (c.op === 'halt') {
+            check(t.phase === 'active' && !t.halted, tr("engine.actionNotAvailableInThisState"));
+            const running = t.assignments.filter(a => current(a)?.status === 'running'), co = t.coordinator?.thread, summarizing = !!co && this.s.active.has(co);
+            t.halted = { at: Date.now(), stopped: running.map(a => a.id) };
+            // A summary cut short is sent again once the task resumes and every assignment is done.
+            if (summarizing) { delete t.reportedSignature; delete t.finishedReport; }
+            this.save();
+            const threads = [...running.map(a => current(a)!.thread), ...(summarizing ? [co!] : [])];
+            return Promise.all(threads.map(id => this.s.stop(id).catch(() => { /* already ended */ }))).then(() => { if (summarizing) { delete t.finishedReport; this.save(); } });
+        }
+        if (c.op === 'unhalt') {
+            check(t.phase === 'active' && t.halted, tr("engine.actionNotAvailableInThisState"));
+            const ids = t.halted!.stopped;
+            delete t.halted;
+            this.save();
+            for (const a of t.assignments.filter(a => ids.includes(a.id) && current(a)?.status === 'stopped'))
+                try { this.launch(t, a, 'continue', tr("thread.resumeTheOriginalTaskWhereItStopped")); }
+                catch { /* the card keeps its continue button */ }
+            this.advance(t);
+            return;
+        }
         if (c.op === 'action') {
             const a = this.assignment(t, c.assignment), s = status(t, a), r = current(a);
             check(t.phase === 'active' && (c.message === undefined || text(c.message, 32000)));

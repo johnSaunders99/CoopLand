@@ -4,7 +4,7 @@ import { uid, send, scenario, rows, listen, Tape, remember, recall } from './tap
 const base = rows('codex-appserver-plain'), frames = new Map(), approvals = new Map(), sums = new Map();
 import {options,finish,editFiles} from './task-turn.mjs';
 import {join} from 'node:path';
-const dirs=new Map();
+const dirs=new Map(),terminals=new Map();
 let next = 0;
 const traceResult = (method) => {
     const id = base.find(r => r.dir === 'out' && r.msg.method === method).msg.id;
@@ -31,7 +31,10 @@ function workTurn(f,mode){const delay=Math.max(120,Number(process.env.COOPLAND_M
     if(mode==='subagent'){const child={threadId:uid(),turnId:uid()},spawn={type:'collabAgentToolCall',id,tool:'spawnAgent',prompt:'fixture child',model:'fixture',reasoningEffort:'low',receiverThreadIds:[child.threadId],agentsStates:{[child.threadId]:{status:'running'}}};
         event('item/completed',{item:spawn});frames.set(child.threadId,child);event('turn/started',{threadId:child.threadId,turn:{id:child.turnId,rootTurnId:f.turnId}});
         child.burn=setTimeout(()=>{event('item/completed',{threadId:child.threadId,turnId:child.turnId,item:{type:'agentMessage',id:uid(),text:'beta'}});sums.set(child.threadId,{inputTokens:11,outputTokens:2,totalTokens:13});reportTotal(child);end(child,'completed')},delay);f.burn=setTimeout(()=>{sums.set(f.threadId,{inputTokens:20,outputTokens:5,totalTokens:25});reply('parent only')},delay*2);return}
-    const command={id,type:'commandExecution',command:'fixture command',processId:'123',source:'unifiedExecStartup'};event('item/started',{item:{...command,status:'inProgress'}});const output=mode==='longfg'?'BEGIN\n'+'fixture line\n'.repeat(260)+'END':'done';if(mode==='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:output});if(mode==='bgleave')reply('launched');setTimeout(()=>{if(mode!=='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:'done'});event('item/completed',{item:{...command,aggregatedOutput:output,exitCode:0,status:'completed'}});if(mode!=='bgleave')reply('complete')},delay*3);
+    const command={id,type:'commandExecution',command:'fixture command',processId:'123',source:'unifiedExecStartup'};event('item/started',{item:{...command,status:'inProgress'}});
+    // bghold: the command outlives its turn as a Codex background terminal. bgint: it disappears when the turn is interrupted.
+    if(mode==='bghold'||mode==='bgint'){const processId=String(4000+terminals.size),row={itemId:id,processId,command:'fixture command',cwd:dirs.get(f.threadId)??'',osPid:null,cpuPercent:3.5,rssKb:2048};terminals.set(processId,{threadId:f.threadId,row});event('item/commandExecution/outputDelta',{itemId:id,delta:'started\n'});if(mode==='bghold')reply('launched');else f.interrupted=()=>terminals.delete(processId);return}
+    const output=mode==='longfg'?'BEGIN\n'+'fixture line\n'.repeat(260)+'END':'done';if(mode==='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:output});let held='';if(mode==='bgleave'){held=String(4000+terminals.size);terminals.set(held,{threadId:f.threadId,row:{itemId:id,processId:held,command:'fixture command',cwd:'',osPid:null,cpuPercent:null,rssKb:null}});reply('launched')}setTimeout(()=>{terminals.delete(held);if(mode!=='longfg')event('item/commandExecution/outputDelta',{itemId:id,delta:'done'});event('item/completed',{item:{...command,aggregatedOutput:output,exitCode:0,status:'completed'}});if(mode!=='bgleave')reply('complete')},delay*3);
 }
 const endpoints=new Map();
 const sample=rows('codex-mcp-elicitation').find(row=>row.msg.method==='mcpServer/elicitation/request').msg;
@@ -53,7 +56,7 @@ function play(f) {
         },k==='url'?'url':'form');return
     }
     if(f.prompt.startsWith(marker)||f.prompt.startsWith('[[coop-review]]')){const emit=(method,params)=>send({method,params:{threadId:f.threadId,turnId:f.turnId,...params}});emit('turn/started',{turn:{id:f.turnId,status:'inProgress'}});const finish=text=>{if(frames.get(f.threadId)!==f)return;emit('item/completed',{item:{type:'agentMessage',id:uid(),text}});reportTotal(f);end(f,'completed')};if(f.prompt.startsWith(marker)){const {name,args}=JSON.parse(f.prompt.slice(marker.length));askMcp(f,'coopland_'+name,args??{},'coopland',{},res=>{if(res.action==='accept')void toolReply(endpoints.get(f.threadId),f.prompt).then(finish);else finish('user rejected MCP tool call')})}else f.burn=setTimeout(()=>finish('Review complete. {"criteria_met":true,"reasons":[]}'),Number(process.env.COOPLAND_COLLAB_DELAY)||(f.opt.mode==='collab-demo'?6500:1600));return}
-    const scenario=f.opt.mode;if(['subagent','bg','bgleave','steer','longfg'].includes(scenario))return workTurn(f,scenario);
+    const scenario=f.opt.mode;if(['subagent','bg','bgleave','bghold','bgint','steer','longfg'].includes(scenario))return workTurn(f,scenario);
     const mode = ['preview','preview-external'].includes(scenario)?'edit':scenario === 'approval' ? 'approval' : scenario === 'interrupt' ? 'interrupt' : 'plain';
     const source = rows('codex-appserver-' + mode);
     const slice = source.slice(source.findIndex(x => x.msg?.method === 'turn/started')).filter(x => x.dir === 'in' && x.msg.method);
@@ -178,10 +181,14 @@ listen(m => {
             if (!f || p.turnId !== f.turnId)
                 return bad();
             ok({});
+            f.interrupted?.();
             reportTotal(f);
             end(f, 'interrupted');
             break;
         }
+        case 'thread/backgroundTerminals/list': if(process.env.COOPLAND_FAKE_NO_TERMINALS)return bad();ok({data:[...terminals.values()].filter(t=>t.threadId===p.threadId).map(t=>t.row),nextCursor:null});break;
+        case 'thread/backgroundTerminals/terminate': {const t=terminals.get(p.processId);if(!t||t.threadId!==p.threadId){ok({terminated:false});break}terminals.delete(p.processId);ok({terminated:true});break}
+        case 'thread/backgroundTerminals/clean': for(const [k,t] of terminals)if(t.threadId===p.threadId)terminals.delete(k);ok({});break;
         default: bad();
     }
 });

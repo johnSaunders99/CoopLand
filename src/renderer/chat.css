@@ -1,0 +1,141 @@
+/* Neutral themes. "island" keeps the original green palette from style.css. */
+:root[data-theme=light]{color-scheme:light;--paper:#fff;--card:#fff;--side:#f5f5f5;--ink:#161616;--muted:#5e5e5e;--line:#d8d8d8;--accent:#1d1d1d;--active:#ebebeb;--on:#fff;--warn:#7a5200;--warnbg:#fbf0d8;--alert:#a33a2d;--shadow:0 4px 18px #0000000f}
+:root[data-theme=dark]{color-scheme:dark;--paper:#121212;--card:#1b1b1b;--side:#0c0c0c;--ink:#ececec;--muted:#a4a4a4;--line:#363636;--accent:#ececec;--active:#2c2c2c;--on:#121212;--warn:#e8c47a;--warnbg:#3a3220;--alert:#ff9f90;--shadow:0 4px 18px #0007}
+@media(prefers-color-scheme:light){:root[data-theme=system]{color-scheme:light;--paper:#fff;--card:#fff;--side:#f5f5f5;--ink:#161616;--muted:#5e5e5e;--line:#d8d8d8;--accent:#1d1d1d;--active:#ebebeb;--on:#fff;--warn:#7a5200;--warnbg:#fbf0d8;--alert:#a33a2d;--shadow:0 4px 18px #0000000f}}
+@media(prefers-color-scheme:dark){:root[data-theme=system]{color-scheme:dark;--paper:#121212;--card:#1b1b1b;--side:#0c0c0c;--ink:#ececec;--muted:#a4a4a4;--line:#363636;--accent:#ececec;--active:#2c2c2c;--on:#121212;--warn:#e8c47a;--warnbg:#3a3220;--alert:#ff9f90;--shadow:0 4px 18px #0007}}
+.quota-nav{border-top-color:var(--line)}.quota-line progress{accent-color:var(--accent)}
+
+/* One-line header */
+.chat-head{padding:8px 22px 7px;border-bottom:1px solid var(--line);flex:none}
+.chat-row{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:nowrap}
+.chat-title{min-width:0;flex:1;display:flex;align-items:baseline;gap:10px}
+.chat-title h1{font-size:1.08rem;line-height:1.4;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;overflow-wrap:normal}
+.chat-title h1 .subtle{margin-left:4px;padding:0 4px;font-size:12px}
+.chat-title form{display:flex;gap:6px;flex:1}.chat-title form input{flex:1;min-width:8em}
+.chat-title .path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:4em;flex:1}
+.chat-head .heading-actions{flex-wrap:nowrap;align-items:center;gap:6px;flex:none}
+.chat-head .heading-actions>button{padding:4px 10px;font-size:13px}
+.chat-notices{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:5px 22px;font-size:12px;flex:none}
+.chat-head .chat-notices{padding:6px 0 0}
+.chat-notices button{font-size:12px;padding:3px 9px}
+.chat-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:none}
+.compose .collab-choices{left:0;right:auto;bottom:calc(100% + 6px)}
+.island-chat-head{flex-wrap:wrap;row-gap:6px}.island-chat-head>label{flex:1 1 16rem}
+.subtle{border:0;background:transparent;color:var(--muted)}
+
+/* Chips and popovers */
+.chip{font-size:12px;line-height:1.5;padding:3px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;max-width:24em;overflow:hidden;text-overflow:ellipsis}
+span.chip{border:1px solid var(--line);background:var(--card)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.status-chip i{width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none}
+.status-chip.tone-busy i{background:var(--accent);animation:chip-pulse 1.4s ease-in-out infinite}
+.status-chip.tone-wait{color:var(--warn);border-color:var(--warn)}.status-chip.tone-wait i{background:var(--warn)}
+.status-chip.tone-bad{color:var(--alert)}.status-chip.tone-bad i{background:var(--alert)}
+@keyframes chip-pulse{50%{opacity:.3}}
+.popover-wrap{position:relative;display:inline-flex}
+.popover{position:absolute;top:calc(100% + 6px);z-index:30;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px #0003;padding:10px 12px;width:min(540px,86vw);max-height:70vh;overflow:auto;white-space:normal}
+.popover-end{right:0}.popover-start{left:0}
+.popover .meter{margin:0;border:0;padding:0;background:transparent;display:grid;gap:4px}
+.popover small{display:block;color:var(--muted)}
+
+/* Body: conversation and composer, with the work panel at the side */
+.chat-body{flex:1;min-height:0;display:flex}
+.chat-main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.work-panel{width:min(390px,42%);flex:none;border-left:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;min-height:0}
+.panel-head{display:flex;align-items:center;gap:6px;padding:9px 12px;border-bottom:1px solid var(--line)}
+.panel-head h2{font-size:13px;margin:0}.panel-head button{font-size:12px;padding:3px 9px}
+.grow{flex:1}
+.panel-list{overflow:auto;flex:0 1 auto;min-height:0;padding:4px 8px 8px}
+.panel-list h3{font:600 11px/1.6 Consolas,"Microsoft JhengHei",monospace;letter-spacing:.08em;color:var(--muted);margin:10px 4px 4px}
+.panel-item{display:flex;align-items:flex-start;gap:2px;border-radius:8px}
+.panel-item.on{background:var(--active)}
+.panel-pick{flex:1;display:flex;gap:8px;text-align:left;border:0;background:transparent;padding:6px;min-width:0}
+.panel-pick:hover:not(:disabled){background:transparent}
+.panel-pick>span:last-child{min-width:0}
+.panel-pick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:13px}
+.panel-pick small{display:block;color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.panel-actions{display:flex;flex-wrap:wrap;gap:4px;padding:6px 4px;flex:none;justify-content:flex-end}
+.panel-actions button{font-size:12px;padding:3px 8px}
+.panel-detail{border-top:1px solid var(--line);padding:10px 12px;flex:1 0 40%;min-height:0;overflow:auto;display:grid;gap:6px;align-content:start}
+.panel-detail h3{margin:0;font-size:13px}.panel-detail code{font-size:12px;overflow-wrap:anywhere}
+.panel-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:8px;border-radius:6px;max-height:260px;overflow:auto;font:12px/1.45 Consolas,monospace;margin:0}
+.panel-detail button{justify-self:start;font-size:12px}
+.panel-steps .tool{margin:0 0 6px}
+.panel-note{padding:8px 12px;color:var(--muted);font-size:12px;margin:0}
+
+/* Work rows in the conversation, one line per subagent or background command */
+.work-line{margin:0 0 8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:2px 6px 2px 3px}
+.work-line[data-status=running]{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.work-line:hover{border-color:var(--accent)}
+.work-open{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:transparent;padding:3px 4px;text-align:left}
+.work-open:hover:not(:disabled){background:transparent}
+.work-open b{font-size:12px;font-weight:650;flex:none}
+.work-title{min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-meta{min-width:0;flex:1;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.work-line>button{font-size:12px;padding:3px 9px}
+.work-line>.approval,.work-line>.work-nest,.work-line>small{flex-basis:100%}
+.work-line>.approval{margin:4px 0 6px}
+.work-nest{padding-left:26px}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:work-spin .9s linear infinite;flex:none}
+@keyframes work-spin{to{transform:rotate(360deg)}}
+.work-mark{width:14px;text-align:center;flex:none;font-size:12px;font-weight:700}
+.mark-completed{color:var(--accent)}.mark-failed{color:var(--alert)}.mark-stopped,.mark-lost,.mark-unknown{color:var(--muted)}
+.work-icon{width:30px;text-align:center;color:var(--muted);flex:none}
+
+/* Character avatars: a head crop of the sprite sheet, two frames while working */
+.avatar{display:inline-block;flex:none;background-repeat:no-repeat;image-rendering:pixelated;border-radius:9px;background-color:var(--side);box-shadow:inset 0 0 0 1px var(--line)}
+.avatar-md{width:44px;height:44px}
+.avatar-sm{width:30px;height:30px;border-radius:7px}
+.avatar-live{animation:avatar-frames .9s steps(1) infinite}
+@keyframes avatar-frames{0%{background-position:var(--f0)}50%{background-position:var(--f1)}}
+.avatar-gap{width:44px;flex:none}
+.bubble.agent{display:flex;gap:12px;align-items:flex-start}
+.bubble.agent>.bubble-body{min-width:0;flex:1}
+@media(prefers-reduced-motion:reduce){.avatar-live,.spin,.status-chip.tone-busy i{animation:none}}
+
+/* Compact composer */
+.chat-main>footer{padding:4px 22px 12px;flex:none}
+.chat-main .status{margin:0 0 4px;font-size:12px}
+.compose{padding:8px 10px 6px}
+.compose textarea{resize:none;field-sizing:content;min-height:2.9em;max-height:38vh;overflow:auto}
+.compose .controls{gap:6px;align-items:center;flex-wrap:wrap}
+.compose .controls .chip{margin-left:0}
+.options-toggle{max-width:min(32em,55%)}
+.options-name{font-weight:650;flex:none}.options-summary{color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.compose .controls .send-hint{display:block;padding:0;font-size:11px;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.compose .controls .quota-line{display:flex;align-items:center;gap:6px;margin:0;font-size:11px}.compose .controls .quota-line progress{width:5rem}
+.compose .controls .send-hint+button,.compose .controls .send-hint+small+button{margin-left:0}
+.option-fields{padding-top:6px;margin-top:6px;border-top:1px dashed var(--line)}
+.option-fields[hidden]{display:none}
+.option-fields>small{flex-basis:100%;color:var(--muted)}
+
+/* Sidebar toggle and focus mode */
+.brand{position:relative}.sidebar-hide{position:absolute;right:0;top:-6px;font-size:15px;line-height:1;padding:3px 6px}
+.app.no-sidebar,.app.agent-mode.focus-mode{grid-template-columns:minmax(0,1fr)}
+.app.no-sidebar>aside,.app.focus-mode>aside,.app.focus-mode>.island-bar{display:none}
+.island-mode.focus-mode{grid-template-rows:minmax(0,1fr)}
+.island-mode.focus-mode .island-split{grid-template-columns:minmax(0,1fr)}
+.island-mode.focus-mode .island-split>:not(.island-chat){display:none}
+.focus-mode .chat-main{position:relative}
+.focus-pill{position:absolute;top:10px;right:16px;z-index:6;display:flex;gap:6px;align-items:center;padding:4px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--card) 94%,transparent);box-shadow:var(--shadow)}
+.focus-mode .conversation{padding-top:58px;padding-inline:max(24px,calc((100% - 860px) / 2))}
+.focus-mode .chat-main>footer{padding-inline:max(22px,calc((100% - 860px) / 2))}
+.focus-mode .chat-notices{padding-inline:max(22px,calc((100% - 860px) / 2))}
+
+/* Settings tabs with the save row kept in view */
+.settings{padding-bottom:0}
+.settings-tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:4px 0 18px}
+.settings-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:8px 14px;color:var(--muted)}
+.settings-tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:650}
+.settings-tabs button:hover:not(:disabled){background:var(--active)}
+.settings .general-fields{max-width:760px}.settings .general-fields>label{display:grid;gap:.4rem;align-content:start;margin:0}
+.settings-actions{position:sticky;bottom:0;z-index:3;background:var(--paper);border-top:1px solid var(--line);margin-top:18px;padding:8px 0 12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.settings-actions>[role=status]{margin:0;flex:1;min-width:12em}
+.settings-actions>.row{margin:0}
+/* Long commands in approval cards: bounded code block, buttons stay in view. */
+.approval>.approval-command,.request-content>.request-command{display:block;max-height:min(13em,38vh);overflow:auto;margin:2px 0;padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink);font:500 .84rem/1.45 ui-monospace,Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.tool:not([open])>summary>.tool-title{display:-webkit-inline-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;vertical-align:top;max-width:calc(100% - 1.5em)}.tool>summary{overflow-wrap:anywhere}
+/* 繼續 under a stopped turn, and the note above the box in a finished assignment. */
+.receipt .receipt-action{padding:1px 9px;font:inherit;font-weight:600}.compose-note{margin:0 0 4px;color:var(--muted);font-size:.82rem}.island-chat .compose>.compose-note{grid-row:1}
+/* Task conversations: A, B, C … and the coordinator, one click apart. */
+.peer-switch{display:inline-flex;gap:4px;flex-wrap:wrap}.chat-notices .peer-switch button{min-width:28px;padding:2px 8px;font-weight:700}.peer-switch button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}.peer-switch button.warn{background:var(--warnbg);border-color:var(--warn);color:var(--warn)}

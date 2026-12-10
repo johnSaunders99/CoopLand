@@ -25,7 +25,7 @@ const nativeMain=(d:Desktop,op:'show'|'hide'|'minimize'|'restore')=>d.applicatio
     const w=BrowserWindow.getAllWindows().find(w=>!w.webContents.getURL().endsWith('#float'))!;w[op]();
 },op);
 async function enable(p:Page,always=false){
-    await p.locator('.prefs').click();
+    await p.locator('.prefs').click();await p.getByTestId('settings-tab-notify').click();
     await p.getByTestId('float-enabled').click();
     await expect.poll(()=>p.evaluate(async()=>(await window.coop.snapshot()).settings.float.enabled)).toBe(true);
     // The page saves the whole float object from its rendered settings; wait for the re-render before the next change.
@@ -154,29 +154,31 @@ test('holding the grip moves the native window with the cursor, inside the work 
     const saved=()=>p.evaluate(async()=>{const {x,y}=(await window.coop.snapshot()).settings.float;return [x,y]});
     const box=(await f.locator('.float-grip').boundingBox())!,gx=box.x+box.width/2,gy=box.y+box.height/2;
     const [x0,y0]=await floatPosition(d);
+    // At 125% display scaling a window position goes through physical pixels and can come back 1px off.
+    const near=(a:number[],b:number[])=>Math.abs(a[0]-b[0])<=1&&Math.abs(a[1]-b[1])<=1;
     await cursor(d,700,500);
     await f.mouse.move(gx,gy);await expect.poll(ignores).toBe(false);
     await f.mouse.down();
-    await cursor(d,640,470);await expect.poll(()=>floatPosition(d)).toEqual([x0-60,y0-30]);
+    await cursor(d,640,470);await expect.poll(async()=>{const at=await floatPosition(d);return near(at,[x0-60,y0-30])?"near":at}).toBe("near");
     await cursor(d,-5000,-5000);
     const corner=await d.application().evaluate(({screen})=>{const a=screen.getDisplayNearestPoint({x:-5000,y:-5000}).workArea;return [a.x,a.y]});
     await expect.poll(()=>floatPosition(d)).toEqual(corner);
-    await cursor(d,640,470);await expect.poll(()=>floatPosition(d)).toEqual([x0-60,y0-30]);
+    await cursor(d,640,470);await expect.poll(async()=>{const at=await floatPosition(d);return near(at,[x0-60,y0-30])?"near":at}).toBe("near");const moved=await floatPosition(d);
     await f.mouse.up();await new Promise(r=>setTimeout(r,300));
     await cursor(d,300,300);await new Promise(r=>setTimeout(r,400));
-    expect(await floatPosition(d)).toEqual([x0-60,y0-30]);
-    await expect.poll(saved).toEqual([x0-60,y0-30]);
+    expect(await floatPosition(d)).toEqual(moved);
+    await expect.poll(saved).toEqual(moved);
     await f.mouse.move(3,3);await expect.poll(ignores).toBe(true);
     await expect(f.evaluate(()=>window.coop.floatDrag(true))).resolves.toBeUndefined();
     await cursor(d,900,900);await new Promise(r=>setTimeout(r,300));
-    expect(await floatPosition(d)).toEqual([x0-60,y0-30]);
+    expect(await floatPosition(d)).toEqual(moved);
     await expect(p.evaluate(()=>window.coop.floatDrag(true))).rejects.toThrow(t('zh-TW','app.unauthorizedSource'));
 });
 
 test('settings and floating window follow all five languages',async({desktop:d})=>{
     const p=await d.open(root(),'plain',true);await enable(p,true);const f=await floating(d);
     for(const lang of languages){
-        await p.locator('.settings select').first().selectOption(lang);
+        await p.getByTestId('settings-tab-general').click();await p.locator('.settings select').first().selectOption(lang);await p.getByTestId('settings-tab-notify').click();
         await expect(f.locator('html')).toHaveAttribute('lang',htmlLanguage(lang));
         await expect(f.locator('.float-grip')).toHaveAccessibleName(t(lang,'float.grip'));
         const group=p.getByTestId('float-settings');

@@ -7,7 +7,7 @@ import {t} from '../../src/shared/i18n';
 // COOPLAND_DATA fixes the folder in tests: the Storage section must say so, offer no move, and refuse one through IPC.
 test('storage section shows the fixed folder, usage and checkpoint cleanup',async({desktop})=>{
     const dir=fs.mkdtempSync(path.join(base,'storage-')),p=await desktop.open(dir,'plain');
-    await p.locator('.prefs').click();
+    await p.locator('.prefs').click();await p.getByTestId('settings-tab-data').click();
     const box=p.getByTestId('storage-settings');
     await expect(box.getByTestId('storage-root')).toHaveText(path.resolve(dir));
     await expect(box.getByTestId('storage-fixed')).toHaveText(t('zh-TW','storage.fixedByEnv'));

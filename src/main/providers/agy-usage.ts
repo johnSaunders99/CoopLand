@@ -5,9 +5,14 @@ import {command,stopTree} from './wire';
 
 // Match CLI diagnostics, not incidental words in a model group's description.
 const unsupported=/(?:unknown|unrecognized|unrecognised|unsupported|invalid|unexpected|no such)\s+(?:(?:sub)?commands?|arguments?)?[:\s'"`-]*usage\b|\busage['"`]?\s+(?:is\s+)?(?:not (?:a |an )?(?:recognized |valid )?(?:sub)?command|(?:sub)?command not found)/i;
+// agy answers HTTP 403 "Verify your account to continue" when Google wants the account checked. Reading again keeps
+// hitting the account, so automatic reads pause until the user refreshes by hand.
+export class AgyVerify extends MessageError{}
+const verify=/verify your account|\b403\b/i;
 export function agyFailure(stderr:string,stdout='',reason:'exit'|'schema'|'timeout'|'other'='other'){
     const detail=stderr.split(/[\r\n]/,1)[0].slice(0,200);
     if(reason==='timeout')return new MessageError(msg('polish.agyTimeout'));
+    if(reason==='exit'&&(verify.test(stderr)||verify.test(stdout)))return new AgyVerify(msg('polish.agyVerify'));
     if(reason==='schema'||reason==='exit'&&(unsupported.test(stderr)||!/^\s*[\[{]/.test(stdout)&&unsupported.test(stdout)))return new MessageError(msg('polish.agyError',{detail}));
     return detail?new Error(detail):new MessageError(msg('polish.agySilent'));
 }

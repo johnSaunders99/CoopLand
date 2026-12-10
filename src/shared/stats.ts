@@ -29,7 +29,7 @@ export function stats(rows:TurnRow[], prices:Price[], inbox:InboxItem[], threads
     const grouped=(key:'island'|'model')=>[...groups(selected,r=>r[key])].map(([key,list])=>({key,...aggregate(list,prices)}))
         .sort((a,b)=>(tokenSum(b.counts)??-1)-(tokenSum(a.counts)??-1));
     const byDay=groups(year,r=>String(midnight(r.endedAt!)));
-    const weekStart=lang==='en'?0:1, inset=(new Date(first).getDay()-weekStart+7)%7;
+    const weekStart=lang==='en'||lang==='ja'||lang==='ko'?0:1, inset=(new Date(first).getDay()-weekStart+7)%7;
     const heat=Array.from({length:365},(_,i)=>{
         const at=offset(first,i), a=aggregate(byDay.get(String(at))??[],prices);
         return {at,...a,tokens:a.n?tokenSum(a.counts):0,selected:at>=start,column:Math.floor((i+inset)/7),row:(i+inset)%7,level:0};

@@ -17,10 +17,12 @@ export function collectAnswers(questions: Question[], choices: Record<string, st
 export function requestData(i:InboxItem,s:Snapshot){
     return s.logs[i.thread!]?.find(e=>e.turnId===i.turn&&e.data.id===i.request&&e.kind===(i.kind==='question'?'input.requested':'approval.requested'))?.data;
 }
+// A long command reads as code in a bounded block, so the decision buttons stay in view.
+export const longCommand=(text:string)=>text.length>80||/\n/.test(text);
 export function ApprovalContent({i,s,floating=false}:{i:InboxItem;s:Snapshot;floating?:boolean}){
     const d=requestData(i,s),lang=s.settings.language,detail=text(lang,i,'detail');
     const raw=d?.rawCommand,reason=d&&text(lang,d,'reason');
-    return <div className="request-content"><p>{detail}</p><ChangesPreview value={d?.preview} thread={floating?undefined:i.thread}/>{raw&&raw!==detail&&<pre>{raw}</pre>}{reason&&reason!==detail&&<p className={d?.collabTarget?'collab-prompt':undefined}>{reason}</p>}</div>;
+    return <div className="request-content">{longCommand(detail)?<pre className="request-command">{detail}</pre>:<p>{detail}</p>}<ChangesPreview value={d?.preview} thread={floating?undefined:i.thread}/>{raw&&raw!==detail&&<pre className="request-command">{raw}</pre>}{reason&&reason!==detail&&<p className={d?.collabTarget?'collab-prompt':undefined}>{reason}</p>}</div>;
 }
 export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, previewShown=false }: {
     waitForRemoval?:boolean;previewShown?:boolean;

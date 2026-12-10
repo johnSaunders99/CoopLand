@@ -169,7 +169,7 @@ function Row({s,first,countFrame}:{s:Snapshot;first:Map<string,number>;countFram
                                 onClick={e=>{if(!e.detail||inside.current)jump()}} style={{top:y-38,height:a.terrain.size[1]+40}}/>
                             <button className="float-tag" data-float-hit="" onClick={jump} title={aria} aria-disabled={!a.pose.thread}
                                 style={{top:tagTop}}>{name}</button>
-                            {([0,1,2,4].includes(a.pose.rank)||hover===id)&&<span className="float-bubble" data-float-hit="" title={label}
+                            {([0,1,2,4].includes(a.pose.rank)||hover===id)&&<span className="float-bubble" data-float-hit="" title={label} data-tone={a.pose.rank===0||a.pose.rank===1?'wait':a.pose.rank===2?'alert':undefined}
                                 style={{bottom:strip.rowHeight-y-a.terrain.stand[1]+a.character.figureHeight+19}}>{shorten(label)}</span>}
                         </div>
                     })}

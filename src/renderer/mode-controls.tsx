@@ -8,10 +8,10 @@ export function ModeSwitch({mode,disabled,select}:{mode:Settings['mode'];disable
   <button key={m} data-testid={'mode-'+m} title={tr('modes.'+m+'Tip')} disabled={disabled} aria-pressed={mode===m} onClick={()=>select(m)}>{m==='island'?tr('arch.title'):'AGENT'}</button>
  )}</div>;
 }
-export function ChatPicker({s,turbo,current,threads,select,workbench}:{s:Snapshot;turbo:boolean;current:string;threads:Thread[];select:(id:string)=>void;workbench:()=>void}){
+export function ChatPicker({s,turbo,current,threads,select,workbench,chips}:{s:Snapshot;turbo:boolean;current:string;threads:Thread[];select:(id:string)=>void;workbench:()=>void;chips?:React.ReactNode}){
  return <div className="island-chat-head"><label>{tr('modes.localChat')}
   <select aria-label={tr('modes.localChat')} data-testid="local-thread" value={current} onChange={e=>select(e.target.value)}>
    <option value="">{tr('thread.new')}</option>{threads.map(th=><option key={th.id} value={th.id}>{threadTitle(s.settings.language,s.state,th)}</option>)}
-  </select></label>{turbo&&<b>{tr('models.turbo')}</b>}<button onClick={workbench}>{tr('modes.inAgent')} <span aria-hidden="true">↗</span></button></div>;
+  </select></label>{turbo&&<b>{tr('models.turbo')}</b>}{chips&&<div className="chat-chips">{chips}</div>}<button onClick={workbench}>{tr('modes.inAgent')} <span aria-hidden="true">↗</span></button></div>;
 }
 

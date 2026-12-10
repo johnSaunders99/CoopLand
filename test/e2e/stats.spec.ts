@@ -59,7 +59,7 @@ test('expand a real assignment, zoom the approval wait, restore the time axis',a
     // Advance only this disposable Electron instance; no three-minute real sleep.
     await desktop.application().evaluate(()=>{const base=Date.now;Date.now=()=>base()+180000;});
     await allow.click();await expect(card.locator('.work-status')).toHaveText('完成');
-    const toggle=p.locator('.lane-toggle').first();await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');
+    await p.locator('.taskmore summary').filter({hasText:'時間軸'}).click();const toggle=p.locator('.lane-toggle').first();await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');
     const detail=p.locator('.timeline-detail').first(),svg=detail.locator('svg');
     for(const selector of ['.turn-span','.call-mark','.tool-span','.approval-span','.detail-pause'])await expect(svg.locator(selector).first()).toBeVisible();
     const ticks=()=>svg.locator('.detail-tick').evaluateAll(xs=>xs.map(x=>Number(x.getAttribute('data-at'))));
@@ -77,9 +77,10 @@ test('recorded child reply and Read belong to the Agent disclosure, not the main
     await p.locator('.addProject').click();await p.getByLabel('島',{exact:true}).selectOption({label:'Claude 島'});
     await p.getByLabel('訊息',{exact:true}).fill('[[fake:subagent]]');await p.getByRole('button',{name:'送出 ↑'}).click();
     await p.locator('.approval').getByRole('button',{name:'允許',exact:true}).click();
-    const agent=p.locator('.conversation > details.tool');await expect(agent).toHaveCount(1);
-    await expect(agent.locator(':scope > summary')).toContainText('Read notes.txt first line');
-    await expect(p.locator('.conversation > .bubble.assistant')).toHaveCount(1);await expect(p.locator('.bubble.assistant p')).toHaveText('beta');
-    await expect(agent.locator('.child-message')).toBeHidden();await agent.locator(':scope > summary').click();
-    await expect(agent.locator('.child-message')).toHaveText('beta');await expect(agent.locator('details[data-tool-type="agent"] > summary')).toHaveText('呼叫內容');await expect(agent.locator('details[data-tool-type="read"] > summary')).toContainText('notes.txt');
+    // The subagent is one row in the conversation; its own reply and tool calls appear only in the work panel.
+    const agent=p.locator('.conversation [data-testid="work-line"]');await expect(agent).toHaveCount(1);
+    await expect(agent).toContainText('Read notes.txt first line');
+    await expect(p.locator('.conversation > .bubble.assistant')).toHaveCount(1);await expect(p.locator('.conversation .bubble.assistant p')).toHaveText('beta');
+    await expect(p.locator('.conversation .child-message')).toHaveCount(0);await agent.locator('.work-open').click();
+    const panel=p.getByTestId('panel-detail');await expect(panel.locator('.child-message')).toHaveText('beta');await expect(panel.locator('details[data-tool-type="agent"] > summary')).toHaveText('呼叫內容');await expect(panel.locator('details[data-tool-type="read"] > summary')).toContainText('notes.txt');
 });

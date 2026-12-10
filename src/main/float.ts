@@ -21,7 +21,7 @@ export class FloatWindow {
     ignoring=true;
     private ready=false;
     private stopped=false;
-    private sizeKey='';
+    private sizeKey='';private shape='';
     private placed?:{x:number;y:number};
     private moveTimer?:ReturnType<typeof setTimeout>;
     private topTimer?:ReturnType<typeof setTimeout>;
@@ -71,7 +71,9 @@ export class FloatWindow {
         const [x,y]=w.getPosition();
         if(this.placed.x===x&&this.placed.y===y)return;
         try{this.svc.db.saveFloatPosition(x,y)}catch(e){console.error(e);return}
-        this.placed={x,y};
+        // The window is already where it was saved. Without this the next sync placed it again, and at 125% scaling
+        // a position goes through physical pixels and comes back 1px off, so the float crept after every drag.
+        this.placed={x,y};this.sizeKey=[this.shape,x,y].join(':');
         if(!this.stopped)this.svc.pushIndex();
     }
     sync=()=>{
@@ -87,9 +89,9 @@ export class FloatWindow {
         }
         const w=this.window??this.create();
         const count=s.islands.length,card=!!floatCard(this.svc.monitor.box.items);
-        const key=[count,card,s.float.x,s.float.y].join(':');
+        const shape=[count,card].join(':'),key=[shape,s.float.x,s.float.y].join(':');
         if(this.sizeKey!==key){
-            this.sizeKey=key;
+            this.shape=shape;this.sizeKey=key;
             const b=floatBounds(s.float,count,card,screen.getPrimaryDisplay().workArea,screen.getAllDisplays().map(d=>d.workArea));
             this.placed={x:b.x,y:b.y};w.setBounds(b);
         }
@@ -118,13 +120,15 @@ export class FloatWindow {
         const w=this.window;
         if(!active||!w||w.isDestroyed()||!w.isVisible()||this.ignoring)return;
         const from=cursor(),[x,y]=w.getPosition(),[width,height]=w.getSize(),until=Date.now()+120_000;
+        let [lx,ly]=[x,y];
         this.dragTimer=setInterval(()=>{
             if(w.isDestroyed()||!w.isVisible()||Date.now()>until){this.drag(false);return}
             const p=cursor(),a=screen.getDisplayNearestPoint(p).workArea;
             const nx=Math.round(Math.max(a.x,Math.min(x+p.x-from.x,a.x+a.width-width)));
             const ny=Math.round(Math.max(a.y,Math.min(y+p.y-from.y,a.y+a.height-height)));
-            const [cx,cy]=w.getPosition();
-            if(cx!==nx||cy!==ny)w.setPosition(nx,ny);
+            // Compare with the last target, not getPosition(): with display scaling the window can sit 1px away from it,
+            // which made every tick set the position again.
+            if(lx!==nx||ly!==ny){lx=nx;ly=ny;w.setPosition(nx,ny)}
         },16);
     }
     close(){

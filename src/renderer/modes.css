@@ -7,14 +7,16 @@
 .agent-mode .quota-nav>.quota-open{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:3px 0;line-height:1.22;font-size:.87rem;white-space:normal}.agent-mode aside:has(.work-overview [aria-expanded="true"]) .quota-nav{padding-block:3px}.agent-mode .quota-nav{flex-shrink:0}.agent-mode main>.meter{flex:none;max-height:26vh;overflow:auto}.remove-island-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin-bottom:8px}.remove-island-row button{flex:none}
 
 
-.island-chat .compose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;align-items:end;padding:7px 9px}
-.island-chat .compose textarea{min-height:36px;height:2.6em;align-self:center}
-.island-chat .compose>.controls{justify-content:flex-end}
+.island-chat .compose{padding:7px 9px 5px;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:center}
+/* Island mode is short on height: the status shares the button row. */
+.island-chat .compose>*{grid-column:1/-1}.island-chat .compose>.turbo-warning{grid-row:1}.island-chat .compose>textarea{grid-row:2;min-height:2.4em}
+.island-chat .compose>.status{grid-column:1;grid-row:3;margin:0;max-width:min(36vw,22em);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.island-chat .compose>.controls:not(.option-fields){grid-column:2;grid-row:3}.island-chat .compose>.option-fields{grid-row:4}
 .island-chat .controls button{margin:0}
 .island-chat .options-toggle{background:transparent}
 .island-chat .options-toggle[aria-expanded=true]{background:var(--paper);border-color:var(--accent)}
 .option-dot{display:inline-block;width:7px;height:7px;margin-inline-start:5px;vertical-align:middle;border-radius:50%;background:var(--accent)}
-.island-chat .compose>.option-fields{grid-column:1/-1;justify-content:flex-start;border-top:1px solid var(--line);margin-top:7px;padding-top:7px}
+.island-chat .compose>.option-fields{justify-content:flex-start;border-top:1px solid var(--line);margin-top:7px;padding-top:7px}
 .island-chat .option-fields[hidden]{display:none}
 
 @media(max-width:1279px){
@@ -25,9 +27,6 @@
 }
 
 @media(min-width:761px) and (max-width:1279px){
- .island-chat footer{display:grid;grid-template-columns:fit-content(18%) minmax(0,1fr);column-gap:12px;align-items:center}
- .island-chat footer>.status,.island-chat footer>.folder-choice{grid-column:1;margin:0}
- .island-chat footer>.compose{grid-column:2;grid-row:1/span 2}
  .island-chat .compose>.option-fields{margin-top:4px;padding-top:4px}
  .island-chat .compose:has(.option-fields:not([hidden])){padding-block:4px}
 }

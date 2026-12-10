@@ -29,7 +29,7 @@ export function Changes({ api, s, t, u }: {
 }) {
     const log = s.logs[t.id] ?? [], points = log.filter(e => e.turnId === u && e.kind === 'checkpoint'), records = log.filter(e => e.kind === 'restore' && e.data.turn === u);
     const [diff, set] = useState<Diff>(), [expanded, expand] = useState(false), [plan, preview] = useState<Plan>(), [chosen, choose] = useState<string[]>([]), [of, undo] = useState<number>(), [note, msg] = useState(''), [working, work] = useState(false);
-    const host = useRef<HTMLElement>(null), modal = useRef<HTMLDialogElement>(null);
+    const host = useRef<HTMLElement>(null), modal = useRef<HTMLDialogElement>(null), hadRows = useRef(false);
     const [visible, seen] = useState(false);
     // A long conversation must not launch Git for hundreds of off-screen receipts at once.
     useEffect(() => {
@@ -69,6 +69,9 @@ export function Changes({ api, s, t, u }: {
         return () => { alive = false; };
     }, [t.id, u, last, visible, s.checkpointRevision]);
     const busy = s.state.threads.some(x => x.project === t.project && ledger(s.logs[x.id]).busy), blocked = busy ? tr("restore.aTurnIsStillRunningInThis") : s.checkpointQueue?.includes(t.project) ? tr("restore.aCheckpointOperationIsInProgressIn") : diff?.reason || (!diff?.rows.some(r => r.restorable) ? tr("restore.noFilesToRestore") : '');
+    // Until the file list arrives the summary already says it is being collected: the restore row stays quiet
+    // instead of claiming there is nothing to restore.
+    const loading = !diff && !busy && points.some(p => p.data.phase === 'after');
     async function start(seq?: number) {
         work(true);
         msg('');
@@ -87,6 +90,13 @@ export function Changes({ api, s, t, u }: {
     }
     if (off)
         return null;
+    // A turn that changed no files gets one quiet line: no disabled buttons and no "nothing to restore".
+    if (diff && !diff.reason && !diff.rows.length && !records.length)
+        return <section className="cp cp-none" ref={host} data-testid="cp-none"><small>{tr("checkpoint.noFileChanges")}</small></section>;
+    // The restore row appears once there is something to restore. It stays through a reload of the list
+    // (another checkpoint elsewhere refreshes it) so it does not blink.
+    if (diff?.rows.length) hadRows.current = true;
+    const restoreRow = hadRows.current || records.length > 0;
     return <section className="cp" ref={host}><button className="cp-summary" disabled={!diff?.rows.length} aria-expanded={expanded} onClick={() => expand(!expanded)}>{diff?.reason ?? (diff ? diff.rows.length ? countText('count.fileChanges',diff.rows.length,{arrow:expanded?'▾':'▸'}) : tr("checkpoint.noFileChanges") : points.some(p => p.data.phase === 'after') || s.checkpointQueue?.includes(t.project) ? tr("checkpoint.collectingFileChanges") : tr("restore.noCompleteCheckpointForThisTurn"))}</button>
  {expanded && diff && !diff.overlap?.length && <div><h4>{tr("checkpoint.changesDuringThisTurn")}</h4><small>{tr("checkpoint.includesCommandDrivenEditsAndAnyEdits")}</small>{diff.rows.map(r=><div key={r.path}>{r.byTurn&&<small>{tr("checkpoint.tool")}</small>}<FileRow thread={t.id} r={r} load={()=>api.patch(t.id,u,r.path)}/></div>)}</div>}
  {expanded && !!diff?.overlap?.length && <small>{tr('checkpoint.overlap',{turns:diff.overlap.join(tr('punct.list'))})}</small>}
@@ -94,7 +104,7 @@ export function Changes({ api, s, t, u }: {
             const rows = diff.rows.filter(r => r.byTurn === tool);
             return rows.length > 0 && <div key={String(tool)}><h4>{tool ? tr("checkpoint.changedByToolsInThisTurn") : tr("checkpoint.otherChangesInTheSamePeriod")}</h4>{!tool && <small>{tr("checkpoint.mayComeFromCommandsYouOrOther")}</small>}{rows.map(r => <FileRow thread={t.id} key={r.path} r={r} load={() => api.patch(t.id, u, r.path)}/>)}</div>;
         })}
- <div><button disabled={!!blocked || working} onClick={() => start()}>{tr("checkpoint.restoreThisTurn")}</button> <small>{blocked || (working ? tr("checkpoint.working") : '')}</small></div>
+ {restoreRow && <div><button disabled={loading || !!blocked || working} onClick={() => start()}>{tr("checkpoint.restoreThisTurn")}</button> <small>{loading ? '' : blocked || (working ? tr("checkpoint.working") : '')}</small></div>}
  {records.map(e => {
             const r = e.data as Receipt, used = records.some(x => x.data.of === e.seq);
             return <div key={e.seq}><details><summary>{countText(r.source==='undo'?'count.undone':'count.restored',r.done.length,{failed:r.failed.length})}</summary>{r.done.map(d => <div key={d.path}>{d.path} · {({ write: tr("restore.restoreOriginalContents"), create: tr("restore.reCreate"), trash: tr("restore.moveToRecycleBin") })[d.action]}</div>)}{[...r.failed.map(f => f.path + tr("punct.colon") + text(language(),f,'message')), ...r.skipped.map(f => f.path + tr("punct.colon") + text(language(),f,'reason'))].map(x => <div key={x}>{x}</div>)}</details><button disabled={used || !r.done.length || !!blocked || working} onClick={() => start(e.seq)}>{used ? tr("restore.undone") : tr("checkpoint.undoThisRestore")}</button></div>;

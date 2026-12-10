@@ -63,6 +63,9 @@ export interface Task {
     assignments: Assignment[];
     draftTurn?:string; reportTurn?:string; finishedReport?:string;
     reportedSignature?: string;
+    // Stopped as a whole: no automatic dispatch, resume or summary until the user resumes it.
+    // stopped lists the assignments this stop interrupted; resuming continues them.
+    halted?: { at: number; stopped: string[] };
     reportError?: string; reportErrorMsg?:Msg;
     createdAt: number;
     approvedAt?: number;
@@ -86,7 +89,7 @@ export type Command = {
     task: string;
     assignments: Input[];
 } | {
-    op: 'plan' | 'repair' | 'approve' | 'report' | 'delete';
+    op: 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
     task: string;
 } | {
     op:'budget';task:string;assignment?:string;cap:number|null;
@@ -236,6 +239,11 @@ export function status(t: Task, a: Assignment) {
 }
 export const terminal = (s: string) => ['done', 'failed', 'stopped', 'missing'].includes(s);
 export const signature = (t: Task) => JSON.stringify(t.assignments.map(a => [a.id, current(a)?.id, status(t, a)]));
+// The coordinator summarizes on its own only when every assignment is done. An assignment you stopped,
+// or one that failed, waits for your choice: continue it, or ask for a summary of what is there.
+export const allDone = (t: Task) => t.assignments.length > 0 && t.assignments.every(a => status(t, a) === 'done');
+// The stored summary value starts with the statuses it covered (the engine appends deliverable times).
+export const reported = (t: Task) => !!t.reportedSignature && (t.reportedSignature === signature(t) || t.reportedSignature.startsWith(signature(t) + '\n'));
 
 const statusKeys:Record<string,string>={"draft": "plan.draft", "done": "chat.done", "paused": "task.pausedForQuota", "running": "engine.running", "review": "inbox.awaitingReview", "missing": "inbox.missingDeliverables", "failed": "inbox.failed", "stopped": "inbox.stopped", "blocked": "plan.waitingFor", "queued": "plan.queued", "ready": "engine.readyToDispatch"};
 export function statusLabel(lang:Lang,t:Task,a:Assignment){const code=status(t,a);return translate(lang,statusKeys[code])+(code==='blocked'?blockers(t,a).join(translate(lang,'punct.list')):'')}

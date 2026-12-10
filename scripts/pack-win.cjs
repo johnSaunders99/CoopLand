@@ -9,7 +9,7 @@ const root = fs.realpathSync(path.join(__dirname, '..'));
 const pkg = require('../package.json');
 const dist = path.join(root, 'node_modules/electron/dist');
 const release = path.join(root, 'release');
-const locales = ['de', 'en-GB', 'en-US', 'fr', 'zh-CN', 'zh-TW'].map(s => s + '.pak');
+const locales = ['de', 'en-GB', 'en-US', 'es', 'es-419', 'fr', 'ja', 'ko', 'zh-CN', 'zh-TW'].map(s => s + '.pak');
 const notes = path.join(root, `docs/release-${pkg.version}.md`);
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 

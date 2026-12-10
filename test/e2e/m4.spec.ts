@@ -73,6 +73,7 @@ test('額度卡、左欄與一次通知', async ({ desktop }) => {
 test('回合上限中斷與繼續', async ({ desktop }) => {
     const { page: p } = await open(desktop);
     await chat(p);
+    await p.getByRole('button', { name: '選項', exact: true }).click();
     await p.getByLabel('每回合上限', { exact: true }).fill('200000');
     await send(p, '[[fake:burn]]');
     await expect(p.locator('.status')).toContainText('超出回合上限');
@@ -136,6 +137,34 @@ test('任務排隊等額度確認', async ({ desktop }) => {
     setQuota(root, 10, true);
     await expect(p.locator('.work-status')).toHaveText('完成', { timeout: 15000 });
 });
+test('停止整個任務再繼續；停下的回合有繼續按鈕，完成的分工有提示', async ({ desktop }) => {
+    const { page: p } = await open(desktop);
+    await seed(p, ['[[fake:approval]]', '[[fake:plain]]']);
+    const card = (k: string) => p.locator(`.workcard[data-key="${k}"]`);
+    await expect(card('B').locator('.work-status')).toHaveText('完成');
+    await p.getByTestId('halt-task').click();
+    await expect(p.getByTestId('halted-task')).toBeVisible();
+    await expect(card('A').locator('.work-status')).toHaveText('已停止');
+    // A stopped assignment is not an ended task: no 「所有分工都結束了」 item.
+    expect(await p.evaluate(async () => (await window.coop.snapshot()).inbox.some(i => i.state === 'open' && i.kind === 'taskDone'))).toBe(false);
+    // The command still waiting for approval never ran: it closes with the turn instead of staying as background work.
+    await expect.poll(() => p.evaluate(async () => Object.values((await window.coop.snapshot()).work ?? {}).flat().filter(w => w.status === 'running').length)).toBe(0);
+    await p.screenshot({ path: path.join(screens, 'm4-halted.png') });
+    await card('A').getByRole('button', { name: '開啟對話' }).click();
+    await expect(p.getByTestId('turn-continue')).toBeVisible();
+    // The stopped turn's file list settles once its end checkpoint is taken.
+    // A turn without file changes shows one quiet line and no restore button.
+    await expect(p.getByTestId('cp-none').last()).toHaveText('檔案沒有變動');
+    await expect(p.getByRole('button', { name: '還原這個回合…' })).toHaveCount(0);
+    await p.screenshot({ path: path.join(screens, 'm4-turn-continue.png') });
+    await p.getByRole('button', { name: '返回任務看板' }).click();
+    await card('B').getByRole('button', { name: '開啟對話' }).click();
+    await expect(p.getByTestId('assignment-done-note')).toBeVisible();
+    await p.getByRole('button', { name: '返回任務看板' }).click();
+    await p.getByRole('button', { name: '繼續任務' }).click();
+    await expect(card('A').locator('.work-status')).toHaveText('完成');
+    await expect(p.getByTestId('halted-task')).toHaveCount(0);
+});
 test('任務預算停止進行中的兩份分工，不派第三份', async ({ desktop }) => {
     const { page: p } = await open(desktop);
     await seed(p, ['[[fake:burn]]', '[[fake:burn]]', '[[fake:plain]]'], 190000);
@@ -168,6 +197,7 @@ test('高額度 max 送出前取消不建立回合', async ({ desktop }) => {
     setQuota(root, 85);
     await chat(p);
     await p.evaluate(async () => window.coop.quota((await window.coop.snapshot()).settings.islands[0].id, 'refresh'));
+    await p.getByRole('button', { name: '選項', exact: true }).click();
     await p.getByLabel('effort', { exact: true }).selectOption('max');
     await send(p, '不要送出');
     await expect(p.locator('dialog')).toContainText(/85%/);

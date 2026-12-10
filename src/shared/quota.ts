@@ -20,6 +20,8 @@ export interface Quota {
     error?: string; errorMsg?:import('./i18n').Msg;
     rejectedReset?: number;
     awaitingRead?: boolean;
+    // agy asked to verify the account: automatic reads wait for a manual refresh.
+    autoPaused?: boolean;
 }
 const labels: Record<string,string> = { five_hour: "quota.5Hours", seven_day: "quota.weekly" };
 const sec = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n * 1000 : null;

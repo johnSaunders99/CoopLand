@@ -30,6 +30,8 @@ export interface Hooks {
 export interface ProviderAdapter {
     steer?(r:Run,text:string):Promise<void>;
     workAction?(thread:string,id:string,action:'stop'|'output'):Promise<string>;
+    processes?(thread:string):Promise<import('../../shared/work').WorkProcess[]>;
+    forgetWork?(thread:string,id:string):void;
     alive?():boolean;
     send(r: Run): Promise<void>;
     stop(r: Run): Promise<void>;

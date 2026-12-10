@@ -7,7 +7,7 @@ import {Store,defaults,validIsland} from '../../src/main/store';
 import {createEndpoint,endpointFile} from '../../src/main/endpoints';
 import {probeAgent,probeCatalog} from '../../src/main/agent-catalog';
 import {launchArgs,shimTarget} from '../../src/main/providers/shim';
-import {Wire,locate} from '../../src/main/providers/wire';
+import {Wire,locate,codexVersion,compareVersions,pickCodex} from '../../src/main/providers/wire';
 import {Service} from '../../src/main/service';
 import {outfits} from '../../src/shared/island-art';
 import {history,money} from '../../src/shared/history';
@@ -88,7 +88,16 @@ test.skipIf(process.platform!=='win32')('fixed agy directory and explicit paths 
     const local=temp(),bin=path.join(local,'agy','bin');fs.mkdirSync(bin,{recursive:true});fs.writeFileSync(path.join(bin,'agy.exe'),'');vi.stubEnv('PATH','');vi.stubEnv('LOCALAPPDATA',local);vi.stubEnv('USERPROFILE',local);
     const i={...defaults().islands[0],provider:'acp' as const,args:['acp']};expect(locate(i)).toBe(path.join(bin,'agy.exe'));expect(locate({...i,preset:'kiro'})).toBeNull();expect(locate({...i,exe:fakeShim})).toBe(fakeShim);
     const native=defaults().islands[0],codex=path.join(bin,'codex.exe');fs.writeFileSync(codex,'');vi.stubEnv('PATH',bin);
-    expect(locate(native)).toBeNull();expect(locate({...native,preset:'codex'})).toBe(codex);
+    // Existing islands without a preset now compare PATH too (2026-12-09), so an npm install is found without the desktop app.
+    expect(locate(native)).toBe(codex);expect(locate({...native,preset:'codex'})).toBe(codex);
+});
+test('the newest Codex install wins; unreadable versions keep the desktop-first order',()=>{
+    expect(codexVersion('codex-cli 0.169.0-alpha.11.1')).toEqual({core:[0,169,0],pre:'alpha.11.1'});expect(codexVersion('v24.23.0')).toBeNull();
+    const v=(s:string)=>codexVersion('codex-cli '+s)!,name=(x:ReturnType<typeof v>)=>x.core.join('.')+(x.pre?'-'+x.pre:'');
+    expect(['0.174.0-alpha.17','0.175.0','0.174.0','0.174.0-alpha.9','0.169.0-alpha.11.1'].map(v).sort(compareVersions).map(name)).toEqual(['0.169.0-alpha.11.1','0.174.0-alpha.9','0.174.0-alpha.17','0.174.0','0.175.0']);
+    const known:Record<string,string>={desktop:'codex-cli 0.169.0-alpha.11.1',npm:'codex-cli 0.175.0'},read=(f:string)=>known[f]?codexVersion(known[f]):null;
+    expect(pickCodex(['desktop','npm'],read)).toBe('npm');expect(pickCodex(['desktop','broken'],read)).toBe('desktop');expect(pickCodex(['broken','desktop'],read)).toBe('desktop');
+    expect(pickCodex(['first','second'],()=>null)).toBe('first');expect(pickCodex([],read)).toBeNull();
 });
 test('templates are fresh, strictly isolated and never reopened by settings migration',()=>{
     const root=temp(),s=new Store(root);for(const a of agents.filter(a=>a.kind==='claude-endpoint')){

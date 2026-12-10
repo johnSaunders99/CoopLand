@@ -1,6 +1,6 @@
 # CoopLand · 碼嶼
 
-**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
 CoopLand brings Claude Code, Codex, Antigravity, DeepSeek and other coding agents into one desktop app for Windows, with a preview for macOS. Each agent lives on a pixel-art island with a room of its own. Chat with one island at a time, let islands hand work to each other, or open the workbench and split a task across several agents.
 
@@ -64,7 +64,7 @@ Conversations and settings are stored in `%APPDATA%\CoopLand` on Windows and `~/
 
 ### Languages
 
-The interface is available in Traditional Chinese, Simplified Chinese, English, French and German. On first launch it follows the system language, and you can change it at any time in settings.
+The interface is available in Traditional Chinese, Simplified Chinese, English, French, German, Spanish, Japanese and Korean. On first launch it follows the system language, and you can change it at any time in settings.
 
 ## Privacy and limits
 

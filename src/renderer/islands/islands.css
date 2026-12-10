@@ -9,10 +9,12 @@
 .arch-tag,.arch-mail,.arch-bubble,.arch-cards{position:absolute;z-index:2}
 .arch-tag{pointer-events:none;top:100%;left:50%;transform:translateX(-50%);font-size:12px;font-weight:650;letter-spacing:.035em;background:#244052e8;color:#fffced;border:1px solid #e7eee68c;border-radius:10px;padding:1px 10px;max-width:110%;width:max-content;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arch-mail{pointer-events:none;min-width:21px;border-radius:50px;background:#fff8df;color:#644528;font-weight:750;border:1px solid #845d3e;line-height:19px}
-.arch-bubble{display:none;left:50%;transform:translateX(-50%);max-width:min(225px,118%);width:max-content;padding:4px 9px;border-radius:8px 8px 8px 1px;border:1px solid #556e7d;background:#fffdf3;color:#263b47;font-size:12px;line-height:1.35;box-shadow:0 2px #263b4733;overflow-wrap:anywhere;user-select:text}
+.arch-bubble{display:none;left:50%;transform:translateX(-50%);max-width:min(225px,118%);width:max-content;padding:4px 9px;border-radius:8px 8px 8px 1px;border:2px solid #4b3a2a;background:#fff3d2;color:#2b2219;font-size:12px;font-weight:600;line-height:1.35;box-shadow:0 2px 0 #2b221966,0 4px 12px #1b2a3547;overflow-wrap:anywhere;user-select:text}
 .arch-spot:hover .arch-bubble,.arch-spot:focus-within .arch-bubble,.arch-bubble.pinned{display:block}.arch-bubble strong{display:block}
 .arch-cards{top:calc(100% + 22px);width:100%;display:grid;justify-items:center;max-height:62px;overflow:auto}.arch-cards button{font-size:12px;background:#fff5d8;color:#634c26}
 .arch-loading{position:absolute;z-index:3;left:50%;top:45%;transform:translateX(-50%);background:#fffdf3;padding:6px 16px;border-radius:8px}
 .arch-picker{display:flex;align-items:center;gap:10px;min-width:0}.arch-picker label{flex:1;min-width:0}.arch-picker img{width:64px;height:auto}.arch-picker .arch-portrait{flex:0 0 48px}.arch-portrait{width:48px;height:48px;display:inline-block}
 .arch-credits{margin:20px 0}.arch-credits pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.9em}
 .arch-global-scale{display:flex;align-items:center;gap:.5rem;width:fit-content;margin:.5rem 0 1rem}
+/* Waiting on you reads amber; trouble reads red. Plain status stays parchment. */
+.arch-bubble[data-tone=wait]{background:#ffdf91;border-color:#8a4f0c}.arch-bubble[data-tone=alert]{background:#ffd9cf;border-color:#9b2f22}

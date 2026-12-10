@@ -90,10 +90,13 @@ export class Service {
             this.record(key,turn,'steer',{...data,state:'accepted'});if(!r.n.ended)r.n.steer(value);
         }catch(err){this.record(key,turn,'steer',{...data,state:'failed',error:String(err)});throw err}
     }
-    async workAction(key:string,id:string,action:'stop'|'output'){
+    async workProcesses(key:string){const t=this.thread(key),a=this.pool.get(this.key(t));return a?.processes?await a.processes(key):[]}
+    async workAction(key:string,id:string,action:'stop'|'output'|'dismiss'){
         const t=this.thread(key),w=this.work(key).find(w=>w.id===id),adapter=this.pool.get(this.key(t)),p=this.island(t.island).provider;
+        // Dismiss only stops tracking an item the provider cannot stop or confirm; it never ends a process.
+        if(action==='dismiss'){check(w&&w.status==='running'&&!w.worker,tr('work.refused'));adapter?.forgetWork?.(key,id);this.record(key,w.turnId,'work.updated',{...w,status:'unknown',dismissed:true,endedAt:Date.now()});return ''}
         if(w?.worker){const child=this.thread(w.worker);check(action==='stop'&&child.delegatedFrom?.thread===key);await this.stop(child.id);return ''}
-        check(w&&adapter?.workAction&&(action==='stop'?w.status==='running'&&(p==='claude'||p==='codex'&&w.type==='subagent'):action==='output'&&w.type==='command'&&p==='claude'),tr('work.refused'));
+        check(w&&adapter?.workAction&&(action==='stop'?w.status==='running'&&(p==='claude'||p==='codex'):action==='output'&&w.type==='command'&&(p==='claude'||p==='codex')),tr('work.refused'));
         try{return await adapter.workAction(key,id,action)}catch(e){
             const current=this.work(key).find(v=>v.id===id);if(current)this.record(key,current.turnId,'work.updated',{...current,controlError:String(e)});throw e;
         }
@@ -212,7 +215,8 @@ export class Service {
         check(id(key),'INVALID_THREAD_ID');const t=this.db.state.threads.find(x=>x.id===key);check(t,'THREAD_NOT_FOUND');
         check(retry||!removalPending(this.db.state,key),'THREAD_REMOVAL_PENDING');
         check(!t.task,'TASK_THREAD: '+tr('polish.task'));
-        check(!workCounts(this.work(key)).n&&!this.active.has(key)&&!this.preparing.has(key)&&!this.checkpoints.pending().includes(t.project)&&!this.checkpoints.exclusive.has(t.project),'THREAD_BUSY: '+tr('polish.busy'));
+        const working=workCounts(this.work(key)).n;check(!working,'THREAD_BUSY: '+tr('polish.work',{n:working}));
+        check(!this.active.has(key)&&!this.preparing.has(key)&&!this.checkpoints.pending().includes(t.project)&&!this.checkpoints.exclusive.has(t.project),'THREAD_BUSY: '+tr('polish.busy'));
         check(!this.deliveries.rows.some(r=>(r.thread===key||r.source===key)&&!['accepted','dismissed','resent'].includes(r.state)),'DELIVERY_PENDING: '+tr('polish.pending'));
         return t;
     }
@@ -423,7 +427,7 @@ export class Service {
         catch(e){if(planning)co.planning=false;throw e}
     }
     continueBudget(id_:string,cap:number){check(id(id_)&&typeof cap==='number'&&validCap(cap));const item=this.monitor.box.items.find(i=>i.id===id_&&i.kind==='budget'&&i.state==='open');check(item?.budget&&item.thread);const t=this.thread(item.thread);check(!this.active.has(t.id)&&!t.relayTo,tr("thread.turnStillRunningOrAlreadyRelayed"));const b=item.budget,task=t.task?this.tasks.task(t.task):undefined,a=task&&t.assignment?this.tasks.assignment(task,t.assignment):undefined;if(a)check(current(a)?.thread===t.id&&task!.assignments.filter(x=>current(x)?.status==='running').length<task!.maxParallel);if(b.scope!=='turn'){const owner=b.scope==='task'?task:a;check(owner);check(this.db.settings.budgetAction==='warn'||cap>=this.limits.totals(task!,b.scope==='task'?undefined:a),tr("thread.newLimitCannotBeBelowCurrentUsage"));owner.budget=cap}const o=b.scope==='turn'?{...t.options,budget:cap}:t.options;const msg=tr("thread.resumeTheOriginalTaskWhereItStopped");if(a)this.tasks.launch(task!,a,'continue',msg,o);else this.sendContinuation(t,msg,o);this.monitor.box.close(i=>i===item,'user');this.changed()}
-    quota(id:string,action:string){check(action==='refresh');return this.limits.refresh(id).then(()=>{})}
+    quota(id:string,action:string){check(action==='refresh');return this.limits.refresh(id,false,true).then(()=>{})}
     sendRelay(source:Thread,dest:Thread,prompt:string,o:Options){
         dest.relayFrom={thread:source.id,turn:this.limits.last(source)?.turnId??''};source.relayTo=dest.id;
         try{return this.deliveries.send({kind:'relay',thread:dest.id,source:source.id},prompt,o)}catch(e){delete source.relayTo;delete dest.relayFrom;this.db.save();throw e}

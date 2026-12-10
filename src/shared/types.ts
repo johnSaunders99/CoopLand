@@ -27,11 +27,14 @@ export interface Island {
     turnBudget?: Record<string,number|null>;
     idleMinutes: number;
 }
+export const themes=['island','system','light','dark'] as const, textSizes=[13,14,16,18] as const;
+export type Theme=typeof themes[number]; export type TextSize=typeof textSizes[number];
 export interface Settings {
     collab?:import('./collab').CollabSettings;
     onboarded:boolean; mode:'island'|'agent';
     float:{enabled:boolean;when:'hidden'|'always';x?:number;y?:number};
     islandView: {scale: 1|2|3};
+    appearance?: {theme:Theme; textSize:TextSize};
     language:import('./i18n').Lang;
     checkpoints:import('./checkpoints').Config;
     islands: Island[];
@@ -146,7 +149,8 @@ export interface Api {
     /** The operating system of the main process, e.g. 'win32' or 'darwin'. */
     platform:string;
     steer(thread:string,turn:string,text:string):Promise<void>;
-    workAction(thread:string,id:string,action:'stop'|'output'):Promise<string>;
+    workAction(thread:string,id:string,action:'stop'|'output'|'dismiss'):Promise<string>;
+    workProcesses(thread:string):Promise<import('./work').WorkProcess[]>;
     receipt(id:string,action:import('./flow').ReceiptAction):Promise<void>;
     reveal(thread:string,fullPath:string):Promise<{revealed:'file'|'parent'}>;
     floatOpen(target:FloatTarget):Promise<void>;

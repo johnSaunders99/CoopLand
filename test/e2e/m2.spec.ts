@@ -41,6 +41,14 @@ test('蜂群主流程與逐串對帳', async ({desktop}) => {
         await snap(p, 'draft');
         await b.getByLabel('寫入區（一行一項）').fill('src/');
         await b.getByLabel('A', { exact: true }).uncheck();
+        await expect(p.getByTestId('split-cost')).toContainText('每多拆一份，就多一個要重讀說明和專案的新對話。');
+        // Unchecking A also unchecks C, which waits for A; checking C again brings A and B back.
+        await p.getByLabel('派工 A').uncheck();
+        await expect(p.getByLabel('派工 C')).not.toBeChecked();
+        await expect(p.getByRole('button', { name: '核准並派工 · 1/3 份' })).toBeVisible();
+        await p.getByLabel('派工 C').check();
+        await expect(p.getByLabel('派工 A')).toBeChecked();
+        await expect(p.getByLabel('派工 B')).toBeChecked();
         await p.getByRole('button', { name: '核准並派工' }).click();
         await expect(card(p, 'A')).toContainText('進行中');
         await expect(card(p, 'B')).toContainText('進行中');
@@ -51,14 +59,14 @@ test('蜂群主流程與逐串對帳', async ({desktop}) => {
         await card(p, 'A').getByRole('button', { name: '允許', exact: true }).click();
         await expect(card(p, 'C').locator('.work-status')).toHaveText('完成');
         await expect(card(p, 'C').locator('.usage-lines small')).toHaveCount(2);
-        await card(p, 'C').getByRole('button', {name:/^C · /}).click();
+        await card(p, 'C').locator('.card-more summary').click();await card(p, 'C').getByRole('button', {name:'詳情'}).click();
         const detail = p.getByRole('table', {name:'用量明細'});
         await expect(detail.getByRole('row')).toHaveCount(3);
         await expect(detail.getByRole('rowheader')).toHaveText(['本回合','分工累計']);
         await p.getByRole('button', {name:'關閉詳情'}).click();
         const coord = await p.evaluate(async () => { const s = await window.coop.snapshot(), q = s.state.tasks[0]; return q.coordinator!.thread!; });
         await expect.poll(() => p.evaluate(async (id) => (await window.coop.snapshot()).logs[id].filter(e => e.kind === 'turn.ended').length, coord)).toBe(2);
-        await p.locator('svg[aria-label="分工時間軸"]').screenshot({ path: path.join(screens, 'm2-timeline.png') });
+        await p.locator('.taskmore summary').filter({hasText:'時間軸'}).click();await p.locator('svg[aria-label="分工時間軸"]').screenshot({ path: path.join(screens, 'm2-timeline.png') });
         await card(p,'C').scrollIntoViewIfNeeded();await snap(p, 'complete');
         const totals = await p.evaluate(async () => {
             const s = await window.coop.snapshot(), out = Array<number>(5).fill(0);
@@ -76,12 +84,13 @@ test('蜂群主流程與逐串對帳', async ({desktop}) => {
             }
             return out;
         });
+        await p.locator('.taskmore summary').filter({ hasText: '用量' }).click();
         const cells = p.locator('tr').filter({ has: p.getByRole('rowheader', { name: '合計' }) }).locator('td');
         for (let i = 0; i < 5; i++)
             expect(Number((await cells.nth(i).innerText()).replace(/[,—]/g, ''))).toBe(totals[i]);
     });
 });
-test('失敗保留到手動重派', async ({desktop}) => { await session(desktop, async (p) => { await seed(p, '[[fake:crash once]]'); const b = card(p, 'B'); await expect(b).toContainText('失敗'); await b.getByRole('button', { name: '重派' }).click(); await expect(b).toContainText('完成'); await b.getByRole('button', { name: 'B · 測試工作' }).click(); await expect(p.locator('.attempt')).toHaveCount(2); }); });
+test('失敗保留到手動重派', async ({desktop}) => { await session(desktop, async (p) => { await seed(p, '[[fake:crash once]]'); const b = card(p, 'B'); await expect(b).toContainText('失敗'); await b.getByRole('button', { name: '重派' }).click(); await expect(b).toContainText('完成'); await b.locator('.card-more summary').click(); await b.getByRole('button', { name: '詳情' }).click(); await expect(p.locator('.attempt')).toHaveCount(2); }); });
 test('缺交付物要確認才視為完成', async ({desktop}) => { await session(desktop, async (p) => { await seed(p, '[[fake:plain]]', 'missing.md'); const b = card(p, 'B'); await expect(b).toContainText('缺交付物'); await b.getByRole('button', { name: '視為完成', exact: true }).click(); await b.getByRole('button', { name: '確認視為完成' }).click(); await expect(b.locator('.work-status')).toHaveText('完成'); }); });
 test('重開不派工，保留正式用量及起點', async ({desktop}) => {
     let before: number[][] = [], tokens = '';

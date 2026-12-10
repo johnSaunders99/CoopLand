@@ -3,12 +3,51 @@ import {isAgy} from '../../shared/agents';
 import { tr,msg,concat,MessageError,type Msg } from '../../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawn, execFile, execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Island } from '../../shared/types';
 import {agentFor,isEndpoint} from '../../shared/agents';
 import {launchArgs,pathDirs,regular as file} from './shim';
 import {macDirs} from './shell-path';
+type CodexVersion={core:number[];pre:string};
+// "codex-cli 0.175.0" or "codex-cli 0.169.0-alpha.11.1"; null when the output is not a Codex version.
+export function codexVersion(text:string):CodexVersion|null{
+    const m=/\bcodex(?:-cli)?\s+v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(text);
+    return m?{core:[+m[1],+m[2],+m[3]],pre:m[4]??''}:null;
+}
+// Semantic-version order: a release is newer than its own pre-releases (0.174.0 > 0.174.0-alpha.17).
+export function compareVersions(a:CodexVersion,b:CodexVersion){
+    for(let k=0;k<3;k++)if(a.core[k]!==b.core[k])return a.core[k]-b.core[k];
+    if(a.pre===b.pre)return 0;
+    if(!a.pre||!b.pre)return a.pre?-1:1;
+    const x=a.pre.split('.'),y=b.pre.split('.');
+    for(let k=0;k<Math.max(x.length,y.length);k++){
+        if(x[k]===undefined||y[k]===undefined)return x[k]===undefined?-1:1;
+        if(x[k]===y[k])continue;
+        const n=/^\d+$/.test(x[k]),m=/^\d+$/.test(y[k]);
+        return n&&m?+x[k]-+y[k]:n!==m?(n?-1:1):x[k]<y[k]?-1:1;
+    }
+    return 0;
+}
+const probed=new Map<string,CodexVersion|null>();
+// Runs only `--version`, once per file state.
+function probeCodex(file:string){
+    let key:string;
+    try{const s=fs.statSync(file);key=`${file}|${s.size}|${s.mtimeMs}`}catch{return null}
+    if(probed.has(key))return probed.get(key)!;
+    let v:CodexVersion|null=null;
+    try{const c=launchArgs(file,['--version']);v=codexVersion(execFileSync(c.exe,c.args,{encoding:'utf8',timeout:5000,windowsHide:true,stdio:['ignore','pipe','ignore']}))}catch{v=null}
+    probed.set(key,v);return v;
+}
+// Several Codex installs can share one CODEX_HOME. An older one rejects the model cache the others wrote and, when the
+// refresh times out, runs a model it does not know on generic fallback metadata: no model prompt and the full tool list,
+// about three times the first-request tokens (found 2026-12-09). So the newest install wins. Versions that cannot be
+// read keep the old order: the desktop app first, then PATH.
+export function pickCodex(candidates:string[],version:(file:string)=>CodexVersion|null=probeCodex){
+    let best:string|null=null,top:CodexVersion|null=null;
+    for(const c of candidates){const v=version(c);if(best===null||v&&(!top||compareVersions(v,top)>0)){best=c;top=v}}
+    return best;
+}
 export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
     if(i.exe)return file(i.exe)?i.exe:null;
     const preset=agentFor(i.preset);
@@ -16,15 +55,14 @@ export function locate(i:Pick<Island,'exe'|'provider'|'args'|'preset'>) {
     if(!name)return null;
     const dirs=pathDirs(),local=process.env.LOCALAPPDATA,home=process.env.USERPROFILE||process.env.HOME;
     const lookup=preset?.lookup??name;
-    if(lookup==='codex'&&local){
-        const base=path.join(local,'OpenAI','Codex','bin');
-        if(fs.existsSync(base)){
-            const found=fs.readdirSync(base,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>path.join(base,d.name)).filter(d=>file(path.join(d,'codex-code-mode-host.exe'))&&file(path.join(d,'codex.exe'))).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs||a.localeCompare(b))[0];
-            if(found)return path.join(found,'codex.exe');
-        }
+    if(lookup==='codex'){
+        const found:string[]=[],base=local?path.join(local,'OpenAI','Codex','bin'):'';
+        if(base&&fs.existsSync(base))found.push(...fs.readdirSync(base,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>path.join(base,d.name)).filter(d=>file(path.join(d,'codex-code-mode-host.exe'))&&file(path.join(d,'codex.exe'))).sort((a,b)=>fs.statSync(b).mtimeMs-fs.statSync(a).mtimeMs||a.localeCompare(b)).map(d=>path.join(d,'codex.exe')));
+        // Existing Windows islands (no preset) used to see only the desktop app's copy; they now compare it with PATH too.
+        if(process.platform==='darwin')dirs.push(...macDirs(home??''));
+        for(const d of dirs)for(const ext of process.platform==='win32'?['.exe','.cmd']:[''])if(file(path.join(d,name+ext)))found.push(path.join(d,name+ext));
+        return pickCodex([...new Set(found)]);
     }
-    // Preserve the native desktop discovery contract for existing Windows islands.
-    if(!preset&&i.provider==='codex'&&process.platform==='win32')return null;
     if((lookup==='agy'||lookup==='claude')&&home)dirs.unshift(path.join(home,'.local','bin'));
     if(lookup==='agy'&&local)dirs.unshift(path.join(local,'agy','bin'));
     if(process.platform==='darwin')dirs.push(...macDirs(home??''));

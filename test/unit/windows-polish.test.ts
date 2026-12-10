@@ -43,6 +43,11 @@ test('agy: deduplicated manual reads, isolated windows and inactive alerts',asyn
     const disabled=normalizeQuota(i.id,'agy-usage',[{name:'group',buckets:[{id:'disabled',window:'5h',disabled:true,remaining_fraction:0,reset_time:'2090-01-01T00:00:00Z'}]}]);s.limits.alert(disabled);expect(resetAt(disabled)).toBeNull();expect(s.monitor.box.items.some(x=>x.key.includes(':disabled:'))).toBe(false);
 });
 test.each(['usage-error','usage-json','usage-large','usage-invalid'])('agy fixture %s',async scenario=>{const i=agy();const old=await s.limits.refresh(i.id);vi.stubEnv('COOPLAND_SCENARIO',scenario);const q=await s.limits.refresh(i.id,true);if(scenario==='usage-invalid'){expect(q.windows.map(w=>w.id)).not.toContain('gemini-weekly');expect(q.windows).toHaveLength(3)}else{expect(q.windows).toEqual(old.windows);expect(q.observedAt).toBe(old.observedAt);expect(q.error).toContain('agy');if(scenario==='usage-error')expect(q.error).toContain('Unsupported usage command')}});
+test('agy: an account check pauses automatic reads until a manual refresh',async()=>{const i=agy(),scenario=process.env.COOPLAND_SCENARIO??'';await s.limits.refresh(i.id);vi.stubEnv('COOPLAND_SCENARIO','usage-verify');
+    const q=await s.limits.refresh(i.id,true);expect(q.autoPaused).toBe(true);expect(q.error).toContain('HTTP 403');
+    vi.stubEnv('COOPLAND_SCENARIO',scenario);expect(await s.limits.refresh(i.id,true)).toBe(q);
+    const r=await s.limits.refresh(i.id,false,true);expect(r.autoPaused).toBeUndefined();expect(r.error).toBeUndefined();expect(r.windows.length).toBeGreaterThan(0);
+});
 test('real fixture processes: 4 distinct sessions, then a resumed turn, bounded live children and clean shutdown',async()=>{
     const trace=path.join(root,'fixture-claude-starts.jsonl');fs.writeFileSync(trace,'');const ts=Array.from({length:4},()=>thread());let remote:string|undefined;
     const live=()=>fs.readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l).pid).filter(pid=>{try{process.kill(pid,0);return true}catch{return false}}).length;

@@ -112,5 +112,8 @@ export function threadWatch(s: Snapshot, t: Thread, now: number) { const w=watch
         return { ...w, state: 'relayed', label: tr("watch.relayedToValue1", {value1: island?.name ?? tr("watch.anotherIsland")}) };
     }
     const pending=s.inbox?.find(i=>i.thread===t.id&&i.state==='open'&&(i.kind==='approval'||i.kind==='question'));
-    if(pending)return {...w,state:pending.kind,label:tr(pending.kind==='approval'?'activity.awaitingYourApproval':'activity.awaitingYourAnswer')+text(s.settings.language,pending,'detail')};
-    return {...w,label:w.state==='limit'?pauseLabel(s.quota?.[t.island],now):say(s.settings.language,w.label)}; }
+    if(pending)return {...w,state:pending.kind,label:brief(tr(pending.kind==='approval'?'activity.awaitingYourApproval':'activity.awaitingYourAnswer')+text(s.settings.language,pending,'detail'))};
+    return {...w,label:brief(w.state==='limit'?pauseLabel(s.quota?.[t.island],now):say(s.settings.language,w.label))}; }
+// Status lines sit in one-line chips, room headers and task cards. The full command stays in the approval card.
+export const statusChars=90;
+export function brief(label:string){const chars=Array.from(label.replace(/\s+/g,' ').trim());return chars.length>statusChars?chars.slice(0,statusChars-1).join('')+'…':chars.join('')}

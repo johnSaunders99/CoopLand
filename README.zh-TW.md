@@ -1,6 +1,6 @@
 # 碼嶼 CoopLand
 
-[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
+[English](README.md) · **繁體中文** · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
 碼嶼把 Claude Code、Codex、Antigravity、DeepSeek 和其他寫程式的 agent 放進同一個桌面 App，支援 Windows，另有 macOS 預覽版。每個 agent 住在一座像素浮島上，島上有自己的房間。你可以一次跟一座島聊天，讓島和島互相派工，也可以打開工作台，把一個任務拆給好幾個 agent 一起做。
 
@@ -64,7 +64,7 @@
 
 ### 介面語言
 
-介面有繁體中文、简体中文、English、Français、Deutsch 五種語言。第一次開啟時跟著系統語言，之後隨時可以在設定裡切換。
+介面有繁體中文、简体中文、English、Français、Deutsch、Español、日本語、한국어 八種語言。第一次開啟時跟著系統語言，之後隨時可以在設定裡切換。
 
 ## 隱私和限制
 

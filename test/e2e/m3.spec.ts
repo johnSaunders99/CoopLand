@@ -106,7 +106,7 @@ test('關窗保留回合、系統匣、勿擾及隔離捷徑', async ({ desktop 
     await notifiedOnce(root, 'approval');
     expect(notices(root).filter(n => !n.keys.length)).toHaveLength(1);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-    await p.locator('.prefs').click();
+    await p.locator('.prefs').click();await p.getByTestId('settings-tab-notify').click();
     // Only Windows needs a Start menu shortcut before it shows notifications.
     if (process.platform === 'win32') await p.getByRole('button', { name: '建立開始功能表捷徑' }).click();
     await expect(p.getByText('已可顯示系統通知')).toBeVisible();

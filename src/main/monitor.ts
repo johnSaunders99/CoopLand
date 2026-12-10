@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import type { Service } from './service';
 import { Inbox, seen, type Entry } from './inbox';
 import { watch } from '../shared/watch';
-import { current, status, signature } from '../shared/tasks';
+import { allDone, current, status, signature } from '../shared/tasks';
 import { firstThreadTitle,removalPending,kindLabels, type Event, type InboxItem, type Thread, type Target } from '../shared/types';
 import { check, id } from './store';
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -84,7 +84,8 @@ export class Monitor {
             }
             if (t.phase === 'draft' && t.draft && t.draftTurn)
                 put('draft', `draft:${t.id}:${t.draftTurn}`, msg("inbox.assignmentDraftReady"));
-            if (t.phase === 'active' && this.s.tasks.finished(t) && (!t.reportToCoordinator || !t.coordinator || t.finishedReport === signature(t)))
+            // "All assignments ended" only when every one is done: a stopped or failed one still waits for you.
+            if (t.phase === 'active' && !t.halted && allDone(t) && (!t.reportToCoordinator || !t.coordinator || this.s.tasks.same(t, t.finishedReport)))
                 put('taskDone', `taskDone:${t.id}:${signature(t)}`, msg("inbox.allAssignmentsHaveEnded"));
         }
         this.box.close(i=>{

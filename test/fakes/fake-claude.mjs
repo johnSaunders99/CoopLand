@@ -57,6 +57,10 @@ function play(prompt) {
             return !waitingForInterrupt;
         }
         if(scenario==='preview'){for(const b of m.message?.content??[])if(b?.input?.file_path)b.input.file_path=join(process.cwd(),'notes.txt');if(m.request?.input?.file_path)m.request.input.file_path=join(process.cwd(),'notes.txt')}
+        // Long-text layout checks: the recorded Write approval becomes a very long shell command.
+        const long=process.env.COOPLAND_FAKE_COMMAND;
+        if(long){for(const b of m.message?.content??[])if(b?.type==='tool_use'&&b.name==='Write'){b.name='Bash';b.input={command:long}}
+            if(m.request?.subtype==='can_use_tool'&&m.request.tool_name==='Write'){m.request.tool_name=m.request.display_name='Bash';m.request.input={command:long};delete m.request.description}}
         if (m.type === 'control_response') m.response.request_id = interruptId;
         if ('session_id' in m)
             m.session_id = session;

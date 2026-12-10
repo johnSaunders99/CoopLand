@@ -59,8 +59,8 @@ test('appearance, scales, persisted settings, reduced motion and all languages',
     const {root,p,s,island}=await open(desktop);
     for(const n of [1,2,3]){
         await p.locator('button.prefs').click();await p.getByTestId('appearance-character').selectOption('deepseek');
-        await expect(p.locator('.settings > label:has(select[aria-label]) + label [data-testid="appearance-scale"]')).toBeVisible();
-        await p.getByTestId('appearance-theme').selectOption('forest');await p.getByTestId('appearance-scale').selectOption(String(n));
+        await p.getByTestId('appearance-theme').selectOption('forest');await p.getByTestId('settings-tab-general').click();
+        await expect(p.getByTestId('appearance-scale')).toBeVisible();await p.getByTestId('appearance-scale').selectOption(String(n));
         await p.getByRole('button',{name:t('zh-TW','settings.saveSettings')}).click();
         await expect(island).toHaveAttribute('data-theme','forest');await expect(island).toHaveAttribute('data-character','deepseek');
         await expect(island).toHaveCSS('width',(128*n)+'px');await shot(p,'scale-'+n);

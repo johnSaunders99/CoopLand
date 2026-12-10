@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { request } from 'node:http';
 import { afterEach, expect, test, vi } from 'vitest';
-import { McpServer, tools, validate, firstObject, claudeMcp, codexMcp, acpMcp, type Endpoint } from '../../src/main/collab-mcp';
+import { McpServer, tools, validate, firstObject, claudeMcp, codexMcp, codexThreadConfig, acpMcp, type Endpoint } from '../../src/main/collab-mcp';
 import {history,aggregate} from '../../src/shared/history';
 import {tokenSum} from '../../src/shared/ledger';
 import { Store, uuid } from '../../src/main/store';
@@ -45,6 +45,10 @@ test('all eight schemas reject unknown keys, missing fields and out-of-range val
         expect(() => validate(t.name, {})).toThrow();
 } for (const [name, a] of [['start_worker', { island: 'i', prompt: ' ', access: 'full' }], ['wait_worker', { worker: 'id', seconds: 51 }], ['worker_result', { worker: 'id', json: 1 }], ['send_worker', { worker: 'id', prompt: 'p', behavior: 'overwrite' }]] as const)
     expect(() => validate('coopland_' + name, a)).toThrow(); expect(firstObject('text ```json\n{"a":{"s":"escaped \\\" }"}}\n```{}')).toEqual({ a: { s: 'escaped " }' } }); expect(firstObject('plain')).toBeUndefined(); });
+test('Codex workers run without the user memory; other threads keep it', () => { const e = { url: 'http://127.0.0.1:54321/mcp', token: 'fixture' }, off = { 'memories.use_memories': false, 'memories.generate_memories': false };
+    expect(codexThreadConfig({})).toEqual({}); expect(codexThreadConfig({ role: 'coordinator' } as object)).toEqual({}); expect(codexThreadConfig({ assignment: 'a' })).toEqual({ config: off });
+    expect(codexThreadConfig({ delegatedFrom: { thread: 't', turn: 'u', depth: 1 } }, e)).toEqual({ config: { ...codexMcp(e).config, ...off } }); expect(codexThreadConfig({}, e)).toEqual(codexMcp(e));
+});
 test('adapter configuration includes only the session endpoint; stdio keeps authorization off argv', () => { const e = { url: 'http://127.0.0.1:54321/mcp', token: 'fixture' }; expect(JSON.parse(claudeMcp(e)[1]).mcpServers.coopland.headers.Authorization).toBe('Bearer fixture'); expect(codexMcp(e).config?.['mcp_servers.coopland'].tool_timeout_sec).toBeGreaterThan(600); const http = acpMcp(e, true)[0], stdio = acpMcp(e, false)[0]; expect('headers' in http && http.headers[0].value).toBe('Bearer fixture'); expect('args' in stdio && stdio.args.join(' ')).not.toContain('fixture'); expect('env' in stdio && stdio.env).toContainEqual({ name: 'COOPLAND_MCP_TOKEN', value: 'fixture' }); expect([claudeMcp(), codexMcp(), acpMcp()]).toEqual([[], {}, []]); });
 test.each(['claude', 'codex', 'acp', 'dsh'] as const)('fake %s uses its negotiated transport to discover islands; no token on disk', async (family) => { const f = setup(), { s, db, project, root } = f, i = family === 'dsh' ? { ...f.acp, id: uuid(), preset: 'dsh', args: ['--profile', 'acp'] } : f[family]; if (family === 'dsh')
     s.settings({ ...db.settings, islands: [f.codex, f.claude, i] }); const t = s.thread(s.create(project, i.id)); s.send(t.id, text('list_islands'), t.options); await until(() => !s.active.has(t.id)); expect(JSON.parse(reply(s, t))).toHaveLength(3); const ep = await s.collab.endpoint(t.id)!; expect(JSON.stringify(s.snapshot())).not.toContain(ep.token); const walk = (p: string) => { for (const d of fs.readdirSync(p, { withFileTypes: true })) {

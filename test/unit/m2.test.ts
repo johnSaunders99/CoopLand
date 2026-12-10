@@ -99,7 +99,8 @@ test('假協調者、批准、並行、前項交接、彙整只送一次與對�
         const sig = signature(t), co = t.coordinator!.thread!, len = db.logs[co].length;
         s.tasks.command({ op: 'report', task: t.id });
         expect(db.logs[co]).toHaveLength(len);
-        expect(sig).toBe(t.reportedSignature);
+        // The stored value covers these statuses plus the deliverables' times.
+        expect(t.reportedSignature?.startsWith(sig + '\n')).toBe(true);
         const rows = overview(t, s.snapshot());
         expect(rows.map(r => r.name)).toContain('協調者');
         const expected = Object.values(db.logs).map(ev => view(ev).total);
@@ -161,7 +162,7 @@ test('重開只停止未結束的嘗試，不自動派工', async () => {
         s.close();
     }
 });
-test('失敗不自動重試，重派產生新彙整；同串補交後才解除審查', async () => {
+test('失敗不自動重試也不自動彙整，重派完成後才彙整；同串補交後才解除審查', async () => {
     const { s, t, input, approve } = setup();
     try {
         // Provision an ordinary coordinator conversation without a planning round.
@@ -170,11 +171,12 @@ test('失敗不自動重試，重派產生新彙整；同串補交後才解除�
         Object.assign(s.thread(co.thread), { task: t.id, role: 'coordinator' });
         approve([input('B', '[[fake:crash once]]')]);
         const b = t.assignments[0];
-        await until(() => status(t, b) === 'failed' && t.reportedSignature && !s.active.size);
-        const sig = t.reportedSignature;
+        await until(() => status(t, b) === 'failed' && !s.active.size);
+        // A failed assignment waits for your choice; the coordinator does not summarize on its own.
+        expect(t.reportedSignature).toBeUndefined();
         expect(b.attempts.length).toBe(1);
         s.tasks.command({ op: 'action', task: t.id, assignment: b.id, action: 'redispatch' });
-        await until(() => status(t, b) === 'done' && t.reportedSignature !== sig && !s.active.size);
+        await until(() => status(t, b) === 'done' && t.reportedSignature && !s.active.size);
         const x = { ...input('C'), gate: 'review' as const, deliverables: ['docs/report.md'] };
         s.tasks.command({ op: 'edit', task: t.id, assignments: [b, x] });
         const c = t.assignments[1];
@@ -190,8 +192,64 @@ test('失敗不自動重試，重派產生新彙整；同串補交後才解除�
         s.tasks.command({ op: 'action', task: t.id, assignment: c.id, action: 'pass' });
         await until(() => !s.active.size);
         expect(c.doneBy).toBe('user');
-        expect(s.db.logs[co.thread].filter(e => e.kind === 'turn.started')).toHaveLength(4);
+        // Summaries: B done, then B and C done. Missing and in-review states in between send none.
+        expect(s.db.logs[co.thread].filter(e => e.kind === 'turn.started')).toHaveLength(2);
         expect(() => s.tasks.command({ op: 'edit', task: t.id, assignments: [x] })).toThrow();
+    }
+    finally {
+        s.close();
+    }
+}, 90000);
+test('停下一份不自動彙整；只聊天的追問不重送，改了交付物才重送；整個任務可以停下再繼續', async () => {
+    const { s, t, input, approve } = setup();
+    try {
+        const co = t.coordinator!;
+        co.thread = s.create(t.project, co.island);
+        Object.assign(s.thread(co.thread), { task: t.id, role: 'coordinator' });
+        const summaries = () => (s.db.logs[co.thread!] ?? []).filter(e => e.kind === 'turn.started').length;
+        const settle = async () => { await until(() => !s.active.size); await new Promise(r => setTimeout(r, 100)); };
+        // 1a: one assignment stopped by you holds the summary back.
+        approve([{ ...input('A', '[[fake:plain deliver:docs/a.md]]'), deliverables: ['docs/a.md'] }, input('B', '[[fake:approval]]')]);
+        const [a, b] = t.assignments;
+        await until(() => status(t, a) === 'done' && s.active.get(current(b)!.thread)?.approvals.size);
+        await s.tasks.command({ op: 'action', task: t.id, assignment: b.id, action: 'stop' });
+        await until(() => status(t, b) === 'stopped');
+        await settle();
+        expect(t.reportedSignature).toBeUndefined();
+        expect(summaries()).toBe(0);
+        s.tasks.command({ op: 'action', task: t.id, assignment: b.id, action: 'continue', message: '[[fake:plain]]' });
+        await until(() => status(t, b) === 'done' && t.reportedSignature);
+        await settle();
+        expect(summaries()).toBe(1);
+        // 1b: a follow-up that only talks keeps the summary; one that rewrites a deliverable sends it again.
+        const ta = current(a)!.thread;
+        s.send(ta, '[[fake:plain]] 繼續', s.thread(ta).options);
+        await settle();
+        expect(status(t, a)).toBe('done');
+        expect(summaries()).toBe(1);
+        await new Promise(r => setTimeout(r, 30));
+        s.send(ta, '[[fake:plain deliver:docs/a.md]] 再改一次', s.thread(ta).options);
+        await until(() => summaries() === 2);
+        await settle();
+        // 1e: stop the whole task. Nothing dispatches or summarizes until it resumes.
+        t.maxParallel = 1;
+        s.tasks.command({ op: 'edit', task: t.id, assignments: [a, b, input('C', '[[fake:approval]]'), input('D')] });
+        const [, , c, d] = t.assignments;
+        await until(() => s.active.get(current(c)!.thread)?.approvals.size);
+        expect(status(t, d)).toBe('queued');
+        await s.tasks.command({ op: 'halt', task: t.id });
+        await until(() => status(t, c) === 'stopped');
+        await settle();
+        expect(t.halted?.stopped).toEqual([c.id]);
+        expect(status(t, d)).toBe('ready');
+        expect(summaries()).toBe(2);
+        expect(() => s.tasks.command({ op: 'halt', task: t.id })).toThrow();
+        s.tasks.command({ op: 'unhalt', task: t.id });
+        expect(t.halted).toBeUndefined();
+        expect(current(c)!.kind).toBe('continue');
+        await until(() => [a, b, c, d].every(x => status(t, x) === 'done') && summaries() === 3);
+        await settle();
+        expect(summaries()).toBe(3);
     }
     finally {
         s.close();

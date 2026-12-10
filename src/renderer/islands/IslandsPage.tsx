@@ -120,7 +120,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
                         style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
                     <span className="arch-tag">{name}</span>
                     {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
-                    <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} data-below={(spot.terrain.stand[1]+3)*scale} style={{height:'max-content',bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
+                    <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} data-tone={a?.pose.rank===0||a?.pose.rank===1?'wait':a?.pose.rank===2?'alert':undefined} data-below={(spot.terrain.stand[1]+3)*scale} style={{height:'max-content',bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
                         <span>{a?.pose.hint?label:shorten(label)}</span>{a?.pose.hint==='dsh.auth'&&<DshWeb/>}{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
                     </div>
                     {cards.length>0&&<div className="arch-cards">{cards.map(c=><button key={c.key} onClick={()=>{

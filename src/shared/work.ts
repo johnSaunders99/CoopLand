@@ -2,10 +2,12 @@ import type {Event,Snapshot,Thread} from './types';
 import {pose} from './pose';
 export interface WorkItem {
  workerStatus?:string; worker?:string; island?:string; id:string; type:'command'|'subagent'; origin:string; turnId:string; parent?:string;
- background:boolean; title:string; status:'running'|'completed'|'failed'|'stopped'|'lost';
+ background:boolean; title:string; status:'running'|'completed'|'failed'|'stopped'|'lost'|'unknown'; dismissed?:boolean;
  startedAt:number; endedAt?:number; model?:string; effort?:string; agentType?:string;
  usage?:{total:number;toolUses?:number}; activity?:string; summary?:string; outputTail?:string; command?:string; controlError?:string; exitCode?:number;
 }
+// Live process figures for a running command; Codex reports them, other providers may not.
+export interface WorkProcess {id:string; osPid:number|null; cpu:number|null; rssKb:number|null}
 export function replaceWork(rows:WorkItem[],w:WorkItem){return rows.some(i=>i.id===w.id)?rows.map(i=>i.id===w.id?w:i):[...rows,w]}
 export const changesWork=(e:Event)=>e.kind==='work.updated'||e.kind==='tool.output'&&e.data.workOutput===true;
 export function applyWork(rows:WorkItem[],e:Event){

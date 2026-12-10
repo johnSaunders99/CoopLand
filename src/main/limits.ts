@@ -1,6 +1,6 @@
 import {isAgy} from '../shared/agents';
 import {removalPending} from '../shared/types';
-import {readAgy} from './providers/agy-usage';
+import {readAgy,AgyVerify} from './providers/agy-usage';
 import {isEndpoint} from '../shared/agents';
 import {legacyQuotaWindow} from '../shared/i18n/legacy';
 import {pauseMessage,groupedUsage} from '../shared/quota';
@@ -56,6 +56,7 @@ export class Limits {
         if (this.s.closing || isEndpoint(this.s.db.settings.islands.find(i=>i.id===id)))
             return;
         const wasHeld = this.held(id), q = normalizeQuota(id, source, raw, this.values[id]);
+        delete q.autoPaused;
         if (source === 'codex-read' || source === 'claude-usage')
             this.readAt.set(id, q.observedAt);
         if (q.provider!=='acp'&&blocked(q))
@@ -98,8 +99,10 @@ export class Limits {
             }
         return changed;
     }
-    refresh(id: string, force = false): Promise<Quota> {
+    // manual: the user asked for this read. Only that resumes reads paused by agy's account check.
+    refresh(id: string, force = false, manual = false): Promise<Quota> {
         const i = this.s.island(id), pending = this.reads.get(id);
+        if (this.values[id]?.autoPaused) { if (!manual) return Promise.resolve(this.values[id]); force = true; }
         if (isEndpoint(i)||(i.provider==='acp'&&!isAgy(i)))return Promise.resolve(this.values[id]??{island:id,provider:i.provider,windows:[],allowed:null,observedAt:0,source:'turn-limit'});
         if (pending)
             return pending;
@@ -127,7 +130,7 @@ export class Limits {
                 if (this.s.closing)
                     throw e;
                 const q = this.values[id] ?? { island: id, provider: i.provider, windows: [], allowed: null, observedAt: 0, source:i.provider==='acp'?'agy-usage': i.provider === 'claude' ? 'claude-usage' : 'codex-read' };
-                this.values[id] = { ...q, errorMsg:undefined,...fields('error',errorValue(e)) };
+                this.values[id] = { ...q, errorMsg:undefined,...fields('error',errorValue(e)), autoPaused: e instanceof AgyVerify || undefined };
                 atomic(this.file(), this.values);
                 this.s.pushIndex();
             }
@@ -239,7 +242,9 @@ export class Limits {
                     continue;
                 }
                 const q = await read(t.island);
-                if (this.s.db.state.receipts?.some(r=>r.thread===t.id&&r.turn===key&&['uncertain','notSent'].includes(r.state)) || this.s.closing || !this.waiting(t) || this.last(t)?.turnId !== key || !(t.autoResume ?? this.s.db.settings.quota?.autoResume))
+                if (this.s.db.state.receipts?.some(r=>r.thread===t.id&&r.turn===key&&['uncertain','notSent'].includes(r.state)) || this.s.closing || !this.waiting(t) || this.last(t)?.turnId !== key || !(t.autoResume ?? this.s.db.settings.quota?.autoResume)
+                    // A task you stopped as a whole stays stopped until you resume it.
+                    || !!t.task && !!this.s.db.state.tasks.find(x => x.id === t.task)?.halted)
                     continue;
                 if (q.error || q.allowed === null) {
                     manual('unknown',makeMsg("limit.resetTimeReachedButQuotaIsUnconfirmed"));
