@@ -70,3 +70,4 @@ test('removing a relay source clears the destination receipt link, not its conve
 test('island removal counts archived threads and succeeds after the last one is deleted',()=>{
     const t=thread(),cfg=structuredClone(s.db.settings);cfg.islands=cfg.islands.filter(i=>i.id!==t.island);s.archive(t.id,true);expect(()=>s.settings(cfg)).toThrow(/1/);s.remove(t.id);s.settings(cfg);expect(s.db.settings.islands.some(i=>i.id===t.island)).toBe(false);
 });
+test('a raw log that cannot be written does not throw: raw logs are best effort',()=>{const t=thread();s.db.raw(t.id,'in',{n:1});const file=s.db.file('raw',t.id);expect(fs.readFileSync(file,'utf8')).toContain('"n":1');fs.rmSync(path.dirname(file),{recursive:true,force:true});expect(()=>s.db.raw(t.id,'out',{n:2})).not.toThrow();expect(fs.existsSync(file)).toBe(false)});

@@ -244,6 +244,12 @@ export class Store {
     raw(key: string, dir: string, msg: unknown) {
         if (!this.settings.rawDays || !this.state.threads.some(t=>t.id===key))
             return;
-        fs.appendFileSync(this.file('raw', key), JSON.stringify({ t: Date.now(), dir, msg }, (k, v) => /^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k) ? tr("store.redacted") : v) + '\n');
+        // Raw logs are only for diagnosis, so writing one is best effort. A throw here reached the CLI's line handler,
+        // which ended the turn as unreadable protocol data and then threw again: a data folder that went away (an
+        // unplugged drive, a test folder removed while a CLI was still printing) must not stop the CLI it records.
+        try {
+            fs.appendFileSync(this.file('raw', key), JSON.stringify({ t: Date.now(), dir, msg }, (k, v) => /^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k) ? tr("store.redacted") : v) + '\n');
+        }
+        catch { /* the conversation's own event log still reports write errors */ }
     }
 }
