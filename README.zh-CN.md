@@ -19,8 +19,8 @@
 
 1. 使用 Windows 10／11 **x64**，或 macOS 12 及以上的 Apple 芯片或 Intel Mac（预览版）。至少安装并登录一个智能体：Claude Code、Codex（ChatGPT 桌面应用自带的 CLI）、Antigravity 或 DeepSeek Harness。
 2. 从[最新发布页](https://github.com/johnSaunders99/CoopLand/releases/latest)下载对应系统的 zip，并与发布说明核对 SHA-256。
-   - **Windows：**把 `CoopLand-1.2.1-win-x64.zip` **完整解压**后打开 `CoopLand.exe`。程序未签名，首次打开时 SmartScreen 可能会提示。
-   - **macOS：**解压 `CoopLand-1.2.1-mac-arm64.zip`（Apple 芯片）或 `CoopLand-1.2.1-mac-x64.zip`（Intel），打开 `CoopLand.app`。应用未签名，也未经公证：先打开一次，再到**系统设置 › 隐私与安全性**点击**仍要打开**。码屿会从登录 shell 读取 `PATH`，因此能找到用 Homebrew、npm 或官方安装脚本安装的 CLI。
+   - **Windows：**把 `CoopLand-1.3.0-win-x64.zip` **完整解压**后打开 `CoopLand.exe`。程序未签名，首次打开时 SmartScreen 可能会提示。
+   - **macOS：**解压 `CoopLand-1.3.0-mac-arm64.zip`（Apple 芯片）或 `CoopLand-1.3.0-mac-x64.zip`（Intel），打开 `CoopLand.app`。应用未签名，也未经公证：先打开一次，再到**系统设置 › 隐私与安全性**点击**仍要打开**。码屿会从登录 shell 读取 `PATH`，因此能找到用 Homebrew、npm 或官方安装脚本安装的 CLI。
 3. 首次打开时，码屿会检查本机安装了哪些智能体，只运行 `--version`。勾选需要的，每个都会变成一座岛。
 4. 点击一座岛，打开它的房间，就能在旁边聊天。第一条消息会请你选择项目文件夹。如果找不到 CLI，可以在“岛屿设置”里指定可执行文件。
 

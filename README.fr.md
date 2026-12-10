@@ -19,8 +19,8 @@ CoopLand réunit Claude Code, Codex, Antigravity, DeepSeek et d’autres agents 
 
 1. Utilisez Windows 10 ou 11 **x64**, ou macOS 12 ou ultérieur sur puce Apple ou Intel (préversion). Installez au moins un agent et connectez-vous : Claude Code, Codex (la CLI fournie avec l’application de bureau ChatGPT), Antigravity ou DeepSeek Harness.
 2. Téléchargez le zip de votre système depuis la [dernière version](https://github.com/johnSaunders99/CoopLand/releases/latest) et comparez son SHA-256 avec les notes de version.
-   - **Windows :** extrayez **tout le dossier** de `CoopLand-1.2.1-win-x64.zip`, puis ouvrez `CoopLand.exe`. L’exécutable n’est pas signé : SmartScreen peut afficher un avertissement au premier lancement.
-   - **macOS :** décompressez `CoopLand-1.2.1-mac-arm64.zip` (puce Apple) ou `CoopLand-1.2.1-mac-x64.zip` (Intel), puis ouvrez `CoopLand.app`. L’app n’est ni signée ni notarisée : ouvrez-la une fois, puis cliquez sur **Ouvrir quand même** dans Réglages Système › Confidentialité et sécurité. CoopLand lit le `PATH` de votre shell de connexion et trouve donc les CLI installées avec Homebrew, npm ou les scripts d’installation officiels.
+   - **Windows :** extrayez **tout le dossier** de `CoopLand-1.3.0-win-x64.zip`, puis ouvrez `CoopLand.exe`. L’exécutable n’est pas signé : SmartScreen peut afficher un avertissement au premier lancement.
+   - **macOS :** décompressez `CoopLand-1.3.0-mac-arm64.zip` (puce Apple) ou `CoopLand-1.3.0-mac-x64.zip` (Intel), puis ouvrez `CoopLand.app`. L’app n’est ni signée ni notarisée : ouvrez-la une fois, puis cliquez sur **Ouvrir quand même** dans Réglages Système › Confidentialité et sécurité. CoopLand lit le `PATH` de votre shell de connexion et trouve donc les CLI installées avec Homebrew, npm ou les scripts d’installation officiels.
 3. Au premier lancement, CoopLand vérifie quels agents sont installés en exécutant seulement `--version`. Cochez ceux que vous voulez : chacun devient une île.
 4. Cliquez sur une île pour ouvrir sa pièce et discuter à côté. Le premier message vous demande un dossier de projet. Si une CLI est introuvable, indiquez son exécutable dans **Réglages des îles**.
 

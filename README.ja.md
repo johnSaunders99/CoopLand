@@ -19,8 +19,8 @@ CoopLand は、Claude Code、Codex、Antigravity、DeepSeek などのコーデ�
 
 1. Windows 10 または 11 の **x64**、または Apple シリコンか Intel の macOS 12 以降（プレビュー）を使います。Claude Code、Codex（ChatGPT デスクトップアプリに同梱の CLI）、Antigravity、DeepSeek Harness のうち、少なくとも 1 つをインストールしてサインインしてください。
 2. [最新リリース](https://github.com/johnSaunders99/CoopLand/releases/latest)からお使いのシステム用の zip をダウンロードし、SHA-256 をリリースノートと照合してください。
-   - **Windows：**`CoopLand-1.2.1-win-x64.zip` を**フォルダーごと**展開し、`CoopLand.exe` を開きます。実行ファイルは署名されていないため、初回起動時に SmartScreen が警告することがあります。
-   - **macOS：**`CoopLand-1.2.1-mac-arm64.zip`（Apple シリコン）または `CoopLand-1.2.1-mac-x64.zip`（Intel）を展開し、`CoopLand.app` を開きます。アプリは署名も公証もされていません。一度開いたあと、システム設定 › プライバシーとセキュリティで**このまま開く**をクリックしてください。CoopLand はログインシェルの `PATH` を読むので、Homebrew、npm、公式インストールスクリプトで入れた CLI も見つかります。
+   - **Windows：**`CoopLand-1.3.0-win-x64.zip` を**フォルダーごと**展開し、`CoopLand.exe` を開きます。実行ファイルは署名されていないため、初回起動時に SmartScreen が警告することがあります。
+   - **macOS：**`CoopLand-1.3.0-mac-arm64.zip`（Apple シリコン）または `CoopLand-1.3.0-mac-x64.zip`（Intel）を展開し、`CoopLand.app` を開きます。アプリは署名も公証もされていません。一度開いたあと、システム設定 › プライバシーとセキュリティで**このまま開く**をクリックしてください。CoopLand はログインシェルの `PATH` を読むので、Homebrew、npm、公式インストールスクリプトで入れた CLI も見つかります。
 3. 初回起動時に、CoopLand はどのエージェントがインストールされているかを確認します。実行するのは `--version` だけです。使いたいものを選ぶと、それぞれが島になります。
 4. 島をクリックすると部屋が開き、その横で話せます。最初のメッセージでプロジェクトフォルダーを選びます。CLI が見つからない場合は、**島の設定**で実行ファイルを指定してください。
 

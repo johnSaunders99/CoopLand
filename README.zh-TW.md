@@ -19,8 +19,8 @@
 
 1. 使用 Windows 10／11 **x64**，或 macOS 12 以上的 Apple 晶片或 Intel Mac（預覽版）。至少安裝並登入一個 agent：Claude Code、Codex（ChatGPT 桌面 App 隨附的 CLI）、Antigravity 或 DeepSeek Harness。
 2. 從[最新發佈頁](https://github.com/johnSaunders99/CoopLand/releases/latest)下載符合你系統的 zip，和發佈說明比對 SHA-256。
-   - **Windows：**把 `CoopLand-1.2.1-win-x64.zip` **完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時 SmartScreen 可能會提醒你。
-   - **macOS：**解壓縮 `CoopLand-1.2.1-mac-arm64.zip`（Apple 晶片）或 `CoopLand-1.2.1-mac-x64.zip`（Intel），開啟 `CoopLand.app`。App 沒有簽章，也沒有經過公證：先開一次，再到**系統設定 › 隱私權與安全性**按**強制打開**。碼嶼會從你的登入 shell 讀取 `PATH`，所以找得到用 Homebrew、npm 或官方安裝腳本裝的 CLI。
+   - **Windows：**把 `CoopLand-1.3.0-win-x64.zip` **完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時 SmartScreen 可能會提醒你。
+   - **macOS：**解壓縮 `CoopLand-1.3.0-mac-arm64.zip`（Apple 晶片）或 `CoopLand-1.3.0-mac-x64.zip`（Intel），開啟 `CoopLand.app`。App 沒有簽章，也沒有經過公證：先開一次，再到**系統設定 › 隱私權與安全性**按**強制打開**。碼嶼會從你的登入 shell 讀取 `PATH`，所以找得到用 Homebrew、npm 或官方安裝腳本裝的 CLI。
 3. 第一次開啟時，碼嶼會檢查本機裝了哪些 agent，只執行 `--version`。勾選想要的，每個都會變成一座島。
 4. 點一座島，打開它的房間，就能在旁邊聊天。第一則訊息會請你選專案資料夾。找不到 CLI 的話，可以在「島設定」指定執行檔。
 

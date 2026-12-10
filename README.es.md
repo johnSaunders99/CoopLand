@@ -19,8 +19,8 @@ CoopLand reúne Claude Code, Codex, Antigravity, DeepSeek y otros agentes de pro
 
 1. Usa Windows 10 u 11 **x64**, o macOS 12 o posterior en Apple silicon o Intel (versión preliminar). Instala al menos un agente e inicia sesión en él: Claude Code, Codex (la CLI incluida en la app de escritorio de ChatGPT), Antigravity o DeepSeek Harness.
 2. Descarga el zip de tu sistema desde la [última versión](https://github.com/johnSaunders99/CoopLand/releases/latest) y compara su SHA-256 con las notas de la versión.
-   - **Windows:** extrae **la carpeta completa** de `CoopLand-1.2.1-win-x64.zip` y abre `CoopLand.exe`. El ejecutable no está firmado, así que SmartScreen puede avisar la primera vez.
-   - **macOS:** descomprime `CoopLand-1.2.1-mac-arm64.zip` (Apple silicon) o `CoopLand-1.2.1-mac-x64.zip` (Intel) y abre `CoopLand.app`. La app no está firmada ni notarizada: ábrela una vez y luego haz clic en **Abrir igualmente** en Ajustes del Sistema › Privacidad y seguridad. CoopLand lee el `PATH` de tu shell de inicio de sesión, así que encuentra las CLI instaladas con Homebrew, npm o los scripts de instalación oficiales.
+   - **Windows:** extrae **la carpeta completa** de `CoopLand-1.3.0-win-x64.zip` y abre `CoopLand.exe`. El ejecutable no está firmado, así que SmartScreen puede avisar la primera vez.
+   - **macOS:** descomprime `CoopLand-1.3.0-mac-arm64.zip` (Apple silicon) o `CoopLand-1.3.0-mac-x64.zip` (Intel) y abre `CoopLand.app`. La app no está firmada ni notarizada: ábrela una vez y luego haz clic en **Abrir igualmente** en Ajustes del Sistema › Privacidad y seguridad. CoopLand lee el `PATH` de tu shell de inicio de sesión, así que encuentra las CLI instaladas con Homebrew, npm o los scripts de instalación oficiales.
 3. En el primer inicio, CoopLand comprueba qué agentes están instalados. Solo ejecuta `--version`. Elige los que quieras y cada uno se convierte en una isla.
 4. Haz clic en una isla para abrir su habitación y conversar a su lado. El primer mensaje pide una carpeta de proyecto. Si no se encuentra una CLI, indica su ejecutable en **Ajustes de la isla**.
 

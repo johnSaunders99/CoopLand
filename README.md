@@ -19,8 +19,8 @@ CoopLand brings Claude Code, Codex, Antigravity, DeepSeek and other coding agent
 
 1. Use Windows 10 or 11 **x64**, or macOS 12 or later on Apple silicon or Intel (preview). Install and sign in to at least one agent: Claude Code, Codex (the CLI bundled with the ChatGPT desktop app), Antigravity or DeepSeek Harness.
 2. Download the zip for your system from the [latest release](https://github.com/johnSaunders99/CoopLand/releases/latest) and compare its SHA-256 with the release notes.
-   - **Windows:** extract the **whole folder** of `CoopLand-1.2.1-win-x64.zip` and open `CoopLand.exe`. The executable is unsigned, so SmartScreen may warn on first launch.
-   - **macOS:** unzip `CoopLand-1.2.1-mac-arm64.zip` (Apple silicon) or `CoopLand-1.2.1-mac-x64.zip` (Intel) and open `CoopLand.app`. The app is not signed or notarized: open it once, then click **Open Anyway** in System Settings › Privacy & Security. CoopLand reads `PATH` from your login shell, so it finds CLIs installed with Homebrew, npm or the official install scripts.
+   - **Windows:** extract the **whole folder** of `CoopLand-1.3.0-win-x64.zip` and open `CoopLand.exe`. The executable is unsigned, so SmartScreen may warn on first launch.
+   - **macOS:** unzip `CoopLand-1.3.0-mac-arm64.zip` (Apple silicon) or `CoopLand-1.3.0-mac-x64.zip` (Intel) and open `CoopLand.app`. The app is not signed or notarized: open it once, then click **Open Anyway** in System Settings › Privacy & Security. CoopLand reads `PATH` from your login shell, so it finds CLIs installed with Homebrew, npm or the official install scripts.
 3. On first launch CoopLand checks which agents are installed. It only runs `--version`. Pick the ones you want, and each becomes an island.
 4. Click an island to open its room and chat beside it. The first message asks for a project folder. If a CLI is not found, set its executable in **Island settings**.
 
