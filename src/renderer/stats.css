@@ -12,3 +12,15 @@
 .heat-heading,.heat-caption,.heat-key{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}.heat-caption{justify-content:space-between;margin-bottom:.45rem}.heat-key{align-items:center;gap:3px}.heat-key i{width:9px;height:9px;border-radius:2px}
 .stats-page a{color:var(--accent);align-self:flex-start}.stats-page section>p{font-size:.85rem;color:var(--muted);margin:.3rem 0}.stats-page summary{color:var(--accent)}
 @media(max-width:920px){.stats-total{grid-template-columns:1fr 1fr}.stats-bars{grid-template-columns:1fr}}
+
+/* 1.5.0 work chronicle: one picked day, local and zero tokens. */
+.stats-heat rect{cursor:pointer}
+.stats-heat rect[data-picked]{stroke:var(--accent,#2d3a33);stroke-width:1.5}
+.chronicle{margin-top:10px;padding:10px 12px;border:1px solid var(--line,#d8dccf);border-radius:8px;background:var(--card,#fbfaf4)}
+.chronicle-head{display:flex;align-items:center;gap:8px}
+.chronicle-head h3{margin:0;font-size:14px;flex:1}
+.chronicle-head button{border:0;background:none;cursor:pointer;color:inherit}
+.chronicle ul{margin:6px 0;padding-left:18px;line-height:1.7}
+.chronicle small{color:var(--muted)}
+.chronicle-pick{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted}
+.chronicle-pick[aria-pressed=true]{font-weight:600}

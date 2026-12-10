@@ -10,6 +10,7 @@ import {recentThreads,threadIsland} from '../shared/modes';
 import {WorkOverview,countLabel} from './work';
 import {visibleWork,type WorkItem} from '../shared/work';
 import {WorkRow,WorkPanel} from './work-panel';
+import {panelWork} from './assignment-work';
 import {Avatar,Popover,StatusChip,islandCharacter} from './chat-chrome';
 import {ThreadMenu,type Anchor} from './thread-menu';
 import {StatsPage} from './stats';
@@ -67,6 +68,7 @@ function Mark({ large = false }: {
 }
 const badge = (i?: Island) => i?.provider === 'claude' ? '✳' : i?.provider==='acp'?'△':'⌘';
 import {ChangesPreview,Reveal,ReceiptLabel} from './flow';
+import {CliNewer} from './cli-version';
 function ToolCard({card:c,lang,thread,title}:{title?:string;thread:string;card:Card;lang:Snapshot['settings']['language']}) {
     const d=c.d;
     return <details key={c.key} className="tool" data-tool-type={d.type}><summary><span className="tool-title">{title || localText(lang,d,'title') || tr("chat.toolOutput")}</span></summary>{d.fullPaths?.length > 0 && <><small>{tr("chat.fullPath")}</small>{d.fullPaths.map((p:string,i:number)=><div key={i}><code>{p}</code><Reveal thread={thread} path={p}/></div>)}</>}<ChangesPreview value={d.preview} thread={thread}/>{d.prompt&&<pre>{d.prompt}</pre>}{d.rawCommand && <details><summary>{tr("chat.originalCommand")}</summary><pre>{d.rawCommand}</pre></details>}{c.children?.map(child=>child.kind==='tool'?<ToolCard key={child.key} card={child} lang={lang} thread={thread}/>:<p className="child-message" key={child.key}>{child.d.text}</p>)}{d.type==='agent'&&c.children?.length?<details><summary>{tr('chat.toolOutput')}</summary><pre>{d.output || tr("chat.noOutputYet")}</pre></details>:<pre>{d.output || tr("chat.noOutputYet")}</pre>}{d.exitCode != null && <small>{tr("chat.exitCode")} {d.exitCode}</small>}</details>
@@ -266,7 +268,7 @@ function App() {
     const chatPage=!settings&&(islandMode?taskId!=='quota'&&!!room&&room!=='dock'&&s.settings.islands.some(i=>i.id===room):!taskId),focusOn=focusMode&&chatPage;
     toggles.current={focus:()=>{if(chatPage)setFocus(!focusMode)},sidebar:()=>{if(!islandMode&&!focusOn)setSidebar(!sidebar)}};
     const L=ledger(rows),usageTotal=keys.reduce((a,k)=>a+(L.total[k]||0),0),money=aggregate(turnRows,s.settings.prices??[]),usd=money.cli??money.priced;
-    const items=t?(s.work?.[t.id]??[]).filter(visibleWork):[],runningItems=items.filter(w=>w.status==='running');
+    const items=t?panelWork(s,t):[],runningItems=items.filter(w=>w.status==='running');
     const openWork=(id?:string)=>{setWorkOpen(true);if(id)pick(id)};
     const modelName=(dsh&&modelList.find(m=>m.model===opts.model)?.name)||opts.model||'';
     const hints=[isAgy(isl)&&tr("chat.antigravityReportsUsageOnlyAtTheEnd"),isl.provider==='codex'&&tr("chat.codexReportsUsageAfterToolsFinishApproval")].filter(Boolean) as string[];
@@ -366,19 +368,20 @@ function App() {
                     </div></article>}
                 if (c.kind === 'tool')
                     return <ToolCard key={c.key} card={c} lang={s.settings.language} thread={tid!}/>;
+                if(c.kind==='notice')return d.code==='cli.fallbackModel'?<p key={c.key} className="cli-notice" role="note" data-testid="cli-notice">{tr('cli.fallbackModel',{model:d.model||'?'})}</p>:null;
                 if(c.kind==='input'||c.kind==='approval')return requestCard(c);
                 if(c.kind==='error'&&dsh&&d.category==='auth')return null; // The corresponding turn receipt carries the actionable hint.
                 if(c.kind==='error'&&isl.preset==='deepseek'&&d.category==='auth')return <div key={c.key} className="receipt">{tr('modes.keyNeeded')} · <button onClick={()=>act(()=>api.revealEndpoint(isl.id))}>{tr('agents.showFile')}</button></div>;
                 if (c.kind === 'error')
                     return <div key={c.key} className="alert">{tr("chat.error")}{tr(categories[d.category]??categories.other)} · {localText(s.settings.language,d,'message')}{d.resume && t&&!t.role&&!t.relayTo&&!v.busy&&<button onClick={()=>act(()=>handoff(s,t,id=>N({type:'thread',id})))}>{tr("chat.openANewThreadWithTheHandoff")}</button>}</div>;
                 if(dsh&&d.reasonMsg?.code==='dsh.auth')return <div key={c.key} className="receipt">{tr('dsh.auth')} · <DshWeb/></div>;
-                return <React.Fragment key={c.key}><div className="receipt">{(isl.preset==='deepseek'&&d.reasonMsg?.code==='agents.checkKey'?tr('modes.keyNeeded'):d.reason==='budget'?budgetLabel(d.budget):localText(s.settings.language,d,'reason')) || ({ completed: tr("chat.done"), interrupted: tr("inbox.stopped"), failed: tr("chat.error380"), limit: tr("chat.errorQuota") } as Record<string, string>)[d.status]}{d.status==='interrupted'&&c.key===lastEnd&&!v.busy&&t&&!t.relayTo&&<> · <button className="receipt-action" data-testid="turn-continue" onClick={resume}>{tr("inbox.continue")}</button></>} · {d.usage.unreported ? tr("chat.cliDidNotReportUsage") : tokens(sum(d.usage),(d.usage.estimated?'≈':'')+fmt(sum(d.usage)))}{costs.get(c.key.slice(4))&&!(d.usage.unreported&&costNotReported.has(c.key.slice(4)))&&' · '+costs.get(c.key.slice(4))}</div>{!islandMode&&t&&<Changes api={api.checkpoints} s={s} t={t} u={c.key.slice(4)}/>}</React.Fragment>;
+                return <React.Fragment key={c.key}><div className="receipt">{(isl.preset==='deepseek'&&d.reasonMsg?.code==='agents.checkKey'?tr('modes.keyNeeded'):d.reason==='budget'?budgetLabel(d.budget):localText(s.settings.language,d,'reason')) || ({ completed: tr("chat.done"), interrupted: tr("inbox.stopped"), failed: tr("chat.error380"), limit: tr("chat.errorQuota") } as Record<string, string>)[d.status]}{d.status==='interrupted'&&c.key===lastEnd&&!v.busy&&t&&!t.relayTo&&<> · <button className="receipt-action" data-testid="turn-continue" onClick={resume}>{tr("inbox.continue")}</button></>} · {d.usage.unreported ? (d.usage.estimatedInput > 0 ? <span title={tr('usage.estimatedHint')} data-testid="usage-estimate">{tr('usage.estimatedInput', { n: fmt(d.usage.estimatedInput) })}</span> : tr("chat.cliDidNotReportUsage")) : tokens(sum(d.usage),(d.usage.estimated?'≈':'')+fmt(sum(d.usage)))}{costs.get(c.key.slice(4))&&!(d.usage.unreported&&costNotReported.has(c.key.slice(4)))&&' · '+costs.get(c.key.slice(4))}</div>{!islandMode&&t&&<Changes api={api.checkpoints} s={s} t={t} u={c.key.slice(4)}/>}</React.Fragment>;
             })}
         <div ref={bottom}/>
         </section>
  {(project||islandMode) && <footer>{!project&&<button className="folder-choice" onClick={add}>{tr('modes.folder')}</button>}
             <div className="compose">{turbo&&<p className="turbo-warning" role="status">{tr('models.warning')}</p>}{workDone&&<p className="compose-note" role="note" data-testid="assignment-done-note">{tr("chat.assignmentAlreadyDone")}</p>}
-            <div className="status"><i />{turbo&&<strong>{access} · </strong>}<span className="status-text">{needsKey?tr(authHint):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}</span>{islandMode&&dsh&&t&&<small>{L.ctx}</small>}</div>
+            <div className="status"><i />{turbo&&<strong>{access} · </strong>}<span className="status-text">{needsKey?tr(authHint):t&&(t.relayTo||v.busy||threadWatch(s,t,now).state==='limit'||v.cards.at(-1)?.d.reason==='budget')?threadWatch(s,t,now).label:v.activity}</span>{isl&&<CliNewer s={s} island={isl}/>}{islandMode&&dsh&&t&&<small>{L.ctx}</small>}</div>
             <textarea aria-label={tr("chat.message")} placeholder={tr("chat.enterAMessage")} value={draft} onChange={e => { const value = e.target.value, key = keyRef.current; setDrafts(prev => ({ ...prev, [key]: value })); }} onKeyDown={e => { if (project && e.key === 'Enter' && (e.ctrlKey || e.metaKey))
                 void send(); }}/>
             <div className="controls"><Collaborate s={s.settings} source={isl.id} insert={value=>setDrafts(prev=>({...prev,[keyRef.current]:value}))}/>

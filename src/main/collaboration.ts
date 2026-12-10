@@ -11,6 +11,7 @@ import { msg } from '../shared/i18n';
 import type { WorkItem } from '../shared/work';
 import { finalVerify, type Verification } from '../shared/verify';
 import { verifyReport } from './verify';
+import { sourceLog } from './relay';
 export class Collaboration {
     private points = new Map<string, NonNullable<Run['afterPoint']>>();
     private reservations = new Map<string, number>();
@@ -21,10 +22,17 @@ export class Collaboration {
     private timers = new Map<string, ReturnType<typeof setTimeout>>();
     // 24b: workers whose completed turn is being verified. Their report waits until it finishes.
     private verifying = new Map<string, Promise<unknown>>();
-    private server = new McpServer(id => this.canStart(this.s.thread(id)) ? tools : tools.filter(t => t.name !== 'coopland_start_worker'), (id, name, args, signal) => this.call(id, name, args, signal));
+    private server = new McpServer(id => this.toolsFor(this.s.thread(id)), (id, name, args, signal) => this.call(id, name, args, signal));
     constructor(private s: Service) { }
     get cfg() { return this.s.db.settings.collab ?? collabDefaults; }
-    endpoint(id: string) { return this.cfg.enabled ? this.server.endpoint(id) : undefined; }
+    // B: a relay destination can read the conversation it came from, even with collaboration off. Other conversations
+    // never list that tool, so it costs them nothing.
+    private source(t: Thread) { const id = t.relayFrom?.thread; return id ? this.s.db.state.threads.find(x => x.id === id) : undefined; }
+    private toolsFor(t: Thread) {
+        const own = this.cfg.enabled ? tools.filter(x => x.name !== 'coopland_read_source' && (x.name !== 'coopland_start_worker' || this.canStart(t))) : [];
+        return this.source(t) ? [...own, tools.find(x => x.name === 'coopland_read_source')!] : own;
+    }
+    endpoint(id: string) { const t = this.s.db.state.threads.find(x => x.id === id); return t && (this.cfg.enabled || this.source(t)) ? this.server.endpoint(id) : undefined; }
     forget(id: string) { this.points.delete(id); this.server.forget(id); this.expire(id); clearTimeout(this.timers.get(id)); this.timers.delete(id); }
     close() { for (const p of this.pending.values())
         p.expire(); for (const t of this.timers.values())
@@ -107,13 +115,19 @@ export class Collaboration {
         await new Promise(r => setTimeout(r, Math.min(100, until - Date.now()))); this.acknowledge(t,caller,signal);return { ...this.status(t), reply: this.reply(t), ...(this.s.active.has(t.id)||this.verifying.has(t.id)?{stillRunning:true}:{}) }; }
     private async call(id: string, name: string, a: any, signal: AbortSignal) {
         const s = this.s, r = s.active.get(id);
+        if (name === 'read_source') {
+            check(r && !r.n.ended && !s.closing && !r.cancel, 'No active calling turn');
+            const source = this.source(s.thread(id));
+            check(source, 'This conversation was not handed off from another one');
+            return sourceLog(s, source, a.from ?? 0, a.count ?? 20);
+        }
         check(this.cfg.enabled && r && !r.n.ended && !s.closing && !r.cancel, 'No active calling turn');
         const children = this.children(id);
         if (name === 'list_islands')
             return s.db.settings.islands.map(i => {
                 const defaults=this.defaults(i);
                 return {id:i.id,name:i.name,agent:i.preset||i.provider,models:s.models[i.id]??[],...defaults,defaultEffort:defaults.effort,
-                    efforts:effortChoices(i),busy:[...s.active.values()].some(r=>r.island.id===i.id),quota:this.quota(i),purpose:islandPurpose(i)};
+                    efforts:effortChoices(i),busy:[...s.active.values()].some(r=>r.island.id===i.id),quota:this.quota(i),purpose:islandPurpose(i),...(i.provider==='acp'?{asksEveryCommand:true}:{})};
             });
         if (name === 'list_workers')
             return children.map(t => this.status(t));

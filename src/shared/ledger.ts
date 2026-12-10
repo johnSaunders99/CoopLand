@@ -17,6 +17,8 @@ export function combine(xs: Values[]): Values {
 }
 const cache = new WeakMap<Event[], {seq:number;value:ReturnType<typeof read>}>();
 function read(rows: Event[]) {
+    // 6a: input estimates for turns whose CLI reported no usage (dsh). Never added to the totals.
+    const estimates = new Map<string, number>();
     const turns = new Map<string, Values>(), missing = new Set<string>(), points: {
         at: number;
         delta: number;
@@ -71,6 +73,7 @@ function read(rows: Event[]) {
                 next.costUsd = d.costUsd;
             if (d.unreported) {
                 missing.add(k);
+                if (Number.isFinite(d.estimatedInput) && d.estimatedInput > 0) estimates.set(k, d.estimatedInput); else estimates.delete(k);
                 if (next.costUsd == null)
                     turns.delete(k);
                 else
@@ -78,6 +81,7 @@ function read(rows: Event[]) {
             }
             else {
                 missing.delete(k);
+                estimates.delete(k);
                 turns.set(k, next);
             }
             const delta = keys.reduce((s, f) => s + (next[f] || 0) - (prev[f] || 0), 0);
@@ -85,7 +89,7 @@ function read(rows: Event[]) {
                 points.push({ at: e.at, delta });
         }
     }
-    return { lang:activeLang(),length,total: combine([...turns.values()]), turns, missing: missing.size, points, ctx, live, estimated, activity, changedAt, ticks, changes, writes, busy };
+    return { lang:activeLang(),length,total: combine([...turns.values()]), turns, missing: missing.size, estimatedInput: [...estimates.values()].reduce((n, v) => n + v, 0), points, ctx, live, estimated, activity, changedAt, ticks, changes, writes, busy };
 }
 const empty: Event[] = [];
 export function ledger(rows = empty) {
@@ -111,7 +115,7 @@ export function tokenSum(values: Values): number | undefined {
 export function assignmentUsage(a: Assignment, s: Snapshot) {
     const ledgers = [...new Set(a.attempts.map(r => r.thread))].map(id => ledger(s.logs[id]));
     return { ledgers, latest: ledger(s.logs[current(a)?.thread ?? '']),
-        total: combine(ledgers.map(l => l.total)), missing: ledgers.reduce((n,l) => n+l.missing,0) };
+        total: combine(ledgers.map(l => l.total)), missing: ledgers.reduce((n,l) => n+l.missing,0), estimatedInput: ledgers.reduce((n,l) => n+l.estimatedInput,0) };
 }
 function taskGroups(t: Task, s: Snapshot) {
     const threads = s.state.threads.filter(th => th.task === t.id);
@@ -124,7 +128,7 @@ export function overview(t: Task, s: Snapshot) {
     const {groups,threads}=taskGroups(t,s);
     return [...groups,{name:tr("ledger.total"),threads}].map(g=>{
         const ls=g.threads.map(th=>ledger(s.logs[th.id]));
-        return {name:g.name, counts:combine(ls.map(l=>l.total)), missing:ls.reduce((n,l)=>n+l.missing,0)};
+        return {name:g.name, counts:combine(ls.map(l=>l.total)), missing:ls.reduce((n,l)=>n+l.missing,0), estimatedInput:ls.reduce((n,l)=>n+l.estimatedInput,0)};
     });
 }
 export function cumulative(t: Task, s: Snapshot) {

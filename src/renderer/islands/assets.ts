@@ -1,10 +1,11 @@
 ﻿import manifest from '../assets/island/island-manifest.json';
 import type {Anim} from './model';
 const prefix='../assets/island/';
-const outside=import.meta.glob<string>(['../assets/island/**/*.png','!../assets/island/rooms/**','!../assets/island/machines/**','!../assets/island/characters/*_life.png'],{eager:true,import:'default',query:'?url'});
+// 1.5.0: the life sheets (tea, read, stretch, walk) now also play on the island map, so they load with the base atlas.
+const outside=import.meta.glob<string>(['../assets/island/**/*.png','!../assets/island/rooms/**','!../assets/island/machines/**'],{eager:true,import:'default',query:'?url'});
 // Appearance only needs the selected room's URL, not decoded room images.
 const rooms=import.meta.glob<string>('../assets/island/rooms/*.png',{eager:true,import:'default',query:'?url'});
-const sheets=import.meta.glob<{anims:Record<Anim,number[]>}>(['../assets/island/characters/*.json','!../assets/island/characters/*_life.json'],{eager:true,import:'default'});
+const sheets=import.meta.glob<{anims:Record<Anim,number[]>}>(['../assets/island/characters/*.json','!../assets/island/characters/*_life.json','!../assets/island/characters/*_habit.json'],{eager:true,import:'default'});
 export const url=(path:string)=>outside[prefix+path]??rooms[prefix+path];
 export const frames=(meta:string,anim:Anim)=>sheets[prefix+meta].anims[anim];
 export {manifest};

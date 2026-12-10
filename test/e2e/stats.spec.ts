@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {expect,type Page} from '@playwright/test';
 import {base,screens,test} from './desktop';
+import {t} from '../../src/shared/i18n';
 
 const root=()=>fs.mkdtempSync(path.join(base,'m7-stats-'));
 async function turn(p:Page,project:string,provider:'codex'|'claude',effort:string){
@@ -40,6 +41,13 @@ test('statistics match the ledger, honor both filters, and switch language',asyn
     await stats.locator('select').nth(1).selectOption(project);await expect(numbers.first()).toHaveText('2');
     await stats.locator('select').nth(1).selectOption('');await stats.locator('select').first().selectOption('30');
     await stats.locator('details summary').click();await expect(stats.locator('details tbody tr')).toHaveCount(30);await stats.locator('details summary').click();
+    // 1.5.0 work chronicle: picking today summarizes its two turns locally; the 45-day-old one is not counted.
+    await today.click();
+    const chron=stats.getByTestId('chronicle');
+    await expect(chron).toContainText(t('zh-TW','chronicle.turns',{n:'2',done:'2',failed:'0',limit:'0'}));
+    await expect(chron).toContainText(t('zh-TW','chronicle.note'));
+    await chron.scrollIntoViewIfNeeded();await p.screenshot({path:path.join(screens,'stats-chronicle-zh-TW.png')});
+    await chron.getByRole('button',{name:t('zh-TW','chat.close')}).click();await expect(chron).toHaveCount(0);
     await p.screenshot({path:path.join(screens,'m7-stats-zh-TW.png')});
     await p.evaluate(async()=>{const a=window.coop,s=await a.snapshot();await a.settings({...s.settings,language:'de'})});
     await expect(stats.getByRole('heading',{name:'Statistik',exact:true})).toBeVisible();

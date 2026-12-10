@@ -279,7 +279,7 @@ export class TaskEngine {
             th.role = 'coordinator';
             // create() leaves new titles empty. Keep any explicit user rename.
             const prompt = c.op === 'repair' ? tr("engine.planOnlyDoNotChangeFilesCorrect") + (listText(this.s.db.settings.language,t.draft??{},'problems').join('\n') || tr("engine.reviewTheAssignmentsAgain")) :
-                tr('prompt.plan',{task:t.title,root:this.root(t),goal:t.goal,islands:this.s.db.settings.islands.map(i=>tr('prompt.island',{id:i.id,name:i.name,provider:i.provider})).join('\n'),schema:JSON.stringify({ assignments: [{ ...fresh(tr("engine.islandId")), title: tr('plan.exampleTitle'), brief: tr('plan.exampleBrief'), writeScope: ['src/a/'], deliverables: ['docs/a-report.md'] }] })});
+                tr('prompt.plan',{task:t.title,root:this.root(t),goal:t.goal,islands:this.s.db.settings.islands.map(i=>tr('prompt.island',{id:i.id,name:i.name,provider:i.provider})+(i.provider==='acp'?tr('prompt.islandAsksEveryCommand'):'')).join('\n'),schema:JSON.stringify({ assignments: [{ ...fresh(tr("engine.islandId")), title: tr('plan.exampleTitle'), brief: tr('plan.exampleBrief'), writeScope: ['src/a/'], deliverables: ['docs/a-report.md'] }] })});
             co.planning = true;
             try {
                 this.s.send(th.id, prompt, co.options);

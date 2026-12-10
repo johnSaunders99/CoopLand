@@ -763,6 +763,176 @@
    }
   }
  },
+ "habits": {
+  "anims": {
+   "fish": [
+    0,
+    1
+   ],
+   "water": [
+    2,
+    3
+   ],
+   "music": [
+    4,
+    5
+   ],
+   "stargaze": [
+    6,
+    7
+   ],
+   "snack": [
+    8,
+    9
+   ],
+   "sweep": [
+    10,
+    11
+   ],
+   "garden": [
+    12,
+    13
+   ],
+   "snowball": [
+    14,
+    15
+   ]
+  },
+  "sheets": {
+   "astra": {
+    "sheet": "characters/astra_habit.png",
+    "meta": "characters/astra_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "fable": {
+    "sheet": "characters/fable_habit.png",
+    "meta": "characters/fable_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "gemini": {
+    "sheet": "characters/gemini_habit.png",
+    "meta": "characters/gemini_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "sol": {
+    "sheet": "characters/sol_habit.png",
+    "meta": "characters/sol_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "opus": {
+    "sheet": "characters/opus_habit.png",
+    "meta": "characters/opus_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "gemini_s": {
+    "sheet": "characters/gemini_s_habit.png",
+    "meta": "characters/gemini_s_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "grok": {
+    "sheet": "characters/grok_habit.png",
+    "meta": "characters/grok_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "glm": {
+    "sheet": "characters/glm_habit.png",
+    "meta": "characters/glm_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "deepseek": {
+    "sheet": "characters/deepseek_habit.png",
+    "meta": "characters/deepseek_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "deepseek_s": {
+    "sheet": "characters/deepseek_s_habit.png",
+    "meta": "characters/deepseek_s_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "kimi": {
+    "sheet": "characters/kimi_habit.png",
+    "meta": "characters/kimi_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   }
+  }
+ },
  "rooms": [
   {
    "key": "claude",

@@ -1,16 +1,17 @@
 import React,{useEffect,useState} from 'react';
 import type {WorkItem,WorkProcess} from '../shared/work';
-import {visibleWork} from '../shared/work';
 import type {Provider,Snapshot,Thread} from '../shared/types';
 import {tr} from '../shared/i18n';
 import {threadTitle} from '../shared/i18n/legacy';
 import {Stop,age,usage,anchor} from './work';
 import {Avatar,islandCharacter,workerCharacter} from './chat-chrome';
 import {verifyState} from './verify';
+import {panelWork,stopWork} from './assignment-work';
 
 const mark:Record<WorkItem['status'],string>={running:'',completed:'✓',failed:'✕',stopped:'■',lost:'?',unknown:'?'};
 export function StateMark({w}:{w:WorkItem}){return w.status==='running'?<span className="spin" aria-hidden="true"/>:<span className={'work-mark mark-'+w.status} aria-hidden="true">{mark[w.status]}</span>}
-const statusText=(w:WorkItem)=>tr(w.dismissed?'work.dismissed':w.workerStatus==='quota_paused'?'chat.errorQuota':w.workerStatus==='awaiting_approval'?'task.awaitingApproval':'work.'+w.status);
+const typeText=(w:WorkItem)=>tr(w.taskRef?'task.assignment':'work.'+w.type);
+const statusText=(w:WorkItem)=>w.stateLabel??tr(w.dismissed?'work.dismissed':w.workerStatus==='quota_paused'?'chat.errorQuota':w.workerStatus==='awaiting_approval'?'task.awaitingApproval':'work.'+w.status);
 // 24b: the worker's verification after its last completed turn.
 const verifyText=(w:WorkItem)=>w.verify?tr('verify.line',{state:verifyState(w.verify)}):undefined;
 const tools=(w:WorkItem)=>w.usage?.toolUses?tr('work.tools',{n:w.usage.toolUses}):undefined;
@@ -35,7 +36,7 @@ export function processText(p?:WorkProcess){if(!p)return '';return [p.cpu!=null&
 export function WorkRow({w,s,thread,now,provider,open,children}:{w:WorkItem;s:Snapshot;thread:Thread;now:number;provider:Provider;open:(id:string)=>void;children?:React.ReactNode}){
     const meta=w.status==='running'?[w.activity,tools(w),usage(w),age(w,now)]:[statusText(w),verifyText(w),reportText(w,s,thread),tools(w),usage(w),age(w,now),firstLine(w.summary)];
     return <div className="work-line" id={anchor(thread.id,w.id)} data-status={w.status} data-testid="work-line">
-        <button className="work-open" title={w.command??w.title} onClick={()=>open(w.id)}><WorkIcon w={w} s={s} thread={thread}/><StateMark w={w}/><b>{tr('work.'+w.type)}</b><span className="work-title">{w.title}</span><span className="work-meta">{meta.filter(Boolean).join(' · ')}</span></button>
+        <button className="work-open" title={w.command??w.title} onClick={()=>open(w.id)}><WorkIcon w={w} s={s} thread={thread}/><StateMark w={w}/><b>{typeText(w)}</b><span className="work-title">{w.title}</span><span className="work-meta">{meta.filter(Boolean).join(' · ')}</span></button>
         <Stop w={w} thread={thread.id} provider={provider}/>
         {children}
     </div>;
@@ -43,18 +44,18 @@ export function WorkRow({w,s,thread,now,provider,open,children}:{w:WorkItem;s:Sn
 
 // The side panel that lists this conversation's subagents and background commands.
 export function WorkPanel({s,thread,provider,now,selected,select,close,detail,openThread}:{s:Snapshot;thread:Thread;provider:Provider;now:number;selected?:string;select:(id:string)=>void;close:()=>void;detail:(id:string)=>React.ReactNode;openThread:(t:Thread)=>void}){
-    const items=(s.work?.[thread.id]??[]).filter(visibleWork),running=items.filter(w=>w.status==='running'),ended=items.filter(w=>w.status!=='running').sort((a,b)=>(b.endedAt??0)-(a.endedAt??0)).slice(0,40);
+    const items=panelWork(s,thread),running=items.filter(w=>w.status==='running'),ended=items.filter(w=>w.status!=='running').sort((a,b)=>(b.endedAt??0)-(a.endedAt??0)).slice(0,40);
     const [procs,setProcs]=useState<Record<string,WorkProcess>>({}),[procError,setProcError]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[output,setOutput]=useState<Record<string,string>>({});
     const polling=provider==='codex'&&running.some(w=>w.type==='command');
     useEffect(()=>{if(!polling)return;let live=true;
         const read=()=>window.coop.workProcesses(thread.id).then(rows=>{if(live){setProcs(Object.fromEntries(rows.map(r=>[r.id,r])));setProcError('')}},e=>{if(live)setProcError(String(e).replace(/^Error: Error invoking remote method '[^']+': Error: /,''))});
         void read();const h=setInterval(read,3000);return()=>{live=false;clearInterval(h)}},[polling,thread.id]);
-    const stopAll=async()=>{setBusy(true);setError('');for(const w of running){try{await window.coop.workAction(thread.id,w.id,'stop')}catch(e){setError(String(e))}}setBusy(false)};
+    const stopAll=async()=>{setBusy(true);setError('');for(const w of running){try{await stopWork(thread.id,w)}catch(e){setError(String(e))}}setBusy(false)};
     const dismissable=(w:WorkItem)=>w.status==='running'&&!w.worker&&(provider==='acp'||!!w.controlError||provider==='codex'&&w.type==='command'&&!!procError);
     const current=items.find(w=>w.id===selected);
     const row=(w:WorkItem)=><div key={w.id} className={'panel-item'+(w.id===selected?' on':'')} data-testid="panel-item" data-status={w.status}>
         <button className="panel-pick" aria-pressed={w.id===selected} onClick={()=>select(w.id)}><WorkIcon w={w} s={s} thread={thread}/><span><b>{w.title}</b>
-            <small>{[tr('work.'+w.type),w.model,w.status==='running'?undefined:statusText(w),verifyText(w),reportText(w,s,thread),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
+            <small>{[typeText(w),w.model,w.status==='running'?undefined:statusText(w),verifyText(w),reportText(w,s,thread),age(w,now),usage(w),processText(procs[w.id])].filter(Boolean).join(' · ')}</small>
             {w.status==='running'&&w.activity&&<small>{w.activity}</small>}</span></button>
         <span className="panel-actions"><Stop w={w} thread={thread.id} provider={provider}/>
             {dismissable(w)&&<button title={tr('work.dismissHint')} onClick={()=>window.coop.workAction(thread.id,w.id,'dismiss').catch(e=>setError(String(e)))}>{tr('work.dismiss')}</button>}</span>

@@ -18,3 +18,8 @@
 .arch-global-scale{display:flex;align-items:center;gap:.5rem;width:fit-content;margin:.5rem 0 1rem}
 /* Waiting on you reads amber; trouble reads red. Plain status stays parchment. */
 .arch-bubble[data-tone=wait]{background:#ffdf91;border-color:#8a4f0c}.arch-bubble[data-tone=alert]{background:#ffd9cf;border-color:#9b2f22}
+
+/* 1.5.0: the dock mailbox lights up while an approval or a question waits for you. */
+.arch-mail.lit{background:#ffe9a6;border-color:#c8862e;box-shadow:0 0 0 2px rgba(255,214,102,.55),0 0 12px 3px rgba(255,196,64,.7);animation:mail-glow 1.6s ease-in-out infinite}
+@keyframes mail-glow{50%{box-shadow:0 0 0 2px rgba(255,214,102,.35),0 0 6px 1px rgba(255,196,64,.4)}}
+@media (prefers-reduced-motion: reduce){.arch-mail.lit{animation:none}}

@@ -289,8 +289,8 @@ test('逐字交接、略過空段落與截斷', () => {
     th.options.effort = 'high';
     const at = Date.UTC(2026, 11, 1);
     const rows = ([['model', { name: 'fixture' }], ['message.done', { role: 'user', text: '寫測試' }], ['tool.done', { type: 'fileChange', relativePaths: ['note.md'] }], ['tool.done', { type: 'command', target: 'npm test', exitCode: 0 }], ['message.done', { role: 'assistant', text: '完成校對' }], ['turn.ended', { status: 'limit' }]] as const).map(([kind, data], seq) => ({ kind, data, at, seq, threadId: th.id, turnId: 't' }));
-    expect(summary(th, '測試島', rows, [], [], '')).toBe(`# 接力交接：校對\n\n原本由 測試島（fixture，effort high）處理，${stamp(at)} 因為額度用盡停下。\n\n## 目標\n寫測試\n\n## 已經做的\n- 改過的檔案：note.md\n- 跑過的指令：npm test（結束碼 0）\n\n## 最後的回覆\n完成校對\n\n## 請你\n先檢查上面列出的檔案現在的內容，再接著完成目標；已經完成的部分不要重做。`);
-    expect(summary(th, '測試島', [rows[0], rows[5]], [], [], '')).toBe(`# 接力交接：校對\n\n原本由 測試島（fixture，effort high）處理，${stamp(at)} 因為額度用盡停下。\n\n## 請你\n先確認目前的狀態，再接著完成目標；已經完成的部分不要重做。`);
+    expect(summary(th, '測試島', rows, [], [], '')).toBe(`# 接力交接：校對\n\n原本由 測試島（fixture，effort high）處理，${stamp(at)} 因為額度用盡停下。\n\n## 目標\n寫測試\n\n## 已經做的\n- 改過的檔案：note.md\n- 跑過的指令：npm test（結束碼 0）\n\n## 最後的回覆\n完成校對\n\n## 請你\n先檢查上面列出的檔案現在的內容，再接著完成目標；已經完成的部分不要重做。\n需要更多細節（中間的回覆、完整的指令輸出）時，如果你有 coopland_read_source 工具，可以用它讀原本那串；它是唯讀的。`);
+    expect(summary(th, '測試島', [rows[0], rows[5]], [], [], '')).toBe(`# 接力交接：校對\n\n原本由 測試島（fixture，effort high）處理，${stamp(at)} 因為額度用盡停下。\n\n## 請你\n先確認目前的狀態，再接著完成目標；已經完成的部分不要重做。\n需要更多細節（中間的回覆、完整的指令輸出）時，如果你有 coopland_read_source 工具，可以用它讀原本那串；它是唯讀的。`);
     const { s, t, xs: [a] } = taskSetup(), id = s.tasks.launch(t, a, 'dispatch');
     s.active.get(id)!.n.emit('message.done', { role: 'assistant', text: '測'.repeat(2001) });
     s.active.get(id)!.n.end('failed');

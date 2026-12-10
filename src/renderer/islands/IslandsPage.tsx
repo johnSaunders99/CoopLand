@@ -8,6 +8,7 @@ import {loadAtlas,type Atlas} from './assets';
 import {draw,type Flight,type Motions} from './draw';
 import {layout} from './layout';
 import {projectScene,idleFlourishes,type IdleTimes,transitions,shorten,pier} from './model';
+import {newBook,planVisit,type VisitBook} from './visits';
 import {characterName} from './names';
 import './islands.css';
 
@@ -23,7 +24,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     const [revision,wake]=useState(0),[flights,setFlights]=useState<Flight[]>([]),[sent,count]=useState(0);
     const [dismissed,dismiss]=useState<Set<string>>(()=>{try{return new Set(JSON.parse(localStorage.getItem('islands.ack')||'[]'))}catch{return new Set()}});
     const motions=useRef<Motions>(new Map());
-    const idleTimes=useRef<IdleTimes>(new Map());
+    const idleTimes=useRef<IdleTimes>(new Map()),visitBook=useRef<VisitBook>();
     const first=useRef(s.state);
     useEffect(()=>{
         let prev=first.current;
@@ -48,7 +49,12 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         return()=>{ro.disconnect();media.removeEventListener('change',update);document.removeEventListener('visibilitychange',update);
             window.removeEventListener('resize',update)};
     },[]);
-    const scene=useMemo(()=>{const now=Date.now(),v=projectScene(snapshot,now,opened.current,firstSeen);return env.front&&!env.reduce?idleFlourishes(v,idleTimes.current,now):v},[snapshot,revision,env.front,env.reduce,firstSeen]);
+    const scene=useMemo(()=>{const now=Date.now(),v=projectScene(snapshot,now,opened.current,firstSeen);if(!env.front||env.reduce)return v;
+        idleFlourishes(v,idleTimes.current,now);
+        // 1.5.0: an occasional cloud-ride visit between two idle islands (visits.ts).
+        const book=visitBook.current??=newBook(opened.current);v.next=Math.min(v.next,planVisit(v.actors,book,now));
+        return {...v,visit:book.visit}},[snapshot,revision,env.front,env.reduce,firstSeen]);
+    const visit='visit' in scene?scene.visit:undefined;
     const map=useMemo(()=>layout(scene.actors,size,scale),[scene,size,scale]);
     const now=Date.now(), notes=env.reduce?flights.filter(f=>now<f.at+3000):[];
     const next=Math.min(scene.next,...notes.map(f=>f.at+3000));
@@ -61,7 +67,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     useLayoutEffect(()=>{const ids=new Set(snapshot.settings.islands.map(i=>i.id)),at=Date.now();for(const [id,born] of births.current)if(!ids.has(id)||at-born>=600)births.current.delete(id);
         if(snapshot.settings.mode==='island')for(const id of ids)if(!previousIds.current.has(id))births.current.set(id,at);
         previousIds.current=ids},[snapshot.settings.islands,snapshot.settings.mode]);
-    const drawing=useRef({map,flights});const bridges:Flight[]=snapshot.state.threads.flatMap(t=>(snapshot.work?.[t.id]??[]).filter(w=>w.worker&&w.island&&w.island!==t.island&&w.status==='running').map(w=>({kind:'relay',from:t.island,to:w.island!,at:w.startedAt,ongoing:true})));drawing.current={map,flights:[...bridges,...flights]};
+    const drawing=useRef({map,flights,visit});const bridges:Flight[]=snapshot.state.threads.flatMap(t=>(snapshot.work?.[t.id]??[]).filter(w=>w.worker&&w.island&&w.island!==t.island&&w.status==='running').map(w=>({kind:'relay',from:t.island,to:w.island!,at:w.startedAt,ongoing:true})));drawing.current={map,flights:[...bridges,...flights],visit};
     useLayoutEffect(()=>{
         if(!ready||!env.front)return;const el=canvas.current!,ctx=el.getContext('2d',{alpha:false}),pan=scroll.current!;
         if(!ctx)return;
@@ -70,7 +76,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         let request=0;
         const paint=(ts:number)=>{
             const start=sample?performance.now():0;
-            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now(),{arrivals:births.current});
+            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now(),{arrivals:births.current,visit:drawing.current.visit});
             if(sample)sample(performance.now()-start);
         };
         const frame=(ts:number)=>{paint(ts);request=requestAnimationFrame(frame)};
@@ -98,10 +104,12 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         return ()=>{observer.disconnect();pan.removeEventListener('scroll',place)};
     },[map,ready]);
     const pending=snapshot.inbox.filter(i=>i.state==='open'&&i.kind!=='delivery').length;
+    // 1.5.0: the dock mailbox lights up while something waits for your approval or answer.
+    const asking=snapshot.inbox.some(i=>i.state==='open'&&(i.kind==='approval'||i.kind==='question'));
     const open=(id?:string)=>{if(id)go({type:'thread',id})};
     return <section className="arch-page">
         <div className="arch-title"><span aria-hidden="true">◇</span><h1>{t(lang,'arch.title')}</h1></div>
-        <div className="arch-window" data-testid="archipelago" data-ready={ready} data-loop={ready&&moving?'on':'off'} data-reports={sent} data-worker-routes={bridges.length}>
+        <div className="arch-window" data-testid="archipelago" data-ready={ready} data-loop={ready&&moving?'on':'off'} data-reports={sent} data-worker-routes={bridges.length} data-habits={scene.actors.filter(a=>a.pose.flair).map(a=>a.character.key+':'+a.pose.flair!.habit).join(' ')} data-visit={visit?[visit.guest,visit.host].map(id=>scene.actors.find(a=>a.island.id===id)?.character.key).join('>'):''}>
         {!ready&&<p className="arch-loading" role="status">{t(lang,failed?'arch.assetError':'checkpoint.loading')}</p>}
         <canvas ref={canvas} aria-hidden="true" style={{width:size.width,height:size.height}}/>
         <div className="arch-scroll" ref={scroll}><div className="arch-map" style={{width:map.width*scale,height:map.height*scale,visibility:ready?'visible':'hidden'}}>
@@ -119,7 +127,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
                     {a&&<button className="arch-person" aria-label={aria} onClick={jump} aria-disabled={!enter&&!a.pose.thread}
                         style={{left:(a.terrain.stand[0]-a.character.anchor[0])*scale,top:(a.terrain.stand[1]-a.character.anchor[1])*scale,width:48*scale,height:48*scale}}/>}
                     <span className="arch-tag">{name}</span>
-                    {isDock&&pending>0&&<span className="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
+                    {isDock&&pending>0&&<span className={'arch-mail'+(asking?' lit':'')} data-testid="arch-mail" style={{left:88*scale,top:8*scale}}>{pending}</span>}
                     <div className={'arch-bubble'+(jobs||caption||a&&[0,1,2,4].includes(a.pose.rank)?' pinned':'')} data-tone={a?.pose.rank===0||a?.pose.rank===1?'wait':a?.pose.rank===2?'alert':undefined} data-below={(spot.terrain.stand[1]+3)*scale} style={{height:'max-content',bottom:a?(a.terrain.size[1]-a.terrain.stand[1]+a.character.figureHeight+22)*scale:'92%'}} title={label}>
                         <span>{a?.pose.hint?label:shorten(label)}</span>{a?.pose.hint==='dsh.auth'&&<DshWeb/>}{jobs&&<strong>{jobs}</strong>}{caption&&<strong role="status">{caption}</strong>}
                     </div>

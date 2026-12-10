@@ -1,4 +1,5 @@
 import {ModelFields,ModeField} from './model-fields';
+import {CliVersion} from './cli-version';
 import {CollaborationSettings} from './collaboration';
 import {islandPurpose} from '../shared/collab';
 import {agentName,islandPreset} from '../shared/modes';
@@ -85,10 +86,11 @@ export function SettingsPane({ snapshot, initial, api, done, tab: start }: {
     catch (e) {
         msg(String(e));
     } }}>{tr("settings.detectExecutableAndVersion")}</button>
+    {sameCommand&&<CliVersion s={snapshot} island={i}/>}
     {i.provider==='acp'?<label className="wide">{tr("settings.launchArgumentsOnePerLine")}<textarea value={i.args.join('\n')} onChange={e=>edit({args:e.target.value?e.target.value.split('\n'):[]})}/></label>:<label className="wide">{i.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR'}<input placeholder={tr("settings.leaveBlankToInheritTheEnvironment")} readOnly={isEndpoint(i)} value={i.home} onChange={e => edit({ home: e.target.value })}/></label>}
     <ModelFields key={i.id} settings s={snapshot} island={i} model={i.model} effort={i.effort} probe={!!sameCommand&&persisted?.home===i.home} onChange={(model,effort)=>edit({model,effort})}/>
     {i.provider==='acp'&&i.preset!=='dsh'&&<label>{tr('models.defaultMode')}<ModeField settings value={i.defaultMode||''} modes={snapshot.acp?.[i.id]?.modes} onChange={defaultMode=>edit({defaultMode})}/></label>}
-    {i.provider === 'codex' && <label className="wide check" title={tr('settings.workerMemoryHint')}><input type="checkbox" data-testid="worker-memory" checked={i.workerMemory!==false} onChange={e=>edit({workerMemory:e.target.checked?undefined:false})}/>{tr('settings.workerMemory')}<small>{tr('settings.workerMemoryHint')}</small></label>}
+    {(i.provider === 'codex' || i.provider === 'claude') && <label className="wide check" title={tr(i.provider === 'codex' ? 'settings.workerMemoryHint' : 'settings.workerMemoryClaudeHint')}><input type="checkbox" data-testid="worker-memory" checked={i.workerMemory!==false} onChange={e=>edit({workerMemory:e.target.checked?undefined:false})}/>{tr(i.provider === 'codex' ? 'settings.workerMemory' : 'settings.workerMemoryClaude')}<small>{tr(i.provider === 'codex' ? 'settings.workerMemoryHint' : 'settings.workerMemoryClaudeHint')}</small></label>}
     {i.provider === 'claude' && <label>{tr("settings.idleTimeoutMinutes")}<input type="number" min="1" max="1440" value={i.idleMinutes} onChange={e => edit({ idleMinutes: Number(e.target.value) })}/></label>}
     <label className="wide island-purpose">{tr('collab.purpose')}<textarea rows={3} maxLength={300} value={islandPurpose(i)} onChange={e=>edit({purpose:e.target.value})}/></label>
     </div>

@@ -3,15 +3,17 @@ import path from 'node:path';
 import {expect} from '@playwright/test';
 import {test,base} from './desktop';
 import {defaults} from '../../src/main/store';
+import {t} from '../../src/shared/i18n';
 
-// Each Codex island decides whether its workers use the user's own Codex memory. It starts on.
-test('the worker memory switch starts on, saves off, and only Codex islands show it',async({desktop})=>{
+// Each Codex or Claude island decides whether its workers use the user's own CLI memory. It starts on.
+test('the worker memory switch starts on, saves off, and Claude islands name Claude Code auto memory',async({desktop})=>{
  const root=fs.mkdtempSync(path.join(base,'worker-memory-')),cfg=defaults('zh-TW'),[codex,claude]=cfg.islands;
  fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...cfg,onboarded:true,mode:'agent'}));
  const p=await desktop.open(root,'plain',true);
  await p.locator('.prefs').click();
  await p.locator('.tabs').getByRole('button',{name:claude.name,exact:true}).click();
- await expect(p.getByTestId('worker-memory')).toHaveCount(0);
+ await expect(p.getByTestId('worker-memory')).toBeChecked();
+ await expect(p.locator('label.check').filter({has:p.getByTestId('worker-memory')})).toContainText(t('zh-TW','settings.workerMemoryClaude'));
  await p.locator('.tabs').getByRole('button',{name:codex.name,exact:true}).click();
  const box=p.getByTestId('worker-memory');
  await expect(box).toBeChecked();

@@ -7,6 +7,7 @@ import {tokens} from '../shared/i18n';
 import {locale} from '../shared/i18n/format';
 import {useT} from './language';
 import './stats.css';
+import {ChronicleDay} from './chronicle';
 
 type Result=ReturnType<typeof stats>;
 const bucketLabels=['usage.input','usage.cacheRead','usage.cacheWrite','usage.output','usage.reasoning'];
@@ -24,7 +25,7 @@ function Bars({rows,title,label,format}:{rows:Result['models'];title:string;labe
         })}</section>
 }
 export const StatsPage=React.memo(function StatsPage({s,openLedger,day}:{s:Snapshot;openLedger:()=>void;day:number}){
-    const t=useT(),[days,D]=useState<Period>(30),[project,P]=useState('');
+    const t=useT(),[days,D]=useState<Period>(30),[project,P]=useState(''),[picked,pick]=useState<number>();
     const lang=s.settings.language,loc=locale(lang);
     // Index IPC replaces array references even for a tray or quota refresh.
     // Only changes that affect accounting should invalidate the history/rollup.
@@ -53,11 +54,12 @@ export const StatsPage=React.memo(function StatsPage({s,openLedger,day}:{s:Snaps
         <section className="panel"><div className="heat-heading"><h2>{t('stats.heat')}</h2><small>{t('stats.year')}</small></div><div className="heat-scroll"><svg className="stats-heat" viewBox={'0 0 '+(52+columns*14)+' 128'} role="img" aria-label={summary}>
             {a.heat.slice(0,7).map(d=><text key={d.row} x="44" textAnchor="end" y={34+14*d.row}>{f.weekday.format(d.at)}</text>)}
             {a.heat.map((d,i)=><React.Fragment key={d.at}>{(new Date(d.at).getDate()===1||(i===0&&new Date(d.at).getDate()<16))&&d.column<columns-1&&<text x={50+d.column*14} y="15">{f.month.format(d.at)}</text>}
-                <rect data-level={d.level} data-selected={d.selected} data-at={d.at} x={50+d.column*14} y={24+d.row*14} width="11" height="11" rx="2">
+                <rect data-level={d.level} data-selected={d.selected} data-at={d.at} data-picked={d.at===picked||undefined} onClick={()=>pick(d.at===picked?undefined:d.at)} x={50+d.column*14} y={24+d.row*14} width="11" height="11" rx="2">
                     <title>{t('stats.dayTitle',{date:dayText(d.at),tokens:tokens(d.tokens,nText(d.tokens)),turns:fmt(d.n),cost:costText(d)})}</title>
                 </rect></React.Fragment>)}</svg></div>
-            <div className="heat-caption"><small>{summary}</small><small className="heat-key">{t('stats.less')}{[0,1,2,3,4].map(i=><i key={i} style={{background:'var(--h'+i+')'}}/>)}{t('stats.more')} · {t('stats.outline')}</small></div>
-            <details><summary>{t('stats.daily')}</summary><div className="scrollbook"><table><thead><tr>{headers(['ledger.date','ledger.turn','ledger.totalTokens','stats.cost'])}</tr></thead><tbody>{selected.slice().reverse().map(d=><tr key={d.at}><th scope="row">{dayText(d.at)}</th><td>{fmt(d.n)}</td><td>{nText(d.tokens)}</td><td>{costText(d)}</td></tr>)}</tbody></table></div></details></section>
+            <div className="heat-caption"><small>{summary}</small><small className="heat-key">{t('stats.less')}{[0,1,2,3,4].map(i=><i key={i} style={{background:'var(--h'+i+')'}}/>)}{t('stats.more')} · {t('stats.outline')} · {t('chronicle.hint')}</small></div>
+            {picked!=null&&<ChronicleDay s={s} rows={project?rows.filter(r=>r.project===project):rows} day={picked} close={()=>pick(undefined)}/>}
+            <details><summary>{t('stats.daily')}</summary><div className="scrollbook"><table><thead><tr>{headers(['ledger.date','ledger.turn','ledger.totalTokens','stats.cost'])}</tr></thead><tbody>{selected.slice().reverse().map(d=><tr key={d.at}><th scope="row"><button className="chronicle-pick" aria-pressed={d.at===picked} onClick={()=>pick(d.at===picked?undefined:d.at)}>{dayText(d.at)}</button></th><td>{fmt(d.n)}</td><td>{nText(d.tokens)}</td><td>{costText(d)}</td></tr>)}</tbody></table></div></details></section>
         <div className="stats-legend">{bucketLabels.map((k,i)=><span key={k}><i className={'bucket-'+i}/>{t(k)}</span>)}</div>
         <div className="stats-bars"><Bars title={t('stats.islands')} rows={a.islands} label={name} format={fmt}/><Bars title={t('stats.models')} rows={a.models} label={k=>k||t('relay.unknownModel')} format={fmt}/></div>
         <a href="#quota" onClick={e=>{e.preventDefault();openLedger()}}>{t('stats.ledger')} <span aria-hidden="true">→</span></a>

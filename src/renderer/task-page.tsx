@@ -84,9 +84,9 @@ function Actions({ a, t, run, open }: {
 }
 const labels = () => ([tr("usage.input"), tr("usage.cacheRead"), tr("usage.cacheWrite"), tr("usage.output"), tr("usage.reasoning"), tr("task.usdCliReported")]);
 export function UsageLines({usage,now}:{usage:ReturnType<typeof assignmentUsage>;now:number}) {
-    const {latest,total,missing,ledgers}=usage, live=tokenSum(latest.live);
+    const {latest,total,missing,ledgers,estimatedInput}=usage, live=tokenSum(latest.live);
     const extra=[total.costUsd==null?'':'US$ '+total.costUsd.toFixed(4)+tr("task.cliReported"),
-        latest.ctx,missing?countText('count.excluded',missing):''].filter(Boolean);
+        latest.ctx,missing?countText('count.excluded',missing):'',estimatedInput?tr('usage.estimatedInput',{n:display(estimatedInput)}):''].filter(Boolean);
     return <div className="usage-lines">
         <small>{tr('task.usageSummary',{live:(live!=null&&latest.estimated?'≈':'')+display(live),tokens:tokens(tokenSum(total),display(tokenSum(total))),rate:display(ledgers.reduce((n,l)=>n+rate(l,now),0))})}</small>
         {!!extra.length&&<small>{extra.join(' · ')}</small>}
@@ -186,7 +186,7 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
     const start = total.start ?? t.approvedAt ?? t.createdAt, quiet = ended && !summarizing && !t.halted;
     const phase = t.halted ? tr("inbox.stopped") : summarizing ? tr("board.summarizing") : !ended ? tr("engine.running") : reported(t) ? tr("board.summarized") : allDone(t) ? tr("board.allDone") : tr("board.decide");
     const tone = t.halted || needsYou.length || (ended && !allDone(t)) ? 'wait' : !ended || summarizing ? 'run' : 'ok';
-    const used = tokenSum(overview(t, s).at(-1)!.counts);
+    const all = overview(t, s).at(-1)!, used = tokenSum(all.counts);
     const settingsLine = [coordName && tr('board.coordinatorIs', { island: coordName }), t.autoDispatch && tr("task.autoDispatch"), t.reportToCoordinator && t.coordinator && tr("task.sendToCoordinatorForSummary"), tr('board.parallel', { n: t.maxParallel }), t.budget ? tr('board.limit', { tokens: tokens(t.budget, amount(t.budget)) }) : tr('board.noLimit')].filter(Boolean).join(' · ');
     const prefsRow = <div className="taskprefs"><label>{tr("task.taskLimit")}<input type="number" min="1000" max="100000000" placeholder={tr("chat.noLimit")} defaultValue={t.budget ?? ''} onBlur={e => { const cap = e.target.value ? +e.target.value : null; if (cap !== t.budget) run({ op: 'budget', task: t.id, cap }); }}/></label><small>{pending.some(p => !p) ? tr("task.notEnoughHistoryYet") : tr('task.remainingEstimate', { tokens: tokens(sum, amount(sum)) })}{t.budget && sum > t.budget ? tr("task.estimateExceedsTaskLimit") : ''}</small><span>{tr("task.coordinator")}{coordName || tr("task.none")}</span>{(['autoDispatch', 'reportToCoordinator'] as const).map((k, i) => <label key={k}><input type="checkbox" checked={t[k]} onChange={e => prefs({ [k]: e.target.checked })}/>{[tr("task.autoDispatch"), tr("task.sendToCoordinatorForSummary")][i]}</label>)}<label>{tr("task.parallelAssignmentLimit")} <input type="number" min="1" max="128" defaultValue={t.maxParallel} onBlur={e => { if (+e.target.value !== t.maxParallel) prefs({ maxParallel: +e.target.value }); }}/></label></div>;
     const card = (a: Assignment, row: boolean) => {
@@ -260,8 +260,8 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
  {ended ? <div className="worklist">{t.assignments.map(a => card(a, true))}</div>
     : <div className="board" style={{ '--cols': cols.length } as React.CSSProperties}>{cols.map(([j, label]) => { const xs = t.assignments.filter(a => column(a) === j); return <section key={j} className={j === 2 ? 'needs' : ''}><h4><span>{label}</span><span>{xs.length}</span></h4>{xs.map(a => card(a, false))}</section>; })}</div>}
  <div className="taskmore">
-    <details><summary><b>{tr('board.usage')}</b><span>{tr('board.usageLine', { tokens: tokens(used, display(used)) })}{costText(aggregate(rows.filter(r => r.task === t.id), s.settings.prices ?? [])) ? ' · ' + costText(aggregate(rows.filter(r => r.task === t.id), s.settings.prices ?? [])) : ''}</span></summary>
-        <section className="panel"><h3>{tr("task.taskOverview")}</h3><Meter cap={t.budget} used={used}/><div className="table-scroll"><table><thead><tr>{[tr("chat.island"), ...labels(), tr("relay.notReported")].map(k => <th key={k}>{k}</th>)}</tr></thead><tbody>{overview(t, s).map((r, i) => <tr key={i}><th scope="row">{r.name}</th>{fields.map(k => <td key={k}>{display(r.counts[k], k === 'costUsd')}</td>)}<td>{r.missing}</td></tr>)}</tbody></table></div></section></details>
+    <details><summary><b>{tr('board.usage')}</b><span>{tr('board.usageLine', { tokens: tokens(used, display(used)) })}{all.estimatedInput ? ' · ' + tr('usage.estimatedInput', { n: display(all.estimatedInput) }) : ''}{costText(aggregate(rows.filter(r => r.task === t.id), s.settings.prices ?? [])) ? ' · ' + costText(aggregate(rows.filter(r => r.task === t.id), s.settings.prices ?? [])) : ''}</span></summary>
+        <section className="panel"><h3>{tr("task.taskOverview")}</h3><Meter cap={t.budget} used={used}/><div className="table-scroll"><table><thead><tr>{[tr("chat.island"), ...labels(), tr("relay.notReported")].map(k => <th key={k}>{k}</th>)}</tr></thead><tbody>{overview(t, s).map((r, i) => <tr key={i}><th scope="row">{r.name}</th>{fields.map(k => <td key={k}>{display(r.counts[k], k === 'costUsd')}</td>)}<td>{r.missing}{r.estimatedInput ? ' · ' + tr('usage.estimatedInput', { n: display(r.estimatedInput) }) : ''}</td></tr>)}</tbody></table></div></section></details>
     <details><summary><b>{tr('board.timeline')}</b><span>{tr('board.timelineHint')}</span></summary><Timeline t={t} s={s} now={now} open={open}/></details>
     <details><summary><b>{tr('board.settings')}</b><span>{settingsLine}</span></summary>{prefsRow}<small>{tr("task.writablePathsAreAdvisoryOnlyFileEdit")}</small></details>
  </div></>}

@@ -189,7 +189,7 @@ export class Acp implements ProviderAdapter {
             // Connected: after this the fallback label between tools is "waiting", not "connecting".
             r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
             stage = 'prompt';
-            const turn = new AcpTurn(r.n);
+            const turn = new AcpTurn(r.n, r.island.preset === 'dsh');
             this.turns.set(r, turn);
             const result=await this.wire!.rpc(id, 'session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: r.text }] },()=>r.accepted?.());turn.finish(result);
         }

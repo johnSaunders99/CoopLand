@@ -30,6 +30,7 @@ import { detect,fake } from './providers/wire';
 import {TaskEngine} from './task-engine';
 import {Deliveries,settle} from './receipts';
 import {Verifier} from './verify';
+import {findVersion,parseVersion,type SeenVersion} from '../shared/cli-versions';
 import type {Receipt} from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
 function turnOptions(i:Island,o:Options,models:Models=[]):Options {
@@ -64,6 +65,13 @@ export class Service {
         finally{clearTimeout(timer);if(this.probes.get(id)?.ctl===ctl)this.probes.delete(id)}})();this.probes.set(id,{ctl,done});return done;
     }
     models: Snapshot['models'] = {};
+    cliVersions:Record<string,SeenVersion>={};
+    private versionFile(){return path.join(this.db.root,'cli-versions.json')}
+    // Written only when an island reports a different version, so a handshake per turn costs nothing.
+    storeVersion(id:string,version:string){
+        if(this.closing||!parseVersion(version)||!this.db.settings.islands.some(i=>i.id===id)||this.cliVersions[id]?.version===version)return;
+        this.cliVersions[id]={version,at:Date.now()};atomic(this.versionFile(),this.cliVersions);this.pushIndex();
+    }
     acp:Record<string,AcpInfo>={};
     active = new Map<string, Run>();
     pool = new Map<string, ProviderAdapter>();
@@ -135,6 +143,7 @@ export class Service {
             } catch { /* No usable discovery cache; the next real session supplies it. */ }
         }
         for(const i of db.settings.islands){try{const {list,at}=JSON.parse(fs.readFileSync(this.modelFile(i.id),'utf8'));if(Number.isFinite(at)&&Array.isArray(list)&&list.length&&list.every(m=>typeof m?.model==='string'&&Array.isArray(m.efforts))){this.models[i.id]=list;this.modelStatus[i.id]={at}}}catch{/* No valid list yet. */}}
+        try{const v=JSON.parse(fs.readFileSync(this.versionFile(),'utf8'));if(v&&typeof v==='object')for(const i of db.settings.islands){const e=v[i.id];if(typeof e?.version==='string'&&parseVersion(e.version)&&Number.isFinite(e.at))this.cliVersions[i.id]={version:e.version,at:e.at}}}catch{/* No versions seen yet. */}
         this.limits=new Limits(this);this.tasks=new TaskEngine(this);
         const ms=Number(process.env.COOPLAND_MINUTE_MS);this.monitor=new Monitor(this,fake()&&Number.isSafeInteger(ms)&&ms>=4?ms:60000,focused,onNew);this.monitor.tasks();this.deliveries.syncInbox();
         this.hooks = {prices:()=>db.settings.prices??[],auto:prev=>this.beginAuto(prev),workIssue:(r,id)=>this.workIssue(r.thread,{id,turnId:r.localTurn!,title:id},true), serverChanged:()=>{if(!this.closing)this.pushIndex()},refresh:id=>this.limits.refresh(id,true),quota:this.limits.update,raw: db.raw.bind(db), save: () => {
@@ -142,7 +151,7 @@ export class Service {
                 this.changed();
             }, models: (island, list) => {
                 this.storeModels(island,list);
-            } };
+            }, version:(island,version)=>this.storeVersion(island,version) };
         for(const t of db.state.threads)for(const w of this.work(t.id))if(w.status==='lost'||w.status==='failed')this.workIssue(t,w);
         this.collab.recover();this.tasks.recoverVerify();
         const warning=db.ledgerRecovery;
@@ -155,12 +164,12 @@ export class Service {
     private acpAdapter(id:string){
         return new Acp(this.hooks, info => {
             if (this.closing) return;
-            const previous=this.acp[id];this.acp[id] = info;
+            const previous=this.acp[id];this.acp[id] = info;if(info.version)this.storeVersion(id,info.version);
             const file=this.acpFile(id);fs.mkdirSync(path.dirname(file),{recursive:true});atomic(file,info);
             if(info.models.length&&previous?.models!==info.models)this.hooks.models(id,isAgy(this.island(id))?mergeAgy(this.models[id]??[],info.models):info.models);
         }, this.acp[id] || {defaults:{}, modes:[], models:[]});
     }
-    index() { return {verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
+    index() { return {cliVersions:this.cliVersions,verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
     changed(){this.monitor.tasks();this.pushIndex()}
     pushClock(clock:number) { this.notify({clock}); }
     private sentUsage?:Store['removedUsage'];
@@ -437,7 +446,12 @@ export class Service {
     resume(id:string,p:{auto?:boolean;now?:true}){const t=this.thread(id);check(p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===1&&this.limits.waiting(t));if(Object.hasOwn(p,'now')){check(p.now===true);this.limits.resume(t)}else{check(typeof p.auto==='boolean');check((!isEndpoint(this.island(t.island))&&this.island(t.island).provider!=='acp')||!p.auto,tr("thread.acpIslandsCanOnlyResumeManually"));t.autoResume=p.auto;const item=this.monitor.box.items.find(i=>i.thread===id&&i.kind==='limit'&&i.state==='open');if(item&&!t.resumeHold){Object.assign(item,fields('detail',this.limits.detail(t)));this.monitor.box.save()}this.db.save();this.pushIndex()}}
     detect(i: Island) {
         validIsland(i);
-        return detect(canonicalIsland(this.db.root,i));
+        return detect(canonicalIsland(this.db.root,i)).then(out=>{
+            // Only the saved command's version belongs to the island; an unsaved edit may point at another file.
+            const saved=this.db.settings.islands.find(x=>x.id===i.id),version=findVersion(out.slice(out.indexOf(' · ')+3));
+            if(version&&saved&&saved.provider===i.provider&&saved.exe===i.exe&&saved.preset===i.preset&&JSON.stringify(saved.args)===JSON.stringify(i.args)&&saved.home===i.home)this.storeVersion(i.id,version);
+            return out;
+        });
     }
     close() {
         // Persist coalesced terminal output before rejecting new provider events.

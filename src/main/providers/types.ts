@@ -26,6 +26,8 @@ export interface Hooks {
     raw: (id: string, d: string, m: any) => void;
     save: () => void;
     models: (id: string, list: Snapshot['models'][string]) => void;
+    // 24c: the CLI version a handshake reported.
+    version?: (id: string, version: string) => void;
 }
 export interface ProviderAdapter {
     steer?(r:Run,text:string):Promise<void>;

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { request } from 'node:http';
 import { afterEach, expect, test, vi } from 'vitest';
-import { McpServer, tools, validate, firstObject, claudeMcp, codexMcp, codexThreadConfig, acpMcp, type Endpoint } from '../../src/main/collab-mcp';
+import { McpServer, tools, validate, firstObject, claudeMcp, codexMcp, codexThreadConfig, claudeWorkerEnv, acpMcp, type Endpoint } from '../../src/main/collab-mcp';
+import { command } from '../../src/main/providers/wire';
+import { defaults } from '../../src/main/store';
 import {history,aggregate} from '../../src/shared/history';
 import {tokenSum} from '../../src/shared/ledger';
 import { Store, uuid } from '../../src/main/store';
@@ -39,7 +41,7 @@ test('loopback transport rejects forged identities, Origin (even empty), Host an
 finally {
     m.close();
 } });
-test('all eight schemas reject unknown keys, missing fields and out-of-range values; first JSON object handles fences and nested strings', () => { expect(tools).toHaveLength(8); for (const t of tools) {
+test('all nine schemas reject unknown keys, missing fields and out-of-range values; first JSON object handles fences and nested strings', () => { expect(tools).toHaveLength(9); for (const t of tools) {
     expect(() => validate(t.name, { extra: 1 })).toThrow();
     if (t.inputSchema.required.length)
         expect(() => validate(t.name, {})).toThrow();
@@ -194,4 +196,17 @@ test('a worker can use Turbo only with explicit full access from a full parent',
  const {s,db,project,claude,acp}=setup(),p=s.thread(s.create(project,claude.id)),request=text('start_worker',{island:acp.id,prompt:'[[fake:twice]]',access:'full'});
  s.settings({...db.settings,collab:{...s.collab.cfg,autoResume:false,pairs:[claude.id+'>'+acp.id]}});s.send(p.id,request,p.options);await until(()=>!s.active.has(p.id));expect(reply(s,p)).toMatch(/full-access or Turbo parent/);expect(db.state.threads).toHaveLength(1);
  s.send(p.id,request,{...p.options,permission:'full'});await until(()=>s.active.get(p.id)?.approvals.size);expect(db.logs[p.id].filter(e=>e.kind==='approval.requested').at(-1)?.data.reason).toContain('Turbo');s.decide(p.id,[...s.active.get(p.id)!.approvals.keys()][0],'allow');await until(()=>db.state.threads.length===2&&!s.active.size);const w=db.state.threads[1];expect(w.workerAccess).toBe('full');expect(db.logs[w.id].filter(e=>e.kind==='permission.auto')).toHaveLength(2);
+});
+// The same switch on a Claude island turns off Claude Code auto memory for workers only, through the process environment.
+test('Claude workers get CLAUDE_CODE_DISABLE_AUTO_MEMORY only when their island turns worker memory off', () => {
+    const off = { workerMemory: false }, on = { workerMemory: true };
+    expect(claudeWorkerEnv({ assignment: 'a' }, off)).toEqual({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+    expect(claudeWorkerEnv({ delegatedFrom: { thread: 'p' } }, off)).toEqual({ CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
+    expect([claudeWorkerEnv({}, off), claudeWorkerEnv({ assignment: 'a' }, on), claudeWorkerEnv({ assignment: 'a' })]).toEqual([undefined, undefined, undefined]);
+    vi.stubEnv('CLAUDE_CODE_DISABLE_AUTO_MEMORY', '0'); vi.stubEnv('COOPLAND_DATA', path.resolve('.cache/test'));
+    try {
+        const island = { ...defaults('en').islands[1] }; expect(island.provider).toBe('claude');
+        expect(command(island, ['-p']).env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBeUndefined(); // the parent's own CLAUDE_CODE_* never leaks in
+        expect(command(island, ['-p'], undefined, claudeWorkerEnv({ assignment: 'a' }, off)).env.CLAUDE_CODE_DISABLE_AUTO_MEMORY).toBe('1');
+    } finally { vi.unstubAllEnvs(); }
 });

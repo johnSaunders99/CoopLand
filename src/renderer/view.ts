@@ -76,6 +76,7 @@ export function view(events: Event[], now = Date.now()) {
             case 'permission.auto':add(k+':turbo','turbo',{...d});break;
             // 24b: one row per verification; its later states replace the earlier ones.
             case 'verify':add('verify:'+d.id,'verify',{...d,turn:e.turnId});break;
+            case 'notice':add('notice:'+e.seq,'notice',d);break;
             case 'approval.requested':
                 add(k + ':approval', 'approval', { ...d, turn: e.turnId });
                 break;

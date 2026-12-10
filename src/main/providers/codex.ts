@@ -8,6 +8,7 @@ import type {WorkItem,WorkProcess} from '../../shared/work';
 import {plus,zero,type Counts} from '../../shared/types';
 import { Normalizer,codexCounts,codexRate, mergeRate } from './normalize';
 import type { SandboxMode } from './codex/protocol/SandboxMode';
+import {codexAgentVersion} from '../../shared/cli-versions';
 const policies = { read: ['read-only', 'on-request'], ask: ['workspace-write', 'untrusted'], full: ['danger-full-access', 'never'] } as const satisfies Record<string, readonly [
     SandboxMode,
     string
@@ -22,6 +23,8 @@ export class Codex implements ProviderAdapter {
     // Commands still waiting for your approval. One that never got it cannot be running when its turn ends,
     // so it closes as stopped instead of staying behind as background work.
     private awaiting=new Set<string>();
+    // 24c: conversations already told, in this App session, that Codex ran a model on fallback metadata.
+    private fallbackWarned=new Set<string>();
     private child(id:string,r:Run,origin:string,item:any,at:number,parent?:string){
         let c=this.children.get(id);if(!c||c.r!==r&&item.tool==='spawnAgent'){
             const w:WorkItem={id,type:'subagent',origin,turnId:r.localTurn!,title:item.prompt||id,background:true,startedAt:at,status:'running',parent};
@@ -84,7 +87,8 @@ export class Codex implements ProviderAdapter {
         });
         this.initializing = true;
         this.ready = (async () => {
-            await w.rpc(id, 'initialize', { clientInfo: { name: 'coopland', title: tr("provider.coopland"), version }, capabilities: { experimentalApi: true, requestAttestation: false } });
+            const init:any=await w.rpc(id, 'initialize', { clientInfo: { name: 'coopland', title: tr("provider.coopland"), version }, capabilities: { experimentalApi: true, requestAttestation: false } });
+            const cli=codexAgentVersion(init?.userAgent);if(cli)this.h.version?.(island.id,cli);
             w.write(id, { method: 'initialized' });
 
             void codexModels(w,id).then(rows=>this.h.models(island.id,rows)).catch(()=>{});
@@ -151,6 +155,12 @@ export class Codex implements ProviderAdapter {
             if(method==='turn/started'||method==='turn/completed'){const ended=method==='turn/completed';child.turn=p.turn.id;Object.assign(child.w,{status:!ended?'running':p.turn.status==='completed'?'completed':p.turn.status==='interrupted'?'stopped':'failed',endedAt:ended?at:undefined});r.n.emit('work.updated',{...child.w});return}
             if(method==='thread/tokenUsage/updated'){child.total=codexCounts(p.tokenUsage.total);const counts=plus(child.total,child.base,-1);child.w.usage={total:Object.values(counts).reduce((a,b)=>a+b,0)};r.n.childUsage(child.w.id,counts);r.n.emit('work.updated',{...child.w});r.n.emit('call',{parent:child.w.id});return}
             if(m.id==null&&method!=='serverRequest/resolved'){child.n.codex(m);return}
+        }
+        // An older Codex that does not know the chosen model runs it on generic metadata: no model prompt and the full tool
+        // list, about three times the first-request tokens (2026-12-09). Said once per conversation.
+        if(r&&!child&&method==='warning'&&/fallback metadata/i.test(String(p.message??''))){
+            if(!this.fallbackWarned.has(r.thread.id)){this.fallbackWarned.add(r.thread.id);r.n.emit('notice',{code:'cli.fallbackModel',model:/`([^`]{1,150})`/.exec(String(p.message))?.[1]??''})}
+            return;
         }
         if (!r) {
             if (m.method && m.id != null)

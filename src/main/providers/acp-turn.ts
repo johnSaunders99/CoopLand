@@ -46,7 +46,9 @@ export function acpTool(cwd: string, u: any) {
 export class AcpTurn {
     private text = '';
     private tools = new Map<string, any>();
-    constructor(readonly n: Normalizer) { }
+    // 6a: dsh reports only the context size, once per model call. Each call sends about that much input, so the sum is
+    // an estimate of the turn's input tokens. It is shown as an estimate and never counted as reported usage.
+    constructor(readonly n: Normalizer, private estimateInput = false) { }
     permissionTool(u:any){return acpTool(this.n.cwd,{...this.tools.get(u.toolCallId),...u})}
     update(u: any) {
         if (this.n.ended)
@@ -64,6 +66,8 @@ export class AcpTurn {
             }
             case 'usage_update':
                 this.n.emit('context', { used: u.used, size: u.size, source: 'cli-live' });
+                if (this.estimateInput && Number.isFinite(u.used) && u.used > 0)
+                    this.n.inputEstimate += u.used;
                 break;
             case 'tool_call':
             case 'tool_call_update': {

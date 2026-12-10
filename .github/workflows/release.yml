@@ -11,10 +11,10 @@ jobs:
   build-win:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '18.16.0'
           cache: npm
@@ -32,7 +32,7 @@ jobs:
         run: npm test
       - name: Build and pack the portable zip
         run: npm run pack:win
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: coopland-win-x64
           path: release/CoopLand-${{ env.VERSION }}-win-x64.zip
@@ -49,10 +49,10 @@ jobs:
             arch: x64
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '18.16.0'
           cache: npm
@@ -75,7 +75,7 @@ jobs:
           app=".cache/smoke/$base/CoopLand.app"
           codesign --verify --deep --strict "$app"
           node scripts/smoke-packed.mjs "$app/Contents/MacOS/CoopLand" .cache/smoke/run
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: coopland-mac-${{ matrix.arch }}
           path: release/CoopLand-${{ env.VERSION }}-mac-${{ matrix.arch }}.zip
@@ -88,13 +88,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '18.16.0'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: coopland-*
           path: dist

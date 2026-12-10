@@ -9,25 +9,12 @@ import type { Island } from '../../shared/types';
 import {agentFor,isEndpoint} from '../../shared/agents';
 import {launchArgs,pathDirs,regular as file} from './shim';
 import {macDirs} from './shell-path';
-type CodexVersion={core:number[];pre:string};
+import {compareVersions,type Version as CodexVersion} from '../../shared/cli-versions';
+export {compareVersions};
 // "codex-cli 0.175.0" or "codex-cli 0.169.0-alpha.11.1"; null when the output is not a Codex version.
 export function codexVersion(text:string):CodexVersion|null{
     const m=/\bcodex(?:-cli)?\s+v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/.exec(text);
     return m?{core:[+m[1],+m[2],+m[3]],pre:m[4]??''}:null;
-}
-// Semantic-version order: a release is newer than its own pre-releases (0.174.0 > 0.174.0-alpha.17).
-export function compareVersions(a:CodexVersion,b:CodexVersion){
-    for(let k=0;k<3;k++)if(a.core[k]!==b.core[k])return a.core[k]-b.core[k];
-    if(a.pre===b.pre)return 0;
-    if(!a.pre||!b.pre)return a.pre?-1:1;
-    const x=a.pre.split('.'),y=b.pre.split('.');
-    for(let k=0;k<Math.max(x.length,y.length);k++){
-        if(x[k]===undefined||y[k]===undefined)return x[k]===undefined?-1:1;
-        if(x[k]===y[k])continue;
-        const n=/^\d+$/.test(x[k]),m=/^\d+$/.test(y[k]);
-        return n&&m?+x[k]-+y[k]:n!==m?(n?-1:1):x[k]<y[k]?-1:1;
-    }
-    return 0;
 }
 const probed=new Map<string,CodexVersion|null>();
 // Runs only `--version`, once per file state.
@@ -89,7 +76,7 @@ export function stopTree(c: ChildProcessWithoutNullStreams) {
         }
 }
 export const fake = () => process.env.COOPLAND_FAKE === '1';
-export function command(i: Island, args: string[], fixtureScenario?:string) {
+export function command(i: Island, args: string[], fixtureScenario?:string, extraEnv?:Record<string,string>) {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     if (i.provider === 'claude')
@@ -98,6 +85,7 @@ export function command(i: Island, args: string[], fixtureScenario?:string) {
                 delete env[k];
     if (i.home)
         env[i.provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'CODEX_HOME'] = i.home;
+    Object.assign(env, extraEnv);
     if (fake()) {
         if (!env.COOPLAND_DATA)
             throw Error(tr("app.simulationRequiresAnIsolatedFolder"));
@@ -134,8 +122,8 @@ export class Wire {
         onReply?:(success:boolean)=>void;
     }>();
     seq = 0;
-    constructor(private i: Island, args: string[], cwd: string, public first: string, public raw: (id: string, dir: string, msg: any) => void, route: (m: any) => string | undefined, onMsg: (m: any) => void, onExit: (reason: string|Msg) => void, fixtureScenario?:string) {
-        const cmd = command(i, args,fixtureScenario);
+    constructor(private i: Island, args: string[], cwd: string, public first: string, public raw: (id: string, dir: string, msg: any) => void, route: (m: any) => string | undefined, onMsg: (m: any) => void, onExit: (reason: string|Msg) => void, fixtureScenario?:string, extraEnv?:Record<string,string>) {
+        const cmd = command(i, args,fixtureScenario,extraEnv);
         this.child = spawn(cmd.exe, cmd.args, { cwd: fs.realpathSync.native(cwd), env: cmd.env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: 'pipe' });
         let stderr = '';
         const die = this.finish = (s: string|Msg) => {

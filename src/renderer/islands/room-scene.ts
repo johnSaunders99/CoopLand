@@ -2,6 +2,7 @@
 import {rooms,roomFor,subCharacter} from '../../shared/island-art';
 import {workers,type WorkItem} from '../../shared/work';
 import {pier,projectScene,transitions,type Pose} from './model';
+import {weights} from './habits';
 
 export type Phase='enter'|'work'|'leave';
 type Point=number[];
@@ -24,12 +25,16 @@ const travel=(a:Point,b:Point)=>Math.ceil(25*Math.hypot(a[0]-b[0],a[1]-b[1]));
 const position=(w:Walk,now:number)=>{const k=Math.min(1,Math.max(0,(now-w.start)/Math.max(1,w.end-w.start)));return w.from.map((x,i)=>Math.round(x+(w.to[i]-x)*k))};
 export function sampleFigure(f:Figure,now:number){const [x,y]=f.walk?position(f.walk,now):[f.x,f.y];return {x,y,frame:f.period===Infinity?0:Math.floor(Math.max(0,now-f.since)/f.period)%2}}
 const stride=(from:Point,to:Point,start:number):Walk=>({from,to,start,end:start+travel(from,to)});
-function leisure(m:RoomMemory,now:number){
+function leisure(m:RoomMemory,now:number,character:string){
  const random=()=>{m.seed=(Math.imul(m.seed,1664525)+1013904223)>>>0;return m.seed/4294967296};
  if(!m.leisure||now>=m.leisure.end){// Measure between starts, rather than adding the duration to each interval.
   // A suspended window starts a fresh interval instead of replaying missed leisure.
   const base=m.leisure&&now-m.leisure.at<20000?m.leisure.at:now;
-  const at=base+20000+Math.floor(random()*20001);m.leisure={at,end:at+4000+Math.floor(random()*2001),anim:['tea','read','stretch'][Math.floor(random()*3)]}}
+  // 1.5.0: the same taste table as the island map (habits.ts), limited to the three room pastimes.
+  const at=base+20000+Math.floor(random()*20001),w=weights(character,new Date(at)),kinds=['tea','read','stretch'] as const;
+  const total=kinds.reduce((sum,k)=>sum+w[k],0);let r=random()*(total||kinds.length),anim:string=kinds[0];
+  for(const k of kinds){const n=total?w[k]:1;if(n<=0)continue;anim=k;r-=n;if(r<0)break}
+  m.leisure={at,end:at+4000+Math.floor(random()*2001),anim}}
  return m.leisure;
 }
 export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
@@ -65,7 +70,7 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
  }else if(actor){
   const p:Pose=actor.pose,main=base('main','main',actor.character.key,room.main,-1,p.anim);main.thread=p.thread;main.label=p.label;main.sign=p.sign;
   memory.greeting=!previous.prev?p.anim==='idle'&&!p.sign:previous.greeting&&p.anim==='idle'&&!p.sign;
-  if(p.anim==='idle'&&!p.sign){const idle=leisure(memory,now);main.period=Infinity;main.next=idle.at;
+  if(p.anim==='idle'&&!p.sign){const idle=leisure(memory,now,actor.character.key);main.period=Infinity;main.next=idle.at;
    if(memory.greeting&&now<memory.opened+1500){main.anim='wave';main.period=450;main.next=memory.opened+1500}else if(now>=idle.at){main.anim=idle.anim;main.period=900;main.since=idle.at;main.next=idle.end}
   }else{memory.leisure=undefined;if(p.anim==='sleep')main.period=900}
   const rows=s.state.threads.filter(t=>t.island===id).flatMap(thread=>{const w=workers(s,thread,now);return [...w.agents,...w.commands,...w.departures].map(job=>({job,thread,key:JSON.stringify([thread.id,job.turnId,job.id])}))}).filter(({job:w})=>w.status==='running'||w.endedAt!=null&&now-w.endedAt<10000);

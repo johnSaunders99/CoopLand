@@ -1,5 +1,5 @@
 import {claudeModels} from '../model-probe';
-import {claudeMcp} from '../collab-mcp';
+import {claudeMcp,claudeWorkerEnv} from '../collab-mcp';
 import {runningWork,visibleWork,type WorkItem} from '../../shared/work';
 import {plus,zero,type Counts} from '../../shared/types';
 import {priceFor} from '../../shared/history';
@@ -136,7 +136,7 @@ export class Claude implements ProviderAdapter {
         clearTimeout(this.timer);
         const id = r.thread.id;
         const endpoint=r.getMcp?.();if(endpoint){r.collab=await endpoint;if(r.cancel||r.n.ended){r.n.end('interrupted');return}}
-        const config = JSON.stringify([{...r.options,budget:undefined}, r.island.exe, r.island.home,...(r.collab?[r.collab.token]:[])]);
+        const env=claudeWorkerEnv(r.thread,r.island),config = JSON.stringify([{...r.options,budget:undefined}, r.island.exe, r.island.home,...(r.collab?[r.collab.token]:[]),...(env?[env]:[])]);
         if(this.busy&&this.config!==config)throw Error(tr('work.wait'));
         if (this.config !== config){const exit=this.wire?.exited();this.close();if(exit){r.n.emit('activity',fields('label',msg('provider.connecting')));await exit;if(r.cancel||r.n.ended){r.n.end('interrupted');return}}}
         this.previous=this.run = r;
@@ -153,7 +153,7 @@ export class Claude implements ProviderAdapter {
                     this.run?.n.end('failed', s, 'crash');
                     this.lost();this.run = undefined;this.wire=undefined;clearTimeout(this.timer);this.closed();
                 }
-            });
+            }, undefined, env);
             this.wire = w;
             const key = randomUUID();
             const init=await w.ask(id, { type: 'control_request', request_id: key, request: { subtype: 'initialize', hooks: null } }, key);
@@ -189,7 +189,7 @@ export class Claude implements ProviderAdapter {
         const reply=(frame:any)=>{wire.write(r.thread.id,frame);this.controls.delete(key)};
         if (q.subtype === 'can_use_tool') {
             // These calls already enforce caller ownership and delegation consent at the host.
-            if(r.collab&&/^mcp__coopland__coopland_(list_islands|start_worker|send_worker|worker_status|wait_worker|worker_result|stop_worker|list_workers)$/.test(q.tool_name)){reply({type:'control_response',response:{subtype:'success',request_id:key,response:{behavior:'allow',updatedInput:q.input}}});return}
+            if(r.collab&&/^mcp__coopland__coopland_(list_islands|start_worker|send_worker|worker_status|wait_worker|worker_result|stop_worker|list_workers|read_source)$/.test(q.tool_name)){reply({type:'control_response',response:{subtype:'success',request_id:key,response:{behavior:'allow',updatedInput:q.input}}});return}
             if(r.thread?.workerAccess==='read'&&!['Read','Grep','Glob','LS','AskUserQuestion'].includes(q.tool_name)){reply({type:'control_response',response:{subtype:'success',request_id:key,response:{behavior:'deny',message:tr('chat.readOnly')}}});return}
             if(q.tool_name==='AskUserQuestion'){
                 const questions=q.input?.questions;
@@ -242,6 +242,7 @@ export class Claude implements ProviderAdapter {
             for(const [id,owner] of this.owners)if(!keep.has(owner)){this.owners.delete(id);this.calls.delete(id)}
             for(const [id,j] of this.jobs)if(!keep.has(j.r))this.jobs.delete(id);
             if(m.model)r.n.emit('model',{name:m.model});
+            if(typeof m.claude_code_version==='string')this.h.version?.(r.island.id,m.claude_code_version);
             r.remoteTurn = m.session_id;
             r.thread.remote = m.session_id;
             this.h.save();

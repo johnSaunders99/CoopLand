@@ -1,6 +1,8 @@
 import type {Event,Snapshot,Thread} from './types';
 import {pose} from './pose';
 export interface WorkItem {
+ // Task board assignment workers shown in the coordinator's panel: the board's own status label and where to stop it.
+ stateLabel?:string; taskRef?:{task:string;assignment:string};
  workerStatus?:string; verify?:{status:import('./verify').VerifyStatus;exitCode?:number|null}; worker?:string; island?:string; id:string; type:'command'|'subagent'; origin:string; turnId:string; parent?:string;
  background:boolean; title:string; status:'running'|'completed'|'failed'|'stopped'|'lost'|'unknown'; dismissed?:boolean;
  startedAt:number; endedAt?:number; model?:string; effort?:string; agentType?:string;

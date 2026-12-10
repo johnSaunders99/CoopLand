@@ -80,7 +80,7 @@ export const keys = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] 
 export type Counts = Record<typeof keys[number], number>;
 export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
 export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
-export type Kind = 'verify' | 'permission.auto' | 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
+export type Kind = 'notice' | 'verify' | 'permission.auto' | 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
 export interface Event {
     folded?:number[]; foldedCount?:number;
     seq: number;
@@ -112,6 +112,8 @@ export interface Snapshot {
     modelStatus?:Record<string,{at?:number;failed?:boolean;loading?:boolean}>;
     // Verification ids queued or running in this App session. A stored running row without its id here was interrupted.
     verifying?:string[];
+    // 24c: the CLI version each island last reported (handshake or the settings check), by island id.
+    cliVersions?:Record<string,import('./cli-versions').SeenVersion>;
     models: Record<string, {
         description?:string;
         group?:string;groupName?:string;

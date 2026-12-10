@@ -4,7 +4,11 @@ import {resetAt} from './quota';
 import {threadWatch} from './watch';
 import {categories,type Snapshot,type Thread,type Event} from './types';
 export type Anim = 'idle'|'wave'|'test'|'type'|'think'|'sleep'|'confused'|'cheer';
-export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:number; at:number; thread?:Thread; hint?:'dsh.auth'; flair?:'think'|'wave'};
+// 1.5.0: a cosmetic idle habit (renderer/islands/habits.ts). It never carries a sign or changes rank.
+// The last eight need a habit sheet (characters/<key>_habit.png); without one their weight is zero.
+export type Habit = 'tea'|'read'|'stretch'|'walk'|'think'|'wave'|'hop'|'look'|'fish'|'water'|'music'|'stargaze'|'snack'|'sweep'|'garden'|'snowball';
+export type Flair = {habit:Habit; start:number; end:number};
+export type Pose = {anim:Anim; sign:string; rank:number; label:string; next:number; at:number; thread?:Thread; hint?:'dsh.auth'; flair?:Flair};
 export type LongTurn = {key:string; thread:string; ms:number};
 const empty:Event[]=[];
 function summarize(rows:Event[]) {

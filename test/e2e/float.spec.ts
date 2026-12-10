@@ -156,6 +156,10 @@ test('holding the grip moves the native window with the cursor, inside the work 
     const [x0,y0]=await floatPosition(d);
     // At 125% display scaling a window position goes through physical pixels and can come back 1px off.
     const near=(a:number[],b:number[])=>Math.abs(a[0]-b[0])<=1&&Math.abs(a[1]-b[1])<=1;
+    // A real mouse over the float sends its own mousemove (no button held) and mouseleave, which ended the drag or
+    // made the float click-through mid-test. Let through only the points this test moves to.
+    await f.evaluate(points=>{const block=(e:MouseEvent)=>{if(e.type==='mouseleave'||!points.some(([x,y])=>Math.abs(e.clientX-x)<1&&Math.abs(e.clientY-y)<1))e.stopImmediatePropagation()};
+        window.addEventListener('mousemove',block,true);window.addEventListener('mouseleave',block,true)},[[gx,gy],[3,3]]);
     await cursor(d,700,500);
     await f.mouse.move(gx,gy);await expect.poll(ignores).toBe(false);
     await f.mouse.down();

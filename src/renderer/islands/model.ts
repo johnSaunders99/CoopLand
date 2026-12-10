@@ -3,7 +3,8 @@ import {type Event,type Snapshot,type State} from '../../shared/types';
 import {outfits, quotaBand, quotaPercent} from '../../shared/island-art';
 
 import {pose,summary,type LongTurn,type Pose} from '../../shared/pose';
-export {pose,type LongTurn,type Pose,type Anim} from '../../shared/pose';
+export {pose,type LongTurn,type Pose,type Anim,type Habit,type Flair} from '../../shared/pose';
+import {awakeHours,pick,type Habit} from './habits';
 const empty:Event[]=[];
 export function projectScene(s:Snapshot, now:number, opened:number, firstSeen?:ReadonlyMap<string,number>){
     const missing=new Set(s.state.tasks.flatMap(task=>task.assignments.filter(a=>status(task,a)==='missing').map(a=>current(a)?.thread)));
@@ -26,17 +27,22 @@ export function projectScene(s:Snapshot, now:number, opened:number, firstSeen?:R
     return {actors,next};
 }
 // Cosmetic idle deadlines share the semantic scheduler. No per-island timeout.
-export type IdleTimes=Map<string,{at:number;start:number;flair:'think'|'wave'}>;
-export function idleFlourishes(scene:ReturnType<typeof projectScene>,times:IdleTimes,now:number){
+// 1.5.0: the flourish is one of the character's habits (habits.ts), picked by its taste, the hour and the weather.
+// Only a rank-6 pose qualifies: plain idle, or the cosmetic long-idle sleep during waking hours. A quota sleep
+// (rank 4, sign z) and every real state keep their own picture.
+export type IdleTimes=Map<string,{at:number;start:number;end:number;habit:Habit}>;
+export function idleFlourishes(scene:ReturnType<typeof projectScene>,times:IdleTimes,now:number,random:()=>number=Math.random){
     for(const a of scene.actors){
-        const id=a.island.id,p=a.pose;
-        if(p.anim!=='idle'){times.delete(id);continue}
+        const id=a.island.id,p=a.pose,dozing=p.anim==='sleep';
+        if(p.rank!==6||p.sign||dozing&&!awakeHours(new Date(now))){times.delete(id);continue}
         let f=times.get(id);
-        if(!f||f.at!==p.at||now>=f.start+1500){
-            f={at:p.at,start:now+20000+Math.random()*15000,flair:Math.random()<.5?'think':'wave'};times.set(id,f);
+        if(!f||f.at!==p.at||now>=f.end){
+            // Awake: every 20-35 s. Dozing: wakes for a habit every 45-90 s.
+            const start=now+(dozing?45000+random()*45000:20000+random()*15000),{habit,ms}=pick(a.character.key,new Date(start),random);
+            f={at:p.at,start,end:start+ms,habit};times.set(id,f);
         }
-        if(now>=f.start)p.flair=f.flair;
-        scene.next=Math.min(scene.next,now<f.start?f.start:f.start+1500);
+        if(now>=f.start)p.flair={habit:f.habit,start:f.start,end:f.end};
+        scene.next=Math.min(scene.next,now<f.start?f.start:f.end);
     }
     return scene;
 }

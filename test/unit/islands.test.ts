@@ -7,6 +7,8 @@ import {Activity} from '../../src/shared/activity';
 import {fields,t} from '../../src/shared/i18n';
 import {projectScene,pose,transitions,idleFlourishes,type IdleTimes} from '../../src/renderer/islands/model';
 import {adjacent,cloudRect,layout} from '../../src/renderer/islands/layout';
+import {habitList,pick,weights} from '../../src/renderer/islands/habits';
+import {weather} from '../../src/renderer/islands/ambience';
 const s0=defaults('en');
 const island=(p:Partial<Island>):Island=>({...s0.islands[0],name:'?',provider:'acp',args:[],...p});
 test('named characters override family, reserved and custom outfits precede rotation',()=>{
@@ -98,14 +100,40 @@ test('attention wins over newer activity; a long-turn card survives the next tur
     s.logs.b=[start,e('turn.ended',700000,{status:'completed'}),{...e('turn.started',710000),turnId:'two'}].map(v=>({...v,threadId:'b'}));
     const a=projectScene(s,710001,100).actors[0];expect(a.pose.thread?.id).toBe('t');expect(a.cards).toEqual([{thread:'b',key:'b:700000',ms:699900}]);
 });
-test('idle flourishes share a deadline, end after 1.5 seconds, and sleep survives navigation',()=>{
-    const s=snap([]),times:IdleTimes=new Map(),seen=new Map(s0.islands.map(i=>[i.id,500]));
+test('idle habits share a deadline, end on time, and sleep survives navigation',()=>{
+    // Local noon on a clear day, so the test does not depend on the runner's time zone.
+    const noon=new Date(2026,11,3,12).getTime(),s=snap([]),times:IdleTimes=new Map(),seen=new Map(s0.islands.map(i=>[i.id,noon]));
     const scene=(now:number)=>idleFlourishes(projectScene(s,now,now,seen),times,now);
-    const first=scene(500),deadline=first.next;expect(deadline).toBeGreaterThanOrEqual(20500);expect(deadline).toBeLessThanOrEqual(35500);
-    const id=first.actors.find(a=>times.get(a.island.id)?.start===deadline)!.island.id;
-    expect(['think','wave']).toContain(scene(deadline).actors.find(a=>a.island.id===id)!.pose.flair);
-    expect(scene(deadline+1500).actors.find(a=>a.island.id===id)!.pose.flair).toBeUndefined();
-    expect(scene(600500).actors.every(a=>a.pose.anim==='sleep'&&!a.pose.sign)).toBe(true);
+    const first=scene(noon),deadline=first.next;expect(deadline-noon).toBeGreaterThanOrEqual(20000);expect(deadline-noon).toBeLessThanOrEqual(35000);
+    const id=first.actors.find(a=>times.get(a.island.id)?.start===deadline)!.island.id,end=times.get(id)!.end;
+    const flair=scene(deadline).actors.find(a=>a.island.id===id)!.pose.flair!;
+    expect(habitList).toContain(flair.habit);expect(flair).toMatchObject({start:deadline,end});expect(end-deadline).toBeGreaterThanOrEqual(1300);
+    expect(scene(end).actors.find(a=>a.island.id===id)!.pose.flair).toBeUndefined();
+    const asleep=scene(noon+600000);expect(asleep.actors.every(a=>a.pose.anim==='sleep'&&!a.pose.sign)).toBe(true);
+    // A long-idle nap is cosmetic, so by day the character still gets up for a habit, 45-90 s apart.
+    const wake=Math.min(...[...times.values()].map(f=>f.start));expect(wake-(noon+600000)).toBeGreaterThanOrEqual(45000);
+    expect(scene(wake).actors.some(a=>a.pose.anim==='sleep'&&a.pose.flair)).toBe(true);
+    // At night it sleeps through, and a quota sleep (rank 4, sign z) never gets a habit.
+    const night=new Date(2026,11,4,2).getTime(),late=new Map(s0.islands.map(i=>[i.id,night-700000]));
+    const dark=idleFlourishes(projectScene(s,night,night,late),new Map(),night);expect(dark.actors.every(a=>a.pose.anim==='sleep')).toBe(true);expect(dark.next).toBe(Infinity);
+});
+test('habit tastes: life habits need a life sheet, rain keeps everyone under the parasol, picks are reproducible',()=>{
+    const noon=new Date(2026,11,3,12);
+    for(const c of ['glm','grok','kimi','mimo','qwen'])for(const h of ['tea','read','stretch','walk'] as const)expect(weights(c,noon)[h]).toBe(0);
+    expect(weights('fable',noon).read).toBeGreaterThan(weights('fable',noon).hop);
+    expect(weights('astra',new Date(2026,11,3,6)).stretch).toBe(3*weights('astra',noon).stretch);
+    let rainy=new Date(2026,11,1,12);while(weather(rainy)!=='rain')rainy=new Date(rainy.getTime()+864e5);
+    expect([weights('sol',rainy).walk,weights('sol',rainy).hop]).toEqual([0,0]);
+    const seq=(seed:number)=>()=>(seed=(seed*16807)%2147483647)/2147483647;
+    const run=()=>{const r=seq(42);return Array.from({length:40},()=>pick('gemini_s',noon,r))},a=run(),b=run();
+    expect(a).toEqual(b);expect(new Set(a.map(x=>x.habit)).size).toBeGreaterThan(3);
+    for(const x of a)expect(weights('gemini_s',noon)[x.habit]).toBeGreaterThan(0);
+    // Pastimes from a habit sheet stay off until install.py adds the sheet; then they follow the sky.
+    for(const h of ['fish','water','music','stargaze','snack','sweep','garden','snowball'] as const)expect(weights('deepseek',noon,new Set())[h]).toBe(0);
+    const drawn=new Set(['deepseek','qwen']),snowy=new Date(2026,11,1,12),night=new Date(2026,11,3,22);
+    expect(weights('deepseek',noon,drawn).fish).toBeGreaterThan(0);expect(weights('deepseek',noon,drawn).stargaze).toBe(0);expect(weights('deepseek',night,drawn).stargaze).toBeGreaterThan(0);
+    expect(weights('deepseek',noon,drawn).snowball).toBe(0);expect(weights('deepseek',snowy,drawn).snowball).toBeGreaterThan(0);
+    expect([weights('qwen',rainy,drawn).garden,weights('qwen',night,drawn).water]).toEqual([0,0]);
 });
 test('adjacency and deliveries derive from actual row and index transitions',()=>{
     const s=snap([]);const a=projectScene(s,0,0).actors;const {spots}=layout([...a,...a],{width:740,height:650},2);

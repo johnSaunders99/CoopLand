@@ -156,3 +156,8 @@ span.chip{border:1px solid var(--line);background:var(--card)}
 .project-verify h3{margin:0;font-size:15px;grid-column:1/-1}.project-verify .path{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-verify label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.project-verify input{width:100%;color:var(--ink)}
 .project-verify .row{grid-column:1/-1;margin:0}
+/* 24c: CLI version and model hints. Quiet text, never a dialog. */
+.cli-notice{margin:6px 0 6px 52px;padding:6px 10px;border-left:3px solid var(--warn);color:var(--warn);font-size:12px;line-height:1.55;max-width:760px}
+.status .cli-newer{margin-left:8px;color:var(--warn);font-size:11px;white-space:nowrap;cursor:help}
+.cli-version{margin:4px 0;font-size:12px;color:var(--muted)}.cli-version.is-newer{color:var(--warn)}
+.model-missing{display:block;margin-top:4px;color:var(--warn);font-size:11px;line-height:1.5;max-width:420px}

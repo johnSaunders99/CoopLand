@@ -172,6 +172,8 @@ listen(m => {
             const f = { threadId: p.threadId, turnId: uid(),prompt:p.input?.[0]?.text??'',opt:options(p.input?.[0]?.text||'',scenario) };
             frames.set(f.threadId, f);
             ok({ turn: { id: f.turnId, status: 'inProgress' } });
+            // 24c: the recorded warning an older Codex sends for a model it does not know.
+            if(f.opt.mode==='fallback'){const w=base.find(x=>x.msg?.method==='warning'&&/fallback metadata/.test(x.msg.params?.message)).msg;send({...w,params:{...w.params,threadId:f.threadId}})}
             play(f);
             break;
         }

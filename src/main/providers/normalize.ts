@@ -60,6 +60,8 @@ export class Normalizer {
     childUsage(id:string,value:Counts){this.extra.set(id,value);this.usage(!this.official,this.ended,this.ended?this.finalCost:undefined)}
     steer(text:string){this.steerEstimate+=estimate(text);this.usage(true)}
     private steerEstimate=0;
+    // 6a: an input estimate from context sizes, kept apart from reported counts (see AcpTurn).
+    inputEstimate=0;
     official = false;
     tail = '';
     thought = '';
@@ -139,7 +141,7 @@ export class Normalizer {
             this.emit('error', { ...fields('message',isAuthored(err)?err:String(err.message??err)), category: cat || category(err), willRetry: false });
         if(!this.official&&this.extra.size)this.usage(true,true,cost);
         else if (!this.official)
-            this.emit('usage', { scope: 'final', unreported: true, ...(cost === undefined ? {} : { costUsd: cost }) });
+            this.emit('usage', { scope: 'final', unreported: true, ...(cost === undefined ? {} : { costUsd: cost }), ...(this.inputEstimate > 0 ? { estimatedInput: this.inputEstimate } : {}) });
         else
             this.usage(approximate || !!(this.tail || this.thought), true, cost);
         this.ended=true;this.emit('turn.ended', { status, ...(reason?fields('reason',reason):{}) });
