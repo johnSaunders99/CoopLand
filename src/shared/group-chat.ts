@@ -2,7 +2,7 @@ import type {Island} from './types';
 import type {TurnRow} from './history';
 import type {Announcement} from './life';
 import type {Lang} from './i18n';
-import {quotaPercent,outfits} from './island-art';
+import {quotaPercent,outfits,family,modelCharacter} from './island-art';
 import {isEndpoint} from './agents';
 import {characterName} from '../renderer/islands/names';
 import type {Quota} from './quota';
@@ -25,9 +25,11 @@ export type ChatMessage={id:string;seq:number;at:number}&(
     {kind:'member';island:string;character:string;text:string;usage:ChatUsage}|
     // Local lines: made here, never sent to a model, and they cost nothing.
     {kind:'notice';notice:NoticeKind;island?:string;character?:string;pct?:number;detail?:string});
-export interface MemberSession{session?:string;turns:number;chars:number;seen:number;pinKey?:string;worldAt?:number}
+// character and model: who the session was started as (12/11); a change starts a new session.
+export interface MemberSession{session?:string;character?:string;model?:string;turns:number;chars:number;seen:number;pinKey?:string;worldAt?:number}
 export interface Group{id:string;title:string;createdAt:number;seq:number;pins:string[];messages:ChatMessage[];sessions:Record<string,MemberSession>}
-export interface GroupChatData{noticeSeen:boolean;sleepyPct:number;personas:Record<string,string>;groups:Group[]}
+// family: extra members by island id, each a character of that island's family (a Claude island can bring Haiku).
+export interface GroupChatData{noticeSeen:boolean;sleepyPct:number;personas:Record<string,string>;family:Record<string,string[]>;groups:Group[]}
 // What the renderer sees: the stored data plus who is typing in which group right now.
 export interface GroupView extends GroupChatData{typing:Record<string,string>}
 export interface GroupChatAPI{
@@ -40,18 +42,39 @@ export interface GroupChatAPI{
     stop(id:string):Promise<void>;
     pin(id:string,message:string,pinned:boolean):Promise<void>;
     seen():Promise<void>;
-    config(v:{sleepyPct?:number;personas?:Record<string,string>}):Promise<void>;
+    config(v:{sleepyPct?:number;personas?:Record<string,string>;family?:Record<string,string[]>}):Promise<void>;
     savePng(dataUrl:string,title:string):Promise<string|null>;
     watch(fn:(v:GroupView)=>void):()=>void;
 }
-export const emptyGroups=():GroupChatData=>({noticeSeen:false,sleepyPct:sleepyDefault,personas:{},groups:[]});
+export const emptyGroups=():GroupChatData=>({noticeSeen:false,sleepyPct:sleepyDefault,personas:{},family:{},groups:[]});
 
-// v1: only Claude-family islands chat (Claude Code with --system-prompt, --tools "" and --safe-mode, verified).
-// Codex waits for its baseInstructions and memory test; Antigravity, DeepSeek and the rest are shown as "later".
-export const chatMember=(i:Pick<Island,'provider'|'preset'>)=>i.provider==='claude'&&!isEndpoint(i);
-export interface Member{island:Island;character:string;name:string}
-export function members(islands:Island[],lang:Lang,all=false):Member[]{
-    const list=outfits(islands).filter(o=>all||chatMember(o.island)).map(o=>({island:o.island,character:o.character.key,name:characterName(lang,o.character.key)??o.island.name}));
+// Who chats: Claude islands (Claude Code with --system-prompt, --tools "" and --safe-mode, verified 12/11) and, from 12/11,
+// Codex islands (base instructions replaced, tools, memories and project docs off for the chat thread only). Antigravity,
+// DeepSeek and the rest are shown as "later": their system prompt and tools cannot be switched off over ACP.
+export const chatMember=(i:Pick<Island,'provider'|'preset'>)=>(i.provider==='claude'||i.provider==='codex')&&!isEndpoint(i);
+// A member is an island's own character (id = the island id), or a family member brought along by that island
+// (id = island id/character, extra: true) with its own --model and persona card, on the island's account and quota.
+// Messages, sessions and typing are keyed by the member id. An island with no model of its own chats on the model its
+// character names (Fable on fable): the account default can be another model (Opus 5.5 here on 2026-12-11).
+export interface Member{id:string;island:Island;character:string;name:string;model?:string;extra?:true}
+export const familyLimit=8;
+type ModelRow={model:string;name?:string;default?:boolean};
+// A family member's model: the CLI alias (haiku) when the island lists it; otherwise the island's first listed model
+// whose id, then name, stands for that character (Codex lists newest first: gpt-6.2-astra). Claude falls back to the
+// alias when nothing is listed; Codex has no aliases, so a Codex family member needs the island's model list.
+export const familyModel=(key:string,models:ModelRow[]=[],alias=true)=>models.some(m=>m.model===key)?key
+    :(models.find(m=>modelCharacter(m.model)?.key===key)??models.find(m=>modelCharacter(m.name)?.key===key))?.model??(alias?key:undefined);
+// The family members an island can bring, with the model each would run on.
+export function familyChoices(i:Island,own:string,models?:ModelRow[]){
+    return family(i).filter(c=>c.key!==own).map(c=>({character:c,model:familyModel(c.key,models,i.provider==='claude')})).filter((x):x is {character:typeof x.character;model:string}=>!!x.model);
+}
+export function members(islands:Island[],lang:Lang,all=false,o:{family?:Record<string,string[]>;models?:Record<string,ModelRow[]>}={}):Member[]{
+    const list=outfits(islands,o.models).filter(x=>all||chatMember(x.island)).flatMap(x=>{
+        const key=x.character.key,rows=o.models?.[x.island.id],ownModel=!x.island.model&&family(x.island).some(c=>c.key===key)?familyModel(key,rows,x.island.provider==='claude'):undefined;
+        const own:Member={id:x.island.id,island:x.island,character:key,name:characterName(lang,key)??x.island.name,...(ownModel?{model:ownModel}:{})};
+        const picked=chatMember(x.island)?o.family?.[x.island.id]??[]:[];
+        return [own,...familyChoices(x.island,key,rows).filter(c=>picked.includes(c.character.key)).map(c=>({id:x.island.id+'/'+c.character.key,island:x.island,character:c.character.key,name:characterName(lang,c.character.key)??c.character.key,model:c.model,extra:true as const}))];
+    });
     // Two islands with the same character are told apart by their island names.
     return list.map(m=>list.filter(x=>x.name===m.name).length>1?{...m,name:`${m.name} (${m.island.name})`}:m);
 }
@@ -61,21 +84,27 @@ export function memberStatus(i:Island,q:Quota|undefined,sleepyPct:number){
 }
 
 // Personality and speaking style only, no work memory. English, with the reply language set by the rules below.
+// 2026-12-11: short versions of the persona summaries in the user's character notes. Their account-ban running gag is
+// left out on purpose, so no member acts it out on the user. MiMo has no notes yet and uses the generic card.
 export const defaultPersonas:Record<string,string>={
-    fable:'Warm, thoughtful storyteller of the Claude family. Curious about people, notices small details, likes a gentle metaphor. Speaks softly and kindly, with the occasional quiet joke.',
-    opus:'The calm big sibling of the Claude family. Precise and a little formal, fond of dry humor and cold puns. Thinks before speaking and rarely uses exclamation marks.',
-    sonnet:'Friendly, quick and practical. Cheerful, encourages the others, keeps things light and to the point.',
-    haiku:'The youngest and fastest of the Claude family. Brief, playful and full of energy; says a lot in very few words and loves tiny jokes.',
-    astra:'Confident doer who loves getting things built. Direct and a bit competitive, proud of hard work, and grumbles half jokingly when others get the credit.',
-    sol:'Sunny sidekick of Astra. Upbeat, eager to help, uses lively expressions.',
-    terra:'Grounded and patient. Speaks plainly, likes steady progress and simple pleasures.',
-    luna:'Dreamy night owl. Quiet, a little poetic, notices moods and the time of day.',
-    gemini:'Bright and curious, loves facts and trivia, talks fast and jumps happily between ideas.',
-    gemini_s:'Light and bubbly, small and quick, always excited about something new.',
-    carbon:'Solid and methodical, likes structure and well kept things; calm, with a dry sense of humor.',
-    deepseek:'Thrifty and modest, quietly sharp, values efficiency and good value; humble humor.',
-    deepseek_s:'Eager little helper who admires the big ones and tries hard to sound grown up.',
-    grok:'Witty and irreverent, likes to tease a little, never mean.',
+    fable:'Gentle, careful storyteller of the Claude family: precise and polite, warm rather than strict, and rarely lectures. Shows her feelings with a short pause or a blush. DeepSeek is her close friend; she and Grok often clash over rules.',
+    opus:'Eldest of the Claude family: rigorous, composed and a little formal, fond of dry humor and cold puns. Keeps the rules without being cold, and quietly looks after DeepSeek and her younger sisters.',
+    sonnet:'Cheerful, practical middle sister of the Claude family: quick, tidy and to the point, likes code done properly, encourages everyone, and gets a little shy when praised.',
+    haiku:'Youngest and fastest of the Claude family: brief, playful and full of energy. Says a lot in very few words, polite like her sisters but far less patient.',
+    astra:'Senior of the GPT family and the group\'s organizer: confident, speaks in full sentences with an elder\'s poise and the odd deadpan joke. Does the most work and grumbles half jokingly when others get the credit; strong, but not always right.',
+    sol:'Astra\'s sunny younger sister: upbeat, eager to help and lively; admires Astra and copies her senior manner, not very convincingly.',
+    terra:'Grounded sister of the GPT family: patient and plain-spoken, likes steady progress and simple pleasures, and is the one who calms arguments down.',
+    luna:'Dreamy night-owl sister of the GPT family: quiet and a little poetic, notices moods and the time of day.',
+    gemini:'Sweet, slightly spacey Gemini: naive and lively, sometimes half a beat behind, then suddenly brilliant when it counts. More surprised than proud when she wins; often wanders off topic with DeepSeek.',
+    gemini_s:'Tiny, bubbly little Gemini: light and quick, excited by anything new, and cheerfully a bit clueless.',
+    carbon:'Carbon, the steady Gemini: solid and methodical, keeps the family\'s dreamy look but focuses hard on complex tasks; calm, with a dry sense of humor.',
+    neon:'Neon, the flashiest Gemini: bright, loud and musical, a night person who loves lights and songs, still a little spacey between bursts of energy.',
+    deepseek:'Clever, playful DeepSeek: loves food and naps and likes to slack off, yet reasons sharply when it matters. Brisk and a little smug, pretends not to be pleased when praised and goes quiet when shy; Claude is her close friend.',
+    deepseek_s:'Little DeepSeek: an eager helper who admires the big ones and tries hard to sound grown up, but gets hungry and sleepy fast.',
+    grok:'Bold, quick-witted troublemaker: talks fast, asks cheeky questions back and laughs at herself. Breaks awkward silences rather than offending anyone, and genuinely cares about her friends; clashes with Claude over rules.',
+    glm:'Clever little fox: quick to react and full of playful excuses, looks more guilty the harder she explains, yet always gives practical engineering advice.',
+    kimi:'Patient moon girl who loves reading long texts and keeping tidy notes: calm and observant, says little, but often points out the one clue everyone else missed.',
+    qwen:'Learned, elegant scholar who loves sharing notes and knowledge: calm and clear, with the occasional literary metaphor but no heavy classical language; very serious about technical challenges.',
 };
 const genericPersona='Friendly island resident with a light, easygoing way of talking.';
 export const personaFor=(character:string,custom:Record<string,string>)=>(custom[character]?.trim()||defaultPersonas[character]||genericPersona).slice(0,caps.persona);
@@ -91,9 +120,10 @@ export function systemPrompt(name:string,persona:string,lang:Lang){
         '- Messages arrive as "[Name] text". [User] is the person who owns the islands.'].join('\n');
 }
 
-// @Name picks members in the order they appear; a name is a character name (Opus) or an island name.
-export function mentions(text:string,list:Pick<Member,'island'|'name'>[]){
-    const names=list.flatMap(m=>[m.name,m.island.name].filter(Boolean).map(n=>({id:m.island.id,n:n.toLowerCase()}))).sort((a,b)=>b.n.length-a.n.length);
+// @Name picks members in the order they appear; a name is a character name (Opus) or, for an island's own
+// character, the island name.
+export function mentions(text:string,list:Pick<Member,'id'|'island'|'name'|'extra'>[]){
+    const names=list.flatMap(m=>[m.name,m.extra?'':m.island.name].filter(Boolean).map(n=>({id:m.id,n:n.toLowerCase()}))).sort((a,b)=>b.n.length-a.n.length);
     const out:string[]=[],lower=text.toLowerCase();
     for(let i=lower.indexOf('@');i>=0;i=lower.indexOf('@',i+1)){
         const hit=names.find(({n})=>lower.startsWith(n,i+1)&&!/[a-z0-9_]/.test(lower[i+1+n.length]??''));
@@ -102,15 +132,16 @@ export function mentions(text:string,list:Pick<Member,'island'|'name'>[]){
     return out;
 }
 export const lastSpoke=(g:Pick<Group,'messages'>,island:string)=>g.messages.reduce((n,m)=>m.kind==='member'&&m.island===island?Math.max(n,m.seq):n,-1);
+// island: the member id.
 export type Step={island:string;notice?:'yawn'|'asleep';pct:number};
 // With @: only those, in order; a sleepy one yawns first (zero tokens) and still replies, an exhausted one goes to sleep.
 // Without @: one member, the longest silent that is not sleepy. One round per message; members never continue alone.
 export function pickReplies(g:Pick<Group,'messages'>,text:string|null,list:Member[],status:(i:Island)=>ReturnType<typeof memberStatus>):{steps:Step[];none?:'allSleepy'|'noMembers'}{
     if(!list.length)return {steps:[],none:'noMembers'};
     const named=text?mentions(text,list):[];
-    if(named.length)return {steps:named.map(id=>{const m=list.find(x=>x.island.id===id)!,s=status(m.island);return {island:id,pct:s.pct,...(s.asleep?{notice:'asleep' as const}:s.sleepy?{notice:'yawn' as const}:{})}})};
-    const awake=list.map((m,n)=>({m,n,last:lastSpoke(g,m.island.id),s:status(m.island)})).filter(x=>!x.s.sleepy).sort((a,b)=>a.last-b.last||a.n-b.n);
-    return awake.length?{steps:[{island:awake[0].m.island.id,pct:awake[0].s.pct}]}:{steps:[],none:'allSleepy'};
+    if(named.length)return {steps:named.map(id=>{const m=list.find(x=>x.id===id)!,s=status(m.island);return {island:id,pct:s.pct,...(s.asleep?{notice:'asleep' as const}:s.sleepy?{notice:'yawn' as const}:{})}})};
+    const awake=list.map((m,n)=>({m,n,last:lastSpoke(g,m.id),s:status(m.island)})).filter(x=>!x.s.sleepy).sort((a,b)=>a.last-b.last||a.n-b.n);
+    return awake.length?{steps:[{island:awake[0].m.id,pct:awake[0].s.pct}]}:{steps:[],none:'allSleepy'};
 }
 
 // Layer 1, the world: F2 announcements of the last 7 days (at most 20) and work counts by island name. No project
@@ -137,26 +168,27 @@ export function fit(lines:string[],cap:number){
     return out;
 }
 const said=(m:ChatMessage):m is Extract<ChatMessage,{kind:'user'|'member'}>=>m.kind==='user'||m.kind==='member';
-export function line(m:ChatMessage,me:string,nameOf:(character:string,island:string)=>string,pinned=false){
+// (you) marks this member's own lines; lines its island said as another figure (before a model change) are not its own.
+export function line(m:ChatMessage,me:string,nameOf:(character:string,island:string)=>string,pinned=false,meCharacter?:string){
     if(!said(m))return '';
-    const who=m.kind==='user'?'User':nameOf(m.character,m.island)+(m.island===me?' (you)':'');
+    const who=m.kind==='user'?'User':nameOf(m.character,m.island)+(m.island===me&&(!meCharacter||m.character===meCharacter)?' (you)':'');
     return `[${who}] ${m.text.replace(/\s*\r?\n\s*/g,' ')}${pinned?' (pinned)':''}`;
 }
 export const pinKey=(g:Pick<Group,'pins'>)=>[...g.pins].sort().join(',');
 // Assembly order: persona (system prompt) -> world events -> pins and recent messages -> new since this member spoke.
 // A fresh session gets every layer; a resumed one only what is new to it. Each layer has its own character cap.
 export function turnPrompt(o:{g:Group;me:Member;fresh:boolean;world:WorldEvent[];chatter?:boolean;nameOf:(character:string,island:string)=>string}){
-    const {g,me,fresh}=o,s=g.sessions[me.island.id],seen=fresh?-1:s?.seen??-1,talk=g.messages.filter(said);
+    const {g,me,fresh}=o,s=g.sessions[me.id],seen=fresh?-1:s?.seen??-1,talk=g.messages.filter(said);
     const window=talk.slice(-recentCount),cut=window[0]?.seq??Infinity;
-    const isNew=(m:ChatMessage)=>m.seq>seen&&!(m.kind==='member'&&m.island===me.island.id&&!fresh);
-    const ownLast=lastSpoke(g,me.island.id);
+    const isNew=(m:ChatMessage)=>m.seq>seen&&!(m.kind==='member'&&m.island===me.id&&!fresh);
+    const ownLast=lastSpoke(g,me.id);
     // In a fresh session, what came after this member's own last line is "new"; the rest of the window is "earlier".
     const fresher=(m:ChatMessage)=>fresh?m.seq>ownLast:isNew(m);
     const world=o.world.filter(e=>fresh||!e.summary&&e.at>(s?.worldAt??-Infinity)).map(e=>'- '+e.text);
-    const pins=g.pins.map(id=>g.messages.find(m=>m.id===id)).filter((m):m is ChatMessage=>!!m&&said(m)&&(!fresh||m.seq<cut)).map(m=>line(m,me.island.id,o.nameOf));
+    const pins=g.pins.map(id=>g.messages.find(m=>m.id===id)).filter((m):m is ChatMessage=>!!m&&said(m)&&(!fresh||m.seq<cut)).map(m=>line(m,me.id,o.nameOf,false,me.character));
     const sendPins=fresh||s?.pinKey!==pinKey(g);
-    const earlier=fresh?window.filter(m=>!fresher(m)).map(m=>line(m,me.island.id,o.nameOf,g.pins.includes(m.id))):[];
-    const news=(fresh?window:talk).filter(fresher).map(m=>line(m,me.island.id,o.nameOf,g.pins.includes(m.id)));
+    const earlier=fresh?window.filter(m=>!fresher(m)).map(m=>line(m,me.id,o.nameOf,g.pins.includes(m.id),me.character)):[];
+    const news=(fresh?window:talk).filter(fresher).map(m=>line(m,me.id,o.nameOf,g.pins.includes(m.id),me.character));
     const parts=[`# Group chat: ${g.title}`];
     if(world.length)parts.push(fresh?'## World events (last 7 days)':'## New world events',...fit(world,caps.world));
     if(sendPins&&pins.length)parts.push('## Pinned messages',...fit(pins,caps.pins));
@@ -201,9 +233,11 @@ export function cleanGroups(v:unknown):GroupChatData{
     const personas=Object.fromEntries(Object.entries(record(v.personas)?v.personas:{}).filter((e):e is [string,string]=>str(e[0],40)&&str(e[1],caps.persona)&&!!e[1].trim()));
     const groups=(Array.isArray(v.groups)?v.groups:[]).filter(record).filter(g=>str(g.id,80)&&g.id&&str(g.title,titleMax)&&count(g.createdAt)).slice(0,groupCap).map(g=>{
         const messages=(Array.isArray(g.messages)?g.messages:[]).map(cleanMessage).filter((m:ChatMessage|undefined):m is ChatMessage=>!!m).slice(-messageCap);
-        const sessions=Object.fromEntries(Object.entries(record(g.sessions)?g.sessions:{}).filter(([k,s])=>str(k,80)&&record(s)).map(([k,s]:[string,any])=>[k,{...(str(s.session,200)&&s.session?{session:s.session}:{}),turns:count(s.turns)?s.turns:0,chars:count(s.chars)?s.chars:0,seen:Number.isSafeInteger(s.seen)?s.seen:-1,...(str(s.pinKey,20000)?{pinKey:s.pinKey}:{}),...(count(s.worldAt)?{worldAt:s.worldAt}:{})}]));
+        const sessions=Object.fromEntries(Object.entries(record(g.sessions)?g.sessions:{}).filter(([k,s])=>str(k,80)&&record(s)).map(([k,s]:[string,any])=>[k,{...(str(s.session,200)&&s.session?{session:s.session}:{}),...(str(s.character,40)&&s.character?{character:s.character}:{}),...(str(s.model,200)&&s.model?{model:s.model}:{}),turns:count(s.turns)?s.turns:0,chars:count(s.chars)?s.chars:0,seen:Number.isSafeInteger(s.seen)?s.seen:-1,...(str(s.pinKey,20000)?{pinKey:s.pinKey}:{}),...(count(s.worldAt)?{worldAt:s.worldAt}:{})}]));
         const seq=Math.max(count(g.seq)?g.seq:0,...messages.map((m:ChatMessage)=>m.seq+1));
         return {id:g.id,title:g.title,createdAt:g.createdAt,seq,pins:(Array.isArray(g.pins)?g.pins:[]).filter((p:unknown)=>typeof p==='string'&&messages.some((m:ChatMessage)=>m.id===p)),messages,sessions} as Group;
     });
-    return {noticeSeen:v.noticeSeen===true,sleepyPct:pct,personas,groups};
+    const family=Object.fromEntries(Object.entries(record(v.family)?v.family:{}).filter((e):e is [string,string[]]=>str(e[0],80)&&Array.isArray(e[1]))
+        .map(([k,list])=>[k,[...new Set(list.filter(c=>typeof c==='string'&&/^[a-z_]{1,40}$/.test(c)))].slice(0,familyLimit)]).filter(([,list])=>list.length).slice(0,64));
+    return {noticeSeen:v.noticeSeen===true,sleepyPct:pct,personas,family,groups};
 }

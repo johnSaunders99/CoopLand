@@ -92,7 +92,7 @@ export function command(i: Island, args: string[], fixtureScenario?:string, extr
         env.ELECTRON_RUN_AS_NODE = '1';
         env.CODEX_HOME = path.join(env.COOPLAND_DATA, 'fake-codex');
         env.CLAUDE_CONFIG_DIR = path.join(env.COOPLAND_DATA, 'fake-claude');
-        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? 'fake-codex-app-server.mjs' : fixtureScenario==='chat'?'fake-chat.mjs':i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
+        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? (fixtureScenario==='chat'?'fake-codex-chat.mjs':'fake-codex-app-server.mjs') : fixtureScenario==='chat'?'fake-chat.mjs':i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
     }
     const exe = locate(i);
     if (!exe)

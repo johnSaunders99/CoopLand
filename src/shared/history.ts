@@ -4,6 +4,7 @@ import {locale,date} from './i18n/format';
 import { tr } from './i18n';
 import { combine, ledger, tokenSum, type Values } from './ledger';
 import type { Snapshot, Provider } from './types';
+import { plainModel } from './model-name';
 import { amount, type Price } from './quota';
 export type TurnRow = {
     thread: string;
@@ -53,7 +54,7 @@ export function history(s: Pick<Snapshot, 'state' | 'settings' | 'logs' | 'remov
                 continue;
             if(e.kind==='usage'&&e.data.costUsd!=null){r.costEstimated=e.data.costEstimated;r.includesBackground=e.data.includesBackground}
             if (e.kind === 'model')
-                r.model = e.data.name;
+                r.model = plainModel(e.data.name) ?? '';
             if (e.kind === 'turn.ended') {
                 r.status = e.data.status;
                 r.endedAt = e.at;

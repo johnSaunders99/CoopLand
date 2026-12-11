@@ -19,7 +19,9 @@ export function projectScene(s:Snapshot, now:number, opened:number, firstSeen?:R
         const long=summary(s.logs[th.id]??empty).cards;
         if(long.length)cards.set(th.island,[...(cards.get(th.island)??[]),...long]);
     }
-    const actors=outfits(s.settings.islands,models).map(o=>{
+    // The figure follows the island's settings and default model (island-art.ts); the busy conversation's model only
+    // picks the quota band below.
+    const actors=outfits(s.settings.islands,s.models).map(o=>{
         const p=winners.get(o.island.id)??pose(s,undefined,now,firstSeen?.get(o.island.id)??opened);
         next=Math.min(next,p.next);
         return {...o,pose:p,cards:cards.get(o.island.id)??[],band:quotaBand(quotaPercent(o.island,s.quota?.[o.island.id],(p.thread&&summary(s.logs[p.thread.id]??empty).busy?models[o.island.id]:'')||o.island.model||s.models?.[o.island.id]?.find(m=>m.default)?.model||''))};

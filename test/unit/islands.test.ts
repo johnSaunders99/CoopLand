@@ -1,6 +1,6 @@
 import {expect,test} from 'vitest';
 import {defaults,validSettings} from '../../src/main/store';
-import {outfits,quotaPercent,quotaBand} from '../../src/shared/island-art';
+import {outfits,quotaPercent,quotaBand,staleCharacter} from '../../src/shared/island-art';
 import {current, type Task} from '../../src/shared/tasks';
 import type {Event,Snapshot,Island,Thread} from '../../src/shared/types';
 import {Activity} from '../../src/shared/activity';
@@ -26,7 +26,25 @@ test('named characters override family, reserved and custom outfits precede rota
     expect(o.map(x=>x.character.key)).toEqual(['opus','fable','astra','gemini','deepseek','sol','gemini_s']);
     expect(o.map(x=>x.terrain.key)).toEqual(['meadow','blossom','dunes','skybridge','oldtown','glacier','forest']);
     expect(outfits(s0.islands).map(x=>[x.character.key,x.terrain.key])).toEqual([['astra','stonecircle'],['fable','canyon']]);
-    expect(outfits([s0.islands[1]],{[s0.islands[1].id]:'fable'} )[0].character.key).toBe('fable');
+    expect(outfits([s0.islands[1]],{[s0.islands[1].id]:[{model:'claude-fable-5-2',default:true}]})[0].character.key).toBe('fable');
+});
+// 12/11: one rule everywhere. Hand-picked > the model the island runs (its own, else the CLI default) > name > provider.
+test('the figure follows the model the island runs, its default included; the model outranks the name',()=>{
+    const [codex,claude]=s0.islands,list=(model:string)=>[{model:'other'},{model,default:true}];
+    const one=(i:Island,rows?:{model:string;default?:boolean}[])=>outfits([i],{[i.id]:rows})[0].character.key;
+    expect([one(claude),one(claude,list('claude-opus-5-5')),one({...claude,model:'haiku'},list('claude-opus-5-5'))]).toEqual(['fable','opus','haiku']);
+    expect([one(codex),one(codex,list('gpt-6.2-sol')),one({...codex,model:'gpt-6.2-astra'},list('gpt-6.2-sol'))]).toEqual(['astra','sol','astra']);
+    const agy=island({id:'agy',name:'Antigravity',preset:'antigravity',args:['acp']});
+    expect([one(agy),one({...agy,model:'claude-opus-5-5'}),one(agy,list('gemini-4-neon'))]).toEqual(['gemini','opus','neon']);
+    expect(one({...claude,character:'luna'},list('claude-opus-5-5'))).toBe('luna');
+    expect(one(island({id:'d',name:'DeepSeek',preset:'dsh',args:['--profile','acp'],model:'["deepseek-account","deepseek-v4-pro"]'}))).toBe('deepseek');
+});
+test('a catalog character saved as if picked by hand is offered automatic when the model stands for someone else',()=>{
+    const claude={...s0.islands[1],preset:'claude',character:'fable'},list=[{model:'claude-opus-5-5',default:true}];
+    expect([staleCharacter({...claude,model:'opus'})?.key,staleCharacter(claude,list)?.key,staleCharacter({...claude,model:'fable'},list)?.key]).toEqual(['opus','opus',undefined]);
+    // Picked by hand (not the catalog's character), automatic already, or matching: nothing to offer.
+    expect([staleCharacter({...claude,character:'opus'},list),staleCharacter({...claude,character:'luna'},list),staleCharacter({...claude,character:''},list)]).toEqual([undefined,undefined,undefined]);
+    expect(staleCharacter({...s0.islands[0],preset:'codex',character:'astra',model:'gpt-6.2-sol'})?.key).toBe('sol');
 });
 test('only the first automatic island in each family takes its default terrain',()=>{
     const [codex,claude]=s0.islands,second={...codex,id:'second'};

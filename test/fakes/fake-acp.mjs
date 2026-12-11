@@ -60,6 +60,13 @@ function prompt(s, sid, id, text) {
             update(sid, { sessionUpdate: 'tool_call_update', toolCallId: String(i), status: 'completed' });
         }
     }
+    // 12/11: agy opens subagents with invoke_subagent; the call completes at once (agy-acp-subagent.jsonl).
+    if (mode === 'subagent')
+        for (const [i, Model] of ['flash_lite', 'inherit'].entries()) {
+            const base = { toolCallId: 'sub-' + i, name: 'invoke_subagent', kind: 'other', title: 'Run invoke_subagent' };
+            update(sid, { sessionUpdate: 'tool_call', ...base, status: 'in_progress', rawInput: { Model, Prompt: 'Read README.md', Role: ['First Line Reader', 'Second Line Reader'][i], TypeName: 'research' } });
+            update(sid, { sessionUpdate: 'tool_call_update', ...base, status: 'completed' });
+        }
     let file;
     const tape = ['approval', 'cancel-pending'].includes(mode) ? fixture(mode) : plain;
     const prompts = tape.filter(m => m.method === 'session/prompt');

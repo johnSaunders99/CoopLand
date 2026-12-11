@@ -79,7 +79,7 @@ export function SettingsPane({ snapshot, initial, api, done, tab: start }: {
     <div className="form">
     <label>{tr("settings.islandName")}<input value={i.name} onChange={e => edit({ name: e.target.value })}/></label>
     <label>{tr("ledger.provider")}<select value={i.provider} onChange={e => edit({ preset:undefined,defaultMode:undefined,workerMemory:undefined,provider: e.target.value as Island['provider'], exe: '', home: '',args:e.target.value==='acp'?['acp']:[] })}><option value="codex">Codex</option><option value="claude">Claude</option><option value="acp">ACP</option></select></label>
-    <Appearance s={s} i={i} edit={edit}/>
+    <Appearance s={s} i={i} edit={edit} models={snapshot.models}/>
     <label className="wide">{tr("settings.executablePath")}<input placeholder={tr("settings.leaveBlankToDetectAutomatically")} value={i.exe} onChange={e => edit({ exe: e.target.value })}/></label>
     <button onClick={async () => { try {
         const v=await api.detect(i);msg(v);const version=v.match(/\b(\d+\.\d+\.\d+)\b/)?.[1];if(version)setDetected({...detected,[i.id]:version});

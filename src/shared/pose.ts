@@ -1,6 +1,7 @@
 import {t} from './i18n';
 import {duration} from './i18n/format';
 import {resetAt} from './quota';
+import {plainModel} from './model-name';
 import {threadWatch} from './watch';
 import {categories,type Snapshot,type Thread,type Event} from './types';
 export type Anim = 'idle'|'wave'|'test'|'type'|'think'|'sleep'|'confused'|'cheer';
@@ -17,7 +18,7 @@ function summarize(rows:Event[]) {
     for(const e of rows) {
         if(e.kind==='turn.ended'&&e.turnId===start?.turnId)busy=false;
         if(e.kind==='turn.started'){busy=true;start=e;commands.clear();model='';category='other'}
-        if(e.kind==='model' && e.data.name)model=e.data.name;
+        if(e.kind==='model' && e.data.name)model=plainModel(e.data.name)??'';
         if(e.turnId!==start?.turnId)continue;
         if(!['activity','checkpoint','restore'].includes(e.kind))activityAt=e.at;
         if(e.kind==='tool.started' && e.data.type==='command')commands.set(e.data.id,e.at);

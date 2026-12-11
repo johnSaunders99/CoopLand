@@ -23,3 +23,5 @@
 .arch-mail.lit{background:#ffe9a6;border-color:#c8862e;box-shadow:0 0 0 2px rgba(255,214,102,.55),0 0 12px 3px rgba(255,196,64,.7);animation:mail-glow 1.6s ease-in-out infinite}
 @keyframes mail-glow{50%{box-shadow:0 0 0 2px rgba(255,214,102,.35),0 0 6px 1px rgba(255,196,64,.4)}}
 @media (prefers-reduced-motion: reduce){.arch-mail.lit{animation:none}}
+/* 12/11: an old catalog character that no longer matches the model, with a one-click switch to automatic. */
+.arch-stale{grid-column:1/-1;margin:0;font-size:.92em;color:var(--muted,#6b6b6b)}.arch-stale button{margin-left:6px}

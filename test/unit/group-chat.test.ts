@@ -4,8 +4,8 @@ import {afterEach,expect,test,vi} from 'vitest';
 import {tempDir} from '../fixtures/temp-dir';
 import {Store,defaults,uuid} from '../../src/main/store';
 import {Service} from '../../src/main/service';
-import {GroupChat,chatArgs,chatFolder,groupChatFile,pngBytes,pngName,readGroups} from '../../src/main/group-chat';
-import {caps,cleanGroups,defaultPersonas,personaFor,maskShare,memberStatus,members,mentions,pickReplies,recentCount,systemPrompt,turnPrompt,worldEvents,type Group,type ChatMessage} from '../../src/shared/group-chat';
+import {GroupChat,chatArgs,chatFolder,codexChatConfig,codexChatNote,codexChatThread,groupChatFile,pngBytes,pngName,readGroups} from '../../src/main/group-chat';
+import {caps,cleanGroups,defaultPersonas,familyChoices,familyModel,personaFor,maskShare,memberStatus,members,mentions,pickReplies,recentCount,systemPrompt,turnPrompt,worldEvents,type Group,type ChatMessage} from '../../src/shared/group-chat';
 import {catalogs,languages} from '../../src/shared/i18n';
 import type {Island,Snapshot} from '../../src/shared/types';
 import type {Quota} from '../../src/shared/quota';
@@ -31,16 +31,16 @@ const say=(g:Group,m:Partial<ChatMessage>&{kind:ChatMessage['kind']})=>{g.messag
 const group=(title='Weekend'):Group=>({id:uuid(),title,createdAt:0,seq:0,pins:[],messages:[],sessions:{}});
 const calls=(root:string)=>{const f=path.join(root,'fixture-chat-calls.jsonl');return fs.existsSync(f)?fs.readFileSync(f,'utf8').trim().split('\n').map(l=>JSON.parse(l)):[]};
 
-test('v1 members are the Claude family only; Codex, Antigravity and endpoints wait for later', () => {
-    const {list,claude,opus}=islands();
-    expect(members(list,'en').map(m=>[m.island.id,m.name])).toEqual([[claude.id,'Fable'],[opus.id,'Opus']]);
+test('members are the Claude and Codex islands; Antigravity and endpoints wait for later', () => {
+    const {list,codex,claude,opus}=islands();
+    expect(members(list,'en').map(m=>[m.island.id,m.name])).toEqual([[codex.id,'Astra'],[claude.id,'Fable'],[opus.id,'Opus']]);
     expect(members(list,'en',true)).toHaveLength(4);
     const twin={...claude,id:uuid(),name:'Twin'};
     expect(members([claude,twin],'en').map(m=>m.name)).toEqual([`Fable (${claude.name})`,'Fable (Twin)']);
 });
 
 test('who replies: @ order, otherwise the longest silent member that is not sleepy', () => {
-    const {list,claude,opus}=islands(),ms=members(list,'en'),g=group();
+    const {claude,opus}=islands(),ms=members([claude,opus],'en'),g=group();
     const awake=()=>({pct:10,asleep:false,sleepy:false});
     expect(mentions('@Opus first, then @fable and @OPUS again',ms)).toEqual([opus.id,claude.id]);
     expect(mentions('mail me@opusx, @Second',ms)).toEqual([opus.id]);
@@ -109,9 +109,10 @@ test('a Claude chat member runs with --system-prompt, --tools "", --safe-mode an
     for(const flag of ['--mcp-config','--permission-prompt-tool','--permission-mode','--dangerously-skip-permissions','--add-dir'])expect(args).not.toContain(flag);
 });
 
-function chatSetup(root=folder()){
+// The Claude rounds run without the Codex island unless a test asks for it.
+function chatSetup(root=folder(),withCodex=false){
     vi.stubEnv('COOPLAND_DATA',root);
-    const {d,list,claude,opus}=islands(),q:Record<string,Quota>={};
+    const {d,list:all,codex,claude,opus}=islands(),q:Record<string,Quota>={},list=withCodex?all:all.filter(i=>i!==codex);
     const project=path.join(root,'secret-project');fs.mkdirSync(project);
     // Work memory, a journal and a CLI memory file that must never reach a chat member.
     const thread={id:uuid(),project:'p1',island:claude.id,title:'WORK-TITLE-4b1',options:{model:'',effort:'',permission:'ask' as const}};
@@ -122,7 +123,7 @@ function chatSetup(root=folder()){
     fs.mkdirSync(path.join(root,'fake-claude'),{recursive:true});fs.writeFileSync(path.join(root,'fake-claude','CLAUDE.md'),'CLI-MEMORY-2e8');
     const seen:unknown[]=[],pushed:number[]=[];
     const chat=new GroupChat(root,{snapshot:()=>snap,quota:(id,info)=>seen.push([id,info]),push:()=>pushed.push(1)});
-    return {root,chat,claude,opus,q,seen,pushed,snap};
+    return {root,chat,codex,claude,opus,q,seen,pushed,snap};
 }
 
 test('a round with the simulated CLI: replies in order with token counts, sessions resume, and nothing from work is sent', async () => {
@@ -206,7 +207,7 @@ test('the group store round-trips through group-chat.json; bad records are dropp
     expect(again.groups[1].messages).toEqual([]);
     chat.remove(b);expect(readGroups(root).groups.map(g=>g.title)).toEqual(['One']);
     expect(cleanGroups({sleepyPct:'x',groups:[{id:'g',title:'T',createdAt:1,messages:[{id:'m',seq:0,at:1,kind:'user',text:'ok'},{id:'bad',kind:'user'},{id:'n',seq:1,at:2,kind:'notice',notice:'nope'}],pins:['m','missing']}]}))
-        .toEqual({noticeSeen:false,sleepyPct:75,personas:{},groups:[{id:'g',title:'T',createdAt:1,seq:1,pins:['m'],messages:[{id:'m',seq:0,at:1,kind:'user',text:'ok'}],sessions:{}}]});
+        .toEqual({noticeSeen:false,sleepyPct:75,personas:{},family:{},groups:[{id:'g',title:'T',createdAt:1,seq:1,pins:['m'],messages:[{id:'m',seq:0,at:1,kind:'user',text:'ok'}],sessions:{}}]});
     fs.writeFileSync(groupChatFile(root),'{"groups": [');
     expect(readGroups(root).groups).toEqual([]);
     expect(fs.readdirSync(root).filter(n=>/^group-chat\.bad-\d+\.json$/.test(n))).toHaveLength(1);
@@ -285,4 +286,132 @@ test('every default persona has display text in all eight languages, and the Eng
         expect(text,lang+' '+key).toBeTruthy();
         if(lang==='en')expect(text).toBe(k==='generic'?personaFor('nobody',{}):defaultPersonas[k]);
     }
+});
+
+// 12/11: an island brings more of its family into the chat (Haiku from a Fable island), each with its own model and card.
+test('family members: own id, model and @name, picked in turn, Claude islands only; stored and validated',()=>{
+    const {list,claude,opus,codex}=islands();
+    expect(familyModel('haiku')).toBe('haiku');
+    expect(familyModel('haiku',[{model:'default',name:'Default'},{model:'haiku',name:'Haiku'}])).toBe('haiku');
+    expect(familyModel('fable',[{model:'opus',name:'Opus'},{model:'claude-fable-5-2',name:'Fable'}])).toBe('claude-fable-5-2');
+    expect(familyModel('sonnet',[{model:'x-1',name:'Sonnet 5.5'}])).toBe('x-1');
+    const family={[claude.id]:['haiku','sonnet','fable','grok'],[codex.id]:['terra']};
+    const ms=members(list,'en',false,{family,models:{[claude.id]:[{model:'claude-haiku-5-5',name:'Haiku'}]}});
+    // Fable is the island's own character and Grok is not family; Codex has no aliases, so without its model list
+    // neither Terra nor Astra's own model is known (Astra runs on the account default).
+    expect(ms.map(m=>[m.id,m.name,m.model??null,!!m.extra])).toEqual([[codex.id,'Astra',null,false],[claude.id,'Fable','fable',false],[claude.id+'/sonnet','Sonnet','sonnet',true],[claude.id+'/haiku','Haiku','claude-haiku-5-5',true],[opus.id,'Opus','opus',false]]);
+    expect(members(list,'en',true,{family}).filter(m=>m.extra).map(m=>m.id)).toEqual([claude.id+'/sonnet',claude.id+'/haiku']);
+    // The island name calls the island's own character; a family member answers to its own name.
+    expect(mentions(`@Haiku and @${claude.name}`,ms)).toEqual([claude.id+'/haiku',claude.id]);
+    const awake=()=>({pct:10,asleep:false,sleepy:false}),g=group();
+    say(g,{kind:'member',island:claude.id,character:'fable',text:'a'});say(g,{kind:'member',island:codex.id,character:'astra',text:'b'});
+    expect(pickReplies(g,'hi',ms,awake).steps.map(s=>s.island)).toEqual([claude.id+'/sonnet']);
+    // Two Opus: the island one and one brought by the Fable island, told apart by island name.
+    expect(members(list,'en',false,{family:{[claude.id]:['opus']}}).map(m=>m.name)).toEqual(['Astra','Fable',`Opus (${claude.name})`,`Opus (${opus.name})`]);
+    expect(cleanGroups({family:{a:['haiku','haiku','BAD','sonnet'],b:[],c:'x',['x'.repeat(81)]:['haiku']}}).family).toEqual({a:['haiku','sonnet']});
+    expect(cleanGroups({}).family).toEqual({});
+});
+
+test('a family member runs on its own model with its own persona card, and keeps its own session', async () => {
+    const {root,chat,claude,snap}=chatSetup(),id=chat.create('Family');
+    for(const bad of [{family:{x:['BAD']}},{family:{x:'haiku'}},{family:{x:Array(9).fill('haiku')}},{family:[]}])expect(()=>chat.config(bad)).toThrow();
+    chat.config({family:{[claude.id]:['haiku','haiku']}});expect(chat.data.family).toEqual({[claude.id]:['haiku']});
+    Object.assign(snap,{models:{[claude.id]:[{model:'default',name:'Default',default:true,efforts:[]},{model:'claude-haiku-5-5',name:'Haiku',default:false,efforts:[]}]}});
+    chat.send(id,'@Haiku hello');await chat.round;
+    const [call]=calls(root),g=chat.group(id),me=claude.id+'/haiku';
+    expect(call.args[call.args.indexOf('--model')+1]).toBe('claude-haiku-5-5');
+    expect(call.args[call.args.indexOf('--system-prompt')+1]).toContain('You are Haiku, ');
+    expect(call.args[call.args.indexOf('--system-prompt')+1]).toContain(defaultPersonas.haiku);
+    expect(g.messages.at(-1)).toMatchObject({kind:'member',island:me,character:'haiku',text:'Haiku 收到：@Haiku hello'});
+    expect(Object.keys(g.sessions)).toEqual([me]);
+    // The island's own Fable is a separate member. With no island model it runs on Fable, not the account default;
+    // an island model set by the user wins.
+    expect(members([{...claude,model:'sonnet'}],'en')[0]).toMatchObject({character:'sonnet'});
+    expect(members([{...claude,model:'claude-opus-5-5',character:'fable'}],'en')[0].model).toBeUndefined();
+    chat.send(id,'@Fable and you?');await chat.round;
+    const second=calls(root)[1];expect(second.args[second.args.indexOf('--model')+1]).toBe('fable');expect(second.text).toContain('[Haiku] Haiku 收到');
+    expect(Object.keys(g.sessions).sort()).toEqual([claude.id,me].sort());
+    // Taken out again: @Haiku no longer names anyone, so another member answers.
+    chat.config({family:{}});chat.send(id,'@Haiku still there?');await chat.round;
+    const third=calls(root)[2];expect(third.args[third.args.indexOf('--system-prompt')+1]).not.toContain('You are Haiku');
+    expect(g.messages.at(-1)).toMatchObject({kind:'member'});expect(g.messages.at(-1)).not.toMatchObject({island:me});
+});
+
+test('the lounge seats a family member with its own figure and name',()=>{
+    const {d,list,claude}=islands(),s={settings:{...d,islands:list},state:{projects:[],threads:[],tasks:[]},work:{},logs:{},inbox:[],waits:{},models:{},minuteMs:60000} as unknown as Snapshot;
+    const seats=[{island:claude.id,anim:'tea'},{island:claude.id,id:claude.id+'/haiku',character:'haiku',name:'Haiku',anim:'think'}];
+    const scene=roomScene(s,lifeIsland,10,{...newRoom(lifeIsland,0),life:seats});
+    expect(scene.figures.map(f=>[f.id,f.skin,f.label,f.anim])).toEqual([[claude.id,'fable',claude.name,'tea'],[claude.id+'/haiku','haiku','Haiku','think']]);
+});
+
+// 12/11: Codex islands chat too. Astra, Sol, Terra and Luna are Codex models (gpt-6.2-astra, gpt-6.2-sol, ...), so the
+// family comes from the island's model list, newest first; a Codex member runs on an app-server with tools turned off.
+const codexModels=[{model:'gpt-6.2-sol',name:'GPT-6.2-Sol'},{model:'gpt-6.2-astra',name:'GPT-6.2-Astra'},{model:'gpt-6.1-terra',name:'GPT-6.1 Terra'},{model:'gpt-6-astra',name:'GPT-6-Astra'},{model:'gpt-6-luna',name:'GPT-6-Luna'}];
+test('a Codex island chats as its character and brings Sol, Terra and Luna by its model list',()=>{
+    const {codex,claude}=islands();
+    expect(familyChoices(codex,'astra',codexModels).map(x=>[x.character.key,x.model])).toEqual([['sol','gpt-6.2-sol'],['terra','gpt-6.1-terra'],['luna','gpt-6-luna']]);
+    expect(familyChoices(codex,'astra')).toEqual([]);
+    expect(familyModel('astra',codexModels,false)).toBe('gpt-6.2-astra');expect(familyModel('astra',[],false)).toBeUndefined();
+    // MCP servers are switched off by name; a name that could reach into another config key is dropped.
+    const t=codexChatThread({system:'s',cwd:'c',mcpOff:['node_repl','node_repl','a.b','bad name','x'.repeat(65)]});
+    expect(Object.keys(t.config).filter(k=>k.startsWith('mcp_servers'))).toEqual(['mcp_servers.node_repl.enabled']);
+    expect(t).toMatchObject({ephemeral:false,sandbox:'read-only',approvalPolicy:'never'});expect(t).not.toHaveProperty('model');
+    const ms=members([codex,claude],'en',false,{family:{[codex.id]:['luna','sol']},models:{[codex.id]:codexModels}});
+    expect(ms.map(m=>[m.id,m.name,m.model])).toEqual([[codex.id,'Astra','gpt-6.2-astra'],[codex.id+'/sol','Sol','gpt-6.2-sol'],[codex.id+'/luna','Luna','gpt-6-luna'],[claude.id,'Fable','fable']]);
+    // 12/11: Codex's real default is gpt-6.2-sol, so an island with no model of its own is Sol and Astra is family.
+    const real={[codex.id]:codexModels.map(m=>({...m,default:m.model==='gpt-6.2-sol'}))};
+    expect(members([codex],'en',false,{family:{[codex.id]:['astra']},models:real}).map(m=>[m.name,m.model])).toEqual([['Sol','gpt-6.2-sol'],['Astra','gpt-6.2-astra']]);
+});
+
+test('a Codex member: persona as base instructions, tools, memory and MCP servers off for the thread, resumed by id, approvals declined', async () => {
+    const {root,chat,codex,snap}=chatSetup(folder(),true),id=chat.create('Codex');
+    // Astra's own model is the default here; with the real default (gpt-6.2-sol) the island is Sol (next test).
+    Object.assign(snap,{models:{[codex.id]:codexModels.map(m=>({...m,default:m.model==='gpt-6.2-astra',efforts:[]}))}});
+    chat.send(id,'@Astra hello');await chat.round;
+    const g=chat.group(id);let sent=calls(root);
+    expect(sent).toHaveLength(1);
+    const [first]=sent;
+    expect(first).toMatchObject({provider:'codex',args:expect.arrayContaining(['app-server'])});
+    expect(first.start.method).toBe('thread/start');
+    expect(first.start.params).toMatchObject({sandbox:'read-only',approvalPolicy:'never',model:'gpt-6.2-astra',ephemeral:false,config:{...codexChatConfig,'mcp_servers.fake_tools.enabled':false}});
+    expect(first.start.params.baseInstructions).toMatch(/^You are Astra, /);expect(first.start.params.baseInstructions).toContain(defaultPersonas.astra);expect(first.start.params.baseInstructions.endsWith(codexChatNote)).toBe(true);
+    expect(fs.realpathSync(first.start.params.cwd)).toBe(fs.realpathSync(chatFolder(root)));expect(fs.realpathSync(first.cwd)).toBe(fs.realpathSync(chatFolder(root)));
+    expect(path.basename(first.codexHome)).toBe('fake-codex');
+    for(const k of ['features.shell_tool','features.unified_exec','features.multi_agent','features.memories','features.hooks','features.apps','features.plugins','memories.use_memories'])expect(codexChatConfig[k as keyof typeof codexChatConfig]).toBe(false);
+    expect(codexChatConfig).toMatchObject({web_search:'disabled',project_doc_max_bytes:0});expect(codexChatConfig).not.toHaveProperty('mcp_servers');
+    for(const secret of ['WORK-MEMORY-7f3','WORK-TITLE-4b1','JOURNAL-NOTE-9c1','CLI-MEMORY-2e8','secret-project'])expect(JSON.stringify(first)).not.toContain(secret);
+    expect(g.messages.at(-1)).toMatchObject({kind:'member',island:codex.id,character:'astra',text:'Astra 收到：@Astra hello',usage:{input:800,cacheRead:100,cacheWrite:0,output:30}});
+    // The next reply resumes the same thread with the same settings.
+    chat.send(id,'@Astra again');await chat.round;
+    sent=calls(root);expect(sent[1].start).toMatchObject({method:'thread/resume',params:{threadId:g.sessions[codex.id].session,config:first.start.params.config,baseInstructions:first.start.params.baseInstructions}});
+    // Codex asks to run something anyway: declined, and the reply still comes.
+    chat.send(id,'@Astra [[fake:tool]]');await chat.round;
+    expect(calls(root)[2].approval).toEqual({decision:'decline'});expect(g.messages.at(-1)).toMatchObject({kind:'member',island:codex.id});
+    // A lost thread starts again once; a used-up quota puts Astra to sleep.
+    g.sessions[codex.id].session='gone';chat.send(id,'@Astra still there?');await chat.round;
+    sent=calls(root);expect(sent.slice(3).map(c=>c.start.method)).toEqual(['thread/start']);expect(g.sessions[codex.id].session).not.toBe('gone');expect(g.messages.at(-1)).toMatchObject({kind:'member',island:codex.id});
+    chat.send(id,'@Astra [[fake:limit]]');await chat.round;
+    expect(g.messages.at(-1)).toMatchObject({kind:'notice',notice:'asleep',island:codex.id});
+    // A family member from the same island runs on her own model.
+    chat.config({family:{[codex.id]:['luna']}});chat.send(id,'@Luna hi');await chat.round;
+    expect(calls(root).at(-1).start.params).toMatchObject({model:'gpt-6-luna'});expect(g.messages.at(-1)).toMatchObject({island:codex.id+'/luna',character:'luna'});
+});
+
+// 12/11: the Claude island's figure follows its model. Its old line keeps the name it was said with, and its session
+// starts over as the new figure.
+test('when an island figure changes, its old lines keep their name and its chat session starts over', async () => {
+    const {root,chat,claude,snap}=chatSetup(),id=chat.create('Change');
+    chat.send(id,'@Fable hello');await chat.round;
+    const g=chat.group(id);expect(g.sessions[claude.id]).toMatchObject({character:'fable',model:'fable'});
+    chat.send(id,'@Fable again');await chat.round;expect(calls(root)[1].args).toContain('--resume');
+    snap.settings={...snap.settings,islands:snap.settings.islands.map(i=>i.id===claude.id?{...i,model:'sonnet'}:i)};
+    chat.send(id,'@Sonnet hi');await chat.round;
+    const third=calls(root)[2];
+    expect(third.args).not.toContain('--resume');expect(third.args).toEqual(expect.arrayContaining(['--model','sonnet']));
+    expect(third.text).toContain('[Fable] Fable 收到：@Fable hello');expect(third.text).not.toContain('(you)');expect(third.text).not.toContain('[Sonnet] Fable');
+    expect(g.messages.at(-1)).toMatchObject({kind:'member',island:claude.id,character:'sonnet'});
+    expect(g.sessions[claude.id]).toMatchObject({character:'sonnet',model:'sonnet',turns:1});
+    // A saved session from before 12/11 (no figure recorded) also starts over once.
+    g.sessions[claude.id]={session:'old',turns:3,chars:10,seen:0};chat.send(id,'@Sonnet and now?');await chat.round;
+    expect(calls(root)[3].args).not.toContain('--resume');
 });

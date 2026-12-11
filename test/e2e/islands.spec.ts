@@ -96,3 +96,23 @@ for(const reduce of [false,true])test('live fake delivery, no replay, reduced mo
     await shot(p,reduce?'reduced-delivery':'delivery');await p.getByTestId('island-dock').click();await p.getByTestId('open-islands').click();
     await expect(p.getByTestId('archipelago')).toHaveAttribute('data-reports','0');
 });
+
+// 12/11: an island made from the catalog before 12/11 kept the catalog character as if picked by hand. Its model now
+// stands for someone else, so settings offer automatic; after switching, the map draws the model's character.
+test('an old catalog character is offered automatic and then follows the model',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'islands-stale-')),p=await desktop.open(root,'plain',true);
+    const id=await p.evaluate(async()=>{
+        const api=window.coop,s=await api.snapshot(),claude=s.settings.islands.find(i=>i.provider==='claude')!;
+        await api.settings({...s.settings,islands:s.settings.islands.map(i=>i===claude?{...i,name:'Old Claude',preset:'claude',character:'fable',model:'opus'}:i)});
+        return claude.id;
+    });
+    await p.getByTestId('open-islands').click();const island=p.getByTestId('island-'+id);
+    await expect(island).toHaveAttribute('data-character','fable');
+    await p.locator('button.prefs').click();await p.getByRole('button',{name:'Old Claude',exact:true}).click();
+    const note=p.getByTestId('appearance-stale');
+    await expect(note).toContainText(t('zh-TW','arch.staleCharacter',{model:'Opus',current:'Fable'}));
+    await p.getByTestId('appearance-auto').click();await expect(p.getByTestId('appearance-character')).toHaveValue('');await expect(note).toHaveCount(0);
+    await p.getByRole('button',{name:t('zh-TW','settings.saveSettings')}).click();
+    await expect(island).toHaveAttribute('data-character','opus');
+    expect((await p.evaluate(()=>window.coop.snapshot())).settings.islands.find(i=>i.name==='Old Claude')?.character).toBe('');
+});

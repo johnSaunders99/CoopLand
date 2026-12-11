@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { Wire, fake } from './wire';
 import { approval, type Run, type Hooks, type ProviderAdapter } from './types';
 import { AcpTurn } from './acp-turn';
+import { plainModel } from '../../shared/model-name';
 import type { AcpInfo, Decision } from '../../shared/types';
 type Option = {
     id: string;
@@ -185,11 +186,11 @@ export class Acp implements ProviderAdapter {
             if (r.cancel || r.n.ended)
                 return;
             if(r.island.preset==='dsh'&&model&&!r.options.model){r.thread.options={...r.options,model};r.options=r.thread.options;this.h.save()}
-            r.n.emit('model', { name: field(s, 'model')?.currentValue || r.options.model });
+            r.n.emit('model', { name: plainModel(field(s, 'model')?.currentValue || r.options.model) ?? '' });
             // Connected: after this the fallback label between tools is "waiting", not "connecting".
             r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
             stage = 'prompt';
-            const turn = new AcpTurn(r.n, r.island.preset === 'dsh');
+            const turn = new AcpTurn(r.n, r.island.preset === 'dsh', { turnId: r.localTurn, model: () => field(s, 'model')?.currentValue || r.options.model || r.island.model || undefined });
             this.turns.set(r, turn);
             const result=await this.wire!.rpc(id, 'session/prompt', { sessionId: sid, prompt: [{ type: 'text', text: r.text }] },()=>r.accepted?.());turn.finish(result);
         }
@@ -219,7 +220,7 @@ export class Acp implements ProviderAdapter {
             this.clean(r);
         }
     }
-    private clean(r: Run) { clearTimeout(this.timers.get(r)); this.timers.delete(r); this.turns.delete(r); this.pending.delete(r); if (this.runs.get(r.thread.id) === r)
+    private clean(r: Run) { this.turns.get(r)?.close(r.cancel ? 'stopped' : 'lost'); clearTimeout(this.timers.get(r)); this.timers.delete(r); this.turns.delete(r); this.pending.delete(r); if (this.runs.get(r.thread.id) === r)
         this.runs.delete(r.thread.id); if (this.blocked.size && !this.runs.size && !this.retiring)
         this.close(); }
     async stop(r: Run) {

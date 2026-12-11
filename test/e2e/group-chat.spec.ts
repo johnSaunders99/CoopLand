@@ -10,6 +10,7 @@ const islands=()=>{const d=defaults('zh-TW');return [
     {...d.islands[0],id:crypto.randomUUID()},
     {...d.islands[1],id:crypto.randomUUID()},
     {...d.islands[1],id:crypto.randomUUID(),name:'Opus',character:'opus'},
+    {...d.islands[0],id:crypto.randomUUID(),name:'Gem',provider:'acp' as const,args:['acp'],preset:'antigravity'},
 ]};
 test('life island: the lounge, a group, an @ reply with its tokens, and a masked PNG',async({desktop})=>{
     const root=fs.mkdtempSync(path.join(base,'group-chat-')),d=defaults('zh-TW'),list=islands();
@@ -26,8 +27,9 @@ test('life island: the lounge, a group, an @ reply with its tokens, and a masked
     await expect(p.getByTestId('group-send')).toBeDisabled();
     await p.getByTestId('group-notice').getByRole('button').click();
     await expect(p.getByTestId('group-notice')).toHaveCount(0);
-    // Codex is shown but joins later; the two Claude family islands can talk.
-    await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state','later');
+    // Antigravity is shown but joins later; the Codex and Claude islands can talk.
+    await expect(p.getByTestId('group-member-gemini')).toHaveAttribute('data-state','later');
+    await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state','awake');
     await expect(p.getByTestId('group-member-opus')).toBeEnabled();
     await p.getByTestId('group-member-opus').click();
     const box=chat.getByRole('textbox');
@@ -60,6 +62,60 @@ test('life island: the lounge, a group, an @ reply with its tokens, and a masked
     await expect(again.getByTestId('group-msg-member')).toHaveCount(1);
     await expect(again.getByTestId('group-notice')).toHaveCount(0);
 });
+// 12/11: a Claude island brings Haiku: the picker under the members, an @Haiku reply on its own model, a lounge seat.
+test('a Claude island brings a family member into the chat',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-family-')),d=defaults('zh-TW'),list=islands(),haiku=list[1].id+'/haiku';
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'island',islands:list}));
+    fs.writeFileSync(path.join(root,'group-chat.json'),JSON.stringify({noticeSeen:true,groups:[]}));
+    const stored=()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'group-chat.json'),'utf8'))}catch{return {}}};
+    const p=await desktop.open(root,'plain',true);
+    await enterIsland(p,p.getByTestId('island-life-island'));
+    const chat=p.getByTestId('group-chat');
+    await p.getByTestId('group-new').click();
+    await expect(p.getByTestId('group-family')).toHaveCount(0);
+    await p.getByTestId('group-family-add').click();
+    // The Fable island offers Opus, Sonnet and Haiku; the Opus island offers Fable, Sonnet and Haiku.
+    await expect(p.getByTestId('group-family').locator('label')).toHaveCount(6);
+    await p.getByTestId('group-family-haiku').first().check();
+    await expect.poll(()=>stored().family).toEqual({[list[1].id]:['haiku']});
+    await expect(p.getByTestId('room-guest-'+haiku)).toBeVisible();
+    await p.getByTestId('group-member-haiku').click();
+    const box=chat.getByRole('textbox');
+    await expect(box).toHaveValue('@Haiku ');
+    await box.pressSequentially('早安');await box.press('Enter');
+    await expect(p.getByTestId('group-msg-member')).toContainText('Haiku 收到：@Haiku 早安');
+    await expect(p.getByTestId('group-typing')).toHaveCount(0);
+    await p.waitForTimeout(300);
+    await p.screenshot({path:path.join(screens,'group-family-zh-TW.png')});
+    const [call]=fs.readFileSync(path.join(root,'fixture-chat-calls.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+    expect(call.args[call.args.indexOf('--model')+1]).toBe('haiku');
+    expect(call.args[call.args.indexOf('--system-prompt')+1]).toContain('You are Haiku, ');
+    expect(stored().groups[0].messages.at(-1)).toMatchObject({kind:'member',island:haiku,character:'haiku'});
+    // Unticked: Haiku leaves the member bar and the lounge.
+    await p.getByTestId('group-family-haiku').first().uncheck();
+    await expect(p.getByTestId('group-member-haiku')).toHaveCount(0);
+    await expect(p.getByTestId('room-guest-'+haiku)).toHaveCount(0);
+});
+// 12/11: a Codex island answers too (test/fakes/fake-codex-chat.mjs), its persona as Codex's base instructions.
+test('a Codex island answers in the group',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-codex-')),d=defaults('zh-TW'),list=islands();
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'island',islands:list}));
+    fs.writeFileSync(path.join(root,'group-chat.json'),JSON.stringify({noticeSeen:true,groups:[]}));
+    const p=await desktop.open(root,'plain',true);
+    await enterIsland(p,p.getByTestId('island-life-island'));
+    await p.getByTestId('group-new').click();
+    await p.getByTestId('group-member-astra').click();
+    const box=p.getByTestId('group-chat').getByRole('textbox');
+    await expect(box).toHaveValue('@Astra ');
+    await box.pressSequentially('晚安');await box.press('Enter');
+    const reply=p.getByTestId('group-msg-member');
+    await expect(reply).toContainText('Astra 收到：@Astra 晚安');
+    await expect(reply.getByTestId('group-cost')).toHaveText('930 token');
+    const [call]=fs.readFileSync(path.join(root,'fixture-chat-calls.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+    expect(call.provider).toBe('codex');
+    expect(call.start.params.baseInstructions).toMatch(/^You are Astra, /);
+    expect(call.start.params).toMatchObject({sandbox:'read-only',approvalPolicy:'never'});
+});
 test('AGENT mode lists groups in the sidebar and opens the same panel',async({desktop})=>{
     const root=fs.mkdtempSync(path.join(base,'group-agent-')),d=defaults('zh-TW');
     fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'agent',islands:islands()}));
@@ -87,6 +143,7 @@ test('the group chat settings tab saves the sleepy threshold and a persona card,
     await p.getByTestId('settings-tab-group').click();
     const tab=p.getByTestId('group-settings');
     await expect(tab).toBeVisible();
+    await expect(tab.getByTestId('group-family').locator('label')).toHaveCount(6);
     const sleepy=tab.getByTestId('group-sleepy');
     await sleepy.fill('60');await sleepy.blur();
     await expect(tab.getByRole('status')).toHaveText(t('zh-TW','group.settingsSaved'));

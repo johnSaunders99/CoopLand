@@ -75,9 +75,9 @@ export class Claude implements ProviderAdapter {
         }
         this.intervalMessages.clear();this.interval++;
     }
-    private calls=new Map<string,{title:string;command?:string;parent?:string}>();
+    private calls=new Map<string,{title:string;command?:string;parent?:string;model?:string}>();
     private rememberCalls(r:Run,m:any){if(m.type!=='assistant'||!Array.isArray(m.message?.content))return;for(const b of m.message.content)if(b.type==='tool_use'){
-        this.owners.set(b.id,r);this.calls.set(b.id,{title:b.input?.description??b.input?.command??b.name,command:b.input?.command,parent:m.parent_tool_use_id??undefined});
+        this.owners.set(b.id,r);this.calls.set(b.id,{title:b.input?.description??b.input?.command??b.name,command:b.input?.command,parent:m.parent_tool_use_id??undefined,...(typeof b.input?.model==='string'&&b.input.model?{model:b.input.model}:{})});
     }}
     private owners=new Map<string,Run>();
     private jobs=new Map<string,{w:WorkItem;r:Run}>();
@@ -108,7 +108,7 @@ export class Claude implements ProviderAdapter {
         const owner=old?.r??this.owners.get(origin)??parent?.r??r,patch=m.patch??{};
         const status=({completed:'completed',failed:'failed',killed:'stopped',stopped:'stopped',running:'running'} as const)[(m.status??patch.status) as 'running']??old?.w.status??'running';
         const w:WorkItem={id:m.task_id,type:m.task_type==='local_agent'||m.subagent_type?'subagent':'command',background:m.is_backgrounded??patch.is_backgrounded??false,title:m.description??m.task_id,startedAt:Date.parse(m.written_at)||Date.now(),turnId:owner.localTurn!,...old?.w,origin:origin??m.task_id,status};
-        if(parent||m.parent_task_id)w.parent=parent?.w.id??m.parent_task_id;if(call?.command)w.command=call.command;if(m.subagent_type)w.agentType=m.subagent_type;if(m.is_backgrounded!=null||patch.is_backgrounded!=null)w.background=m.is_backgrounded??patch.is_backgrounded;if(w.type==='command'&&w.command)w.title=w.command;
+        if(parent||m.parent_task_id)w.parent=parent?.w.id??m.parent_task_id;if(call?.command)w.command=call.command;if(m.subagent_type)w.agentType=m.subagent_type;if(!w.model&&call?.model&&w.type==='subagent')w.model=call.model;if(m.is_backgrounded!=null||patch.is_backgrounded!=null)w.background=m.is_backgrounded??patch.is_backgrounded;if(w.type==='command'&&w.command)w.title=w.command;
         if(m.usage)w.usage={total:m.usage.total_tokens,toolUses:m.usage.tool_uses};if(m.last_tool_name||m.subtype==='task_progress')w.activity=m.last_tool_name??m.description;
         if(w.type==='command'&&typeof (m.output??patch.output)==='string')w.outputTail=(m.output??patch.output).slice(-2000);
         if(m.summary){w.summary=m.summary;const code=/exit code (-?\d+)/i.exec(m.summary);if(code)w.exitCode=Number(code[1])}
@@ -222,7 +222,10 @@ export class Claude implements ProviderAdapter {
         if(m.parent_tool_use_id){
             r=this.owners.get(m.parent_tool_use_id)??r;
             this.rememberCalls(r,m);
-            if(m.type==='assistant'){const w=[...this.jobs.values()].find(j=>j.w.origin===m.parent_tool_use_id)?.w,last=m.message?.content?.filter((b:any)=>b.type==='tool_use').at(-1);if(w&&last)this.update(r,{...w,activity:last.name})}
+            // A subagent's own messages name the model it really runs on (the Agent tool's model, or the one it inherits).
+            if(m.type==='assistant'){const w=[...this.jobs.values()].find(j=>j.w.origin===m.parent_tool_use_id)?.w,last=m.message?.content?.filter((b:any)=>b.type==='tool_use').at(-1),model=m.message?.model;
+                const seen=typeof model==='string'&&/^[\w.\[\]:\/-]{1,120}$/.test(model)&&model!==w?.model?model:undefined;
+                if(w&&(last||seen))this.update(r,{...w,...(last?{activity:last.name}:{}),...(seen?{model:seen}:{})})}
             if(m.type==='assistant'&&m.message?.usage&&m.message?.id)this.countChild(r,m.message.id,clCounts(m.message.usage));
             r.n.claude(m);return;
         }

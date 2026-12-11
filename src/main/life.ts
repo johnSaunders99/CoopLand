@@ -39,7 +39,7 @@ export const lifeState=(root:string,s:Snapshot):LifeData=>current(root,s).d;
 export function buyLife(root:string,s:Snapshot,id:unknown,target:unknown):LifeData{
     check(typeof id==='string'&&typeof target==='string'&&id.length<=40&&target.length<=80);
     const {xs,d}=current(root,s);
-    const next=purchase(d,id,target,{balance:balance(total(xs),spent(d)),islands:s.settings.islands,now:Date.now(),id:uuid()});
+    const next=purchase(d,id,target,{balance:balance(total(xs),spent(d)),islands:s.settings.islands,models:s.models,now:Date.now(),id:uuid()});
     saveLife(root,next);
     return next;
 }

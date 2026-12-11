@@ -2,7 +2,7 @@ import React,{useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} fr
 import type {Api,Snapshot} from '../shared/types';
 import {t,tokens,type Lang} from '../shared/i18n';
 import {compact,date} from '../shared/i18n/format';
-import {caps,chatMember,defaultPersonas,maskShare,memberStatus,members,sleepyDefault,textMax,usageTotal,type ChatMessage,type GroupView,type Member} from '../shared/group-chat';
+import {caps,chatMember,defaultPersonas,familyChoices,maskShare,memberStatus,members,sleepyDefault,textMax,usageTotal,type ChatMessage,type GroupView,type Member} from '../shared/group-chat';
 import {characters,outfits} from '../shared/island-art';
 import {Avatar} from './chat-chrome';
 import {characterName} from './islands/names';
@@ -23,12 +23,31 @@ export function useGroups(api:Api){start(api);return useSyncExternalStore(subscr
 export function selectGroup(id:string){selected=id;try{localStorage.setItem('group:selected',id)}catch{/* private mode */}notify()}
 const useSelected=()=>useSyncExternalStore(subscribe,()=>selected);
 const character=(key?:string)=>characters.find(c=>c.key===key);
+const who=(s:Snapshot,v?:GroupView)=>({family:v?.family,models:s.models});
 // The lounge seats: every chat member, thinking while it types, dozing while sleepy.
 export function lounge(s:Snapshot,v?:GroupView){
-    const busy=new Set(Object.values(v?.typing??{})),lang=s.settings.language,list=members(s.settings.islands,lang);
+    const busy=new Set(Object.values(v?.typing??{})),lang=s.settings.language,list=members(s.settings.islands,lang,false,who(s,v));
     const seats=list.map((m,n)=>{const st=memberStatus(m.island,s.quota?.[m.island.id],v?.sleepyPct??sleepyDefault);
-        return {island:m.island.id,anim:busy.has(m.island.id)?'think':st.sleepy?'sleep':n%2?'read':'tea'}});
+        return {island:m.island.id,...(m.extra?{id:m.id,character:m.character,name:m.name}:{}),anim:busy.has(m.id)?'think':st.sleepy?'sleep':n%2?'read':'tea'}});
     return {seats,status:list.length?t(lang,'group.roomStatus',{names:list.map(m=>m.name).join(', ')}):t(lang,'group.noMembers')};
+}
+// Family members an island can bring: its family minus the island's own character, each with a model to run on.
+function familyRows(s:Snapshot){
+    const own=outfits(s.settings.islands,s.models);
+    return s.settings.islands.filter(chatMember).flatMap(i=>familyChoices(i,own.find(o=>o.island.id===i.id)?.character.key??'',s.models?.[i.id]).map(x=>({i,c:x.character,model:x.model})));
+}
+function FamilyPicker({s,v,api}:{s:Snapshot;v:GroupView;api:Api}){
+    const lang=s.settings.language,rows=familyRows(s),[error,setError]=useState('');
+    if(!rows.length)return <p className="group-family-none">{t(lang,'group.familyNone')}</p>;
+    const toggle=(island:string,key:string,on:boolean)=>{
+        const now=v.family[island]??[],next={...v.family,[island]:on?[...new Set([...now,key])]:now.filter(k=>k!==key)};
+        if(!next[island].length)delete next[island];
+        api.group.config({family:next}).then(()=>setError(''),e=>setError(String(e?.message??e)));
+    };
+    return <div className="group-family" data-testid="group-family">{rows.map(({i,c,model})=><label key={i.id+'/'+c.key}>
+        <input type="checkbox" data-testid={'group-family-'+c.key} checked={!!v.family[i.id]?.includes(c.key)} onChange={e=>toggle(i.id,c.key,e.target.checked)}/>
+        <Avatar character={c} size="sm"/><span>{characterName(lang,c.key)??c.key}<small>{t(lang,'group.familyFrom',{island:i.name,model})}</small></span></label>)}
+        {error&&<small role="alert">{error}</small>}</div>;
 }
 
 // AGENT mode: the groups under the conversations in the sidebar.
@@ -48,14 +67,15 @@ export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>voi
     const lang=s.settings.language,v=useGroups(api),current=useSelected();
     const g=v?.groups.find(x=>x.id===current)??v?.groups.at(-1);
     const [draft,setDraft]=useState(''),[error,setError]=useState(''),[renaming,setRenaming]=useState<string|null>(null);
-    const [sharing,setSharing]=useState(false),[picked,pick]=useState<Set<string>>(new Set()),[mask,setMask]=useState(true),[note,setNote]=useState('');
+    const [inviting,setInviting]=useState(false),[sharing,setSharing]=useState(false),[picked,pick]=useState<Set<string>>(new Set()),[mask,setMask]=useState(true),[note,setNote]=useState('');
     const log=useRef<HTMLDivElement>(null),box=useRef<HTMLTextAreaElement>(null);
-    const all=members(s.settings.islands,lang,true),talkers=all.filter(m=>chatMember(m.island));
+    const all=members(s.settings.islands,lang,true,who(s,v)),talkers=all.filter(m=>chatMember(m.island));
     const typing=g&&v?.typing[g.id],busy=!!typing;
     const act=(f:()=>Promise<unknown>)=>f().then(()=>setError(''),e=>setError(String(e?.message??e)));
     useLayoutEffect(()=>{const el=log.current;if(el)el.scrollTop=el.scrollHeight},[g?.id,g?.messages.length,typing]);
     useEffect(()=>{setSharing(false);pick(new Set());setRenaming(null);setNote('')},[g?.id]);
-    const nameOf=(island?:string,key?:string)=>all.find(m=>m.island.id===island)?.name??(key?characterName(lang,key)??key:'');
+    // A message keeps the name of the figure it was said with: after an island's figure changes, its old lines are not renamed.
+    const nameOf=(id?:string,key?:string)=>all.find(m=>m.id===id&&(!key||m.character===key))?.name??(key?characterName(lang,key)??key:'');
     const time=(at:number)=>date(lang,at,{hour:'2-digit',minute:'2-digit'});
     const create=()=>act(async()=>selectGroup(await api.group.create(t(lang,'group.newTitle',{n:(v?.groups.length??0)+1}))));
     const send=()=>{const text=draft.trim();if(!g||!text||busy||!v?.noticeSeen)return;setDraft('');act(()=>api.group.send(g.id,text)).catch(()=>{});box.current?.focus()};
@@ -89,10 +109,12 @@ export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>voi
         </header>
         <div className="group-members" aria-label={t(lang,'group.members')}>{all.map(m=>{
             const st=memberStatus(m.island,s.quota?.[m.island.id],v.sleepyPct),live=chatMember(m.island);
-            const state=!live?t(lang,'group.later'):typing===m.island.id?t(lang,'group.typingShort'):st.asleep?t(lang,'group.asleepState'):st.sleepy?t(lang,'group.sleepy',{pct:st.pct}):'';
-            return <button key={m.island.id} className="group-member" data-testid={'group-member-'+m.character} data-state={!live?'later':st.asleep?'asleep':st.sleepy?'sleepy':'awake'} disabled={!live||!g} title={live?t(lang,'group.mention',{name:m.name}):t(lang,'group.later')} onClick={()=>mention(m)}>
-                <Avatar character={character(m.character)} size="sm" anim={typing===m.island.id?'think':st.sleepy&&live?'sleep':'idle'}/><span>{m.name}</span>{state&&<small>{state}</small>}</button>})}
+            const state=!live?t(lang,'group.later'):typing===m.id?t(lang,'group.typingShort'):st.asleep?t(lang,'group.asleepState'):st.sleepy?t(lang,'group.sleepy',{pct:st.pct}):'';
+            return <button key={m.id} className="group-member" data-testid={'group-member-'+m.character} data-state={!live?'later':st.asleep?'asleep':st.sleepy?'sleepy':'awake'} disabled={!live||!g} title={live?t(lang,'group.mention',{name:m.name}):t(lang,'group.later')} onClick={()=>mention(m)}>
+                <Avatar character={character(m.character)} size="sm" anim={typing===m.id?'think':st.sleepy&&live?'sleep':'idle'}/><span>{m.name}</span>{state&&<small>{state}</small>}</button>})}
+            <button className="group-member group-family-add" data-testid="group-family-add" aria-expanded={inviting} title={t(lang,'group.familyHint')} onClick={()=>setInviting(!inviting)}>+ {t(lang,'group.familyAdd')}</button>
         </div>
+        {inviting&&<FamilyPicker s={s} v={v} api={api}/>}
         {!v.noticeSeen&&<aside className="group-notice" data-testid="group-notice"><strong>{t(lang,'group.noticeTitle')}</strong><ul><li>{t(lang,'group.notice1')}</li><li>{t(lang,'group.notice2')}</li><li>{t(lang,'group.notice3')}</li></ul><button className="primary" onClick={()=>act(()=>api.group.seen())}>{t(lang,'group.noticeOk')}</button></aside>}
         <div className="group-log" ref={log} data-testid="group-log" aria-live="polite">
             {!g?<div className="group-empty"><p>{t(lang,'group.empty')}</p><button className="primary" onClick={()=>void create()}>{t(lang,'group.new')}</button></div>
@@ -128,17 +150,18 @@ export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>voi
 // Settings › 群聊: the sleepy threshold and the persona cards. Saved at once through the group chat's own IPC.
 export function GroupChatSettings({snapshot,api}:{snapshot:Snapshot;api:Api}){
     const lang=snapshot.settings.language,v=useGroups(api),[note,setNote]=useState('');
-    const keys=[...new Set([...outfits(snapshot.settings.islands).map(o=>o.character.key),...Object.keys(defaultPersonas)])];
+    const keys=[...new Set([...outfits(snapshot.settings.islands,snapshot.models).map(o=>o.character.key),...Object.keys(defaultPersonas)])];
     const [cards,setCards]=useState<Record<string,string>>({}),[pct,setPct]=useState<number|null>(null);
     useEffect(()=>{if(v){setCards({...v.personas});setPct(v.sleepyPct)}},[!!v]);
     const save=(patch:Parameters<Api['group']['config']>[0])=>api.group.config(patch).then(()=>setNote(t(lang,'group.settingsSaved')),e=>setNote(String(e?.message??e)));
     if(!v)return <p role="status">{t(lang,'checkpoint.loading')}</p>;
     return <section className="group-settings" data-testid="group-settings"><h1>{t(lang,'group.settings')}</h1><p>{t(lang,'group.settingsNote')}</p>
         <label className="group-threshold">{t(lang,'group.sleepyThreshold')}<input type="number" data-testid="group-sleepy" min={1} max={100} value={pct??sleepyDefault} onChange={e=>setPct(Number(e.target.value))} onBlur={()=>{if(pct&&Number.isInteger(pct)&&pct>=1&&pct<=100&&pct!==v.sleepyPct)void save({sleepyPct:pct})}}/>%</label>
+        <h2>{t(lang,'group.family')}</h2><p>{t(lang,'group.familyHint')}</p><FamilyPicker s={snapshot} v={v} api={api}/>
         <h2>{t(lang,'group.personas')}</h2><p>{t(lang,'group.personasHint')}</p>
         <div className="group-cards">{keys.map(k=>{const value=cards[k]??'',edited=value.trim()&&value!==v.personas[k];return <label key={k} className="group-card">
             <span><Avatar character={character(k)} size="sm"/>{characterName(lang,k)??k}</span>
-            <textarea rows={3} maxLength={caps.persona} placeholder={t(lang,'group.persona.'+(k in defaultPersonas?k:'generic'))} value={value} onChange={e=>setCards({...cards,[k]:e.target.value})} onBlur={()=>{if(edited||!value.trim()&&v.personas[k])void save({personas:{...v.personas,...cards,[k]:value}})}}/>
+            <textarea rows={4} maxLength={caps.persona} placeholder={t(lang,'group.persona.'+(k in defaultPersonas?k:'generic'))} value={value} onChange={e=>setCards({...cards,[k]:e.target.value})} onBlur={()=>{if(edited||!value.trim()&&v.personas[k])void save({personas:{...v.personas,...cards,[k]:value}})}}/>
             {v.personas[k]&&<button className="subtle" onClick={()=>{const next={...cards,[k]:''};setCards(next);void save({personas:{...v.personas,[k]:''}})}}>{t(lang,'group.personaReset')}</button>}</label>})}</div>
         <p role="status">{note}</p></section>;
 }

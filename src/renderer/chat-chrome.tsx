@@ -1,13 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {characters,outfits,subCharacter} from '../shared/island-art';
+import {characters,outfits,helperFigure} from '../shared/island-art';
 import {url,frames} from './islands/assets';
 import type {Anim} from '../shared/pose';
 import type {Snapshot,Thread} from '../shared/types';
 import {threadWatch} from '../shared/watch';
 
 export type Character=typeof characters[number];
-export const islandCharacter=(s:Snapshot,island?:string):Character|undefined=>island?outfits(s.settings.islands).find(o=>o.island.id===island)?.character:undefined;
-export const workerCharacter=(s:Snapshot,island?:string)=>{const c=islandCharacter(s,island);return c?subCharacter(c):undefined};
+export const islandCharacter=(s:Snapshot,island?:string):Character|undefined=>island?outfits(s.settings.islands,s.models).find(o=>o.island.id===island)?.character:undefined;
+export const workerCharacter=(s:Snapshot,island?:string,model?:string)=>{const c=islandCharacter(s,island);return c?helperFigure(c,model):undefined};
 
 // A head crop of the character sheet (4×4 cells of 48 px). Large avatars use 2× pixels, small ones 1×.
 export function Avatar({character,anim='idle',size='md',label}:{character?:Character;anim?:Anim;size?:'md'|'sm';label?:string}){

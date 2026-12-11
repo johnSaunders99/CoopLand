@@ -1,7 +1,7 @@
 ﻿import {expect,test} from 'vitest';
 import {defaults} from '../../src/main/store';
 import {roomScene,newRoom} from '../../src/renderer/islands/room-scene';
-import {artKind,providerKind,outfits,roomFor,subCharacter,characters} from '../../src/shared/island-art';
+import {artKind,providerKind,outfits,roomFor,subCharacter,characters,modelCharacter,helperFigure,family} from '../../src/shared/island-art';
 import type {WorkItem} from '../../src/shared/work';
 import type {Task} from '../../src/shared/tasks';
 import type {Snapshot} from '../../src/shared/types';
@@ -27,4 +27,17 @@ test('static idle schedules a timer, poke lasts 800 ms and input memory is not c
  const {s,id}=fixture(),entry=roomScene(s,id,0,newRoom(id,0));const before=structuredClone(entry.memory);
  const quiet=roomScene(s,id,1600,entry.memory);expect(entry.memory).toEqual(before);expect(quiet.loop).toBe(false);expect(quiet.next).toBe(quiet.memory.leisure!.at);
  const poke=roomScene(s,id,1800,{...quiet.memory,poke:{key:'main',at:1800}});expect(poke.figures[0]).toMatchObject({anim:'poke',sign:'♥',next:2600});expect(roomScene(s,id,2600,poke.memory).figures[0].anim).toBe('idle');
+});
+
+// 12/11: a subagent is drawn as the character its model names; for the parent's own model a pure helper figure (little
+// DeepSeek) stays, and an unknown model keeps the parent's helper figure. Sol is a Codex model too (gpt-6.2-sol).
+test('subagents are drawn by their model, falling back to the helper figure',()=>{
+ const c=(k:string)=>characters.find(x=>x.key===k)!;
+ expect(['claude-haiku-5-5','opus','claude-fable-5-2','gpt-terra','gpt-6.2-sol','GPT-6.2-Sol','gpt-6.2-astra','console-tool','<synthetic>',''].map(m=>modelCharacter(m)?.key??null)).toEqual(['haiku','opus','fable','terra','sol','sol','astra',null,null,null]);
+ expect([helperFigure(c('fable'),'claude-haiku-5-5'),helperFigure(c('fable'),'claude-fable-5-2'),helperFigure(c('fable')),helperFigure(c('fable'),'inherit'),helperFigure(c('opus'),'sonnet')].map(x=>x.key)).toEqual(['haiku','fable','opus','opus','sonnet']);
+ expect([helperFigure(c('astra'),'gpt-6.2-astra'),helperFigure(c('astra'),'gpt-6.2-sol'),helperFigure(c('astra')),helperFigure(c('astra'),'gpt-terra'),helperFigure(c('deepseek'),'deepseek-chat'),helperFigure(c('gemini'),'gemini-3-pro')].map(x=>x.key)).toEqual(['astra','sol','sol','terra','deepseek_s','gemini']);
+ const {s,rows,paint}=fixture(),[codex,claude]=s.settings.islands;
+ expect(family(claude).map(x=>x.key)).toEqual(['fable','opus','sonnet','haiku']);expect(family(codex).map(x=>x.key)).toEqual(['astra','sol','terra','luna']);
+ rows.push({...job(0),model:'claude-haiku-5-5'},job(1),{...job(2),model:'claude-sonnet-5-5'});
+ expect(paint(100).figures.filter(f=>f.kind==='sub').map(f=>[f.id,f.skin])).toEqual([['job0','haiku'],['job1','opus'],['job2','sonnet']]);
 });

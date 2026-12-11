@@ -10,6 +10,7 @@ import { stamp } from '../shared/quota';
 import { check, text, validOptions } from './store';
 import { inspectFile } from './task-engine';
 import { pathLabel } from './providers/normalize';
+import { plainModel } from '../shared/model-name';
 import { verifyReport } from './verify';
 import { finalVerify, plainOutput, type Verification } from '../shared/verify';
 const clip = (s: string, n: number) => s.length > n ? s.slice(0, n) + tr("provider.truncated") : s;
@@ -42,7 +43,7 @@ export function summary(t: Thread, island: string, rows: Event[], goal: string[]
             model = '';
         }
         if (e.kind === 'model')
-            model = d.name;
+            model = plainModel(d.name) ?? '';
         if (e.kind === 'turn.ended') {
             at = e.at;
             reason = d.reason === 'budget' ? tr("relay.overBudget") : d.status === 'limit' ? tr("relay.quotaExhausted") : d.status === 'failed' ? tr("relay.unexpectedExit") : tr("relay.userDecision");

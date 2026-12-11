@@ -20,7 +20,9 @@ for(const lang of languages)test(`catalog / ${lang}: local version states and sc
 test('DeepSeek setup, exact external URL policy and an unpriced fake turn',async({desktop})=>{
     const root=fs.mkdtempSync(path.join(base,'catalog-endpoint-')),p=await desktop.open(root,'plain',true);
     await p.locator('.prefs').click();await p.getByRole('button',{name:t('zh-TW','settings.addIsland'),exact:true}).click();
-    const row=p.getByTestId('agent-deepseek');await row.locator('.agent-add').click();await expect(p.getByTestId('appearance-character')).toHaveValue('deepseek');
+    const row=p.getByTestId('agent-deepseek');await row.locator('.agent-add').click();
+    // 12/11: a new island is automatic when automatic already draws the catalog character.
+    await expect(p.getByTestId('appearance-character')).toHaveValue('');await expect(p.locator('.arch-portrait')).toHaveAttribute('aria-label','DeepSeek');
     await p.getByTestId('settings-tab-data').click();await p.getByLabel('建立回合檢查點').uncheck();await p.getByRole('button',{name:'儲存設定'}).click();
     await expect(p.locator('.settings')).toBeHidden();
     const island=await p.evaluate(async()=>(await window.coop.snapshot()).settings.islands.find(i=>i.preset==='deepseek')!);

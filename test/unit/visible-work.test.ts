@@ -132,3 +132,16 @@ test('without the terminal API a Codex stop explains itself and dismiss stops tr
  await expect(s.workAction(t.id,held.id,'dismiss')).rejects.toThrow();
  s.remove(t.id);
 });
+
+// 12/11: the room draws a subagent as the character of the model it runs on, so the Claude adapter records that model:
+// the Agent tool's model first, then the model the subagent's own messages name (never a synthetic placeholder).
+test('a Claude subagent records its model from the Agent tool, then from its own messages',async()=>{const {s,t}=await replay('claude-stream-steer'),a=s.pool.get(t.id) as Claude;s.send(t.id,'fixture',t.options);await new Promise<void>(resolve=>setImmediate(resolve));
+    const job=()=>s.work(t.id).find(w=>w.id==='scout');
+    a.message({type:'assistant',parent_tool_use_id:null,message:{id:'main-1',content:[{type:'tool_use',id:'agent-call',name:'Agent',input:{description:'Look around',subagent_type:'Explore',model:'haiku',prompt:'x'}}]}});
+    a.message({type:'system',subtype:'task_started',task_type:'local_agent',task_id:'scout',tool_use_id:'agent-call',subagent_type:'Explore',description:'Look around'});
+    expect(job()).toMatchObject({type:'subagent',agentType:'Explore',model:'haiku'});
+    a.message({type:'assistant',parent_tool_use_id:'agent-call',message:{id:'sub-1',model:'claude-haiku-5-5',content:[{type:'text',text:'looking'}]}});
+    expect(job()?.model).toBe('claude-haiku-5-5');
+    a.message({type:'assistant',parent_tool_use_id:'agent-call',message:{id:'sub-2',model:'<synthetic>',content:[{type:'text',text:'x'}]}});
+    expect(job()?.model).toBe('claude-haiku-5-5');
+});

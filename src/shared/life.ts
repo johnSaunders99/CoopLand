@@ -2,7 +2,7 @@ import type {Island,Snapshot} from './types';
 import type {TurnRow} from './history';
 import {current,done} from './tasks';
 import {verifyOk} from './verify';
-import {outfits} from './island-art';
+import {outfits,type ModelLists} from './island-art';
 import {MessageError,msg} from './i18n';
 
 // F2 生活幣 v1, zero tokens. Coins are derived on demand from the task records, the turn history and the event logs,
@@ -132,7 +132,7 @@ export const announcementCap=500;
 export const hearts=(points:number)=>Math.min(5,Math.floor(Math.max(0,points)/3));
 
 // The character each island shows now (the same outfit the chat and the islands draw), one row per island.
-export const lifeCharacters=(islands:Island[])=>outfits(islands).map(o=>({island:o.island.id,name:o.island.name,character:o.character.key}));
+export const lifeCharacters=(islands:Island[],models?:ModelLists)=>outfits(islands,models).map(o=>({island:o.island.id,name:o.island.name,character:o.character.key}));
 
 // Adds an announcement for each reached achievement not announced yet. Returns the same object when nothing changed.
 export function withAchievements(d:LifeData,xs:Achievement[],id:()=>string):LifeData{
@@ -143,10 +143,10 @@ export function withAchievements(d:LifeData,xs:Achievement[],id:()=>string):Life
 }
 // Gift: target is a character shown on one of the islands now; affinity rises. Decor: target is an island id; the
 // item is placed there, once per island. Throws when the item, the target or the balance does not allow it.
-export function purchase(d:LifeData,id:unknown,target:unknown,ctx:{balance:number;islands:Island[];now:number;id:string}):LifeData{
+export function purchase(d:LifeData,id:unknown,target:unknown,ctx:{balance:number;islands:Island[];models?:ModelLists;now:number;id:string}):LifeData{
     const it=item(id),fail=(code:'life.invalid'|'life.notEnough'|'life.alreadyPlaced')=>{throw new MessageError(msg(code))};
     if(!it||typeof target!=='string')return fail('life.invalid');
-    const shown=lifeCharacters(ctx.islands),at=ctx.now;
+    const shown=lifeCharacters(ctx.islands,ctx.models),at=ctx.now;
     if(it.kind==='gift'){
         const on=shown.find(c=>c.character===target);
         if(!on)return fail('life.invalid');

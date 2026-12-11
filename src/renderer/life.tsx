@@ -27,7 +27,7 @@ export const LifePage=React.memo(function LifePage({s,day}:{s:Snapshot;day:numbe
     // Read again when an achievement is newly reached, so main records its announcement.
     const reachedKey=computed.map(a=>a.id).join();
     useEffect(()=>{let live=true;window.coop.life.read().then(d=>{if(live)setData(d)},fail);return ()=>{live=false}},[reachedKey]);
-    const people=useMemo(()=>lifeCharacters(s.settings.islands),[s.settings.islands]);
+    const people=useMemo(()=>lifeCharacters(s.settings.islands,s.models),[s.settings.islands,s.models]);
     const cast=people.filter((p,i)=>people.findIndex(q=>q.character===p.character)===i);
     const earned=total(xs),left=data?balance(earned,spent(data)):undefined,wk=useMemo(()=>week(xs,Date.now()),[xs,day]);
     const who=(name:string)=>characterName(lang,name)??name;

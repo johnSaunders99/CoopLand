@@ -4,13 +4,17 @@ import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {atomic,check,uuid} from './store';
 import {command,stopTree} from './providers/wire';
+import {codexCounts} from './providers/normalize';
+import {codexChatThread,mcpName} from './codex-chat-config';
+export {codexChatConfig,codexChatNote,codexChatThread} from './codex-chat-config';
+import {version} from '../../package.json';
 import {readLife} from './life';
 import {history} from '../shared/history';
 import {characterName} from '../renderer/islands/names';
 import type {Island,Snapshot} from '../shared/types';
 import type {Lang} from '../shared/i18n';
 import {cleanGroups,members,memberStatus,pickReplies,personaFor,systemPrompt,turnPrompt,worldEvents,needsRestart,pinKey,
-    titleMax,textMax,groupCap,messageCap,sleepyDefault,caps,type ChatMessage,type ChatUsage,type Group,type GroupChatData,type GroupView,type Member,type MemberSession,type WorldEvent} from '../shared/group-chat';
+    titleMax,textMax,groupCap,messageCap,sleepyDefault,caps,familyLimit,type ChatMessage,type ChatUsage,type Group,type GroupChatData,type GroupView,type Member,type MemberSession,type WorldEvent} from '../shared/group-chat';
 
 // F1 群聊島: group-chat.json beside settings.json. Only this module and the IPC in index.ts touch it; no work prompt,
 // report, relay or log reads it. Members run in their own folder, never a project, with no tools and no CLI memory.
@@ -69,6 +73,89 @@ export function runChat(island:Island,args:string[],cwd:string,prompt:string,o:{
     });
 }
 
+// Codex as a chat member (12/11): one app-server per reply, its thread resumed by id; the thread settings are in
+// codex-chat-config.ts.
+const declined=(method:string)=>/approval/i.test(method);
+const failed=(e:unknown)=>JSON.stringify(e).slice(0,300);
+const limited=(detail:string)=>/usageLimitExceeded|rate.?limit|quota/i.test(detail);
+// One Codex app-server in the chat folder. Every request from Codex is turned down: the chat has nothing to approve or
+// answer. MCP servers that report a startup status are collected by name, with their latest status.
+function appServer(island:Island,cwd:string,on:(m:any)=>void){
+    const cmd=command(island,['app-server'],'chat'),folder=fs.realpathSync.native(cwd);
+    const child=spawn(cmd.exe,cmd.args,{cwd:folder,env:cmd.env,shell:false,windowsHide:true,detached:process.platform!=='win32',stdio:'pipe'});
+    const pending=new Map<number,(m:any)=>void>(),mcp=new Map<string,string>();let next=0,stderr='';
+    const write=(m:object)=>{try{child.stdin.write(JSON.stringify(m)+'\n')}catch{/* closed */}};
+    const rpc=(method:string,params:object)=>new Promise<any>(r=>{const id=++next;pending.set(id,r);write({id,method,params})});
+    child.stdin.on('error',()=>{});
+    createInterface({input:child.stderr}).on('line',l=>{if(l.trim())stderr=l.slice(-300)});
+    createInterface({input:child.stdout}).on('line',l=>{
+        let m:any;try{m=JSON.parse(l)}catch{return}
+        if(m?.id!=null&&!m.method){const r=pending.get(m.id);pending.delete(m.id);r?.(m);return}
+        if(m?.id!=null&&typeof m.method==='string'){write(declined(m.method)?{id:m.id,result:{decision:'decline'}}:{id:m.id,error:{code:-32601,message:'Not available in group chat'}});return}
+        if(m?.method==='mcpServer/startupStatus/updated'&&mcpName(m.params?.name))mcp.set(m.params.name,String(m.params.status??''));
+        on(m);
+    });
+    const init=async()=>{
+        const r=await rpc('initialize',{clientInfo:{name:'coopland',title:'CoopLand',version},capabilities:{experimentalApi:false,requestAttestation:false}});
+        if(!r.error)write({method:'initialized'});
+        return r;
+    };
+    return {child,folder,rpc,init,mcp,stderr:()=>stderr};
+}
+// The MCP servers a chat thread would start, from the user's Codex config. Read once per island while the app runs: an
+// ephemeral thread, no turn, no tokens. Those names are then switched off for the chat (see codex-chat-config.ts).
+export function codexMcpNames(island:Island,cwd:string,system:string,quietMs=1000):Promise<string[]>{
+    return new Promise(resolve=>{
+        let s:ReturnType<typeof appServer>,done=false;
+        const finish=()=>{if(done)return;done=true;clearTimeout(cap);clearInterval(poll);stopTree(s.child);resolve([...s.mcp.keys()])};
+        const cap=setTimeout(()=>finish(),15000);let poll:ReturnType<typeof setInterval>|undefined;
+        try{s=appServer(island,cwd,()=>{})}catch{clearTimeout(cap);resolve([]);return}
+        s.child.on('error',finish);s.child.on('close',finish);
+        void (async()=>{
+            if((await s.init()).error)return finish();
+            if((await s.rpc('thread/start',codexChatThread({system,cwd:s.folder,ephemeral:true}))).error)return finish();
+            // Statuses come right after the thread starts; wait for a quiet moment with none still starting.
+            const since=Date.now();
+            poll=setInterval(()=>{if(Date.now()-since>=quietMs&&![...s.mcp.values()].includes('starting'))finish()},100);
+        })().catch(finish);
+    });
+}
+export function runCodexChat(island:Island,o:{system:string;model?:string;resume?:string;mcpOff?:string[]},cwd:string,prompt:string,x:{live?:{stop?:()=>void};timeoutMs?:number}={}):Promise<ChatTurn&{mcp:string[]}>{
+    return new Promise(resolve=>{
+        let session=o.resume,text='',usage:ChatUsage={input:0,cacheRead:0,cacheWrite:0,output:0},done=false;
+        let s:ReturnType<typeof appServer>;
+        const finish=(r:Partial<ChatTurn>)=>{
+            if(done)return;done=true;clearTimeout(timer);
+            try{s.child.stdin.end()}catch{/* already closed */}
+            // A moment to write the thread to disk, so the next reply can resume it.
+            setTimeout(()=>stopTree(s.child),1500).unref?.();
+            // Servers that still started (added to the Codex config since they were read) are switched off next time.
+            resolve({text,session,usage,limit:false,...r,mcp:[...s.mcp.keys()].filter(n=>!o.mcpOff?.includes(n))});
+        };
+        const timer=setTimeout(()=>{stopTree(s.child);finish({error:'timeout'})},x.timeoutMs??180000);
+        try{s=appServer(island,cwd,m=>{
+            const p=m?.params??{};
+            if(m?.method==='item/completed'&&p.item?.type==='agentMessage'&&typeof p.item.text==='string'&&p.item.text.trim())text=p.item.text;
+            else if(m?.method==='thread/tokenUsage/updated'&&p.tokenUsage?.last){const c=codexCounts(p.tokenUsage.last);usage={input:c.input,cacheRead:c.cacheRead||0,cacheWrite:c.cacheWrite||0,output:c.output+(c.reasoning||0)}}
+            else if(m?.method==='turn/completed'){
+                const t=p.turn??{};if(t.status==='completed'){finish({});return}
+                const detail=failed(t.error??t.status);finish({error:detail,limit:t.error?.codexErrorInfo==='usageLimitExceeded'||limited(detail)});
+            }
+        })}catch(e){clearTimeout(timer);resolve({text,usage,limit:false,error:(e as Error).message,mcp:[]});return}
+        if(x.live)x.live.stop=()=>{stopTree(s.child);finish({error:'stopped'})};
+        s.child.on('error',e=>finish({error:e.message}));
+        s.child.on('close',code=>finish({error:`exit ${code}${s.stderr()?': '+s.stderr():''}`}));
+        void (async()=>{
+            const init=await s.init();if(init.error)return finish({error:failed(init.error)});
+            const start=await s.rpc(o.resume?'thread/resume':'thread/start',codexChatThread({...o,cwd:s.folder}));
+            if(start.error)return finish({error:failed(start.error)});
+            session=start.result?.thread?.id??session;
+            const turn=await s.rpc('turn/start',{threadId:session,input:[{type:'text',text:prompt,text_elements:[]}],approvalPolicy:'never',sandboxPolicy:{type:'readOnly',networkAccess:false}});
+            if(turn.error){const detail=failed(turn.error);finish({error:detail,limit:limited(detail)})}
+        })().catch(e=>finish({error:String(e?.message??e)}));
+    });
+}
+
 // Share as PNG: only a PNG made in the renderer, written where the user picks.
 export function pngBytes(dataUrl:unknown){
     check(typeof dataUrl==='string'&&dataUrl.startsWith('data:image/png;base64,')&&dataUrl.length<=40_000_000);
@@ -78,7 +165,7 @@ export function pngBytes(dataUrl:unknown){
 }
 export const pngName=(title:unknown)=>(typeof title==='string'?title:'').replace(/[\\/:*?"<>|\x00-\x1f]+/g,' ').trim().slice(0,60)||'CoopLand';
 
-type Deps={snapshot:()=>Pick<Snapshot,'settings'|'quota'|'state'|'logs'|'removedUsage'>;quota?:(island:string,info:unknown)=>void;push?:(v:GroupView)=>void;now?:()=>number};
+type Deps={snapshot:()=>Pick<Snapshot,'settings'|'quota'|'state'|'logs'|'removedUsage'>&Partial<Pick<Snapshot,'models'>>;quota?:(island:string,info:unknown)=>void;push?:(v:GroupView)=>void;now?:()=>number};
 type Live={stop?:()=>void;cancel?:boolean};
 const str=(v:unknown,max:number):v is string=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!v.includes('\0');
 export class GroupChat{
@@ -107,13 +194,19 @@ export class GroupChat{
     seen(){this.data.noticeSeen=true;this.save()}
     config(v:unknown){
         check(!!v&&typeof v==='object'&&!Array.isArray(v));
-        const {sleepyPct,personas,...rest}=v as {sleepyPct?:unknown;personas?:unknown};check(!Object.keys(rest).length);
+        const {sleepyPct,personas,family,...rest}=v as {sleepyPct?:unknown;personas?:unknown;family?:unknown};check(!Object.keys(rest).length);
         if(sleepyPct!==undefined){check(Number.isInteger(sleepyPct)&&(sleepyPct as number)>=1&&(sleepyPct as number)<=100);this.data.sleepyPct=sleepyPct as number}
         if(personas!==undefined){
             check(!!personas&&typeof personas==='object'&&!Array.isArray(personas));
             const entries=Object.entries(personas as Record<string,unknown>);
             check(entries.length<=64&&entries.every(([k,p])=>/^[a-z_]{1,40}$/.test(k)&&typeof p==='string'&&p.length<=caps.persona&&!p.includes('\0')));
             this.data.personas=Object.fromEntries(entries.filter(([,p])=>(p as string).trim()) as [string,string][]);
+        }
+        if(family!==undefined){
+            check(!!family&&typeof family==='object'&&!Array.isArray(family));
+            const entries=Object.entries(family as Record<string,unknown>);
+            check(entries.length<=64&&entries.every(([k,list])=>!!k&&k.length<=80&&!k.includes('\0')&&Array.isArray(list)&&list.length<=familyLimit&&list.every(c=>typeof c==='string'&&/^[a-z_]{1,40}$/.test(c))));
+            this.data.family=Object.fromEntries(entries.map(([k,list])=>[k,[...new Set(list as string[])]] as [string,string[]]).filter(([,list])=>list.length));
         }
         this.save();
     }
@@ -142,34 +235,47 @@ export class GroupChat{
     private async run(g:Group,text:string|null){
         const live:Live={};this.live.set(g.id,live);
         try{
-            const snap=this.deps.snapshot(),lang=snap.settings.language,list=members(snap.settings.islands,lang);
+            const snap=this.deps.snapshot(),lang=snap.settings.language,who={family:this.data.family,models:snap.models},list=members(snap.settings.islands,lang,false,who);
             const plan=pickReplies(g,text,list,i=>memberStatus(i,snap.quota?.[i.id],this.data.sleepyPct??sleepyDefault));
             if(plan.none){this.add(g,{kind:'notice',notice:plan.none});return}
-            const world=this.world(snap,lang),everyone=members(snap.settings.islands,lang,true);
-            const nameOf=(character:string,island:string)=>everyone.find(m=>m.island.id===island)?.name??characterName(lang,character)??character;
+            const world=this.world(snap,lang),everyone=members(snap.settings.islands,lang,true,who);
+            const nameOf=(character:string,id:string)=>everyone.find(m=>m.id===id&&m.character===character)?.name??characterName(lang,character)??character;
             for(const step of plan.steps){
                 if(live.cancel)break;
-                const m=list.find(x=>x.island.id===step.island)!;
-                if(step.notice){this.add(g,{kind:'notice',notice:step.notice,island:m.island.id,character:m.character,pct:step.pct});this.save();if(step.notice==='asleep')continue}
+                const m=list.find(x=>x.id===step.island)!;
+                if(step.notice){this.add(g,{kind:'notice',notice:step.notice,island:m.id,character:m.character,pct:step.pct});this.save();if(step.notice==='asleep')continue}
                 await this.speak(g,m,{world,chatter:text===null,lang,live,nameOf});
             }
         }finally{this.live.delete(g.id);delete this.typing[g.id];this.save()}
     }
+    // MCP server names per Codex island, read before its first reply while the app runs (see codexMcpNames).
+    private codexMcp=new Map<string,string[]>();
+    private async codexTurn(island:Island,o:{system:string;model?:string;resume?:string},cwd:string,text:string,live:Live):Promise<ChatTurn>{
+        let off=this.codexMcp.get(island.id);
+        if(!off){off=await codexMcpNames(island,cwd,o.system);this.codexMcp.set(island.id,off)}
+        if(live.cancel)return {text:'',usage:{input:0,cacheRead:0,cacheWrite:0,output:0},limit:false,error:'stopped'};
+        const r=await runCodexChat(island,{...o,mcpOff:off},cwd,text,{live});
+        if(r.mcp.length)this.codexMcp.set(island.id,[...off,...r.mcp]);
+        return r;
+    }
     private async speak(g:Group,m:Member,o:{world:WorldEvent[];chatter:boolean;lang:Lang;live:Live;nameOf:(character:string,island:string)=>string}){
-        this.typing[g.id]=m.island.id;this.deps.push?.(this.view());
-        let s:MemberSession|undefined=g.sessions[m.island.id];
+        this.typing[g.id]=m.id;this.deps.push?.(this.view());
+        const model=m.model??(m.island.model||undefined);
+        // A member whose figure or model changed since its session began starts a new one (no Fable session for Opus).
+        let s:MemberSession|undefined=g.sessions[m.id];if(s&&(s.character!==m.character||(s.model??'')!==(model??'')))s=undefined;
         const cwd=chatFolder(this.root);fs.mkdirSync(cwd,{recursive:true});
         const system=systemPrompt(m.name,personaFor(m.character,this.data.personas),o.lang);
         for(let attempt=0;attempt<2;attempt++){
             const fresh=attempt>0||needsRestart(s),p=turnPrompt({g,me:m,fresh,world:o.world,chatter:o.chatter,nameOf:o.nameOf});
             const resume=fresh?undefined:s?.session;
-            const r=await runChat(m.island,chatArgs({system,model:m.island.model||undefined,resume}),cwd,p.text,{resume,live:o.live,quota:info=>this.deps.quota?.(m.island.id,info)});
+            const r=m.island.provider==='codex'?await this.codexTurn(m.island,{system,model,resume},cwd,p.text,o.live)
+                :await runChat(m.island,chatArgs({system,model,resume}),cwd,p.text,{resume,live:o.live,quota:info=>this.deps.quota?.(m.island.id,info)});
             if(o.live.cancel)return;
-            if(r.limit){this.add(g,{kind:'notice',notice:'asleep',island:m.island.id,character:m.character});return}
+            if(r.limit){this.add(g,{kind:'notice',notice:'asleep',island:m.id,character:m.character});return}
             // A resumed session that fails (gone, moved data folder) is started again once from the layers.
-            if(r.error||!r.text.trim()){if(resume&&!attempt){s=undefined;continue}this.add(g,{kind:'notice',notice:'failed',island:m.island.id,character:m.character,...(r.error?{detail:r.error.slice(0,400)}:{})});return}
-            const reply=this.add(g,{kind:'member',island:m.island.id,character:m.character,text:r.text.trim().slice(0,textMax*4),usage:r.usage});
-            g.sessions[m.island.id]={...(r.session?{session:r.session}:{}),turns:(fresh?0:s!.turns)+1,chars:(fresh?0:s!.chars)+p.text.length+r.text.length,seen:reply.seq,pinKey:pinKey(g),worldAt:p.worldAt};
+            if(r.error||!r.text.trim()){if(resume&&!attempt){s=undefined;continue}this.add(g,{kind:'notice',notice:'failed',island:m.id,character:m.character,...(r.error?{detail:r.error.slice(0,400)}:{})});return}
+            const reply=this.add(g,{kind:'member',island:m.id,character:m.character,text:r.text.trim().slice(0,textMax*4),usage:r.usage});
+            g.sessions[m.id]={...(r.session?{session:r.session}:{}),character:m.character,...(model?{model}:{}),turns:(fresh?0:s!.turns)+1,chars:(fresh?0:s!.chars)+p.text.length+r.text.length,seen:reply.seq,pinKey:pinKey(g),worldAt:p.worldAt};
             this.save();return;
         }
     }

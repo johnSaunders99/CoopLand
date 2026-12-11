@@ -19,7 +19,7 @@ const firstLine=(text?:string)=>text?.split('\n').find(l=>l.trim())?.trim().slic
 function WorkIcon({w,s,thread}:{w:WorkItem;s:Snapshot;thread:Thread}){
     if(w.type==='command')return <span className="work-icon" aria-hidden="true">▣</span>;
     const child=w.worker?s.state.threads.find(x=>x.id===w.worker):undefined;
-    return <Avatar size="sm" character={child?islandCharacter(s,child.island):workerCharacter(s,thread.island)} anim={w.status==='running'?'think':'idle'}/>;
+    return <Avatar size="sm" character={child?islandCharacter(s,child.island):workerCharacter(s,thread.island,w.model)} anim={w.status==='running'?'think':'idle'}/>;
 }
 // 24a: where a finished worker's report is: waiting for the parent's next turn, delivered, or needing you.
 export function reportText(w:WorkItem,s:Snapshot,thread:Thread){

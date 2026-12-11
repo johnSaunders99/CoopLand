@@ -4,7 +4,7 @@ import {isAgy} from './agents';
 // 24c: the newest CLI versions CoopLand was last checked against. They are the versions in the recorded samples under
 // test/fixtures/cli-samples; test/unit/cli-versions.test.ts keeps this table equal to them. Record new samples, then
 // raise the number here.
-export const verifiedCli={claude:'2.1.335',codex:'0.169.0-alpha.11.1',agy:'1.5.25',dsh:'0.0.1'} as const;
+export const verifiedCli={claude:'2.1.335',codex:'0.169.0-alpha.11.1',agy:'1.5.27',dsh:'0.0.1'} as const;
 export type CliKind=keyof typeof verifiedCli;
 export type Version={core:number[];pre:string};
 export type SeenVersion={version:string;at:number};

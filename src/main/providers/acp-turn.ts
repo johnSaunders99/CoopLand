@@ -4,6 +4,8 @@ import { win32 } from 'node:path';
 import { pathFor } from '../path-for';
 import { type Counts, zero } from '../../shared/types';
 import { Normalizer, pathLabel } from './normalize';
+import { acpSubagent } from './acp-subagent';
+import type { WorkItem } from '../../shared/work';
 export function acpCounts(u: any): Partial<Counts> {
     const result: Partial<Counts> = {};
     for (const [k, v] of Object.entries({ input: u.inputTokens, cacheRead: u.cachedReadTokens, cacheWrite: u.cachedWriteTokens, reasoning: u.thoughtTokens,
@@ -48,7 +50,20 @@ export class AcpTurn {
     private tools = new Map<string, any>();
     // 6a: dsh reports only the context size, once per model call. Each call sends about that much input, so the sum is
     // an estimate of the turn's input tokens. It is shown as an estimate and never counted as reported usage.
-    constructor(readonly n: Normalizer, private estimateInput = false) { }
+    // Subagents opened in this turn (see acp-subagent.ts): shown as work until the turn ends, which is when they close.
+    private subagents = new Map<string, WorkItem>();
+    constructor(readonly n: Normalizer, private estimateInput = false, private ctx: { turnId?: string; model?: () => string | undefined } = {}) { }
+    private subagent(u: any) {
+        if (this.subagents.has(u.toolCallId) || !this.ctx.turnId) return;
+        const sub = acpSubagent(u, this.ctx.model?.());
+        if (!sub) return;
+        const w: WorkItem = { id: 'acp-' + u.toolCallId, type: 'subagent', origin: u.toolCallId, turnId: this.ctx.turnId, background: true, startedAt: Date.now(), status: 'running', ...sub };
+        this.subagents.set(u.toolCallId, w);
+        this.n.emit('work.updated', { ...w });
+    }
+    close(status: WorkItem['status']) {
+        for (const w of this.subagents.values()) if (w.status === 'running') { w.status = status; w.endedAt = Date.now(); this.n.emit('work.updated', { ...w }); }
+    }
     permissionTool(u:any){return acpTool(this.n.cwd,{...this.tools.get(u.toolCallId),...u})}
     update(u: any) {
         if (this.n.ended)
@@ -77,6 +92,7 @@ export class AcpTurn {
                 if (!old)
                     this.n.emit('tool.started', tool);
                 else if(tool.preview&&u.content)this.n.emit('tool.updated',tool);
+                this.subagent(merged);
                 if (['completed', 'failed'].includes(merged.status))
                     this.n.emit('tool.done', { ...tool, status: merged.status, exitCode: merged.rawOutput?.exit_code, output: String(merged.rawOutput?.output ?? (merged.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n')).slice(0, 64000) });
                 break;
@@ -97,6 +113,7 @@ export class AcpTurn {
             n.tail = n.thought = '';
         }
         const reason = result.stopReason;
+        this.close(reason === 'cancelled' ? 'stopped' : ['end_turn', 'max_tokens', 'max_turn_requests'].includes(reason) ? 'completed' : 'unknown');
         if (reason === 'refusal')
             n.end('failed', msg("provider.theAgentDeclinedThisRequest"), 'other');
         else if (reason === 'cancelled')

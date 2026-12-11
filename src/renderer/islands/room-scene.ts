@@ -1,5 +1,5 @@
 ﻿import type {Snapshot,Thread,State} from '../../shared/types';
-import {rooms,roomFor,subCharacter} from '../../shared/island-art';
+import {rooms,roomFor,helperFigure} from '../../shared/island-art';
 import {workers,type WorkItem} from '../../shared/work';
 import {pier,projectScene,transitions,type Pose} from './model';
 import {weights} from './habits';
@@ -17,7 +17,7 @@ export interface RoomMemory {
  opened:number; greeting?:boolean; retired:Record<string,number>; seats:Record<string,Slot>;serial:number;seed:number; leisure?:{at:number;end:number;anim:string};
  prev?:State; reports:Record<string,number>;reduce:boolean;poke?:{key:string;at:number};firstSeen?:ReadonlyMap<string,number>;
  // F1 life island: the group chat members seated in the shared lounge, in seat order.
- life?:{island:string;anim:string}[];
+ life?:{island:string;anim:string;id?:string;character?:string;name?:string}[];
 }
 export function newRoom(id:string,now:number,reduce=false):RoomMemory{
  let seed=2166136261;for(const ch of id)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
@@ -71,7 +71,7 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
   }
  }else if(memory.life){
   memory.life.forEach((m,seat)=>{const a=projected.actors.find(x=>x.island.id===m.island);if(!a)return;if(seat>=room.subs.length){overflow++;return}
-   const f=base(m.island,'guest',a.character.key,room.subs[seat],seat,m.anim);f.period=900;f.label=a.island.name;add(f)});
+   const f=base(m.id??m.island,'guest',m.character??a.character.key,room.subs[seat],seat,m.anim);f.period=900;f.label=m.name??a.island.name;add(f)});
  }else if(actor){
   const p:Pose=actor.pose,main=base('main','main',actor.character.key,room.main,-1,p.anim);main.thread=p.thread;main.label=p.label;main.sign=p.sign;
   memory.greeting=!previous.prev?p.anim==='idle'&&!p.sign:previous.greeting&&p.anim==='idle'&&!p.sign;
@@ -87,7 +87,7 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
    const old=previous.seats[key],seat=old?.seat!=null&&old.seat<points.length&&!occupied[kind].has(old.seat)?old.seat:points.findIndex((_,i)=>!occupied[kind].has(i));
    if(seat<0){if(!machine&&w.status==='running')overflow++;continue}
    const slot=old??{seat,since:end==null?now:Math.min(w.startedAt,end),serial:memory.serial},pos=points[seat];
-   const f=base(key,kind,machine?['computer','engine','server','boiler'][slot.serial%4]:(projected.actors.find(a=>a.island.id===w.island)?.character.key??subCharacter(actor.character).key),pos,seat,machine?'run':('action' in w?String(w.action):'think'));
+   const f=base(key,kind,machine?['computer','engine','server','boiler'][slot.serial%4]:(projected.actors.find(a=>a.island.id===w.island)?.character.key??helperFigure(actor.character,w.model).key),pos,seat,machine?'run':('action' in w?String(w.action):'think'));
    f.id=w.id;f.thread=thread;f.job=w;f.label=w.title;f.since=slot.since;
    if(machine){f.period=end==null?333:Infinity;if(end!=null){f.phase='leave';f.next=end+2000;if(w.exitCode!=null&&w.exitCode!==0)f.sign='×'}}
    else{const enter=stride(room.door,pos,slot.since);

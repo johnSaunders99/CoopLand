@@ -26,3 +26,9 @@
 .group-settings .group-threshold{display:flex;gap:8px;align-items:center;margin:8px 0}.group-threshold input{width:5em}
 .group-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(18rem,1fr));gap:10px}.group-card{display:grid;align-content:start;gap:4px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 .group-card>span{display:flex;align-items:center;gap:6px;font-weight:600}.group-card textarea{resize:vertical;font-size:.86rem}.group-card button{justify-self:start}
+/* Family members an island brings into the chat: a row of checkable cards under the member bar and in settings. */
+.group-family{display:flex;flex-wrap:wrap;gap:6px;padding:8px 16px;border-bottom:1px solid var(--line)}
+.group-settings .group-family{padding:0;border:0;margin:6px 0 4px}
+.group-family label{display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.group-family label span{display:grid;line-height:1.2}.group-family small{color:var(--muted);font-size:.76rem}.group-family [role=alert]{color:var(--warn);flex-basis:100%}
+.group-family-add{color:var(--muted)}.group-family-add[aria-expanded=true]{color:inherit;background:var(--card)}.group-family-none{padding:6px 16px;color:var(--muted)}
