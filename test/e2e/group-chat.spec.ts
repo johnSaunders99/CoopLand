@@ -27,8 +27,8 @@ test('life island: the lounge, a group, an @ reply with its tokens, and a masked
     await expect(p.getByTestId('group-send')).toBeDisabled();
     await p.getByTestId('group-notice').getByRole('button').click();
     await expect(p.getByTestId('group-notice')).toHaveCount(0);
-    // Antigravity is shown but joins later; the Codex and Claude islands can talk.
-    await expect(p.getByTestId('group-member-gemini')).toHaveAttribute('data-state','later');
+    // 12/11: Antigravity chats too, like the Codex and Claude islands.
+    await expect(p.getByTestId('group-member-gemini')).toHaveAttribute('data-state','awake');
     await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state','awake');
     await expect(p.getByTestId('group-member-opus')).toBeEnabled();
     await p.getByTestId('group-member-opus').click();
@@ -115,6 +115,31 @@ test('a Codex island answers in the group',async({desktop})=>{
     expect(call.provider).toBe('codex');
     expect(call.start.params.baseInstructions).toMatch(/^You are Astra, /);
     expect(call.start.params).toMatchObject({sandbox:'read-only',approvalPolicy:'never'});
+});
+// 12/11: ACP islands answer too (test/fakes/fake-acp-chat.mjs). Antigravity gets its persona in the first message;
+// DeepSeek runs with the chat patch and shows an estimated input, since it reports no tokens.
+test('Antigravity and DeepSeek islands answer in the group',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-acp-')),d=defaults('zh-TW');
+    const list=[...islands(),{...d.islands[0],id:crypto.randomUUID(),name:'DeepSeek Harness',provider:'acp' as const,args:['--profile','acp'],preset:'dsh'}];
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'island',islands:list}));
+    fs.writeFileSync(path.join(root,'group-chat.json'),JSON.stringify({noticeSeen:true,groups:[]}));
+    const p=await desktop.open(root,'plain',true);
+    await enterIsland(p,p.getByTestId('island-life-island'));
+    await p.getByTestId('group-new').click();
+    const box=p.getByTestId('group-chat').getByRole('textbox'),replies=p.getByTestId('group-msg-member');
+    await p.getByTestId('group-member-gemini').click();await expect(box).toHaveValue('@Gemini ');
+    await box.pressSequentially('晚安');await box.press('Enter');
+    await expect(replies.first()).toContainText('Gemini 收到：@Gemini 晚安');
+    await expect(replies.first().getByTestId('group-cost')).toContainText('token');
+    await p.getByTestId('group-member-deepseek').click();await expect(box).toHaveValue('@DeepSeek ');
+    await box.pressSequentially('早安');await box.press('Enter');
+    await expect(replies.nth(1)).toContainText('DeepSeek 收到：@DeepSeek 早安');
+    const cost=replies.nth(1).getByTestId('group-cost');
+    await expect(cost).toHaveAttribute('data-estimated','true');await expect(cost).toContainText('估算');
+    const calls=fs.readFileSync(path.join(root,'fixture-chat-calls.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+    expect(calls.map(c=>[c.provider,c.dsh])).toEqual([['acp',false],['acp',true]]);
+    expect(calls[0].text).toMatch(/^# Who you are in this chat\nYou are Gemini, /);
+    expect(calls[1].patch[0].config.personaPrefix).toMatch(/^You are DeepSeek, /);
 });
 test('AGENT mode lists groups in the sidebar and opens the same panel',async({desktop})=>{
     const root=fs.mkdtempSync(path.join(base,'group-agent-')),d=defaults('zh-TW');

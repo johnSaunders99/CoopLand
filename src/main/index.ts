@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {FloatWindow} from './float';
 import {revealTarget} from './reveal';
+import {ProjectView} from './project-view';
+import {place} from './worktree';
 import {allowedAction} from './float-rules';
 import type {FloatTarget} from '../shared/types';
 import { Store, check } from './store';
@@ -110,6 +112,7 @@ else {
         // F1 群聊島: group-chat.json only. Replies reach the window on their own channel, never in the work snapshot.
         const chat=new GroupChat(root,{snapshot:()=>svc.snapshot(),quota:(id,info)=>svc.limits.update(id,'claude-event',info),push:v=>{if(win&&!win.isDestroyed())win.webContents.send('coop:group',v)}});
         app.on('before-quit',()=>chat.close());
+        const view=new ProjectView(svc);
         const storage={
             'storage.info':[0,storageInfo],
             'storage.move':[0,async()=>{movable();const r=await dialog.showOpenDialog(win!,{title:tr('storage.pickFolder'),properties:['openDirectory','createDirectory']});if(!r.canceled&&r.filePaths[0])planMove(home,root,r.filePaths[0]);return storageInfo()}],
@@ -149,10 +152,14 @@ else {
                 const r=fake()?{canceled:false,filePath:path.join(root,'group-share.png')}:await dialog.showSaveDialog(win!,{title:tr('group.savePng'),defaultPath:path.join(app.getPath('pictures'),pngName(title)+'.png'),filters:[{name:'PNG',extensions:['png']}]});
                 if(r.canceled||!r.filePath)return null;
                 fs.writeFileSync(r.filePath,bytes);return r.filePath}],
+            'files.list':[1,(thread:string)=>view.list(thread)],'files.read':[2,(thread:string,file:unknown)=>view.read(thread,file)],
+            'files.changes':[1,(thread:string)=>svc.checkpoints.changes(thread)],'files.sides':[3,(thread:string,turn:string,file:string)=>svc.checkpoints.sides(thread,turn,file)],
+            'allowCommands':[2,(thread:string,request:string)=>svc.allowCommands(thread,request)],'stopAllowing':[2,(task:string,a:string)=>svc.stopAllowing(task,a)],
+            'worktree.available':[1,(project:string)=>svc.worktrees.available(project)],'worktree.diff':[2,(task:string,a:string)=>svc.worktrees.diff(task,a)],'worktree.apply':[2,(task:string,a:string)=>svc.worktrees.apply(task,a)],'worktree.undo':[2,(task:string,a:string)=>svc.worktrees.undo(task,a)],'worktree.remove':[3,(task:string,a:string,discard:boolean)=>svc.worktrees.remove(task,a,discard)],
             'checkpoints.prune':[2,(keepDays:number,capMB:number)=>{check(Number.isInteger(keepDays)&&keepDays>=0&&keepDays<=3650&&Number.isInteger(capMB)&&capMB>=0&&capMB<=1000000);return svc.checkpoints.pruneAll(keepDays,capMB)}],
         } as const;
         const actions = {...storage,verify:[1,(thread:string)=>svc.verifier.manual(thread)],projectVerify:[2,(project:string,value:Parameters<Service['verifier']['configure']>[1])=>svc.verifier.configure(project,value)],refreshModels:[2,svc.refreshModels.bind(svc)],steer:[3,svc.steer.bind(svc)],workAction:[3,svc.workAction.bind(svc)],workProcesses:[1,svc.workProcesses.bind(svc)],copyAgentCommand:[1,(id:string)=>{const a=agentFor(id),cmd=a&&installCommand(a,process.platform);check(cmd);clipboard.writeText(cmd)}],copyDshWeb:[0,()=>clipboard.writeText('dsh web')],islandExecutable:[1,(id:string)=>{const i=svc.island(id);return (i.exe||(!fake()&&locate(i))||'').replace(/([\\/](?:Users|home)[\\/])[^\\/]+/ig,'$1…')}],agentCatalog:[0,probeCatalog],agentLink:[1,(url:unknown)=>{check(allowedAgentLink(url));if(!fake())return shell.openExternal(url)}],endpoint:[1,(preset:string)=>{const v=createEndpoint(root,preset);showFile(endpointFile(root,v.id));return v}],revealEndpoint:[1,(id:unknown)=>showFile(endpointFile(root,id))],receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{
-            const th=svc.thread(thread),project=svc.db.state.projects.find(p=>p.id===th.project)!;const target=revealTarget(project.path,file);
+            const th=svc.thread(thread),project=svc.db.state.projects.find(p=>p.id===th.project)!;const target=revealTarget(place(svc,th).cwd||project.path,file);
             showFile(target.path);return {revealed:target.revealed};
         }],floatOpen:[1,(target:FloatTarget)=>{
             check(target&&typeof target==='object'&&!Array.isArray(target));

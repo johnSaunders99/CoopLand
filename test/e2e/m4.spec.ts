@@ -102,7 +102,7 @@ test('額度未知時不續做', async ({ desktop }) => {
     await expect(row(p, 'limit')).toContainText('請手動續跑', { timeout: 15000 });
     expect(await p.evaluate(async () => Object.values((await window.coop.snapshot()).logs).flat().filter(e => e.kind === 'turn.started').length)).toBe(1);
 });
-test('暫停後編輯交接摘要、跳回原串', async ({ desktop }) => {
+test('暫停後編輯交接摘要、接手鏈顯示成同一串', async ({ desktop }) => {
     const { page: p } = await open(desktop);
     await chat(p);
     await send(p, '[[fake:limit-reset]] 整理草稿');
@@ -120,12 +120,16 @@ test('暫停後編輯交接摘要、跳回原串', async ({ desktop }) => {
     await expect(draft).toHaveValue(/## 目標[\s\S]*draft\.md/);
     await draft.fill('請校對已修改的草稿');
     await p.getByText('送出接力', { exact: true }).click();
-    await expect(p.locator('article.user').first()).toContainText('請校對已修改的草稿');
+    // 同一串：舊段在上、鋸齒斷層、交接摘要收在斷層裡；側欄只剩一列，疊兩個頭像。
+    const tear = p.getByTestId('relay-tear');
+    await expect(tear).toContainText('→ Claude 島');
+    await expect(p.getByTestId('relay-segment')).toContainText('整理草稿');
+    await tear.locator('summary').click();
+    await expect(tear).toContainText('請校對已修改的草稿');
+    await expect(p.locator('article.user')).not.toContainText(['請校對已修改的草稿']);
     const threads = p.locator('button.thread');
-    await threads.first().click();
-    await expect(p.locator('header').getByRole('button', { name: /已交給 Claude 島 接力/ })).toBeVisible();
-    await expect(threads.first()).toContainText('已交給 Claude 島 接力');
-    await expect(p.locator('.status')).toHaveText('已交給 Claude 島 接力');
+    await expect(threads).toHaveCount(1);
+    await expect(threads.first().getByTestId('relay-faces').locator('.avatar')).toHaveCount(2);
     await p.screenshot({ path: path.join(screens, 'm4-relay.png') });
 });
 test('任務排隊等額度確認', async ({ desktop }) => {

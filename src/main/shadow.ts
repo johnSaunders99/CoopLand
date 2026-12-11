@@ -7,6 +7,8 @@ import path from 'node:path';
 import {inflateSync} from 'node:zlib';
 import { randomUUID } from 'node:crypto';
 import { exclusions, type Config, type Point, type Row } from '../shared/checkpoints';
+import type {FileText} from '../shared/project-view';
+import {textOf} from './file-text';
 type Large = {path:string;size:number;mtimeMs:number};
 const bigPath=(v:Large|string)=>typeof v==='string'?v:v.path;
 const sizeLabel=(v?:number)=>v===undefined?tr("thread.noData"):v<1048576?`${Math.round(v/1024)} KB`:`${+(v/1048576).toFixed(1)} MB`;
@@ -171,6 +173,16 @@ export class Shadow {
         return entries;
     }
     async blob(sha: string) { return (await this.git(['cat-file', 'blob', sha], { max: 101 * MB })).out; }
+    // One file of a snapshot for the read-only project view: regular files only, size-capped, no textconv.
+    async file(commit: string, rel: string, max: number): Promise<FileText> {
+        const row = fields((await this.git(['ls-tree', '-l', '-z', commit, '--', rel])).out).find(s => s.slice(s.indexOf('\t') + 1) === rel);
+        if (!row) return { missing: true };
+        const [mode, type, sha, size] = row.slice(0, row.indexOf('\t')).split(/ +/);
+        if (type !== 'blob') return { missing: true };
+        if (mode === '120000') return { link: true };
+        if (+size > max) return { tooBig: +size };
+        return textOf(await this.blob(sha), max);
+    }
     private async large(commit:string):Promise<(Large|string)[]> { return JSON.parse(await fs.readFile(path.join(this.dir, 'info', 'large-' + commit), 'utf8')); }
     async sizes(commit:string){return (await this.large(commit)).map(bigPath)}
     async snapshot(thread: string, turn: string, phase: string, cancel?: AbortSignal): Promise<Point> {

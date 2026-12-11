@@ -1,11 +1,11 @@
-﻿import {codexModels} from '../model-probe';
+﻿import {codexModels,codexModes} from '../model-probe';
 import {codexThreadConfig,tools} from '../collab-mcp';
 import { version } from '../../../package.json';
 import { tr, fields, msg } from '../../shared/i18n';
 import { Wire } from './wire';
 import { approval, type Hooks, type Run, type ProviderAdapter } from './types';
 import type {WorkItem,WorkProcess} from '../../shared/work';
-import {plus,zero,type Counts} from '../../shared/types';
+import {plus,zero,type Counts,type Question} from '../../shared/types';
 import { Normalizer,codexCounts,codexRate, mergeRate } from './normalize';
 import type { SandboxMode } from './codex/protocol/SandboxMode';
 import {codexAgentVersion} from '../../shared/cli-versions';
@@ -25,6 +25,8 @@ export class Codex implements ProviderAdapter {
     private awaiting=new Set<string>();
     // 24c: conversations already told, in this App session, that Codex ran a model on fallback metadata.
     private fallbackWarned=new Set<string>();
+    // Collaboration modes this Codex lists (plan, default); empty on a Codex too old for Plan mode.
+    modes:string[]=[];
     private child(id:string,r:Run,origin:string,item:any,at:number,parent?:string){
         let c=this.children.get(id);if(!c||c.r!==r&&item.tool==='spawnAgent'){
             const w:WorkItem={id,type:'subagent',origin,turnId:r.localTurn!,title:item.prompt||id,background:true,startedAt:at,status:'running',parent};
@@ -74,7 +76,7 @@ export class Codex implements ProviderAdapter {
     open(island:Run['island'],cwd:string,id:string) {
         if (this.wire && !this.wire.dead)
             return this.ready!;
-        this.islandId=island.id;this.models.clear();this.loaded.clear();
+        this.islandId=island.id;this.models.clear();this.loaded.clear();this.modes=[];
         this.byRemote.clear();
         const w = this.wire = new Wire(island, ['app-server'], cwd, id, (owner, dir, m) => {
             if (dir === 'in' && m?.result?.thread?.id)
@@ -91,7 +93,8 @@ export class Codex implements ProviderAdapter {
             const cli=codexAgentVersion(init?.userAgent);if(cli)this.h.version?.(island.id,cli);
             w.write(id, { method: 'initialized' });
 
-            void codexModels(w,id).then(rows=>this.h.models(island.id,rows)).catch(()=>{});
+            this.modes=await codexModes(w,id);
+            void codexModels(w,id).then(rows=>this.h.models(island.id,rows,this.modes)).catch(()=>{});
         })().catch(e => {
             w.close();
             throw e;
@@ -172,11 +175,12 @@ export class Codex implements ProviderAdapter {
             return;
         }
         if (m.id != null && m.method) {
+            if(m.method==='item/tool/requestUserInput'){this.question(r,m,local,child);return}
             if (['item/commandExecution/requestApproval', 'item/fileChange/requestApproval'].includes(m.method)) {
                 if(r.thread.workerAccess==='read'){this.wire!.write(local,{id:m.id,result:{decision:p.availableDecisions&&!p.availableDecisions.includes('decline')?'cancel':'decline'}});return}
                 if(m.method==='item/commandExecution/requestApproval')this.awaiting.add(key);
                 // JSON-RPC IDs belong to a process, not to a persisted conversation.
-                approval(r, `${r.localTurn}:${m.id}`, child?`${child.w.title} · ${child.n.approvalTarget(p)}`:r.n.approvalTarget(p), p.reason || msg("provider.providerAsksYouToConfirmThisOperation"), d => (d!=='deny'&&this.awaiting.delete(key), this.wire!.write(local, { id: m.id, result: { decision: { allow: 'accept', session: 'acceptForSession', deny: Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('decline') ? 'cancel' : 'decline' }[d] } })), !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),(child?.n??r.n).approvalCommand(p),(child?.n??r.n).approvalPreview(p.itemId),{origin:p.itemId,...(child?{workId:child.w.id}:{})});
+                approval(r, `${r.localTurn}:${m.id}`, child?`${child.w.title} · ${child.n.approvalTarget(p)}`:r.n.approvalTarget(p), p.reason || msg("provider.providerAsksYouToConfirmThisOperation"), d => (d!=='deny'&&this.awaiting.delete(key), this.wire!.write(local, { id: m.id, result: { decision: { allow: 'accept', session: 'acceptForSession', deny: Array.isArray(p.availableDecisions) && !p.availableDecisions.includes('decline') ? 'cancel' : 'decline' }[d] } })), !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),(child?.n??r.n).approvalCommand(p),(child?.n??r.n).approvalPreview(p.itemId),{origin:p.itemId,...(child?{workId:child.w.id}:{})},m.method==='item/commandExecution/requestApproval'?{command:(child?.n??r.n).approvalCommand(p)??'',...(typeof p.cwd==='string'?{cwd:p.cwd}:{})}:undefined);
             }
             else
                 this.wire!.write(local, { id: m.id, error: { code: -32601, message: 'Unsupported request' } });
@@ -186,6 +190,8 @@ export class Codex implements ProviderAdapter {
             const k = `${r.localTurn}:${p.requestId}`;
             if (r.approvals.delete(k))
                 r.n.emit('approval.resolved', { id: k, decision: 'closed', by: 'provider' });
+            else if (r.inputs.delete(k))
+                r.n.emit('input.resolved', { id: k, skipped: true, by: 'provider' });
         }
         r.n.codex(m);
         if (m.method === 'thread/tokenUsage/updated' && r.n.lastTotal) {
@@ -203,7 +209,8 @@ export class Codex implements ProviderAdapter {
             if (starting) r.n.emit('activity', { ...fields('label',msg("provider.startingCodex")) });
             await this.open(r.island,r.cwd,id);if(starting)void (this.h.refresh?.(r.island.id)??this.read(r.island,r.cwd)).catch(()=>{});
             if (starting && !r.n.ended) r.n.emit('activity', { ...fields('label',msg("provider.waitingForResponse")) });
-            const w = this.wire!, [sandbox, approvalPolicy] = policies[r.options.permission];
+            // Plan mode only reads: a read-only sandbox that never asks to step outside it.
+            const plan=r.options.mode==='plan',w = this.wire!, [sandbox, approvalPolicy] = plan?['read-only','never'] as const:policies[r.options.permission];
             if(r.getMcp)r.collab=await r.getMcp();if(r.cancel||r.n.ended){r.n.end('interrupted');if(this.live.get(id)===r)this.live.delete(id);return}
             const conf = JSON.stringify([sandbox, r.options.model,r.collab?.token]);
             if (this.loaded.get(id) !== conf) {
@@ -221,8 +228,11 @@ export class Codex implements ProviderAdapter {
             }
             r.n.emit('rateLimit', codexRate(r.island.id, this.rates));
             const model=r.options.model||this.models.get(id);if(model)r.n.emit('model',{name:model});
-            const res = await w.rpc(id, 'turn/start', { threadId: r.thread.remote, approvalPolicy, sandboxPolicy: sandbox === 'danger-full-access' ? { type: 'dangerFullAccess' } : sandbox === 'read-only' ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: [r.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }, input: [{ type: 'text', text: r.text, text_elements: [] }], ...(r.options.effort ? { effort: r.options.effort } : {}), ...(r.options.model ? { model: r.options.model } : {}) },success=>{if(success)r.accepted?.()});
+            // Plan mode, or the default mode named once to leave it; it overrides model and effort, so they go inside.
+            const mode=this.modes.includes('plan')&&model&&(plan||r.thread.codexPlan)?{collaborationMode:{mode:plan?'plan':'default',settings:{model,reasoning_effort:r.options.effort||null,developer_instructions:null}}}:{};
+            const res = await w.rpc(id, 'turn/start', { threadId: r.thread.remote, approvalPolicy, ...mode, sandboxPolicy: sandbox === 'danger-full-access' ? { type: 'dangerFullAccess' } : sandbox === 'read-only' ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: [r.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true }, input: [{ type: 'text', text: r.text, text_elements: [] }], ...(r.options.effort ? { effort: r.options.effort } : {}), ...(r.options.model ? { model: r.options.model } : {}) },success=>{if(success)r.accepted?.()});
             r.remoteTurn = res.turn.id;
+            if(mode.collaborationMode){if(plan)r.thread.codexPlan=true;else delete r.thread.codexPlan;this.h.save()}
             if (r.cancel && !r.n.ended)
                 await this.stop(r);
         }
@@ -230,6 +240,19 @@ export class Codex implements ProviderAdapter {
             this.live.delete(id);
             throw e;
         }
+    }
+    // Codex's questions (Plan mode asks before it plans) on the same card as Claude's; answers go back by question id.
+    private question(r:Run,m:any,local:string,child?:{w:{id:string;title:string}}){
+        const p=m.params??{},list:any[]=Array.isArray(p.questions)?p.questions:[],key=`${r.localTurn}:${m.id}`;
+        const reply=(answers:Record<string,{answers:string[]}>)=>this.wire!.write(local,{id:m.id,result:{answers}});
+        // CoopLand keeps no secrets, so a question asking for one goes back unanswered.
+        if(!list.length||list.some(q=>q?.isSecret||typeof q?.id!=='string'||typeof q.question!=='string')||new Set(list.map(q=>q.question)).size!==list.length){reply({});return}
+        const questions:Question[]=list.map(q=>({question:q.question,header:typeof q.header==='string'?q.header:'',options:(Array.isArray(q.options)?q.options:[]).filter((o:any)=>typeof o?.label==='string').map((o:any)=>({label:o.label,description:typeof o.description==='string'?o.description:''})),multiSelect:false}));
+        r.inputs.set(key,{questions,answer:answers=>{
+            reply(answers===null?{}:Object.fromEntries(list.map(q=>[q.id,{answers:answers[q.question]?[answers[q.question]]:[]}])));
+            r.inputs.delete(key);r.n.emit('input.resolved',{id:key,...(answers===null?{skipped:true}:{answers}),by:'user'});
+        }});
+        r.n.emit('input.requested',{id:key,questions,...(child?{workId:child.w.id,workTitle:child.w.title}:{})});
     }
     async stop(r: Run) {
         r.cancel = true;

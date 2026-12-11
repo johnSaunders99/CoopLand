@@ -23,5 +23,5 @@ test('fresh islands discover without a thread; deduplication, expiry, failure an
 
 test('uses a live Codex server for a fresh catalog without starting a thread or stopping the server',async()=>{
  const dir=tempDir(path.resolve('.cache/test/live-models-'));vi.stubEnv('COOPLAND_DATA',dir);const db=new Store(dir);s=new Service(db,()=>{});const i=db.settings.islands[0];await s.limits.refresh(i.id,true);const adapter=s.pool.get(i.id) as Codex,wire=adapter.wire!;await vi.waitFor(()=>expect(s.models[i.id]?.length).toBeGreaterThan(0));
- const rpc=vi.spyOn(wire,'rpc');await s.refreshModels(i.id,true);expect(rpc.mock.calls.map(c=>c[1])).toEqual(['model/list']);expect(adapter.wire).toBe(wire);expect(wire.checkAlive()).toBe(true);expect(db.state.threads).toHaveLength(0);
+ const rpc=vi.spyOn(wire,'rpc');await s.refreshModels(i.id,true);expect(rpc.mock.calls.map(c=>c[1])).toEqual(['model/list','collaborationMode/list']);expect(adapter.wire).toBe(wire);expect(wire.checkAlive()).toBe(true);expect(db.state.threads).toHaveLength(0);
 });

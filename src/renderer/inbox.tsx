@@ -5,6 +5,7 @@ import {ledger} from '../shared/ledger';
 import {resumeNow,handoff,budgetContinue} from './quota';
 import React, { useState, useEffect } from 'react';
 import { removalPending,kindLabels, type InboxItem, type Snapshot, type Target, type Question } from '../shared/types';
+import {AllowCommands} from './allow-commands';
 import {ChangesPreview,ReceiptControls} from './flow';
 type Act = (f: () => Promise<unknown>) => Promise<void>;
 const selection = <T,>(values: Record<string, T>, key: string, fallback: T): T => Object.hasOwn(values, key) ? values[key] : fallback;
@@ -42,7 +43,7 @@ export function RequestForm({ i, s, act, onOpenThread, waitForRemoval=false, pre
     if (!d)
         return null;
     if (i.kind === 'approval')
-        return <>{!previewShown&&<ChangesPreview value={d.preview} thread={i.thread}/>}<div className="actions">{(['allow', 'session', 'deny'] as const).map((k, j) => (k !== 'session' || d.session) && <button key={k} disabled={busy||k==='allow'&&!!d.allowUnavailable} onClick={() => submit(() => window.coop.decide(i.thread!, i.request!, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][j]}</button>)}</div></>;
+        return <>{!previewShown&&<ChangesPreview value={d.preview} thread={i.thread}/>}<div className="actions">{(['allow', 'session', 'deny'] as const).map((k, j) => (k !== 'session' || d.session) && <button key={k} disabled={busy||k==='allow'&&!!d.allowUnavailable} onClick={() => submit(() => window.coop.decide(i.thread!, i.request!, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][j]}</button>)}<AllowCommands s={s} thread={i.thread!} request={i.request!} data={d} disabled={busy} run={f=>submit(f as ()=>Promise<void>)}/></div></>;
     const questions: Question[] = d.questions, answers = collectAnswers(questions, choices, other);
     return <div className="questions">{questions.map(q => <fieldset key={q.question}><legend>{q.question}</legend>{q.multiSelect && <small>{tr("inbox.multipleSelections")}</small>}<div className="actions">{q.options.map(o => { const labels = selection(choices, q.question, []), on = labels.includes(o.label); return <button key={o.label} title={o.description} aria-pressed={on} onClick={() => { C({ ...choices, [q.question]: on ? labels.filter(l => l !== o.label) : q.multiSelect ? [...labels, o.label] : [o.label] }); if (!q.multiSelect)
         O({ ...other, [q.question]: '' }); }}>{on && <span aria-hidden="true">✓ </span>}{o.label}</button>; })}</div><label>{tr("inbox.other")}<input maxLength={2000} value={selection(other, q.question, '')} onChange={e => { O({ ...other, [q.question]: e.target.value }); if (!q.multiSelect)

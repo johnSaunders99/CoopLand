@@ -4,6 +4,7 @@ import type { Project, Thread } from '../shared/types';
 import { check, id, uuid } from './store';
 import { stopTree } from './providers/wire';
 import { tr } from '../shared/i18n';
+import {place} from './worktree';
 import { OUTPUT_CHARS, plainOutput, validVerify, type Verification, type VerifyConfig } from '../shared/verify';
 
 // 24b: runs a project's verification command. Never a model call, so it costs no tokens.
@@ -69,7 +70,7 @@ export class Verifier {
             let drain: ReturnType<typeof setTimeout> | undefined;
             try {
                 // The system shell, as in a terminal: cmd on Windows, sh on macOS.
-                child = spawn(queued.command, { cwd: p.path, shell: true, windowsHide: true, detached: process.platform !== 'win32', env, stdio: 'pipe' });
+                child = spawn(queued.command, { cwd: place(this.s, t).cwd || p.path, shell: true, windowsHide: true, detached: process.platform !== 'win32', env, stdio: 'pipe' });
             }
             catch (e) { finish({ status: 'error', error: e instanceof Error ? e.message : String(e) }); return; }
             this.children.add(child);

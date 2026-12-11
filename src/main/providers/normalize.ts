@@ -163,6 +163,11 @@ export class Normalizer {
                 if (i.text?.trim())
                     this.emit('message.done', { role: 'assistant', id: i.id, text: i.text });
             }
+            // Plan mode's proposed plan: the completed item, not its deltas, is the plan.
+            else if (i.type === 'plan') {
+                if (typeof i.text === 'string' && i.text.trim())
+                    this.emit('plan', { id: i.id, text: i.text });
+            }
             else if (!['userMessage', 'reasoning', 'plan'].includes(i.type)) {
                 const data=tool(i.id,i.type,item,this.cwd);
                 if(data.preview&&!started?.changes?.length)this.emit('tool.updated',data);

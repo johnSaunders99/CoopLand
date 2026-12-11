@@ -104,7 +104,7 @@ export class Acp implements ProviderAdapter {
                 reply({outcome:{outcome:'selected',optionId:once.optionId}});return;
             }
             this.pending.get(r)!.set(id, m.id);
-            approval(r, id, tool.titleMsg!, '', d => { reply({ outcome: { outcome: 'selected', optionId: optionId(choices, d) } }); this.pending.get(r)?.delete(id); }, r.options.permission!=='full'&&choices.some((o: any) => o.kind === 'allow_always'),undefined,tool.preview,once?{}:{allowUnavailable:'yes'});
+            approval(r, id, tool.titleMsg!, '', d => { reply({ outcome: { outcome: 'selected', optionId: optionId(choices, d) } }); this.pending.get(r)?.delete(id); }, r.options.permission!=='full'&&choices.some((o: any) => o.kind === 'allow_always'),undefined,tool.preview,once?{}:{allowUnavailable:'yes'},once&&tool.type==='command'&&typeof tool.target==='string'?{command:tool.target}:undefined);
             return;
         }
         if (m.id !== undefined && m.method) {

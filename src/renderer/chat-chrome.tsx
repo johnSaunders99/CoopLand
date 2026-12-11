@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {characters,outfits,helperFigure} from '../shared/island-art';
+import {characters,outfits,helperFigure,effectiveModel,modelCharacter} from '../shared/island-art';
 import {url,frames} from './islands/assets';
 import type {Anim} from '../shared/pose';
 import type {Snapshot,Thread} from '../shared/types';
@@ -8,6 +8,12 @@ import {threadWatch} from '../shared/watch';
 export type Character=typeof characters[number];
 export const islandCharacter=(s:Snapshot,island?:string):Character|undefined=>island?outfits(s.settings.islands,s.models).find(o=>o.island.id===island)?.character:undefined;
 export const workerCharacter=(s:Snapshot,island?:string,model?:string)=>{const c=islandCharacter(s,island);return c?helperFigure(c,model):undefined};
+// A turn's figure: the island's own, unless that turn ran on another model and the figure was not picked by hand.
+export const turnCharacter=(s:Snapshot,island?:string,model?:string):Character|undefined=>{
+    const own=islandCharacter(s,island),i=s.settings.islands.find(x=>x.id===island);
+    if(!i||!model||i.character||model===effectiveModel(i,s.models[i.id]))return own;
+    return modelCharacter(model)??own;
+};
 
 // A head crop of the character sheet (4×4 cells of 48 px). Large avatars use 2× pixels, small ones 1×.
 export function Avatar({character,anim='idle',size='md',label}:{character?:Character;anim?:Anim;size?:'md'|'sm';label?:string}){

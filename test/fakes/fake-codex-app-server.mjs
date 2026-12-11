@@ -4,6 +4,7 @@ import { uid, send, scenario, rows, listen, Tape, remember, recall } from './tap
 const base = rows('codex-appserver-plain'), frames = new Map(), approvals = new Map(), sums = new Map();
 import {options,finish,editFiles} from './task-turn.mjs';
 import {join} from 'node:path';
+import {appendFileSync} from 'node:fs';
 const dirs=new Map(),terminals=new Map();
 let next = 0;
 const traceResult = (method) => {
@@ -46,6 +47,16 @@ function askMcp(f,tool,params,server,properties,after,mode='form'){
     eliciting.set(id,{f,after});
     send({method:sample.method,id,params:{...base,threadId:f.threadId,turnId:f.turnId,serverName:server,mode,_meta,
         message:`Allow the ${server} MCP server to run tool "${tool}"?`,requestedSchema:{...base.requestedSchema,properties}}});
+}
+// Plan mode (12/11): one question (none with [[fake:noask]]), answered through the gate above, then the proposed plan.
+function planTurn(f){
+    const event=(method,params)=>send({method,params:{threadId:f.threadId,turnId:f.turnId,...params}});
+    event('turn/started',{turn:{id:f.turnId,status:'inProgress'}});
+    const propose=choice=>{const id=uid(),text=`# 計畫\n\n1. 先看${choice}的程式\n2. 改好後跑測試`;event('item/started',{item:{type:'plan',id,text:''}});event('item/plan/delta',{itemId:id,delta:text.slice(0,4)});event('item/completed',{item:{type:'plan',id,text}});event('item/completed',{item:{type:'agentMessage',id:uid(),text:'計畫如上，等你確認。'}});reportTotal(f);end(f,'completed')};
+    if(f.prompt.includes('[[fake:noask]]'))return propose('介面');
+    const id=elicitationId++,secret=f.prompt.includes('[[fake:secret]]');
+    eliciting.set(id,{f,after:res=>propose(res?.answers?.scope?.answers?.[0]||'（沒回答）')});
+    send({method:'item/tool/requestUserInput',id,params:{threadId:f.threadId,turnId:f.turnId,itemId:uid(),isBlocking:true,questions:[{id:'scope',header:'範圍',question:'要先改哪一塊？',isOther:true,isSecret:secret,options:[{label:'介面',description:'先改畫面'},{label:'後端',description:'先改資料'}]}]}});
 }
 function play(f) {
     if(f.opt.mode.startsWith('elicit-')){
@@ -150,6 +161,7 @@ listen(m => {
             ok(traceResult(m.method));
             break;
         case 'initialized': break;
+        case 'collaborationMode/list': if(process.env.COOPLAND_FAKE_NO_PLAN)return bad();ok({data:[{name:'Plan',mode:'plan',model:null,reasoning_effort:'medium'},{name:'Default',mode:'default',model:null,reasoning_effort:null}]});break;
         case 'model/list':
             ok({ data: [{ model: 'fixture', isDefault: true, defaultReasoningEffort:'high', supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' },{reasoningEffort:'max'}] }] });
             break;
@@ -172,6 +184,9 @@ listen(m => {
             const f = { threadId: p.threadId, turnId: uid(),prompt:p.input?.[0]?.text??'',opt:options(p.input?.[0]?.text||'',scenario) };
             frames.set(f.threadId, f);
             ok({ turn: { id: f.turnId, status: 'inProgress' } });
+            // What each turn asked for, so tests can check Plan mode's sandbox and mode switches.
+            if(process.env.COOPLAND_DATA)appendFileSync(join(process.env.COOPLAND_DATA,'fixture-codex-turns.jsonl'),JSON.stringify({threadId:p.threadId,prompt:f.prompt,collaborationMode:p.collaborationMode??null,sandbox:p.sandboxPolicy?.type,approvalPolicy:p.approvalPolicy,effort:p.effort??null,model:p.model??null})+'\n');
+            if(p.collaborationMode?.mode==='plan')return planTurn(f);
             // 24c: the recorded warning an older Codex sends for a model it does not know.
             if(f.opt.mode==='fallback'){const w=base.find(x=>x.msg?.method==='warning'&&/fallback metadata/.test(x.msg.params?.message)).msg;send({...w,params:{...w.params,threadId:f.threadId}})}
             play(f);

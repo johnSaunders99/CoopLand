@@ -6,6 +6,8 @@ import {atomic,check,uuid} from './store';
 import {command,stopTree} from './providers/wire';
 import {codexCounts} from './providers/normalize';
 import {codexChatThread,mcpName} from './codex-chat-config';
+import {acpChatOpening,acpChatThinking,dshChatPatch} from './acp-chat-config';
+import {modelForDsh} from './providers/acp';
 export {codexChatConfig,codexChatNote,codexChatThread} from './codex-chat-config';
 import {version} from '../../package.json';
 import {readLife} from './life';
@@ -34,10 +36,14 @@ export function readGroups(root:string):GroupChatData{
 
 // Claude Code as a chat member: the persona replaces the work system prompt, no tools, safe mode (no CLAUDE.md,
 // skills, hooks or MCP), auto memory off for this process only. The chat itself goes over stdin, never argv.
-export const chatArgs=(o:{system:string;model?:string;resume?:string})=>['-p','--input-format','stream-json','--output-format','stream-json','--verbose',
-    '--system-prompt',o.system,'--tools','','--safe-mode',...(o.model?['--model',o.model]:[]),...(o.resume?['--resume',o.resume]:[])];
+// Chat needs no deep thinking: a member answers at its model's lowest thinking level, or the CLI's default
+// when the model offers none (Haiku) or is not known yet.
+export const chatEffort=(offered:readonly string[]|undefined)=>['none','minimal','low'].find(e=>offered?.includes(e));
+export const chatArgs=(o:{system:string;model?:string;resume?:string;effort?:string})=>['-p','--input-format','stream-json','--output-format','stream-json','--verbose',
+    '--system-prompt',o.system,'--tools','','--safe-mode',...(o.model?['--model',o.model]:[]),...(o.effort?['--effort',o.effort]:[]),...(o.resume?['--resume',o.resume]:[])];
 export const chatEnv={CLAUDE_CODE_DISABLE_AUTO_MEMORY:'1'};
 export interface ChatTurn{text:string;session?:string;usage:ChatUsage;limit:boolean;error?:string}
+const noUsage=():ChatUsage=>({input:0,cacheRead:0,cacheWrite:0,output:0});
 const n=(v:unknown)=>Number.isSafeInteger(v)&&(v as number)>0?v as number:0;
 export function runChat(island:Island,args:string[],cwd:string,prompt:string,o:{resume?:string;quota?:(info:unknown)=>void;live?:{stop?:()=>void};timeoutMs?:number}={}):Promise<ChatTurn>{
     return new Promise(resolve=>{
@@ -120,7 +126,7 @@ export function codexMcpNames(island:Island,cwd:string,system:string,quietMs=100
         })().catch(finish);
     });
 }
-export function runCodexChat(island:Island,o:{system:string;model?:string;resume?:string;mcpOff?:string[]},cwd:string,prompt:string,x:{live?:{stop?:()=>void};timeoutMs?:number}={}):Promise<ChatTurn&{mcp:string[]}>{
+export function runCodexChat(island:Island,o:{system:string;model?:string;resume?:string;mcpOff?:string[];effort?:string},cwd:string,prompt:string,x:{live?:{stop?:()=>void};timeoutMs?:number}={}):Promise<ChatTurn&{mcp:string[]}>{
     return new Promise(resolve=>{
         let session=o.resume,text='',usage:ChatUsage={input:0,cacheRead:0,cacheWrite:0,output:0},done=false;
         let s:ReturnType<typeof appServer>;
@@ -150,8 +156,101 @@ export function runCodexChat(island:Island,o:{system:string;model?:string;resume
             const start=await s.rpc(o.resume?'thread/resume':'thread/start',codexChatThread({...o,cwd:s.folder}));
             if(start.error)return finish({error:failed(start.error)});
             session=start.result?.thread?.id??session;
-            const turn=await s.rpc('turn/start',{threadId:session,input:[{type:'text',text:prompt,text_elements:[]}],approvalPolicy:'never',sandboxPolicy:{type:'readOnly',networkAccess:false}});
+            const turn=await s.rpc('turn/start',{threadId:session,input:[{type:'text',text:prompt,text_elements:[]}],approvalPolicy:'never',sandboxPolicy:{type:'readOnly',networkAccess:false},...(o.effort?{effort:o.effort}:{})});
             if(turn.error){const detail=failed(turn.error);finish({error:detail,limit:limited(detail)})}
+        })().catch(e=>finish({error:String(e?.message??e)}));
+    });
+}
+
+// ACP islands as chat members (12/11): Antigravity, DeepSeek Harness and any other ACP agent. One process per reply,
+// the session resumed (or loaded) by id. DeepSeek gets the chat patch (persona as its system prompt, tools off); the
+// others get the persona at the top of the session's first message. For all of them: an empty folder of their own, no
+// MCP servers, no file or terminal access from CoopLand, every permission request turned down, and a reply that starts
+// a tool is cancelled and reported as failed instead of shown.
+export const acpChatFolder=(root:string,island:string)=>path.join(chatFolder(root),'acp',island.replace(/[^\w-]/g,'_'));
+export const dshPatchFile=(root:string,member:string)=>path.join(chatFolder(root),'dsh',member.replace(/[^\w-]/g,'_')+'.json');
+const flatOptions=(o:any)=>Array.isArray(o?.options)?o.options.flatMap((x:any)=>Array.isArray(x?.options)?x.options.map((c:any)=>({...c,group:x.group})):[x]).filter((x:any)=>typeof x?.value==='string'):[];
+export function runAcpChat(island:Island,o:{system:string;model?:string;resume?:string;patch?:string},cwd:string,prompt:string,x:{live?:{stop?:()=>void};timeoutMs?:number}={}):Promise<ChatTurn>{
+    return new Promise(resolve=>{
+        let session=o.resume,text='',usage=noUsage(),done=false,prompting=false,used=0,stderr='',next=0;
+        const dsh=island.preset==='dsh',pending=new Map<number,(m:any)=>void>();
+        let child:import('node:child_process').ChildProcessWithoutNullStreams;
+        const write=(m:object)=>{try{child.stdin.write(JSON.stringify(m)+'\n')}catch{/* closed */}};
+        const rpc=(method:string,params:object)=>new Promise<any>(r=>{const id=++next;pending.set(id,r);write({jsonrpc:'2.0',id,method,params})});
+        const cancel=()=>{if(session)write({jsonrpc:'2.0',method:'session/cancel',params:{sessionId:session}})};
+        const finish=(r:Partial<ChatTurn>)=>{
+            if(done)return;done=true;clearTimeout(timer);
+            try{child.stdin.end()}catch{/* already closed */}
+            // A moment to save the session, so the next reply can resume it.
+            setTimeout(()=>stopTree(child),1500).unref?.();
+            // DeepSeek reports no tokens, only the context size of each model call: shown as an estimate of the input.
+            if(dsh&&!usage.input&&used)usage={...usage,input:used,estimated:true};
+            resolve({text,session,usage,limit:false,...r});
+        };
+        const toolStop=(what:string)=>{cancel();finish({text:'',error:'tool: '+what.slice(0,120)})};
+        const timer=setTimeout(()=>{stopTree(child);finish({error:'timeout'})},x.timeoutMs??180000);
+        try{
+            const args=[...island.args,...(o.patch?['--patch',o.patch]:[])],cmd=command(island,args,'chat');
+            child=spawn(cmd.exe,cmd.args,{cwd:fs.realpathSync.native(cwd),env:cmd.env,shell:false,windowsHide:true,detached:process.platform!=='win32',stdio:'pipe'});
+        }catch(e){clearTimeout(timer);resolve({text,usage,limit:false,error:(e as Error).message});return}
+        if(x.live)x.live.stop=()=>{cancel();stopTree(child);finish({error:'stopped'})};
+        child.on('error',e=>finish({error:e.message}));
+        child.on('close',code=>finish({error:`exit ${code}${stderr?': '+stderr:''}`}));
+        child.stdin.on('error',()=>{});
+        createInterface({input:child.stderr}).on('line',l=>{if(l.trim())stderr=l.slice(-300)});
+        createInterface({input:child.stdout}).on('line',l=>{
+            let m:any;try{m=JSON.parse(l)}catch{return}
+            if(m?.id!=null&&!m.method){const r=pending.get(m.id);pending.delete(m.id);r?.(m);return}
+            if(m?.id!=null&&typeof m.method==='string'){
+                // Nothing to approve in a chat: decline, and stop a reply that wanted a tool.
+                if(m.method==='session/request_permission'){
+                    const no=(m.params?.options??[]).find((v:any)=>v?.kind==='reject_once'||v?.kind==='reject_always');
+                    write({jsonrpc:'2.0',id:m.id,result:{outcome:no?{outcome:'selected',optionId:no.optionId}:{outcome:'cancelled'}}});
+                    if(prompting)toolStop(String(m.params?.toolCall?.title??m.params?.toolCall?.kind??'permission'));
+                }else write({jsonrpc:'2.0',id:m.id,error:{code:-32601,message:'Not available in group chat'}});
+                return;
+            }
+            const u=m?.method==='session/update'?m.params?.update:undefined;
+            // A loaded session replays its history first; only what comes after this reply's prompt counts.
+            if(!u||!prompting)return;
+            if(u.sessionUpdate==='agent_message_chunk'&&u.content?.type==='text'&&typeof u.content.text==='string')text+=u.content.text;
+            else if(u.sessionUpdate==='tool_call'&&!acpChatThinking(u.kind))toolStop(String(u.title??u.kind??'tool'));
+            else if(u.sessionUpdate==='usage_update'&&Number.isSafeInteger(u.used))used=Math.max(used,u.used);
+        });
+        void (async()=>{
+            const init=await rpc('initialize',{protocolVersion:1,clientInfo:{name:'coopland',title:'CoopLand',version},clientCapabilities:{fs:{readTextFile:false,writeTextFile:false},terminal:false}});
+            if(init.error)return finish({error:failed(init.error)});
+            const caps=init.result?.agentCapabilities??{},folder=fs.realpathSync.native(cwd),conn={cwd:folder,mcpServers:[]};
+            let v:any;
+            if(o.resume){
+                const r=caps.sessionCapabilities?.resume?await rpc('session/resume',{sessionId:o.resume,...conn}):caps.loadSession?await rpc('session/load',{sessionId:o.resume,...conn}):{error:'no resume'};
+                if(r.error)return finish({error:failed(r.error)});
+                v=r.result??{};
+            }else{
+                const r=await rpc('session/new',conn);
+                if(r.error||typeof r.result?.sessionId!=='string')return finish({error:failed(r.error??'no session')});
+                v=r.result;session=v.sessionId;
+            }
+            // The member's model: dsh needs its account route; others switch only to a model the agent offers.
+            const field=(Array.isArray(v.configOptions)?v.configOptions:[]).find((c:any)=>c?.category==='model'),choices=flatOptions(field);
+            const want=dsh?modelForDsh(o.model??'',choices,field?.currentValue):o.model;
+            if(field&&want&&want!==field.currentValue&&choices.some((c:any)=>c.value===want)){
+                const r=await rpc('session/set_config_option',{sessionId:session,configId:field.id,value:want});
+                if(r.error)return finish({error:failed(r.error)});
+            }
+            // The lowest thinking level the agent offers; a refusal keeps its default rather than failing the reply.
+            const thought=(Array.isArray(v.configOptions)?v.configOptions:[]).find((c:any)=>c?.category==='thought_level'),level=chatEffort(flatOptions(thought).map((c:any)=>c.value));
+            if(thought&&level&&level!==thought.currentValue)await rpc('session/set_config_option',{sessionId:session,configId:thought.id,value:level});
+            if(done)return;
+            prompting=true;
+            const r=await rpc('session/prompt',{sessionId:session,prompt:[{type:'text',text:o.resume||o.patch?prompt:acpChatOpening(o.system,prompt)}]});
+            if(done)return;
+            if(r.error){const detail=failed(r.error);return finish({error:detail,limit:limited(detail)})}
+            const q=r.result?.usage;
+            if(q)usage={input:n(q.inputTokens),cacheRead:n(q.cachedReadTokens),cacheWrite:n(q.cachedWriteTokens),output:n(q.outputTokens)};
+            const stop=r.result?.stopReason;
+            if(stop&&stop!=='end_turn')return finish({error:'stop: '+String(stop).slice(0,60),limit:limited(String(stop))});
+            finish({});
         })().catch(e=>finish({error:String(e?.message??e)}));
     });
 }
@@ -250,13 +349,21 @@ export class GroupChat{
     }
     // MCP server names per Codex island, read before its first reply while the app runs (see codexMcpNames).
     private codexMcp=new Map<string,string[]>();
-    private async codexTurn(island:Island,o:{system:string;model?:string;resume?:string},cwd:string,text:string,live:Live):Promise<ChatTurn>{
+    private async codexTurn(island:Island,o:{system:string;model?:string;resume?:string;effort?:string},cwd:string,text:string,live:Live):Promise<ChatTurn>{
         let off=this.codexMcp.get(island.id);
         if(!off){off=await codexMcpNames(island,cwd,o.system);this.codexMcp.set(island.id,off)}
         if(live.cancel)return {text:'',usage:{input:0,cacheRead:0,cacheWrite:0,output:0},limit:false,error:'stopped'};
         const r=await runCodexChat(island,{...o,mcpOff:off},cwd,text,{live});
         if(r.mcp.length)this.codexMcp.set(island.id,[...off,...r.mcp]);
         return r;
+    }
+    // ACP members: their own empty folder per island; DeepSeek's patch file per member, rewritten before each reply so a
+    // changed persona card applies (a resumed dsh session keeps the system prompt it started with until it restarts).
+    private acpTurn(m:Member,o:{system:string;model?:string;resume?:string},text:string,live:Live):Promise<ChatTurn>{
+        const cwd=acpChatFolder(this.root,m.island.id);fs.mkdirSync(cwd,{recursive:true});
+        let patch:string|undefined;
+        if(m.island.preset==='dsh'){patch=dshPatchFile(this.root,m.id);fs.mkdirSync(path.dirname(patch),{recursive:true});atomic(patch,JSON.parse(dshChatPatch(o.system)))}
+        return runAcpChat(m.island,{...o,patch},cwd,text,{live});
     }
     private async speak(g:Group,m:Member,o:{world:WorldEvent[];chatter:boolean;lang:Lang;live:Live;nameOf:(character:string,island:string)=>string}){
         this.typing[g.id]=m.id;this.deps.push?.(this.view());
@@ -265,11 +372,13 @@ export class GroupChat{
         let s:MemberSession|undefined=g.sessions[m.id];if(s&&(s.character!==m.character||(s.model??'')!==(model??'')))s=undefined;
         const cwd=chatFolder(this.root);fs.mkdirSync(cwd,{recursive:true});
         const system=systemPrompt(m.name,personaFor(m.character,this.data.personas),o.lang);
+        const offered=this.deps.snapshot()?.models?.[m.island.id]?.find(x=>model?x.model===model:x.default)?.efforts,effort=chatEffort(offered);
         for(let attempt=0;attempt<2;attempt++){
             const fresh=attempt>0||needsRestart(s),p=turnPrompt({g,me:m,fresh,world:o.world,chatter:o.chatter,nameOf:o.nameOf});
             const resume=fresh?undefined:s?.session;
-            const r=m.island.provider==='codex'?await this.codexTurn(m.island,{system,model,resume},cwd,p.text,o.live)
-                :await runChat(m.island,chatArgs({system,model,resume}),cwd,p.text,{resume,live:o.live,quota:info=>this.deps.quota?.(m.island.id,info)});
+            const r=m.island.provider==='codex'?await this.codexTurn(m.island,{system,model,resume,effort},cwd,p.text,o.live)
+                :m.island.provider==='acp'?await this.acpTurn(m,{system,model,resume},p.text,o.live)
+                :await runChat(m.island,chatArgs({system,model,resume,effort}),cwd,p.text,{resume,live:o.live,quota:info=>this.deps.quota?.(m.island.id,info)});
             if(o.live.cancel)return;
             if(r.limit){this.add(g,{kind:'notice',notice:'asleep',island:m.id,character:m.character});return}
             // A resumed session that fails (gone, moved data folder) is started again once from the layers.

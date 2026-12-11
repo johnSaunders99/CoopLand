@@ -34,7 +34,7 @@ export function validSettings(s: Settings) {
     const f=s.float;
     check(only(f,['enabled','when','x','y'])&&typeof f.enabled==='boolean'&&['always','hidden'].includes(f.when)&&[f.x,f.y].every(n=>n===undefined||Number.isSafeInteger(n)),tr('store.invalidSettings'));
     const c=s.checkpoints, range=(v:number,min:number,max:number)=>Number.isInteger(v)&&v>=min&&v<=max;
-    check(only(c,Object.keys(checkpointDefaults))&&typeof c.enabled==='boolean'&&location(c.git)&&(!c.git||process.platform!=='win32'||/\.exe$/i.test(c.git))&&text(c.exclude,20000)&&range(c.maxFileMB,1,100)&&range(c.maxFiles,100,200000)&&range(c.maxTotalMB,10,5000)&&range(c.keepDays,0,3650)&&range(c.capMB,0,1000000),tr("store.invalidCheckpointSettings"));
+    check(only(c,Object.keys(checkpointDefaults))&&typeof c.enabled==='boolean'&&(c.worktreeLinks===undefined||typeof c.worktreeLinks==='boolean')&&location(c.git)&&(!c.git||process.platform!=='win32'||/\.exe$/i.test(c.git))&&text(c.exclude,20000)&&range(c.maxFileMB,1,100)&&range(c.maxFiles,100,200000)&&range(c.maxTotalMB,10,5000)&&range(c.keepDays,0,3650)&&range(c.capMB,0,1000000),tr("store.invalidCheckpointSettings"));
     s.islands.forEach(validIsland);
     check(new Set(s.islands.map(i => i.id)).size === s.islands.length, tr("store.duplicateIslandId"));
 }
@@ -56,7 +56,7 @@ function validEffort(value:string,provider?:Island['provider'],preset?:string){
     return text(value,20)&&(!value||(provider==='acp'?effortChoices({provider,preset}):[...efforts,'none','minimal']).includes(value));
 }
 export function validOptions(o: Options, provider?: Island['provider'], preset?:string) {
-    check(only(o, ['permission', 'effort', 'model','budget','mode']) && (provider==='acp' ? (o.permission==='ask'||preset!=='dsh'&&o.permission==='full') && (o.mode===undefined||text(o.mode,200)&&o.mode!=='turbo') : o.mode===undefined) && (o.budget===undefined||validCap(o.budget)) && ['read', 'ask', 'full'].includes(o.permission) && text(o.model, 150) && validEffort(o.effort,provider,preset), tr("store.invalidTurnSettings"));
+    check(only(o, ['permission', 'effort', 'model','budget','mode']) && (provider==='acp' ? (o.permission==='ask'||preset!=='dsh'&&o.permission==='full') && (o.mode===undefined||text(o.mode,200)&&o.mode!=='turbo') : o.mode===undefined||provider==='codex'&&o.mode==='plan') && (o.budget===undefined||validCap(o.budget)) && ['read', 'ask', 'full'].includes(o.permission) && text(o.model, 150) && validEffort(o.effort,provider,preset), tr("store.invalidTurnSettings"));
 }
 export function defaults(lang:Lang='zh-TW'): Settings {
     return { collab:{...collabDefaults,pairs:[]},onboarded:false,mode:'island',float:{enabled:false,when:'hidden'},islandView:{scale:2},appearance:{theme:'island',textSize:14},language:lang,checkpoints:{...checkpointDefaults},quota:{...quotaDefaults,resumeText:t(lang,'quota.resumeText')},budgetAction:"stop",prices:[],loopRepeats:3,notify:{...notifyDefaults},rawDays: 7, islands: (['codex', 'claude'] as const).map((provider, i) => ({ id: uuid(), character:'',theme:'',room:'',args:[], provider, name: i ? t(lang,"island.claude") : t(lang,"island.codex"), exe: '', home: '', model: '', effort: '', turnBudget:budgets(),quietMinutes:{...quietDefaults},idleMinutes: 15 })) };

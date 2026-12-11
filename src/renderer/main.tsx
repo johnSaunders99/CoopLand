@@ -11,7 +11,9 @@ import {WorkOverview,countLabel} from './work';
 import {visibleWork,type WorkItem} from '../shared/work';
 import {WorkRow,WorkPanel} from './work-panel';
 import {panelWork} from './assignment-work';
-import {Avatar,Popover,StatusChip,islandCharacter} from './chat-chrome';
+import {Avatar,Popover,StatusChip,islandCharacter,turnCharacter} from './chat-chrome';
+import {RelaySegment,Tear,turnModels} from './relay-view';
+import {chain,earlier,head,superseded} from '../shared/relay-chain';
 import {ThreadMenu,type Anchor} from './thread-menu';
 import {StatsPage} from './stats';
 import {LifePage} from './life';
@@ -72,6 +74,8 @@ function Mark({ large = false }: {
 const badge = (i?: Island) => i?.provider === 'claude' ? '✳' : i?.provider==='acp'?'△':'⌘';
 import {ChangesPreview,Reveal,ReceiptLabel} from './flow';
 import {CliNewer} from './cli-version';
+import {AllowCommands} from './allow-commands';
+import {FilesPanel,openFileEvent,type FileTarget} from './files-panel';
 function ToolCard({card:c,lang,thread,title}:{title?:string;thread:string;card:Card;lang:Snapshot['settings']['language']}) {
     const d=c.d;
     return <details key={c.key} className="tool" data-tool-type={d.type}><summary><span className="tool-title">{title || localText(lang,d,'title') || tr("chat.toolOutput")}</span></summary>{d.fullPaths?.length > 0 && <><small>{tr("chat.fullPath")}</small>{d.fullPaths.map((p:string,i:number)=><div key={i}><code>{p}</code><Reveal thread={thread} path={p}/></div>)}</>}<ChangesPreview value={d.preview} thread={thread}/>{d.prompt&&<pre>{d.prompt}</pre>}{d.rawCommand && <details><summary>{tr("chat.originalCommand")}</summary><pre>{d.rawCommand}</pre></details>}{c.children?.map(child=>child.kind==='tool'?<ToolCard key={child.key} card={child} lang={lang} thread={thread}/>:<p className="child-message" key={child.key}>{child.d.text}</p>)}{d.type==='agent'&&c.children?.length?<details><summary>{tr('chat.toolOutput')}</summary><pre>{d.output || tr("chat.noOutputYet")}</pre></details>:<pre>{d.output || tr("chat.noOutputYet")}</pre>}{d.exitCode != null && <small>{tr("chat.exitCode")} {d.exitCode}</small>}</details>
@@ -97,6 +101,9 @@ function App() {
     const [folded, fold] = useState<Record<string,boolean>>({});
     const stored=(key:string)=>{try{return localStorage.getItem(key)}catch{return null}},keep=(key:string,on:boolean)=>{try{localStorage.setItem(key,on?'1':'0')}catch{}};
     const [workOpen,setWorkOpen]=useState(false),[picked,pick]=useState(''),[focusMode,focusState]=useState(()=>stored('chat:focus')==='1'),[sidebar,sidebarState]=useState(()=>stored('chat:sidebar')!=='0');
+    const [filesOpen,setFilesOpen]=useState(false),[filesFull,setFilesFull]=useState(false),[filesTarget,setFilesTarget]=useState<FileTarget>();
+    // A changed file's "open in the project view" button (checkpoints.tsx) opens the panel at that turn and file.
+    useEffect(()=>{const h=(e:Event)=>{const d=(e as CustomEvent<FileTarget>).detail;if(!d||d.thread!==tid)return;setWorkOpen(false);setFilesTarget({...d});setFilesOpen(true)};window.addEventListener(openFileEvent,h);return()=>window.removeEventListener(openFileEvent,h)},[tid]);
     const setFocus=(on:boolean)=>{focusState(on);keep('chat:focus',on)},setSidebar=(on:boolean)=>{sidebarState(on);keep('chat:sidebar',on)};
     const toggles=useRef({focus:()=>{},sidebar:()=>{}});
     useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!(e.ctrlKey||e.metaKey)||e.altKey)return;const k=e.key.toLowerCase();if(e.shiftKey&&k==='f'){e.preventDefault();toggles.current.focus()}else if(!e.shiftKey&&k==='b'){e.preventDefault();toggles.current.sidebar()}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[]);
@@ -116,7 +123,7 @@ function App() {
         return off;
     }, []);
     useEffect(()=>{if(taskId==='islands'&&!settings)return;const h=setInterval(()=>clock(Date.now()),2000);return()=>clearInterval(h)},[taskId,settings]);
-    const t = s?.state.threads.find(x => x.id === tid&&!removalPending(s.state,tid)), project = s?.state.projects.find(x => x.id === (t?.project || pid)), isl = s?.settings.islands.find(x => x.id === (t?.island || island))??s?.settings.islands[0], rows = t?s!.logs[tid] || empty:empty, v = useMemo(() => view(rows, now), [rows, now,s?.settings.language]);
+    const t = s?.state.threads.find(x => x.id === tid&&!removalPending(s.state,tid)), project = s?.state.projects.find(x => x.id === (t?.project || pid)), isl = s?.settings.islands.find(x => x.id === (t?.island || island))??s?.settings.islands[0], rows = t?s!.logs[tid] || empty:empty, v = useMemo(() => view(rows, now), [rows, now,s?.settings.language]), turnModel = useMemo(() => turnModels(rows), [rows]);
     useEffect(()=>{if(!nav||!s)return;if(nav.type!=='other')showScan(false);creating.current=null;S(false);if(nav.type==='inbox'){Q('inbox');T('');if(s.settings.mode==='island')enterRoom('dock')}else if(nav.type==='thread'){const th=s.state.threads.find(x=>x.id===nav.id);if(th&&!removalPending(s.state,th.id)){Q('');P(th.project);I(th.island);T(th.id);if(s.settings.mode==='island')enterRoom(th.island)}}else if(nav.type==='task'){const task=s.state.tasks.find(x=>x.id===nav.id);if(task){if(s.settings.mode==='island')void act(()=>api.settings({...s.settings,mode:'agent'}));Q(task.id);P(task.project);T('')}}N(undefined)},[nav,s]);
     const ready=!!s;useEffect(()=>{if(ready)api.viewing(settings||taskId==='quota'||taskId==='islands'||taskId==='stats'||taskId==='life'||taskId==='group'?{type:'other'}:taskId==='inbox'?{type:'inbox'}:taskId&&taskId!=='new'?{type:'task',id:taskId}:tid&&t?{type:'thread',id:tid}:{type:'other'}).catch(e=>err(String(e)))},[ready,settings,taskId,tid,t?.id]);
     useEffect(()=>{if(tid&&t&&!settings&&!taskId){lastChat.current=tid;try{localStorage.setItem('recent:'+t.island,tid)}catch{}}},[tid,t,settings,taskId]);
@@ -151,6 +158,9 @@ function App() {
         }
     };
     useEffect(()=>{if(!workLink||workLink.thread!==tid||taskId||settings)return;const el=document.getElementById(workLink.anchor);if(!el)return;for(let p:HTMLElement|null=el;p;p=p.parentElement)if(p instanceof HTMLDetailsElement)p.open=true;follow.current=false;el.scrollIntoView({block:'center'});el.querySelector<HTMLElement>('summary,button,textarea,input')?.focus({preventScroll:true});linkWork(undefined)},[workLink,tid,taskId,settings,rows]);
+    // A relay chain reads as one conversation: an earlier segment opens the newest one at that segment. Island rooms
+    // keep each island's own part, with its "handed to" link.
+    useEffect(()=>{if(!s||!tid||s.settings.mode==='island')return;const last=head(s.state,tid);if(last&&last.id!==tid){J(j=>j||'seg:'+tid);T(last.id);I(last.island)}},[tid,s]);
     useEffect(()=>{if(jump&&tid){const el=document.querySelector('[data-turn="'+CSS.escape(jump)+'"]');if(el){follow.current=false;el.scrollIntoView({block:'center'});J('')}}},[jump,tid,rows]);
     const add = () => act(async () => {
         const id = await api.project();
@@ -232,6 +242,7 @@ function App() {
                     <p className={d.collabTarget?'collab-prompt':undefined}>{localText(s.settings.language,d,'reason')}</p><ChangesPreview value={d.preview} thread={tid!}/>
                         {active ? <div className="row">
                         {(['allow', 'session', 'deny'] as const).map((k, i) => (isl.provider!=='acp'||k!=='session'||d.session)&&<button key={k} disabled={k === 'session' && !d.session||k==='allow'&&!!d.allowUnavailable} onClick={() => act(() => api.decide(tid, d.id, k))}>{[tr("inbox.allow"), tr(d.collabTarget?"collab.always":"inbox.allowForThread"), tr("inbox.deny")][i]}</button>)}
+                        <AllowCommands s={s} thread={tid!} request={d.id} data={d} run={f=>act(f)}/>
                         </div> : <small>{({ allow: tr("chat.allowed"), session: tr("chat.allowedForThisThread"), deny: tr("chat.denied") } as Record<string, string>)[String(d.decision)] || tr("chat.requestClosed")}</small>}
                     </section>;
                 }
@@ -264,10 +275,11 @@ function App() {
     ].join('\n');
     const optionFields=<>
             <ModelFields key={isl.id} s={s} island={isl} model={opts.model} effort={opts.effort} disabled={v.busy} onChange={(model,effort)=>O({...opts,model,effort,budget:effort!==opts.effort&&opts.budget===defaultCap?undefined:opts.budget})}/>
-            {dsh?null:isl.provider==='acp'?<ModeField disabled={v.busy} value={turbo?'turbo':opts.mode||''} modes={s.acp?.[isl.id]?.modes} onChange={value=>O({...opts,mode:undefined,...modeOptions(value,s.acp?.[isl.id]?.modes)})}/>:<select aria-label={tr("chat.permissions")} disabled={v.busy} value={opts.permission} onChange={e => O({ ...opts, permission: e.target.value as Options['permission'] })}>
+            {dsh?null:isl.provider==='acp'?<ModeField disabled={v.busy} value={turbo?'turbo':opts.mode||''} modes={s.acp?.[isl.id]?.modes} onChange={value=>O({...opts,mode:undefined,...modeOptions(value,s.acp?.[isl.id]?.modes)})}/>:<select aria-label={tr("chat.permissions")} data-testid="permission" disabled={v.busy} value={opts.mode==='plan'?'plan':opts.permission} onChange={e => O(e.target.value==='plan'?{...opts,mode:'plan'}:{ ...opts, mode:undefined, permission: e.target.value as Options['permission'] })}>
             <option value="ask">{tr("chat.askEachTime")}</option>
             <option value="read">{tr("chat.readOnly")}</option>
             <option value="full">{tr("chat.fullAccess")}</option>
+            {isl.provider==='codex'&&(s.codexModes?.[isl.id]?.includes('plan')||opts.mode==='plan')&&<option value="plan" title={tr('plan.hint')}>{tr('plan.mode')}</option>}
             </select>}
             <Cap value={cap} change={budget=>O({...opts,budget})}/>
         </>;
@@ -275,7 +287,7 @@ function App() {
     toggles.current={focus:()=>{if(chatPage)setFocus(!focusMode)},sidebar:()=>{if(!islandMode&&!focusOn)setSidebar(!sidebar)}};
     const L=ledger(rows),usageTotal=keys.reduce((a,k)=>a+(L.total[k]||0),0),money=aggregate(turnRows,s.settings.prices??[]),usd=money.cli??money.priced;
     const items=t?panelWork(s,t):[],runningItems=items.filter(w=>w.status==='running');
-    const openWork=(id?:string)=>{setWorkOpen(true);if(id)pick(id)};
+    const openWork=(id?:string)=>{setFilesOpen(false);setWorkOpen(true);if(id)pick(id)};
     const modelName=(dsh&&modelList.find(m=>m.model===opts.model)?.name)||opts.model||'';
     const hints=[isAgy(isl)&&tr("chat.antigravityReportsUsageOnlyAtTheEnd"),isl.provider==='codex'&&tr("chat.codexReportsUsageAfterToolsFinishApproval")].filter(Boolean) as string[];
     const character=islandCharacter(s,isl.id),liveAnim:Anim=t&&v.busy?pose(s,t,now,firstSeen.current.get(t.island)??0).anim:'idle';
@@ -283,6 +295,8 @@ function App() {
     const avatarKeys=new Set<string>();{let prev='';for(const c of v.cards){if(c.kind!=='message')continue;const who=c.d.role==='user'?'user':'agent';if(who==='agent'&&prev!=='agent')avatarKeys.add(c.key);prev=who}}
     // A stopped last turn offers 繼續 right under it, so nobody has to type it.
     const lastEnd=[...v.cards].reverse().find(c=>c.kind==='end')?.key;
+    // Codex Plan mode: back to the chosen access, and the plan is carried out.
+    const implement=()=>act(async()=>{if(!s||!t||v.busy||!await permit(s,isl.id,opts.effort,t.role??(t.assignment?'assignment':'chat')))return;const next={...opts,mode:undefined};O(next);await api.send(t.id,tr('plan.goPrompt'),next);follow.current=true});
     const resume=()=>act(async()=>{if(!s||!t||v.busy||!await permit(s,isl.id,opts.effort,t.role??(t.assignment?'assignment':'chat')))return;await api.send(t.id,tr("thread.resumeTheOriginalTaskWhereItStopped"),opts);follow.current=true});
     // A finished assignment says so above the box: a new message starts a new turn there.
     const workDone=(()=>{const task=t?.assignment?s.state.tasks.find(x=>x.id===t.task):undefined,a=task?.assignments.find(x=>x.id===t!.assignment);return !!task&&!!a&&!v.busy&&current(a)?.thread===t!.id&&status(task,a)==='done'})();
@@ -300,15 +314,16 @@ function App() {
             <details className="rules"><summary>{isl.provider==='acp'?tr("chat.noRuleFilesReportedByThisIsland"):countText('count.ruleFiles',v.sources.length)}</summary>{v.sources.join('\n') || tr("chat.noRecordedRuleFiles")}</details>
             {hints.map(h=><small key={h}>{h}</small>)}
         </section></Popover>;
-    const workChip=t&&items.length>0&&<button className={'chip work-chip'+(runningItems.length?' warn':'')} data-testid="work-chip" aria-expanded={workOpen} onClick={()=>setWorkOpen(!workOpen)}>{runningItems.length?tr('work.overview',{n:runningItems.length}):tr('work.all',{n:items.length})}</button>;
+    const workChip=t&&items.length>0&&<button className={'chip work-chip'+(runningItems.length?' warn':'')} data-testid="work-chip" aria-expanded={workOpen} onClick={()=>{setFilesOpen(false);setWorkOpen(!workOpen)}}>{runningItems.length?tr('work.overview',{n:runningItems.length}):tr('work.all',{n:items.length})}</button>;
     // 24b: run the project's verification command now. Without one, the button opens Settings › Projects.
     const verifying=!!t&&rows.some(e=>e.kind==='verify'&&!e.data.auto&&!!s.verifying?.includes(e.data.id));
     const verifyButton=t&&project&&<button className="chip" data-testid="verify-run" disabled={verifying} title={project.verify?tr('verify.runTitle',{command:project.verify.command}):tr('verify.setUp')} onClick={()=>{if(!project.verify){S('projects');return}void act(()=>api.verify(t.id))}}>{verifying?tr('verify.runningShort'):tr('verify.run')}</button>;
+    const filesButton=t&&project&&<button className="chip" data-testid="files-open" aria-expanded={filesOpen} title={tr('files.openTitle')} onClick={()=>{setWorkOpen(false);setFilesTarget(undefined);if(islandMode&&!filesOpen)setFilesFull(true);setFilesOpen(!filesOpen)}}>{tr('files.open')}</button>;
     const openCount=s.inbox.filter(i=>i.state==='open').length;
     const pill=<div className="focus-pill" data-testid="focus-pill">{t&&<StatusChip s={s} t={t} now={now}/>}{openCount>0&&<button className="chip warn" onClick={()=>{setFocus(false);F('');N({type:'inbox'})}}>{tr('inbox.needsAttention')} {openCount}</button>}{workChip}{usageChip}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(false)}>{tr('chat.exitFocus')}</button></div>;
     const agy=agyWarning(isl,s.acp?.[isl.id]?.version);
     // Task conversations: jump between the assignments and the coordinator without going back to the board.
-    const ownTask=t?.task?s.state.tasks.find(q=>q.id===t.task):undefined;
+    const ownTask=t?.task?s.state.tasks.find(q=>q.id===t.task):undefined,before=t?earlier(s.state,t.id):[];
     const peers=ownTask?[...ownTask.assignments.flatMap(a=>{const r=current(a);return r?[{key:a.key,id:r.thread,label:a.key,title:a.key+' '+a.title}]:[]}),...(ownTask.coordinator?.thread?[{key:'coordinator',id:ownTask.coordinator.thread,label:tr('board.coordinatorShort'),title:tr('inbox.coordinator')}]:[])]:[];
     const notices=[t?.task&&<button key="task" onClick={()=>{Q(t.task!);T('')}}>{tr("chat.backToTaskBoard")}</button>,
         peers.length>1&&<span key="peers" className="peer-switch" role="group" aria-label={tr('board.switchAssignment')} data-testid="peer-switch">{peers.map(x=><button key={x.key} aria-pressed={x.id===t!.id} title={x.title} className={s.inbox.some(i=>i.state==='open'&&i.thread===x.id&&['approval','question'].includes(i.kind))?'warn':undefined} onClick={()=>{const th=s.state.threads.find(y=>y.id===x.id);if(th){T(th.id);I(th.island)}}}>{x.label}</button>)}</span>,
@@ -321,7 +336,7 @@ function App() {
     const workDetail=(id:string)=>{const c=findWork(v.cards,id);return c?.children?.filter(k=>k.kind!=='work').map(k=>childCard(k,c))};
     // Open requests stay in the conversation; the rest of a subagent's steps live in the work panel.
     const workCard=(c:Card):React.ReactNode=>{const kids=c.children??[];return <WorkRow key={c.key} w={c.d as WorkItem} s={s} thread={t!} now={now} provider={isl.provider} open={openWork}>{kids.filter(k=>(k.kind==='approval'||k.kind==='input')&&requestOpen(k)).map(requestCard)}{kids.some(k=>k.kind==='work')&&<div className="work-nest">{kids.filter(k=>k.kind==='work').map(workCard)}</div>}</WorkRow>};
-    const chat=()=><>{focusOn?null:islandMode?<><ChatPicker turbo={turbo} s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')} chips={t&&<><StatusChip s={s} t={t} now={now}/>{workChip}{usageChip}{verifyButton}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button></>}/></>:<header className="chat-head">
+    const chat=()=><>{focusOn?null:islandMode?<><ChatPicker turbo={turbo} s={s} current={tid} threads={t?.archivedAt?[t,...recent(isl.id)]:recent(isl.id)} select={chooseChat} workbench={()=>switchMode('agent')} chips={t&&<><StatusChip s={s} t={t} now={now}/>{workChip}{usageChip}{verifyButton}{filesButton}<button className="chip" title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button></>}/></>:<header className="chat-head">
         <div className="chat-row heading">
         {!sidebar&&<button className="subtle" aria-label={tr('chat.showSidebar')} title="Ctrl+B" onClick={()=>setSidebar(true)}>☰</button>}
         <div className="chat-title">
@@ -338,7 +353,7 @@ function App() {
             </form> : <h1 title={t?threadTitle(s.settings.language,s.state,t):undefined}>{t?threadTitle(s.settings.language,s.state,t):tr("chat.conversationWorkspace")}{t && <button className="subtle" aria-label={tr("chat.rename")} onClick={() => R(t.id)}>✎</button>}</h1>}
             {project && <span className="path" title={project.path}>{badge(isl)} {isl.name}{modelName&&tr('punct.dot')+modelName}{tr('punct.dot')}{project.name}</span>}
         </div>
-        <div className="heading-actions">{t&&<StatusChip s={s} t={t} now={now}/>}{workChip}{usageChip}{verifyButton}
+        <div className="heading-actions">{t&&<StatusChip s={s} t={t} now={now}/>}{workChip}{usageChip}{verifyButton}{filesButton}
             {t&&<button title="Ctrl+Shift+F" onClick={()=>setFocus(true)}>{tr('chat.focus')}</button>}
             {project && <button onClick={() => act(() => start(isl.id))}>{tr("chat.newThread")}</button>}
             {t&&<button aria-haspopup="menu" aria-label={tr('polish.menu')} onClick={e=>launchMenu(t.id,e.currentTarget)}>⋯</button>}</div>
@@ -346,12 +361,13 @@ function App() {
         {notices.length>0&&<div className="chat-notices">{notices}</div>}
         </header>}
         {(focusOn||islandMode)&&notices.length>0&&<div className="chat-notices">{notices}</div>}
-        <div className={'chat-body'+(workOpen&&t?' with-panel':'')}><div className="chat-main">{focusOn&&pill}
+        <div className={'chat-body'+((workOpen||filesOpen)&&t?' with-panel':'')+(filesOpen&&filesFull&&!workOpen&&t?' files-full':'')}><div className="chat-main">{focusOn&&pill}
  <section className="conversation" onScroll={e => {
                 const a = e.currentTarget;
                 follow.current = a.scrollHeight - a.clientHeight - a.scrollTop < 90;
             }}>
-            {!v.cards.length ? <div className="empty">
+            {before.map((x,n)=><React.Fragment key={x.id}><RelaySegment s={s} t={x} first={n===0} tool={(c,thread)=><ToolCard card={c} lang={s.settings.language} thread={thread}/>}/><Tear s={s} from={x} to={before[n+1]??t!}/></React.Fragment>)}
+            {!v.cards.length&&!before.length ? <div className="empty">
             <Mark large/>
             <small className="eyebrow">{tr("chat.cooplandThreadHarbor")}</small>
             <h2>{project ? tr("chat.startYourFirstTurn") : tr("chat.startWithAProject")}</h2>
@@ -359,13 +375,14 @@ function App() {
             {!project && !islandMode && <button className="primary" onClick={add}>{tr('polish.addProject')}</button>}
             </div> : v.cards.map(c => {
                 const d = c.d;
-                if(c.kind==='turbo')return <details className="tool turbo-record" key={c.key}><summary>{tr('models.auto',{title:localText(s.settings.language,d,'title')})}</summary><pre>{d.params||d.detail}</pre></details>;
+                if(c.kind==='turbo')return <details className="tool turbo-record" key={c.key}><summary>{tr(d.by==='assignment'?'allow.auto':'models.auto',{title:localText(s.settings.language,d,'title')})}</summary><pre>{d.params||d.detail}</pre></details>;
+                if(c.kind==='plan')return <section key={c.key} className="approval plan-card" data-testid="plan-card"><small>{tr('plan.title')}</small><Markdown skipHtml components={{a:({children}:{children?:React.ReactNode})=><span>{children}</span>,img:()=>null}}>{d.text||''}</Markdown>{!v.busy&&d.turn===v.turn&&opts.mode==='plan'&&<div className="row"><button className="primary" data-testid="plan-go" title={tr('plan.goHint')} onClick={implement}>{tr('plan.go')}</button></div>}</section>;
                 if(c.kind==='verify')return <VerifyRow key={c.key} d={d as Verification} live={!!s.verifying?.includes(d.id)}/>;
                 if(c.kind==='work')return workCard(c);if(c.kind==='auto')return <div className="auto-divider" key={c.key}>{tr('work.auto')}</div>;
-                if (c.kind === 'message'){
+                if (c.kind === 'message'){if(d.auto==='relay'&&before.length)return null;
                     const agent=d.role!=='user';
                     return <article key={c.key} data-turn={c.key.split(':')[0]} className={'bubble ' + d.role+(agent?' agent':'')}>
-                    {agent&&(avatarKeys.has(c.key)?<Avatar character={character} anim={c.key===lastAgent?liveAnim:'idle'} label={isl.name}/>:<span className="avatar-gap" aria-hidden="true"/>)}
+                    {agent&&(avatarKeys.has(c.key)?<Avatar character={turnCharacter(s,isl.id,turnModel.get(c.key.split(':')[0]))??character} anim={c.key===lastAgent?liveAnim:'idle'} label={isl.name}/>:<span className="avatar-gap" aria-hidden="true"/>)}
                     <div className="bubble-body">
                     <small>{d.steer?tr('work.steer')+(d.state==='failed'?' · '+tr('work.failed'):''):(d.auto==='resume'||d.auto==='worker')?tr("chat.sentAutomaticallyByCoopland"):d.auto==='relay'?tr("chat.relayHandoff"):d.role === 'user' ? tr("chat.you") : isl.name}</small>
                     <Markdown skipHtml components={{ a: ({ children }: {
@@ -402,7 +419,7 @@ function App() {
             <div id="chat-options" hidden={!optionsOpen} className="controls option-fields">{optionsOpen&&<>{optionFields}{isAgy(isl)&&<small>{tr("chat.antigravityUsesItsOwnPermissionsFileEdits")}</small>}</>}</div>
             </div>
             </footer>}
-        </div>{workOpen&&t&&<WorkPanel s={s} thread={t} provider={isl.provider} now={now} selected={picked} select={pick} close={()=>setWorkOpen(false)} detail={workDetail} openThread={x=>N({type:'thread',id:x.id})}/>}</div></>;
+        </div>{workOpen&&t&&<WorkPanel s={s} thread={t} provider={isl.provider} now={now} selected={picked} select={pick} close={()=>setWorkOpen(false)} detail={workDetail} openThread={x=>N({type:'thread',id:x.id})}/>}{filesOpen&&!workOpen&&t&&<FilesPanel key={t.id} s={s} thread={t} target={filesTarget?.thread===t.id?filesTarget:undefined} close={()=>setFilesOpen(false)} full={filesFull} setFull={setFilesFull}/>}</div></>;
     const inbox=<InboxPage pendingOnly s={s} act={act} go={N} focus={focus} now={now}/>;
     const arch=<IslandsPage enter={visit} s={s} go={N} watch={api.watch} firstSeen={firstSeen.current}/>;
     const roomPage=<React.Suspense fallback={<p role="status">{tr('checkpoint.loading')}</p>}><RoomPage arrivals={arrivals.current} key={room} id={room} s={s} life={room===lifeIsland?lounge(s,groups):undefined} firstSeen={firstSeen.current} paired={islandMode?()=>panel.current?.focus():undefined} go={N} back={islandMode||room===lifeIsland?home:()=>enterRoom('')} card={(thread,anchor)=>{linkWork({thread,anchor});N({type:'thread',id:thread})}} request={id=>{const item=s.inbox.find(i=>i.id===id);if(islandMode&&item?.thread&&item.turn&&item.request){linkWork({thread:item.thread,anchor:'request-'+item.thread+'-'+item.turn+':'+item.request+':'+(item.kind==='question'?'input':'approval')});N({type:'thread',id:item.thread})}else{F(id);N({type:'inbox'})}}}/></React.Suspense>;
@@ -414,14 +431,14 @@ function App() {
     <div className="cap">{tr("chat.workspace")} <span>{tr('chat.local')}</span></div>
     <button className="addProject" onClick={add}>{tr("chat.addProject")}</button>
     <nav>
-        {s.state.projects.map(p => {const archived=s.state.threads.filter(x=>x.project===p.id&&x.archivedAt&&!removalPending(s.state,x.id));return <div key={p.id}>
+        {s.state.projects.map(p => {const archived=s.state.threads.filter(x=>x.project===p.id&&x.archivedAt&&!removalPending(s.state,x.id)&&!superseded(s.state,x));return <div key={p.id}>
         <div className="project-row"><button aria-expanded={!folded[p.id]} aria-label={tr(folded[p.id]?'polish.expand':'polish.collapse')} onClick={()=>fold(prev=>({...prev,[p.id]:!prev[p.id]}))}>{folded[p.id]?'▸':'▾'}</button><button className="project" onClick={() => {
                 Q('');P(p.id);
                 T('');
                 S(false);
             }}>{tr('project.icon')}{p.name}</button></div>
             {!folded[p.id]&&<div className="tasknav"><button aria-label={tr("chat.newThread")+tr("punct.dot")+p.name} data-testid="sidebar-new-chat" onClick={()=>act(()=>start(isl.id,p))}>{tr("chat.newThread")}</button><button onClick={()=>{P(p.id);T('');S(false);Q('new')}}>{tr("chat.newTask")}</button>{s.state.tasks.filter(q=>q.project===p.id).map(q=><div key={q.id}><button onClick={()=>{P(p.id);T('');S(false);Q(q.id)}}>{countText('chat.taskProgress',q.assignments.length,{title:q.title,done:q.assignments.filter(done).length})}</button><details><summary>{tr("chat.taskThreads")}</summary>{s.state.threads.filter(x=>x.task===q.id).map(x=><button key={x.id} {...actions(x.id)} onClick={()=>{P(p.id);T(x.id);I(x.island);Q('');S(false)}}>{threadTitle(s.settings.language,s.state,x)}<small> ● {threadWatch(s,x,now).label}</small><small>{countLabel(s.work?.[x.id]??[])}</small></button>)}</details></div>)}</div>}
-            {!folded[p.id] && s.state.threads.filter(x => (!x.archivedAt||removalPending(s.state,x.id))&&!x.task&&x.project === p.id).map(x => {
+            {!folded[p.id] && s.state.threads.filter(x => (!x.archivedAt||removalPending(s.state,x.id))&&!x.task&&x.project === p.id&&!superseded(s.state,x)).map(x => {
                 const i = s.settings.islands.find(i => i.id === x.island), {label:activity,state} = threadWatch(s,x,now);
                 if(removalPending(s.state,x.id))return <button key={x.id} className="thread pending-removal" {...actions(x.id)} onClick={e=>launchMenu(x.id,e.currentTarget)}><span>{threadTitle(s.settings.language,s.state,x)}<small>{tr('polish.removalPending')}</small></span></button>;
                 return <button key={x.id} {...actions(x.id)} className={'thread ' + (x.id === tid && !settings ? 'selected' : '')} onClick={() => {
@@ -431,7 +448,7 @@ function App() {
                         S(false);
                     }}>
                 <b>{badge(i)}</b>
-                <span>{threadTitle(s.settings.language,s.state,x)}<small><i className={['failed','stuck','loop','limit'].includes(state)?'failed':['approval','question'].includes(state)?'waiting':''}>●</i> {i?.name} · {activity}</small><small>{countLabel(s.work?.[x.id]??[])}</small></span>
+                <span>{threadTitle(s.settings.language,s.state,x)}{(segs=>segs.length>1&&<span className="relay-faces" data-testid="relay-faces" title={tr('relay.chain',{islands:segs.map(y=>s.settings.islands.find(i=>i.id===y.island)?.name??'').join(' → ')})}>{segs.map(y=><Avatar key={y.id} size="sm" character={islandCharacter(s,y.island)}/>)}</span>)(chain(s.state,x.id))}<small><i className={['failed','stuck','loop','limit'].includes(state)?'failed':['approval','question'].includes(state)?'waiting':''}>●</i> {i?.name} · {activity}</small><small>{countLabel(s.work?.[x.id]??[])}</small></span>
                 </button>;
             })}
             {!folded[p.id]&&archived.length>0&&<details className="archive-list"><summary>{tr('polish.archived',{n:archived.length})}</summary>{archived.map(x=><button key={x.id} className="thread" {...actions(x.id)} onClick={()=>openThread(x)}>{threadTitle(s.settings.language,s.state,x)}</button>)}</details>}

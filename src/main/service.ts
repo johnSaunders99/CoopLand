@@ -31,6 +31,8 @@ import { detect,fake } from './providers/wire';
 import {TaskEngine} from './task-engine';
 import {Deliveries,settle} from './receipts';
 import {Verifier} from './verify';
+import {Worktrees,place,owner} from './worktree';
+import {classify} from '../shared/approval-class';
 import {findVersion,parseVersion,type SeenVersion} from '../shared/cli-versions';
 import type {Receipt} from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
@@ -41,17 +43,17 @@ function turnOptions(i:Island,o:Options,models:Models=[]):Options {
 }
 export class Service {
     collab=new Collaboration(this);private retiring=new Map<string,Set<Promise<void>>>();
-    deliveries=new Deliveries(this); revealed:string[]=[];verifier=new Verifier(this);
+    deliveries=new Deliveries(this); revealed:string[]=[];verifier=new Verifier(this);worktrees=new Worktrees(this);
     limits:Limits; monitor:Monitor;tasks:TaskEngine;
     checkpoints=new Checkpoints(this);readonly preparing=new Map<string,AbortController>();
     record(t:string,u:string|undefined,k:Kind,d:Event['data']){if(!this.closing)this.notify({event:this.db.add(t,u,k,d)})}
     modelStatus:NonNullable<Snapshot['modelStatus']>={};
     private probes=new Map<string,{ctl:AbortController;done:Promise<void>}>();
     private modelFile(id:string){return path.join(this.db.root,'models',id+'.json')}
-    private storeModels(id:string,list:Models){
+    private storeModels(id:string,list:Models,modes?:string[]){
         if(this.closing||!list.length)return;
-        this.models[id]=list;const at=Date.now();this.modelStatus[id]={at};
-        const file=this.modelFile(id);fs.mkdirSync(path.dirname(file),{recursive:true});atomic(file,{at,list});this.pushIndex();
+        this.models[id]=list;const at=Date.now();this.modelStatus[id]={at};if(modes)this.codexModes[id]=modes;else delete this.codexModes[id];
+        const file=this.modelFile(id);fs.mkdirSync(path.dirname(file),{recursive:true});atomic(file,{at,list,...(modes?{modes}:{})});this.pushIndex();
     }
     refreshModels(id:string,force:boolean):Promise<void>{
         check(typeof force==='boolean');const i=this.island(id),state=this.modelStatus[id],pending=this.probes.get(id);
@@ -60,12 +62,13 @@ export class Service {
         const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),30000);this.modelStatus[id]={...state,loading:true,failed:false};this.pushIndex();
         const done=(async()=>{try{
             const c=this.pool.get(id),live=c instanceof Codex&&c.wire&&!c.wire.dead?c:undefined;if(live)await Promise.race([live.ready,new Promise<never>((_,reject)=>ctl.signal.addEventListener('abort',()=>reject(Error('Model probe stopped')),{once:true}))]);
-            if(ctl.signal.aborted)throw Error('Model probe stopped');const rows=await probeModels(i,this.db.root,ctl.signal,live?.wire);if(!rows.length)throw Error('Empty model list');
-            if(this.probes.get(id)?.ctl===ctl&&!ctl.signal.aborted)this.storeModels(id,isAgy(i)?mergeAgy(rows,this.acp[id]?.models??[]):rows);
+            if(ctl.signal.aborted)throw Error('Model probe stopped');const {rows,modes}=await probeModels(i,this.db.root,ctl.signal,live?.wire);if(!rows.length)throw Error('Empty model list');
+            if(this.probes.get(id)?.ctl===ctl&&!ctl.signal.aborted)this.storeModels(id,isAgy(i)?mergeAgy(rows,this.acp[id]?.models??[]):rows,modes);
         }catch{if(!this.closing&&this.probes.get(id)?.ctl===ctl){this.modelStatus[id]={at:this.modelStatus[id]?.at,failed:true};this.pushIndex()}}
         finally{clearTimeout(timer);if(this.probes.get(id)?.ctl===ctl)this.probes.delete(id)}})();this.probes.set(id,{ctl,done});return done;
     }
     models: Snapshot['models'] = {};
+    codexModes:Record<string,string[]>={};
     cliVersions:Record<string,SeenVersion>={};
     private versionFile(){return path.join(this.db.root,'cli-versions.json')}
     // Written only when an island reports a different version, so a handshake per turn costs nothing.
@@ -112,6 +115,35 @@ export class Service {
         }
     }
     private idleClaude=new Map<string,string>(); // insertion order is last completion order
+    // 2a: whether a command may be allowed for you. Only while the attempt that was granted it runs, never for a
+    // read-only worker, and never for the classes that always ask (delete, push, credentials, install, download,
+    // outside the folder, hidden or elevated).
+    autoAllow(t:Thread,c:{command:string;cwd?:string}){
+        const {a}=owner(this,t),r=a&&current(a);
+        if(!a||!r||a.allowCommands!==r.id||r.status!=='running'||a.permission==='read'||t.workerAccess==='read')return false;
+        const root=place(this,t).cwd;return !!root&&classify(c.command,c.cwd||root,root)==='other';
+    }
+    /** Allows this request, and from now on the commands of its assignment's current attempt. */
+    allowCommands(thread:string,request:string){
+        const t=this.thread(thread),{task,a}=owner(this,t),r=a&&current(a);
+        check(task&&a&&r&&r.status==='running'&&a.permission!=='read',tr('allow.notAssignment'));
+        this.decide(thread,request,'allow');
+        a.allowCommands=r.id;this.db.save();this.changed();
+    }
+    stopAllowing(task:string,assignment:string){
+        const a=this.tasks.assignment(this.tasks.task(task),assignment);
+        delete a.allowCommands;this.db.save();this.changed();
+    }
+    // Before a worktree is removed: idle CLI processes started inside it are closed (Windows keeps a process's folder locked).
+    // One still in a turn or busy with background work keeps it, and the removal waits.
+    async releaseFolder(root:string){
+        const inside=(p?:string)=>{if(!p)return false;const r=path.relative(root,p);return !r.startsWith('..')&&!path.isAbsolute(r)};
+        const found=[...this.pool].filter(([,a])=>inside((a as {wire?:{folder?:string}}).wire?.folder));
+        for(const [k] of found)check(!this.active.has(k)&&!this.busyWork(k)&&![...this.active.values()].some(r=>r.thread.island===k&&this.pool.get(this.key(r.thread))===this.pool.get(k)),tr('worktree.processBusy'));
+        const exits:Promise<void>[]=[];
+        for(const [k,a] of found){const w=(a as {wire?:{exited():Promise<void>}}).wire;if(w)exits.push(w.exited());this.pool.delete(k);this.idleClaude.delete(k);a.close()}
+        await Promise.race([Promise.all(exits),new Promise(r=>setTimeout(r,8000))]);
+    }
     private forgetClaude(t:Thread,a:ProviderAdapter){
         if(this.busyWork(t.id)||this.active.has(t.id)||this.pool.get(t.id)!==a)return;
         this.idleClaude.delete(t.id);this.pool.delete(t.id);
@@ -143,15 +175,15 @@ export class Service {
                 }
             } catch { /* No usable discovery cache; the next real session supplies it. */ }
         }
-        for(const i of db.settings.islands){try{const {list,at}=JSON.parse(fs.readFileSync(this.modelFile(i.id),'utf8'));if(Number.isFinite(at)&&Array.isArray(list)&&list.length&&list.every(m=>typeof m?.model==='string'&&Array.isArray(m.efforts))){this.models[i.id]=list;this.modelStatus[i.id]={at}}}catch{/* No valid list yet. */}}
+        for(const i of db.settings.islands){try{const {list,at,modes}=JSON.parse(fs.readFileSync(this.modelFile(i.id),'utf8'));if(Number.isFinite(at)&&Array.isArray(list)&&list.length&&list.every(m=>typeof m?.model==='string'&&Array.isArray(m.efforts))){this.models[i.id]=list;this.modelStatus[i.id]={at};if(i.provider==='codex'&&Array.isArray(modes)&&modes.every(m=>typeof m==='string'))this.codexModes[i.id]=modes}}catch{/* No valid list yet. */}}
         try{const v=JSON.parse(fs.readFileSync(this.versionFile(),'utf8'));if(v&&typeof v==='object')for(const i of db.settings.islands){const e=v[i.id];if(typeof e?.version==='string'&&parseVersion(e.version)&&Number.isFinite(e.at))this.cliVersions[i.id]={version:e.version,at:e.at}}}catch{/* No versions seen yet. */}
         this.limits=new Limits(this);this.tasks=new TaskEngine(this);
         const ms=Number(process.env.COOPLAND_MINUTE_MS);this.monitor=new Monitor(this,fake()&&Number.isSafeInteger(ms)&&ms>=4?ms:60000,focused,onNew);this.monitor.tasks();this.deliveries.syncInbox();
         this.hooks = {prices:()=>db.settings.prices??[],auto:prev=>this.beginAuto(prev),workIssue:(r,id)=>this.workIssue(r.thread,{id,turnId:r.localTurn!,title:id},true), serverChanged:()=>{if(!this.closing)this.pushIndex()},refresh:id=>this.limits.refresh(id,true),quota:this.limits.update,raw: db.raw.bind(db), save: () => {
                 db.save();
                 this.changed();
-            }, models: (island, list) => {
-                this.storeModels(island,list);
+            }, models: (island, list, modes) => {
+                this.storeModels(island,list,modes);
             }, version:(island,version)=>this.storeVersion(island,version) };
         for(const t of db.state.threads)for(const w of this.work(t.id))if(w.status==='lost'||w.status==='failed')this.workIssue(t,w);
         this.collab.recover();this.tasks.recoverVerify();
@@ -170,7 +202,7 @@ export class Service {
             if(info.models.length&&previous?.models!==info.models)this.hooks.models(id,isAgy(this.island(id))?mergeAgy(this.models[id]??[],info.models):info.models);
         }, this.acp[id] || {defaults:{}, modes:[], models:[]});
     }
-    index() { return {placements:lifePlacements(this.db.root),cliVersions:this.cliVersions,verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
+    index() { return {placements:lifePlacements(this.db.root),cliVersions:this.cliVersions,codexModes:this.codexModes,verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
     changed(){this.monitor.tasks();this.pushIndex()}
     pushClock(clock:number) { this.notify({clock}); }
     private sentUsage?:Store['removedUsage'];
@@ -284,7 +316,8 @@ export class Service {
             check(model.efforts.includes(o.effort), tr("relay.selectedModelDoesNotSupportThisEffort"));
         const turn = receipt?.turn??uuid(), act = new Activity(), carried=this.deliveries.carry(t,turn,reports);
         let last = '';
-        const cwd = this.db.state.projects.find(p => p.id === t.project)!.path;
+        const cwd = place(this, t).cwd;
+        check(fs.existsSync(cwd), tr('worktree.folderMissing', {path: cwd}));
         const overlap=path.relative(cwd,this.db.root), dataInside=!path.isAbsolute(overlap)&&overlap!=='..'&&!overlap.startsWith('..'+path.sep);
         const skip=!this.db.settings.checkpoints.enabled?{skipped:'disabled',...fields('detail',msg("thread.checkpointsDisabled"))}:dataInside?{skipped:'error',...fields('detail',msg("thread.cooplandSFolderCannotBeInsideThe"))}:null;
         const capture=(phase:'before'|'after',signal?:AbortSignal)=>this.checkpoints.capture(t,turn,phase,signal).then(p=>this.record(key,turn,'checkpoint',p));
@@ -320,7 +353,7 @@ export class Service {
             if(kind==='turn.ended')this.collab.ended(t,r.afterPoint);else if(kind==='usage'||kind==='approval.requested'||kind==='approval.resolved'||kind==='activity')this.collab.activity(t);
             if(updated||kind==='turn.started'||kind==='turn.ended')this.pushIndex();
         }, i.id, t.baseline, 0, cwd);
-        const r: Run = { backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending');for(const x of carried)if(x.state==='queued')this.deliveries.change(x,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted');this.deliveries.delivered(t,carried)},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
+        const r: Run = { autoAllow:c=>this.autoAllow(t,c),backgroundAuto:auto==='background',thread: t, cwd, text: prompt, localTurn:turn,handoff:()=>{if(receipt?.state==='queued')this.deliveries.change(receipt,'sending');for(const x of carried)if(x.state==='queued')this.deliveries.change(x,'sending')},accepted:()=>{if(receipt?.state==='sending')this.deliveries.change(receipt,'accepted');this.deliveries.delivered(t,carried)},options: o, island: i, n, cancel: false, approvals: new Map(),inputs:new Map() };
         delete t.archivedAt; t.options = o;
         if (!t.title && t.role!=='coordinator')
             t.title = firstThreadTitle(prompt);

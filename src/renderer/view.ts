@@ -73,6 +73,7 @@ export function view(events: Event[], now = Date.now()) {
             }
             case 'input.requested':add(k+':input','input',{...d,turn:e.turnId});break;
             case 'input.resolved':add(k+':input','input',{resolved:d});break;
+            case 'plan':add(k+':plan','plan',{...d,turn:e.turnId});break;
             case 'permission.auto':add(k+':turbo','turbo',{...d});break;
             // 24b: one row per verification; its later states replace the earlier ones.
             case 'verify':add('verify:'+d.id,'verify',{...d,turn:e.turnId});break;

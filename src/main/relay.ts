@@ -12,6 +12,7 @@ import { inspectFile } from './task-engine';
 import { pathLabel } from './providers/normalize';
 import { plainModel } from '../shared/model-name';
 import { verifyReport } from './verify';
+import {place} from './worktree';
 import { finalVerify, plainOutput, type Verification } from '../shared/verify';
 const clip = (s: string, n: number) => s.length > n ? s.slice(0, n) + tr("provider.truncated") : s;
 // The last lines of a command's output, without terminal colours, for a failure the next island must see.
@@ -113,7 +114,7 @@ function context(s: Service, id: string) {
     return { t, task, a };
 }
 export function relayDraft(s: Service, id: string) {
-    const { t, task, a } = context(s, id), root = s.db.state.projects.find(p => p.id === t.project)!.path, i = s.island(t.island), dest = s.db.settings.islands.find(x => x.provider !== i.provider) ?? s.db.settings.islands.find(x => x.id !== i.id) ?? i;
+    const { t, task, a } = context(s, id), root = place(s, t).cwd || s.db.state.projects.find(p => p.id === t.project)!.path, i = s.island(t.island), dest = s.db.settings.islands.find(x => x.provider !== i.provider) ?? s.db.settings.islands.find(x => x.id !== i.id) ?? i;
     const rows = a ? a.attempts.flatMap(r => (s.db.logs[r.thread] ?? []).filter(e => r.turns.includes(e.turnId!))) : s.db.logs[id] ?? [];
     return { text: summary(t, i.name, rows, a ? [task!.goal, a.brief] : [], (a?.deliverables ?? []).map(name => ({ name, mtime: inspectFile(root, name) ? fs.statSync(path.resolve(root, name)).mtimeMs : undefined })), root), island: dest.id, options: { effort: dest.effort, model: dest.model, permission: dest.provider==='acp'?'ask' as const:t.options.permission, budget: dest.turnBudget?.[dest.effort] ?? null } };
 }

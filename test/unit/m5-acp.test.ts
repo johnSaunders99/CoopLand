@@ -41,8 +41,10 @@ test('custom ACP quota stays unknown without scheduling or automatic resume', as
 test('島參數、家目錄與回合模式的供應者邊界', () => { for (const args of [['--dangerously-skip-permissions'], ['acp', '--dangerously-skip-permissions=true'], Array(17).fill('x'), ['acp', 'a'.repeat(201)], ['acp', '\0']])
     expect(() => validIsland({ ...i, args })).toThrow(); expect(() => validIsland({ ...i, home: root })).toThrow(); for (const provider of ['codex', 'claude'] as const) {
     expect(() => validIsland({ ...i, provider })).toThrow();
-    expect(() => validOptions({ ...t.options, mode: 'plan' }, provider)).toThrow();
-} expect(() => validOptions({ ...t.options, permission: 'full' }, 'acp')).not.toThrow(); });
+    expect(() => validOptions({ ...t.options, mode: provider === 'codex' ? 'turbo' : 'plan' }, provider)).toThrow();
+} expect(() => validOptions({ ...t.options, permission: 'full' }, 'acp')).not.toThrow();
+    // Codex Plan mode (12/11) is the one mode Codex takes.
+    expect(() => validOptions({ permission: 'ask', effort: '', model: '', mode: 'plan' }, 'codex')).not.toThrow(); });
 test('同程序雙 session：回覆、批准與原始紀錄按串分派', async () => { const other = s.thread(s.create(t.project, i.id)), a = send('approval'), b = send('plain', {}, other); await wait(() => s.active.get(t.id)?.approvals.size); await done(b, other); s.decide(t.id, '1', 'allow'); await done(a); expect(s.pool.size).toBe(1); expect(s.index().activeServers).toContain(i.id); expect(other.remote).not.toBe(t.remote); for (const th of [other, t])
     expect(raw(th).filter(x => x.msg.method === 'session/update').every(x => x.msg.params.sessionId === th.remote)).toBe(true); expect(records(other).some(e => e.kind === 'approval.requested')).toBe(false); });
 test('未宣告的檔案與終端能力回 -32601，晚到的批准直接取消', async () => { await done(send('unsupported')); await wait(() => outgoing().find(m => m.id === 'late')); for (const method of ['fs/readTextFile', 'terminal/create'])

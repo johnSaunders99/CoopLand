@@ -21,6 +21,7 @@ import './tasks.css';
 import {ReceiptControls,ReceiptLabel,Reveal} from './flow';
 import {stampLabel} from '../shared/stamp-label';
 import {shownStatus,verifyState} from './verify';
+import {WorktreeCard} from './worktree-card';
 type Props = {
     s: Snapshot;
     open: (id: string, turn?: string) => void;
@@ -44,6 +45,9 @@ function Editor({ xs, set, t, s, skip, pick }: {
     pick?: (key: string, on: boolean) => void;
 }) {
     const change = (i: number, p: Partial<Input>) => set(xs.map((a, j) => i === j ? { ...a, ...p } : a));
+    // Worktrees need a git repository with a commit; elsewhere the choice is not shown.
+    const [git, setGit] = useState(false);
+    useEffect(() => { let live = true; window.coop.worktree.available(t.project).then(v => { if (live) setGit(v); }, () => {}); return () => { live = false; }; }, [t.project]);
     return <><div className="editcards">{xs.map((a, i) => <fieldset className={"editor panel"+(skip?.has(a.key)?" skipped":"")} key={i} disabled={!!t.assignments.find(x => x.key === a.key)?.attempts.length}><legend>{pick&&<label className="inline draft-pick"><input type="checkbox" aria-label={tr('board.includeKey',{key:a.key||String(i+1)})} checked={!skip?.has(a.key)} onChange={e=>pick(a.key,e.target.checked)}/></label>}{tr('task.assignmentLegend',{key:a.key||i+1})}</legend>
  <div className="draft-identity">
     <label>{tr("task.key")}<input value={a.key} onChange={e=>change(i,{key:e.target.value})}/></label>
@@ -55,6 +59,7 @@ function Editor({ xs, set, t, s, skip, pick }: {
     <Cap label={tr("task.assignmentLimit")} value={a.budget} change={budget=>change(i,{budget})}/><small>{forecast(s,a.island,a.effort,'assignment')}</small>
     {s.settings.islands.find(j=>j.id===a.island)?.provider!=='acp'&&<label>{tr("chat.permissions")}<select value={a.permission} onChange={e=>change(i,{permission:e.target.value as Input['permission']})}><option value="read">{tr("chat.readOnly")}</option><option value="ask">{tr("chat.askEachTime")}</option><option value="full">{tr("chat.fullAccess")}</option></select></label>}
     <label>{tr("task.reviewMethod")}<select value={a.gate} onChange={e=>change(i,{gate:e.target.value as Input['gate']})}><option value="auto">{tr("inbox.automatic")}</option><option value="review">{tr("task.manualReview")}</option></select></label>
+    {(git || a.isolate) && <label className="inline wt-pick" title={tr('worktree.isolateHint')}><input type="checkbox" data-testid="isolate" checked={!!a.isolate} onChange={e => change(i, { isolate: e.target.checked || undefined })}/>{tr('worktree.isolate')}</label>}
  </div>
  <label>{tr("task.brief")}<textarea value={a.brief} onChange={e=>change(i,{brief:e.target.value})}/></label>
  <div className="draft-paths">{(['writeScope','deliverables'] as const).map((k,j)=>
@@ -216,6 +221,8 @@ export function TaskPage({ t, s, now, open, act, leave,answer }: Props & {
             {r?.error && <p className="warning">{fieldText(lang, r, 'error')}</p>}
             {[...new Set([...listText(lang, a, 'warnings'), ...[...outside].map(p => tr("task.wroteOutsideScope") + p)])].map(m => <p className="warning" key={m}>{m}</p>)}
             <Actions a={a} t={t} run={run} open={open}/>
+            {(a.isolate || a.worktree) && <WorktreeCard t={t} a={a} s={s}/>}
+            {a.allowCommands && a.allowCommands === r?.id && r.status === 'running' && <p className="allow-on" data-testid="allow-on" title={tr('allow.hint')}>{tr('allow.on')} <button onClick={() => void act(() => window.coop.stopAllowing(t.id, a.id))}>{tr('allow.off')}</button></p>}
             <details className="card-more"><summary>{tr('board.usageSettings')}</summary>
                 {r?.stamp && quietStamp && <small className="version-stamp" title={tr('flow.scope')}>{stampLabel(lang, r.stamp)}</small>}
                 <small>{forecast(s, a.island, a.effort, 'assignment')}</small><Meter used={tokenSum(usage.total)} cap={a.budget}/>

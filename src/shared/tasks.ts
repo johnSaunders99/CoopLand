@@ -17,6 +17,18 @@ export interface Input {
     model?: string;
     permission: Permission;
     gate: 'auto' | 'review';
+    // Run this assignment in its own git worktree; its changes reach the project folder only when you approve the merge.
+    isolate?: boolean;
+}
+// An assignment's own git worktree. root is the worktree, folder the project inside it (a project can be a
+// subfolder of its repository), top the repository's main working tree. patch is the merged change, kept to undo it.
+export interface Worktree {
+    root: string; folder: string; top: string; branch: string; base: string; createdAt: number;
+    linked?: string[];
+    state: 'active' | 'merged' | 'removed';
+    mergedAt?: number; patch?: string; files?: string[]; removedAt?: number;
+    // The checkpoint of the project folder taken just before the merge.
+    backup?: string;
 }
 export interface Attempt {
     stamp?:import('./flow').Stamp;
@@ -41,6 +53,18 @@ export interface Assignment extends Input {
     attempts: Attempt[];
     doneBy?: 'user' | 'auto';
     warnings?: string[]; warningsMsg?:Msg[];
+    worktree?: Worktree;
+    // 2a: the attempt whose commands CoopLand allows for you. It ends with that attempt; risky commands still ask.
+    allowCommands?: string;
+}
+// What a merge or undo reports: the files it changed, or the files that stopped it (nothing was changed then).
+export type MergeResult={applied?:number;undone?:true;removed?:true;conflicts?:string[];detail?:string};
+export interface WorktreeAPI{
+    available(project:string):Promise<boolean>;
+    diff(task:string,assignment:string):Promise<{rows:import('./checkpoints').Row[];merged?:string[]}>;
+    apply(task:string,assignment:string):Promise<MergeResult>;
+    undo(task:string,assignment:string):Promise<MergeResult>;
+    remove(task:string,assignment:string,discard:boolean):Promise<MergeResult>;
 }
 export interface Task {
     budget?:number|null;
@@ -152,6 +176,7 @@ export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
         if ((a.effort!==''&&!(target&&typeof target!=='string'&&target.provider==='acp'?effortChoices(target):[...efforts,'minimal','none']).includes(a.effort)) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
             err(msg("plan.invalidEffortPermissionsOrReviewMethod"));
         if(a.budget!==undefined&&!validCap(a.budget))err(msg("plan.invalidAssignmentLimit"));
+        if(a.isolate!==undefined&&typeof a.isolate!=='boolean')err(msg('worktree.invalid'));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 150))
             err(msg("plan.invalidModel"));
         for (const f of ['writeScope', 'deliverables', 'dependsOn'] as const) {
@@ -230,7 +255,8 @@ export const current = (a: Assignment) => a.attempts.at(-1);
 export const done = (a: Assignment) => !!a.doneBy || a.gate === 'auto' && current(a)?.status === 'completed' && verifyOk(current(a)?.verify);
 // Completed, with the project verification still queued or running.
 export const verifying = (a: Assignment) => { const r = current(a); return r?.status === 'completed' && !!r.verify && !finalVerify(r.verify.status); };
-export const blockers=(t:Task,a:Assignment)=>a.dependsOn.filter(k=>!t.assignments.some(x=>x.key===k&&done(x)));
+// A dependency in its own worktree counts once its change is merged (or the worktree removed): until then the files are not here.
+export const blockers=(t:Task,a:Assignment)=>a.dependsOn.filter(k=>!t.assignments.some(x=>x.key===k&&done(x)&&x.worktree?.state!=='active'));
 export function status(t: Task, a: Assignment) {
     if (t.phase === 'draft')
         return 'draft';

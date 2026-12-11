@@ -2,7 +2,7 @@ import React,{useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} fr
 import type {Api,Snapshot} from '../shared/types';
 import {t,tokens,type Lang} from '../shared/i18n';
 import {compact,date} from '../shared/i18n/format';
-import {caps,chatMember,defaultPersonas,familyChoices,maskShare,memberStatus,members,sleepyDefault,textMax,usageTotal,type ChatMessage,type GroupView,type Member} from '../shared/group-chat';
+import {caps,chatMember,defaultPersonas,familyChoices,maskShare,memberStatus,members,sleepyDefault,textMax,usageTotal,type ChatMessage,type ChatUsage,type GroupView,type Member} from '../shared/group-chat';
 import {characters,outfits} from '../shared/island-art';
 import {Avatar} from './chat-chrome';
 import {characterName} from './islands/names';
@@ -65,6 +65,8 @@ const lastLine=(ms:ChatMessage[])=>{for(let n=ms.length-1;n>=0;n--){const m=ms[n
 
 export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>void}){
     const lang=s.settings.language,v=useGroups(api),current=useSelected();
+    // DeepSeek reports no tokens: its reply shows the input it estimated (12/11).
+    const cost=(u:ChatUsage)=>u.estimated?t(lang,'usage.estimatedInput',{n:compact(lang,u.input)}):tokens(usageTotal(u),compact(lang,usageTotal(u)));
     const g=v?.groups.find(x=>x.id===current)??v?.groups.at(-1);
     const [draft,setDraft]=useState(''),[error,setError]=useState(''),[renaming,setRenaming]=useState<string|null>(null);
     const [inviting,setInviting]=useState(false),[sharing,setSharing]=useState(false),[picked,pick]=useState<Set<string>>(new Set()),[mask,setMask]=useState(true),[note,setNote]=useState('');
@@ -85,7 +87,7 @@ export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>voi
         const projects=s.state.projects.map(p=>({name:p.name,path:p.path})),hide=(x:string)=>mask?maskShare(x,{projects,path:t(lang,'group.maskedPath'),project:t(lang,'group.maskedProject')}):x;
         const rows=g.messages.filter(m=>picked.has(m.id)&&m.kind!=='notice').map(m=>m.kind==='user'
             ?{name:t(lang,'group.you'),text:hide(m.text),mine:true,meta:time(m.at)}
-            :m.kind==='member'?{name:nameOf(m.island,m.character),character:character(m.character),text:hide(m.text),mine:false,meta:[tokens(usageTotal(m.usage),compact(lang,usageTotal(m.usage))),time(m.at)].join(' · ')}:null).filter(<T,>(x:T|null):x is T=>!!x);
+            :m.kind==='member'?{name:nameOf(m.island,m.character),character:character(m.character),text:hide(m.text),mine:false,meta:[cost(m.usage),time(m.at)].join(' · ')}:null).filter(<T,>(x:T|null):x is T=>!!x);
         const quote=credits.split(/\r?\n/).filter(l=>l.startsWith('> ')&&l.length>2).map(l=>l.slice(2)),source=/\[([^\]]+)\]\((https:\/\/[^)]+)\)/.exec(credits);
         // The attribution line from CREDITS.md, as written there (Chinese for zh, English otherwise), and its source.
         const credit=[quote[lang.startsWith('zh')?0:quote.length-1]??'',source?`${source[2].replace(/^https:\/\//,'')} · MIT`:''].filter(Boolean);
@@ -126,7 +128,7 @@ export function GroupChat({s,api,openLife}:{s:Snapshot;api:Api;openLife?:()=>voi
                 return <div key={m.id} className={'group-msg'+(m.kind==='user'?' mine':'')+(pinned?' pinned':'')} data-testid={'group-msg-'+m.kind}>
                     {pickBox}{m.kind==='member'&&<Avatar character={character(m.character)} label={nameOf(m.island,m.character)}/>}
                     <div className="group-bubble">{m.kind==='member'&&<b>{nameOf(m.island,m.character)}</b>}<p>{m.text}</p>
-                        <small>{m.kind==='member'&&<span className="group-cost" data-testid="group-cost" title={t(lang,'group.tokenDetail',{input:compact(lang,m.usage.input),cacheRead:compact(lang,m.usage.cacheRead),cacheWrite:compact(lang,m.usage.cacheWrite),output:compact(lang,m.usage.output)})}>{tokens(total,compact(lang,total))}</span>}
+                        <small>{m.kind==='member'&&<span className="group-cost" data-testid="group-cost" data-estimated={m.usage.estimated?'true':undefined} title={m.usage.estimated?t(lang,'usage.estimatedHint'):t(lang,'group.tokenDetail',{input:compact(lang,m.usage.input),cacheRead:compact(lang,m.usage.cacheRead),cacheWrite:compact(lang,m.usage.cacheWrite),output:compact(lang,m.usage.output)})}>{m.usage.estimated?cost(m.usage):tokens(total,compact(lang,total))}</span>}
                             <time>{time(m.at)}</time>{pinned&&<span>{t(lang,'group.pinned')}</span>}
                             <button className="subtle group-pin" aria-pressed={pinned} onClick={()=>act(()=>api.group.pin(g.id,m.id,!pinned))}>{t(lang,pinned?'group.unpin':'group.pin')}</button></small></div></div>;
             })}

@@ -63,6 +63,8 @@ export interface Thread {
     titleMsg?:import('./i18n').Msg; titleIsCustom?:true;
     task?:string; assignment?:string; role?:'coordinator';
     remote?: string;
+    // Codex: its last turn ran in Plan mode, so the next turn names the default mode to leave it.
+    codexPlan?:true;
     options: Options;
     resumeHold?:{turn:string;reason:'unknown'|'attempts'|'blocked'};autoResume?:boolean;relayFrom?:{thread:string;turn:string};relayTo?:string;
     baseline?: Counts;
@@ -80,7 +82,7 @@ export const keys = ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] 
 export type Counts = Record<typeof keys[number], number>;
 export const zero = (): Counts => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0, reasoning: 0 });
 export const plus = (a: Counts, b: Counts, sign = 1): Counts => Object.fromEntries(keys.map(k => [k, Math.max(0, (a[k]??0) + sign * (b[k]??0))])) as Counts;
-export type Kind = 'notice' | 'verify' | 'permission.auto' | 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
+export type Kind = 'notice' | 'verify' | 'permission.auto' | 'work.updated' | 'steer' | 'call' | 'checkpoint' | 'restore' | 'turn.started' | 'turn.ended' | 'message.delta' | 'message.done' | 'reasoning.delta' | 'tool.started' | 'tool.updated' | 'tool.output' | 'tool.done' | 'plan' | 'input.requested' | 'input.resolved' | 'approval.requested' | 'approval.resolved' | 'usage' | 'context' | 'rateLimit' | 'activity' | 'model' | 'instructions' | 'error';
 export interface Event {
     folded?:number[]; foldedCount?:number;
     seq: number;
@@ -114,6 +116,8 @@ export interface Snapshot {
     verifying?:string[];
     // 24c: the CLI version each island last reported (handshake or the settings check), by island id.
     cliVersions?:Record<string,import('./cli-versions').SeenVersion>;
+    // Codex collaboration modes per island (plan, default), from collaborationMode/list; none on an older Codex.
+    codexModes?:Record<string,string[]>;
     // F2: decor bought on the 生活 page, by island (life.json). For the island drawing; coins are never in a snapshot.
     placements?:import('./life').Placement[];
     models: Record<string, {
@@ -167,6 +171,9 @@ export interface Api {
     floatHit(inside:boolean):Promise<void>;
     floatDrag(active:boolean):Promise<void>;
     checkpoints:import('./checkpoints').CheckpointAPI;
+    /** Read-only project view: file tree, one file's text, and the lines a conversation changed. */
+    projectView:import('./project-view').ProjectViewAPI;
+    worktree:import('./tasks').WorktreeAPI;
     storage:StorageAPI;
     /** The user's own day notes in the work chronicle: local only, never part of a snapshot. */
     journal:import('./journal').JournalAPI;
@@ -194,6 +201,8 @@ export interface Api {
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;
     decide(thread: string, id: string, decision: Decision): Promise<void>;
+    allowCommands(thread: string, request: string): Promise<void>;
+    stopAllowing(task: string, assignment: string): Promise<void>;
     settings(value: Settings): Promise<void>;
     copyAgentCommand(id:string):Promise<void>;
     islandExecutable(id:string): Promise<string>;
@@ -222,7 +231,7 @@ export type Target = {type:'thread'|'task';id:string}|{type:'inbox'|'other'};
 export interface Question {question:string;header:string;options:{label:string;description:string}[];multiSelect:boolean}
 export const removalPending=(s:State,id:string)=>s.pendingRemoval===id||s.morePendingRemovals?.includes(id)===true;
 export const pendingRemovals=(s:State)=>s.pendingRemoval?[s.pendingRemoval,...s.morePendingRemovals??[]]:[];
-export const kindLabels={removal:"polish.removalFailed",ledgerRecovery:"polish.ledgerDamaged",delivery:"flow.delivery",quota:"settings.quotaAlerts",budget:"relay.overBudget",approval:"task.awaitingApproval",question:"chat.awaitingYourAnswer",stuck:"kind.possiblyStuck",loop:"kind.possibleLoop",failed:"relay.unexpectedExit",limit:"relay.quotaExhausted",done:"chat.done",review:"inbox.awaitingReview",missing:"inbox.missingDeliverables",interrupted:"kind.interrupted",draft:"kind.draftAwaitingApproval",taskDone:"kind.taskEnded"};
+export const kindLabels={merge:"worktree.awaitingMerge",removal:"polish.removalFailed",ledgerRecovery:"polish.ledgerDamaged",delivery:"flow.delivery",quota:"settings.quotaAlerts",budget:"relay.overBudget",approval:"task.awaitingApproval",question:"chat.awaitingYourAnswer",stuck:"kind.possiblyStuck",loop:"kind.possibleLoop",failed:"relay.unexpectedExit",limit:"relay.quotaExhausted",done:"chat.done",review:"inbox.awaitingReview",missing:"inbox.missingDeliverables",interrupted:"kind.interrupted",draft:"kind.draftAwaitingApproval",taskDone:"kind.taskEnded"};
 export interface InboxItem {receipt?:string;titleMsg?:import('./i18n').Msg;detailMsg?:import('./i18n').Msg;id:string;key:string;kind:keyof typeof kindLabels;at:number;thread?:string;turn?:string;request?:string;quotaReset?:number|null;budget?:import('./quota').Budget;task?:string;assignment?:string;attempt?:string;title:string;detail:string;state:'open'|'closed'|'expired';closedAt?:number;closedBy?:'user'|'auto';notifiedAt?:number}
 export const quietDefaults={low:2,medium:4,high:8,xhigh:12,max:20};
 export const notifyDefaults={sound:true,dnd:false,closeToTray:true,trayHintShown:false};

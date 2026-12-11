@@ -1,7 +1,7 @@
 import { tr } from './i18n';
 export const exclusions = '.git\nnode_modules/\n.cache/\n.npm/\n.venv/\nvenv/\n__pycache__/\n.pytest_cache/\n.gradle/\n';
 // keepDays and capMB drive the automatic cleanup of each project's checkpoints; 0 turns that limit off.
-export const checkpointDefaults = { enabled: true, git: '', maxFileMB: 5, maxFiles: 20000, maxTotalMB: 300, exclude: '', keepDays: 30, capMB: 2048 };
+export const checkpointDefaults = { enabled: true, git: '', maxFileMB: 5, maxFiles: 20000, maxTotalMB: 300, exclude: '', keepDays: 30, capMB: 2048, worktreeLinks: true as boolean };
 export type Config = typeof checkpointDefaults;
 export type Point = {
     phase: string;

@@ -92,7 +92,7 @@ export function command(i: Island, args: string[], fixtureScenario?:string, extr
         env.ELECTRON_RUN_AS_NODE = '1';
         env.CODEX_HOME = path.join(env.COOPLAND_DATA, 'fake-codex');
         env.CLAUDE_CONFIG_DIR = path.join(env.COOPLAND_DATA, 'fake-claude');
-        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? (fixtureScenario==='chat'?'fake-codex-chat.mjs':'fake-codex-app-server.mjs') : fixtureScenario==='chat'?'fake-chat.mjs':i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
+        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? (fixtureScenario==='chat'?'fake-codex-chat.mjs':'fake-codex-app-server.mjs') : fixtureScenario==='chat'?(i.provider==='acp'?'fake-acp-chat.mjs':'fake-chat.mjs'):i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
     }
     const exe = locate(i);
     if (!exe)
@@ -122,8 +122,11 @@ export class Wire {
         onReply?:(success:boolean)=>void;
     }>();
     seq = 0;
+    // The folder the process was started in: on Windows it cannot be deleted while the process lives.
+    readonly folder: string;
     constructor(private i: Island, args: string[], cwd: string, public first: string, public raw: (id: string, dir: string, msg: any) => void, route: (m: any) => string | undefined, onMsg: (m: any) => void, onExit: (reason: string|Msg) => void, fixtureScenario?:string, extraEnv?:Record<string,string>) {
         const cmd = command(i, args,fixtureScenario,extraEnv);
+        this.folder = cwd;
         this.child = spawn(cmd.exe, cmd.args, { cwd: fs.realpathSync.native(cwd), env: cmd.env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: 'pipe' });
         // The reason shown is the last stderr line that reads like an error. A CLI's closing info log (24d: dsh ended with
         // "[llm-…] model listing … loaded 2 model(s)") explains nothing, so a bare tagged log line is left to the raw log.

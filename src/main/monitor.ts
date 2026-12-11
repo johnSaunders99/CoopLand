@@ -79,6 +79,9 @@ export class Monitor {
                     continue;
                 const st = status(t, a), k = st === 'review' ? 'review' : st === 'missing' ? 'missing' : st === 'failed' ? 'failed' : st === 'stopped' && r.errorMsg?.code === 'appClosed' ? 'interrupted' : null;
                 if(r.status==='paused'){const th=this.s.thread(r.thread);put('limit','limit:'+r.id,this.s.limits.detail(th),{thread:r.thread,turn:r.turns.at(-1),assignment:a.id,attempt:r.id})}
+                // An ended attempt in its own worktree waits for you to merge or remove that worktree.
+                if (a.worktree?.state === 'active' && r.status !== 'running' && r.status !== 'paused' && r.thread)
+                    put('merge', 'merge:' + a.id + ':' + r.id, msg('inbox.value1Value2Value3', {value1: a.key, value2: a.title, value3: {code: 'worktree.awaitingMerge'}}), {assignment: a.id, attempt: r.id});
                 if (k)
                     put(k, k + ':' + r.id, msg("inbox.value1Value2Value3", {value1: a.key, value2: a.title, value3: {code:kindLabels[k]}}), { assignment: a.id, attempt: r.id });
             }

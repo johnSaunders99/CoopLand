@@ -8,6 +8,8 @@ import { check, id } from './store';
 import { Shadow, stat, regular, type Entry } from './shadow';
 import { statusText, type Receipt, type Point, type Plan, type PlanRow, type Row, type Diff, type Action } from '../shared/checkpoints';
 import type { Thread } from '../shared/types';
+import {fileMax,relativePath,type FileSides} from '../shared/project-view';
+import {place} from './worktree';
 const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
 const operation = { modified: "restore.restoreOriginalContents", added: "restore.moveToRecycleBin", deleted: "restore.reCreate", renamed: "restore.restoreTheOldNameAndMoveThe" };
 const names = (r: Row) => r.oldPath ? [r.oldPath, r.path] : [r.path];
@@ -87,7 +89,14 @@ export class Checkpoints {
         check(project && id(p), tr("restore.projectNotFound"));
         return new Shadow(this.s.db.root, p, project.path, this.s.db.settings.checkpoints, timeout);
     }
-    capture(t: Thread, u: string, phase: 'before' | 'after', signal?: AbortSignal) { return this.serial(t.project, () => this.shadow(t.project).snapshot(t.id, u, phase, signal)); }
+    // A thread working in its assignment's worktree keeps its checkpoints in that worktree's own shadow.
+    private shadowOf(t: Thread) {
+        const w = place(this.s, t);
+        return w.key === t.project ? this.shadow(t.project) : new Shadow(this.s.db.root, w.key, w.cwd, this.s.db.settings.checkpoints);
+    }
+    // Before a worktree merge: the project folder as it was, under the task and assignment.
+    backup(project: string, task: string, assignment: string) { check(id(task) && id(assignment)); return this.serial(project, () => this.shadow(project).snapshot(task, assignment, 'before')); }
+    capture(t: Thread, u: string, phase: 'before' | 'after', signal?: AbortSignal) { return this.serial(t.project, () => this.shadowOf(t).snapshot(t.id, u, phase, signal)); }
     private async pair(t: Thread, u: string, g: Shadow) {
         check(id(u));
         await g.verifyLocation();
@@ -110,8 +119,59 @@ export class Checkpoints {
         }
         return { a: a.commit, b: b.commit, tools,overlap:[...overlap] };
     }
+    // The project view: turns with both checkpoints, oldest first, and other conversations' turns in the same span.
+    private complete(t: Thread) {
+        type Span = { before?: Point; after?: Point; since: number; until: number };
+        const turns = new Map<string, Span>();
+        for (const e of this.s.db.logs[t.id] ?? []) {
+            if (e.kind !== 'checkpoint' || !e.turnId) continue;
+            const p = e.data as Point, x: Span = turns.get(e.turnId) ?? { since: e.data.sourceAt ?? e.at, until: e.at };
+            if (p.phase === 'before') { x.before = p; x.since = e.data.sourceAt ?? e.at; }
+            if (p.phase === 'after') { x.after = p; x.until = e.at; }
+            turns.set(e.turnId, x);
+        }
+        return [...turns].filter(([, x]) => x.before?.commit && x.after?.commit).map(([turn, x]) => ({ turn, a: x.before!.commit!, b: x.after!.commit!, since: x.since, until: x.until }));
+    }
+    private others(t: Thread, since: number, until: number) {
+        const names = new Set<string>();
+        for (const other of this.s.db.state.threads.filter(x => x.project === t.project && x.id !== t.id)) {
+            const events = this.s.db.logs[other.id] || [], name = this.s.island(other.island).name, ends = new Map(events.filter(e => e.kind === 'turn.ended').map(e => [e.turnId, e.at]));
+            for (const e of events) if (e.kind === 'turn.started' && e.at <= until && (ends.get(e.turnId) ?? Infinity) >= since) names.add(name);
+        }
+        return [...names];
+    }
+    /** Files the conversation changed: its first complete checkpoint against its last. */
+    async changes(thread: string): Promise<Diff> {
+        const t = this.s.thread(thread), g = this.shadowOf(t), turns = this.complete(t);
+        if (!turns.length) return { rows: [], reason: tr('files.noCheckpoint') };
+        try {
+            await g.verifyLocation();
+            const a = turns[0].a, b = turns[turns.length - 1].b;
+            check(await g.exists(a) && await g.exists(b), cleared());
+            const tools = new Set<string>();
+            for (const e of this.s.db.logs[t.id] ?? [])
+                if ((e.kind === 'tool.started' || e.kind === 'tool.done') && e.data.type === 'fileChange')
+                    for (const n of e.data.relativePaths ?? (e.data.fullPaths ?? []).map((p: string) => path.relative(g.cwd, p)))
+                        tools.add(n.replace(/\\/g, '/').toLowerCase());
+            return { rows: await g.rows(a, b, tools), overlap: this.others(t, turns[0].since, turns[turns.length - 1].until) };
+        }
+        catch (e) {
+            return { rows: [], reason: (e as Error).message };
+        }
+    }
+    /** Both sides of one file: a turn's before and after, or (turn '') the conversation's first checkpoint only. */
+    async sides(thread: string, turn: string, rel: string): Promise<FileSides> {
+        const t = this.s.thread(thread), p = relativePath(rel), g = this.shadowOf(t), turns = this.complete(t);
+        check(p && typeof turn === 'string' && (!turn || id(turn)));
+        const hit = turn ? turns.find(x => x.turn === turn) : turns[0];
+        check(hit, tr('files.noCheckpoint'));
+        await g.verifyLocation();
+        check(await g.exists(hit.a) && (!turn || await g.exists(hit.b)), cleared());
+        const before = await g.file(hit.a, p, fileMax);
+        return turn ? { before, after: await g.file(hit.b, p, fileMax) } : { before };
+    }
     async diff(thread: string, u: string): Promise<Diff> {
-        const t = this.s.thread(thread), g = this.shadow(t.project);
+        const t = this.s.thread(thread), g = this.shadowOf(t);
         try {
             const { a, b, tools,overlap } = await this.pair(t, u, g);
             return { rows: await g.rows(a, b, tools),overlap };
@@ -121,7 +181,7 @@ export class Checkpoints {
         }
     }
     async patch(thread: string, u: string, n: string) {
-        const t = this.s.thread(thread), g = this.shadow(t.project), { a, b, tools } = await this.pair(t, u, g), r = (await g.rows(a, b, tools)).find(r => r.path === n);
+        const t = this.s.thread(thread), g = this.shadowOf(t), { a, b, tools } = await this.pair(t, u, g), r = (await g.rows(a, b, tools)).find(r => r.path === n);
         check(r);
         return g.patch(a, b, r);
     }
@@ -135,7 +195,7 @@ export class Checkpoints {
         const t = this.s.thread(thread);
         this.idle(t.project);
         return this.serial(t.project, async () => {
-            const g = this.shadow(t.project), { a, b, tools,overlap } = await this.pair(t, u, g), receipt = of == null ? undefined : this.receipt(t, u, of), target = receipt?.safety ?? a, expected = receipt?.target ?? b;
+            const g = this.shadowOf(t), { a, b, tools,overlap } = await this.pair(t, u, g), receipt = of == null ? undefined : this.receipt(t, u, of), target = receipt?.safety ?? a, expected = receipt?.target ?? b;
             check(await g.exists(target) && await g.exists(expected), cleared());
             const base = await g.rows(a, b, tools);
             check(base.some(r => r.restorable), tr("restore.noFilesToRestore"));
@@ -178,7 +238,7 @@ export class Checkpoints {
     async restore(thread: string, u: string, safety: string, paths: string[]) {
         const t = this.s.thread(thread);
         this.idle(t.project);
-        const g = this.shadow(t.project);
+        const g = this.shadowOf(t);
         this.exclusive.add(t.project);
         try {
             await this.serial(t.project, async () => {

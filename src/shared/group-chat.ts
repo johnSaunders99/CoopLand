@@ -18,7 +18,8 @@ export const recentCount=50, worldDays=7, worldMax=20, messageCap=1000, groupCap
 // A member's session restarts from the layers above after this many replies or characters sent.
 export const restartAfter={turns:30,chars:80000} as const;
 
-export interface ChatUsage{input:number;cacheRead:number;cacheWrite:number;output:number}
+// estimated: DeepSeek reports no tokens; input is then the context size it reported, output unknown (12/11).
+export interface ChatUsage{input:number;cacheRead:number;cacheWrite:number;output:number;estimated?:boolean}
 export type NoticeKind='yawn'|'asleep'|'failed'|'allSleepy'|'noMembers';
 export type ChatMessage={id:string;seq:number;at:number}&(
     {kind:'user';text:string}|
@@ -48,10 +49,11 @@ export interface GroupChatAPI{
 }
 export const emptyGroups=():GroupChatData=>({noticeSeen:false,sleepyPct:sleepyDefault,personas:{},family:{},groups:[]});
 
-// Who chats: Claude islands (Claude Code with --system-prompt, --tools "" and --safe-mode, verified 12/11) and, from 12/11,
-// Codex islands (base instructions replaced, tools, memories and project docs off for the chat thread only). Antigravity,
-// DeepSeek and the rest are shown as "later": their system prompt and tools cannot be switched off over ACP.
-export const chatMember=(i:Pick<Island,'provider'|'preset'>)=>(i.provider==='claude'||i.provider==='codex')&&!isEndpoint(i);
+// Who chats: Claude islands (Claude Code with --system-prompt, --tools "" and --safe-mode, verified 12/11), Codex islands
+// (base instructions replaced, tools, memories and project docs off for the chat thread only) and, from 12/11, ACP islands
+// (DeepSeek with a one-run patch that turns its tools off; Antigravity and the rest stopped when they start a tool; see
+// main/acp-chat-config.ts). Claude islands on another endpoint wait: their account settings are untested with --safe-mode.
+export const chatMember=(i:Pick<Island,'provider'|'preset'>)=>(i.provider==='claude'||i.provider==='codex'||i.provider==='acp')&&!isEndpoint(i);
 // A member is an island's own character (id = the island id), or a family member brought along by that island
 // (id = island id/character, extra: true) with its own --model and persona card, on the island's account and quota.
 // Messages, sessions and typing are keyed by the member id. An island with no model of its own chats on the model its
@@ -218,7 +220,7 @@ export function maskShare(text:string,o:{projects:{name:string;path:string}[];pa
 const record=(v:unknown):v is Record<string,any>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const str=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length<=max&&!v.includes('\0');
 const count=(v:unknown):v is number=>Number.isSafeInteger(v)&&(v as number)>=0;
-const usage=(u:any):ChatUsage=>({input:count(u?.input)?u.input:0,cacheRead:count(u?.cacheRead)?u.cacheRead:0,cacheWrite:count(u?.cacheWrite)?u.cacheWrite:0,output:count(u?.output)?u.output:0});
+const usage=(u:any):ChatUsage=>({input:count(u?.input)?u.input:0,cacheRead:count(u?.cacheRead)?u.cacheRead:0,cacheWrite:count(u?.cacheWrite)?u.cacheWrite:0,output:count(u?.output)?u.output:0,...(u?.estimated===true?{estimated:true}:{})});
 const notices:NoticeKind[]=['yawn','asleep','failed','allSleepy','noMembers'];
 function cleanMessage(m:unknown):ChatMessage|undefined{
     if(!record(m)||!str(m.id,80)||!m.id||!count(m.seq)||!count(m.at))return;

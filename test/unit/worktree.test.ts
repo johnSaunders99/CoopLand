@@ -1,0 +1,116 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {afterEach,expect,test,vi} from 'vitest';
+import {tempDir} from '../fixtures/temp-dir';
+import {fixtureGit,seed} from '../fixtures/shadow';
+import {Store} from '../../src/main/store';
+import {Service} from '../../src/main/service';
+import {ProjectView} from '../../src/main/project-view';
+import {branchName,conflicts,place} from '../../src/main/worktree';
+import {blockers,current,fresh,status} from '../../src/shared/tasks';
+
+// Separate worktrees with real git in a temp folder. The fake CLI edits README.md, deletes old.txt and adds
+// src/fake-new.ts and dist/out.js in whatever folder it runs in.
+const services:Service[]=[];
+afterEach(()=>{for(const s of services.splice(0))s.close();vi.unstubAllEnvs()});
+const until=async(f:()=>unknown,ms=60000)=>{const start=Date.now();while(!f()){if(Date.now()-start>ms)throw Error('timeout: '+f);await new Promise(r=>setTimeout(r,20))}};
+const read=(f:string)=>fs.readFileSync(f,'utf8');
+function setup(){
+    const root=tempDir(path.resolve('.cache/test/worktree-')),cwd=path.join(root,'project'),config=path.join(root,'gitconfig');
+    fs.writeFileSync(config,'');vi.stubEnv('GIT_CONFIG_GLOBAL',config);vi.stubEnv('GIT_CONFIG_NOSYSTEM','1');
+    vi.stubEnv('COOPLAND_DATA',root);vi.stubEnv('GIT_CEILING_DIRECTORIES',root);vi.stubEnv('COOPLAND_SCENARIO','plain');
+    seed(cwd,true);
+    fs.mkdirSync(path.join(cwd,'node_modules','pkg'),{recursive:true});fs.writeFileSync(path.join(cwd,'node_modules','pkg','index.js'),'keep');
+    const db=new Store(root),s=new Service(db,()=>{});services.push(s);
+    const project=s.project(cwd),island=db.settings.islands[0].id;
+    const key=s.tasks.command({op:'create',title:'T',goal:'G',project,island:db.settings.islands[1].id}) as string,t=s.tasks.task(key);
+    s.tasks.command({op:'draft',task:t.id,assignments:[{...fresh(island,'A'),title:'A',brief:'[[fake:edit]]',permission:'full',isolate:true},{...fresh(island,'B'),title:'B',brief:'[[fake:plain]]',dependsOn:['A']}]});
+    return {root,cwd,db,s,project,t};
+}
+
+test('helpers: branch names are plain, and git apply errors name the refused files',()=>{
+    expect(branchName('前端 A/1','0123456789ab')).toBe('coopland/A1-01234567');
+    expect(branchName('中文','0123456789ab',2)).toBe('coopland/work-01234567-3');
+    expect(conflicts('error: patch failed: README.md:1\nerror: README.md: patch does not apply\nerror: src/x.ts: already exists in working directory\nerror: old.txt: does not exist in working directory\nwarning: x')).toEqual(['README.md','src/x.ts','old.txt']);
+});
+
+test('an isolated assignment works in its own worktree; you merge, undo, see conflicts and remove it',async()=>{
+    const {root,cwd,s,project,t}=setup();
+    expect(await s.worktrees.available(project)).toBe(true);
+    const head=fixtureGit(cwd,'rev-parse','HEAD').toString().trim(),readme=read(path.join(cwd,'README.md')),staged=fixtureGit(cwd,'diff','--cached','--name-only').toString();
+    s.tasks.command({op:'approve',task:t.id});
+    const [a,b]=t.assignments;
+    await until(()=>status(t,a)==='done');
+    const w=a.worktree!,thread=s.thread(current(a)!.thread);
+    // Worked in the worktree; the project folder is untouched.
+    expect(path.relative(path.join(root,'worktrees'),w.root)).not.toMatch(/^\.\./);
+    expect(w).toMatchObject({state:'active',branch:'coopland/A-'+a.id.slice(0,8),base:head,linked:['node_modules']});
+    expect(place(s,thread).cwd).toBe(w.folder);
+    expect(read(path.join(w.folder,'README.md'))).toContain('fake edit');
+    expect(read(path.join(cwd,'README.md'))).toBe(readme);
+    expect(fs.existsSync(path.join(cwd,'src','fake-new.ts'))).toBe(false);
+    expect(fs.lstatSync(path.join(w.folder,'node_modules')).isSymbolicLink()).toBe(true);
+    await until(()=>(s.db.logs[thread.id]??[]).filter(e=>e.kind==='checkpoint'&&e.data.commit).length===2);
+    expect(fs.existsSync(path.join(root,'shadow',project+'-wt-'+a.id+'.git'))).toBe(true);
+    expect((await new ProjectView(s).read(thread.id,'README.md')).text).toContain('fake edit');
+    // A worker it starts works there too.
+    const worker=s.thread(s.createWorker(thread,thread.island,thread.options,'w',current(a)!.turns[0]));
+    expect(place(s,worker).cwd).toBe(w.folder);
+    // Waits for you; B waits for the merge.
+    expect(s.monitor.box.items.some(i=>i.kind==='merge'&&i.assignment===a.id&&i.state==='open')).toBe(true);
+    expect(blockers(t,b)).toEqual(['A']);
+    const rows=(await s.worktrees.diff(t.id,a.id)).rows;
+    expect(Object.fromEntries(rows.map(r=>[r.path,r.status]))).toEqual({'README.md':'modified','old.txt':'deleted','src/fake-new.ts':'added','dist/out.js':'added'});
+    // Merge: working files only, no index change, no commit.
+    expect(await s.worktrees.apply(t.id,a.id)).toEqual({applied:4});
+    expect(read(path.join(cwd,'README.md'))).toContain('fake edit');
+    expect(fs.existsSync(path.join(cwd,'src','fake-new.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(cwd,'old.txt'))).toBe(false);
+    expect(fixtureGit(cwd,'rev-parse','HEAD').toString().trim()).toBe(head);
+    expect(fixtureGit(cwd,'diff','--cached','--name-only').toString()).toBe(staged);
+    expect(a.worktree).toMatchObject({state:'merged',files:['README.md','dist/out.js','old.txt','src/fake-new.ts']});
+    expect(a.worktree!.backup).toMatch(/^[0-9a-f]{40}$/);
+    expect(blockers(t,b)).toEqual([]);
+    expect((await s.worktrees.diff(t.id,a.id)).merged).toHaveLength(4);
+    // Undo puts the project folder back.
+    expect(await s.worktrees.undo(t.id,a.id)).toEqual({undone:true});
+    expect(read(path.join(cwd,'README.md'))).toBe(readme);
+    expect(fs.existsSync(path.join(cwd,'src','fake-new.ts'))).toBe(false);
+    expect(read(path.join(cwd,'old.txt'))).toBe('old\n');
+    // A file changed meanwhile: nothing is applied, and it is named.
+    fs.writeFileSync(path.join(cwd,'README.md'),'changed meanwhile\n');
+    const refused=await s.worktrees.apply(t.id,a.id);
+    expect(refused.conflicts).toEqual(['README.md']);
+    expect(fs.existsSync(path.join(cwd,'src','fake-new.ts'))).toBe(false);
+    expect(a.worktree!.state).toBe('active');
+    // Removing unmerged work needs your yes; the shared node_modules stays.
+    await expect(s.worktrees.remove(t.id,a.id,false)).rejects.toThrow(/WORKTREE_UNMERGED/);
+    expect(await s.worktrees.remove(t.id,a.id,true)).toEqual({removed:true});
+    expect(fs.existsSync(w.root)).toBe(false);
+    expect(read(path.join(cwd,'node_modules','pkg','index.js'))).toBe('keep');
+    expect(fixtureGit(cwd,'branch','--list',w.branch).toString().trim()).toBe('');
+    expect(fs.existsSync(path.join(root,'shadow',project+'-wt-'+a.id+'.git'))).toBe(false);
+    expect(a.worktree!.state).toBe('removed');
+    expect(place(s,thread).cwd).toBe(cwd);
+    expect(s.monitor.box.items.some(i=>i.kind==='merge'&&i.state==='open')).toBe(false);
+},120000);
+
+test('a folder that is not a git repository offers no worktree, and an isolated assignment there fails with the reason',async()=>{
+    const root=tempDir(path.resolve('.cache/test/worktree-plain-')),cwd=path.join(root,'project');fs.mkdirSync(cwd);
+    vi.stubEnv('COOPLAND_DATA',root);vi.stubEnv('GIT_CEILING_DIRECTORIES',root);vi.stubEnv('COOPLAND_SCENARIO','plain');
+    const db=new Store(root),s=new Service(db,()=>{});services.push(s);
+    const project=s.project(cwd),island=db.settings.islands[0].id;
+    expect(await s.worktrees.available(project)).toBe(false);
+    // Inside a bigger repository that ignores it: no worktree either, since the worktree would not hold it.
+    const outer=path.join(root,'outer'),inner=path.join(outer,'inner');fs.mkdirSync(inner,{recursive:true});
+    fixtureGit(outer,'init','-q','--template=');fs.writeFileSync(path.join(outer,'.gitignore'),'inner/\n');fixtureGit(outer,'add','.');fixtureGit(outer,'commit','--no-verify','-qm','outer');
+    expect(await s.worktrees.available(s.project(inner))).toBe(false);
+    const key=s.tasks.command({op:'create',title:'T',goal:'G',project,island:db.settings.islands[1].id}) as string,t=s.tasks.task(key);
+    s.tasks.command({op:'draft',task:t.id,assignments:[{...fresh(island,'A'),title:'A',brief:'[[fake:plain]]',isolate:true}]});
+    s.tasks.command({op:'approve',task:t.id});
+    const a=t.assignments[0];
+    await until(()=>current(a)?.status==='failed');
+    expect(current(a)!.errorMsg??current(a)!.error).toBeTruthy();
+    expect(a.worktree).toBeUndefined();
+    expect(() => s.tasks.command({op:'draft',task:t.id,assignments:[{...fresh(island,'A'),title:'A',brief:'x',isolate:'yes' as unknown as boolean}]})).toThrow();
+},60000);

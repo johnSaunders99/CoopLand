@@ -43,7 +43,9 @@ function editable(xs: Input[]) {
             check(Array.isArray(a[k]) && a[k].length <= 256 && a[k].every(p => text(p, 4096)));
             out[k] = a[k];
         }
-        if(a.budget!==undefined){check(validCap(a.budget));out.budget=a.budget}return out;
+        if(a.budget!==undefined){check(validCap(a.budget));out.budget=a.budget}
+        if(a.isolate!==undefined){check(typeof a.isolate==='boolean');if(a.isolate)out.isolate=true}
+        return out;
     });
 }
 import {blocks,fingerprint} from './receipts';
@@ -77,14 +79,15 @@ export class TaskEngine {
     get islands() { return this.s.db.settings.islands.map(i => i.id); }
     task(id_: string) { const t = this.tasks.find(t => t.id === id_); check(id(id_) && t, tr("engine.taskNotFound")); return t; }
     assignment(t: Task, key: string) { const a = t.assignments.find(a => a.id === key); check(id(key) && a, tr("engine.assignmentNotFound")); return a; }
-    root(t: Task) { return this.s.db.state.projects.find(p => p.id === t.project)!.path; }
-    files(tid: string, aid: string) { const t = this.task(tid); return this.assignment(t, aid).deliverables.map(p => inspectFile(this.root(t), p)); }
+    // An assignment in its own worktree delivers there; everything else is the project folder.
+    root(t: Task, a?: Assignment) { return a?.worktree && a.worktree.state !== 'removed' ? a.worktree.folder : this.s.db.state.projects.find(p => p.id === t.project)!.path; }
+    files(tid: string, aid: string) { const t = this.task(tid), a = this.assignment(t, aid); return a.deliverables.map(p => inspectFile(this.root(t, a), p)); }
     save() { this.s.db.save(); this.s.changed(); }
     result(t: Task, a: Assignment, summary: boolean) {
         const r = current(a), rows = this.s.db.logs[r?.thread || ''] || [];
         const reply = lastReply(rows.filter(e => r?.turns.includes(e.turnId!)));
         return tr('prompt.result',{key:a.key,title:a.title,status:statusLabel(this.s.db.settings.language,t,a),attempt:summary&&r?countText('count.summaryAttempt',r.n):'',island:this.s.island(a.island).name}) +
-            (a.deliverables.length ? tr("engine.deliverables") + a.deliverables.map(p => tr('prompt.file',{path:p,status:inspectFile(this.root(t),p)?tr('engine.present'):tr('relay.missing')})).join(tr("punct.list")) + '\n' : '') +
+            (a.deliverables.length ? tr("engine.deliverables") + a.deliverables.map(p => tr('prompt.file',{path:p,status:inspectFile(this.root(t,a),p)?tr('engine.present'):tr('relay.missing')})).join(tr("punct.list")) + '\n' : '') +
             (summary&&r?.stamp&&!('error' in r.stamp)?tr('flow.reportStamp',{stamp:stampLabel(this.s.db.settings.language,r.stamp)})+'\n':'') +
             (r?.verify&&finalVerify(r.verify.status)?verifyReport(r.verify)+'\n':'') +
             (reply ? tr("engine.lastResponse") + (reply.length > 2000 ? reply.slice(0, 2000) + tr("provider.truncated") : reply) : '');
@@ -161,11 +164,11 @@ export class TaskEngine {
         }
         else {
             if (r.status !== 'superseded')
-                r.status = data.status === 'completed' ? (a.deliverables.every(p => inspectFile(this.root(t), p, r.since??r.startedAt)) ? 'completed' : 'missing') : data.status==='limit'?'paused':data.status === 'interrupted' ? 'stopped' : 'failed';
+                r.status = data.status === 'completed' ? (a.deliverables.every(p => inspectFile(this.root(t, a), p, r.since??r.startedAt)) ? 'completed' : 'missing') : data.status==='limit'?'paused':data.status === 'interrupted' ? 'stopped' : 'failed';
             if(data.reason==='budget')Object.assign(r,fields('error',budgetMessage(data.budget)));r.endedAt = Date.now();
             if(data.status==='completed'&&r.status!=='superseded'&&this.s.verifier.config(th))this.verify(t,r,th,turn);
             const testProject=fake() && process.env.COOPLAND_TEST_PROJECT;
-            const p=readStamp(this.root(t),this.s.db.settings.checkpoints.git,testProject ? {ceiling:path.dirname(testProject)} : undefined).then(stamp=>{if(!this.s.closing&&this.tasks.includes(t)&&r.turns.at(-1)===turn){r.stamp=stamp;this.save()}}).finally(()=>{if(this.pending.get(r)===p)this.pending.delete(r)});this.pending.set(r,p);
+            const p=readStamp(this.root(t,a),this.s.db.settings.checkpoints.git,testProject ? {ceiling:path.dirname(testProject)} : undefined).then(stamp=>{if(!this.s.closing&&this.tasks.includes(t)&&r.turns.at(-1)===turn){r.stamp=stamp;this.save()}}).finally(()=>{if(this.pending.get(r)===p)this.pending.delete(r)});this.pending.set(r,p);
         }
         this.save();
         if (kind === 'turn.ended' && r === current(a))
@@ -199,17 +202,27 @@ export class TaskEngine {
             return;
         if (t.autoDispatch)
             for (const a of [...t.assignments].sort((a, b) => a.key.localeCompare(b.key)))
-                if (status(t, a) === 'ready'&&!this.s.limits.held(a.island,a.model)&&!this.s.limits.exhausted(t,a))
+                if (status(t, a) === 'ready'&&!this.s.limits.held(a.island,a.model)&&!this.s.limits.exhausted(t,a)) {
+                    // An isolated assignment gets its worktree first; advance runs again once it is there.
+                    if (!this.s.worktrees.ready(t, a)) { if (!this.s.worktrees.isPreparing(a)) this.isolate(t, a); continue; }
                     try {
                         this.launch(t, a, 'dispatch');
                     }
                     catch { /* attempt records rejected sends */ }
+                }
         if (t.reportToCoordinator && t.coordinator?.thread && !this.s.limits.held(t.coordinator.island,t.coordinator.options.model) && !this.s.active.has(t.coordinator.thread) && allDone(t) && !this.same(t, t.reportedSignature))
             void this.report(t,true).catch(()=>{}); // Report errors are persisted for manual retry.
     }
+    private isolate(t: Task, a: Assignment) {
+        this.s.worktrees.prepare(t, a).then(() => this.advance(t), e => {
+            // Recorded as a failed attempt, so the task page shows why and the assignment is not retried in a loop.
+            a.attempts.push({ id: uuid(), n: a.attempts.length + 1, thread: '', startedAt: Date.now(), endedAt: Date.now(), status: 'failed', turns: [], kind: 'dispatch', ...fields('error', errorValue(e)) });
+            this.save();
+        });
+    }
     finished(t: Task) { return t.assignments.length > 0 && t.assignments.every(a => terminal(status(t, a))); }
     // What a summary covers: each assignment's status plus its deliverables' modification times.
-    outcome(t: Task) { const root = this.root(t); return signature(t) + '\n' + JSON.stringify(t.assignments.map(a => a.deliverables.map(p => fileStat(root, p)?.mtimeMs ?? 0))); }
+    outcome(t: Task) { const root = this.root(t); return signature(t) + '\n' + JSON.stringify(t.assignments.map(a => a.deliverables.map(p => fileStat(this.root(t, a), p)?.mtimeMs ?? 0))); }
     // Values stored before deliverable times were added hold the statuses only.
     same(t: Task, value?: string) { return !!value && (value === signature(t) || value === this.outcome(t)); }
     async report(t: Task,automatic=false) {
@@ -330,6 +343,7 @@ export class TaskEngine {
                 return;
             }
             check(c.action === 'dispatch' ? s === 'ready' : c.action === 'revise' ? s === 'review' && c.message?.trim() : ['continue', 'redispatch'].includes(c.action) && retry, tr("engine.actionNotAvailableInThisState"));
+            if (!this.s.worktrees.ready(t, a)) return this.s.worktrees.prepare(t, a).then(() => { this.launch(t, a, c.action as Attempt['kind'], c.message); });
             this.launch(t, a, c.action, c.message);
             return;
         }
@@ -358,7 +372,7 @@ export class TaskEngine {
             x.writeScope = x.writeScope.map(p => cleanPath(p));
             x.deliverables = x.deliverables.map(p => cleanPath(p, true));
         }
-        t.assignments = xs.map(x => { const old = t.assignments.find(y => y.key === x.key); return { ...x, id: old?.id || uuid(), task: t.id, attempts: old?.attempts || [], doneBy: old?.doneBy, warningsMsg:old?.warningsMsg,warnings: old?.warnings }; });
+        t.assignments = xs.map(x => { const old = t.assignments.find(y => y.key === x.key); return { ...x, id: old?.id || uuid(), task: t.id, attempts: old?.attempts || [], doneBy: old?.doneBy, warningsMsg:old?.warningsMsg,warnings: old?.warnings,...(old?.worktree?{worktree:old.worktree}:{}) }; });
         if(t.coordinator&&!t.coordinator.thread){const th=this.s.thread(this.s.create(t.project,t.coordinator.island));th.role='coordinator';th.task=t.id;t.coordinator.thread=th.id}
         t.phase = 'active';
         t.approvedAt ??= Date.now();
