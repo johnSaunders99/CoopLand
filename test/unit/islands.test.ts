@@ -9,8 +9,17 @@ import {projectScene,pose,transitions,idleFlourishes,type IdleTimes} from '../..
 import {adjacent,cloudRect,layout} from '../../src/renderer/islands/layout';
 import {habitList,pick,weights} from '../../src/renderer/islands/habits';
 import {weather} from '../../src/renderer/islands/ambience';
+import {decorSpot} from '../../src/renderer/islands/props';
 const s0=defaults('en');
 const island=(p:Partial<Island>):Island=>({...s0.islands[0],name:'?',provider:'acp',args:[],...p});
+test('model names pick their family member; unnamed models keep the family face',()=>{
+    // 2026-12-11: Terra and Luna (Codex), Sonnet and Haiku (Claude), Carbon and Hydrogen (Gemini). Neon falls back to the
+    // general Gemini until her sheet is installed, like any Gemini model not named yet.
+    const pick=(name:string,model='')=>outfits([island({id:'x',name,model})])[0].character.key;
+    expect(['Claude Sonnet 5.5','Claude Haiku 5.5','Claude Opus 5.5','Claude Fable 5.2','Claude'].map(n=>pick(n))).toEqual(['sonnet','haiku','opus','fable','fable']);
+    expect([pick('Codex','gpt-6-terra'),pick('Codex','gpt-6-luna'),pick('Codex','gpt-6')]).toEqual(['terra','luna','astra']);
+    expect([pick('Antigravity','gemini-4-carbon'),pick('Antigravity','gemini-4-hydrogen'),pick('Antigravity','gemini-4-neon'),pick('Antigravity','gemini-9-x')]).toEqual(['carbon','gemini_s','neon','gemini']);
+});
 test('named characters override family, reserved and custom outfits precede rotation',()=>{
     const islands=[island({id:'a'}),island({id:'b',name:'Claude fable 5.2'}),island({id:'c',name:'Codex'}),island({id:'d',args:['acp']}),island({id:'e',model:'DeepSeek-V4'}),island({id:'f',character:'sol',theme:'glacier'}),island({id:'g'})];
     const o=outfits(islands);
@@ -119,7 +128,8 @@ test('idle habits share a deadline, end on time, and sleep survives navigation',
 });
 test('habit tastes: life habits need a life sheet, rain keeps everyone under the parasol, picks are reproducible',()=>{
     const noon=new Date(2026,11,3,12);
-    for(const c of ['glm','grok','kimi','mimo','qwen'])for(const h of ['tea','read','stretch','walk'] as const)expect(weights(c,noon)[h]).toBe(0);
+    // A character without a life sheet (here a made-up key) never picks the life habits.
+    for(const h of ['tea','read','stretch','walk'] as const)expect(weights('nobody',noon)[h]).toBe(0);
     expect(weights('fable',noon).read).toBeGreaterThan(weights('fable',noon).hop);
     expect(weights('astra',new Date(2026,11,3,6)).stretch).toBe(3*weights('astra',noon).stretch);
     let rainy=new Date(2026,11,1,12);while(weather(rainy)!=='rain')rainy=new Date(rainy.getTime()+864e5);
@@ -143,4 +153,12 @@ test('adjacency and deliveries derive from actual row and index transitions',()=
     const after=structuredClone(s.state);current(after.tasks[0].assignments[0])!.status='missing';after.tasks[0].reportTurn='new';after.threads[0].relayTo='next';
     expect(transitions(s.state,after)).toEqual([{kind:'report',from:'A',to:'dock'},{kind:'report',from:'dock',to:'B'},{kind:'relay',from:'A',to:'B'}]);
     expect(transitions(after,after)).toEqual([]);
+});
+// F2 decor: every shop piece has a spot beside the feet; the pot and tea table share the water and tea habit spots.
+test('bought decor has a fixed spot on every terrain',()=>{
+    const items=['books','flowerPot','teaTable','bench','campfire','telescope'];
+    for(const t of ['meadow','glacier','reef'])for(const it of items)expect(decorSpot(t,[64,56],it)).toBeDefined();
+    expect(decorSpot('meadow',[62,58],'flowerPot')).toEqual([42,58]);expect(decorSpot('meadow',[62,58],'teaTable')).toEqual([81,58]);
+    expect(decorSpot('dock',[46,50],'bench')).toEqual([88,64]);expect(decorSpot('meadow',[62,58],'rocket')).toBeUndefined();
+    const spots=items.map(it=>decorSpot('meadow',[62,58],it)!.join());expect(new Set(spots).size).toBe(items.length);
 });

@@ -37,6 +37,8 @@ const pastimes:Record<string,Weights>={
     // watches the stars, Sonnet (a lyric poem) plays music, Haiku (a short seasonal poem) follows the seasons.
     terra:{garden:5,water:4,sweep:2,fish:1,snack:1,snowball:1},luna:{stargaze:6,music:3,fish:1,snack:1,snowball:1},
     sonnet:{music:4,stargaze:2,garden:2,snack:1,water:1,fish:1},haiku:{garden:3,stargaze:2,fish:2,snowball:2,sweep:2,music:1,snack:1},
+    // Carbon shares the general Gemini's sheets and habits; Neon (the gas in neon signs) likes music and the night sky.
+    carbon:{stargaze:4,water:2,garden:2,music:1,fish:1,snack:1,snowball:2},neon:{music:5,stargaze:3,snack:2,snowball:2,sweep:1},
 };
 const taste:Record<string,Weights>={
     fable:{read:5,tea:3,think:2,look:1,stretch:1,walk:1,wave:1},
@@ -54,6 +56,7 @@ const taste:Record<string,Weights>={
     qwen:{look:3,think:3,wave:2,hop:1},
     terra:{walk:3,stretch:3,look:2,tea:1,think:1,hop:1},luna:{think:3,read:3,tea:2,look:2,stretch:1},
     sonnet:{read:5,think:3,tea:2,look:1,walk:1,wave:1},haiku:{tea:4,look:3,stretch:2,walk:2,read:1,think:1},
+    carbon:{walk:3,look:3,stretch:2,think:2,read:1,tea:1,wave:1},neon:{hop:4,wave:3,look:2,walk:2,tea:1},
 };
 // Time of day and the day's weather shift the odds: a morning stretch, tea at dusk, no strolls in the rain.
 // Stars only after dark, snowballs only on a snow day, no gardening in the rain or the dark.

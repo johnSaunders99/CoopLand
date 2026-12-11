@@ -10,16 +10,17 @@ import {characterName} from './names';
 import {Stop,age,usage,anchor} from '../work';
 import './room.css';
 const environment=()=>({front:document.visibilityState==='visible',reduce:matchMedia('(prefers-reduced-motion: reduce)').matches,dpr:devicePixelRatio});
-type Props={paired?:()=>void;arrivals?:Record<string,number>;s:Snapshot;id:string;back:()=>void;go:(to:Target)=>void;card:(thread:string,id:string)=>void;request:(id:string)=>void;firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void};
-export function RoomPage({s,id,arrivals,paired,back,go,card,request,firstSeen,sample}:Props){
+type Props={paired?:()=>void;arrivals?:Record<string,number>;s:Snapshot;id:string;back:()=>void;go:(to:Target)=>void;card:(thread:string,id:string)=>void;request:(id:string)=>void;firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void;life?:{seats:{island:string;anim:string}[];status:string}};
+export function RoomPage({s,id,arrivals,paired,back,go,card,request,firstSeen,sample,life}:Props){
  const [env,setEnv]=useState(environment),[atlas,loaded]=useState<Atlas>(),[failed,fail]=useState(false),[tick,wake]=useState(0);
  const [selected,select]=useState(''),[poke,touch]=useState<{key:string;at:number}>();
  const canvas=useRef<HTMLCanvasElement>(null),buttons=useRef(new Map<string,HTMLButtonElement>()),bubble=useRef<HTMLElement>(null),backButton=useRef<HTMLButtonElement>(null);
  const memory=useRef({...newRoom(id,Date.now()),reports:arrivals??{}});const visible=useRef(s);if(env.front)visible.current=s;
  const snapshot=visible.current,lang=snapshot.settings.language,scale=paired?Math.min(snapshot.settings.islandView.scale,window.innerWidth<1280?1:2):snapshot.settings.islandView.scale;
- const scene=useMemo(()=>roomScene(snapshot,id,Date.now(),{...memory.current,reduce:env.reduce,poke,firstSeen}),[snapshot,id,tick,env,poke,firstSeen]);
+ const seats=JSON.stringify(life?.seats??null);
+ const scene=useMemo(()=>roomScene(snapshot,id,Date.now(),{...memory.current,reduce:env.reduce,poke,firstSeen,life:JSON.parse(seats)??undefined}),[snapshot,id,tick,env,poke,firstSeen,seats]);
  useLayoutEffect(()=>{memory.current=scene.memory},[scene]);
- const {actor,room}=scene,name=t(lang,'room.'+room.key),active=scene.figures.find(f=>f.key===selected),work=active?.job;
+ const {actor,room}=scene,name=t(lang,life?'group.livingRoom':'room.'+room.key),active=scene.figures.find(f=>f.key===selected),work=active?.job;
  useEffect(()=>{let live=true;loadAtlas(true).then(a=>{if(live)loaded(a)},()=>{if(live)fail(true)});backButton.current?.focus();return()=>{live=false}},[]);
  useEffect(()=>{const m=matchMedia('(prefers-reduced-motion: reduce)'),update=()=>setEnv(environment());m.addEventListener('change',update);document.addEventListener('visibilitychange',update);window.addEventListener('resize',update);return()=>{m.removeEventListener('change',update);document.removeEventListener('visibilitychange',update);window.removeEventListener('resize',update)}},[]);
  useEffect(()=>{if(selected)bubble.current?.querySelector('button')?.focus({preventScroll:true})},[selected]);
@@ -42,7 +43,7 @@ export function RoomPage({s,id,arrivals,paired,back,go,card,request,firstSeen,sa
  };
  const describe=(f:Figure)=>[f.kind==='machine'?t(lang,'work.command'):characterName(lang,f.skin),f.label,f.phase!=='work'?t(lang,'room.'+f.phase):f.job?t(lang,'work.'+f.job.status):f.kind==='guest'?t(lang,f.anim==='deliver'?'room.deliver':'room.visit'):''].filter(Boolean).join(' · ');
  return <section className="room-page" data-testid="room" data-room={room.key} data-loop={atlas&&env.front&&scene.loop?'on':'off'}>
-  <header className="room-header"><div><small>{actor?.island.name??t(lang,'arch.dock')}</small><h1>{name}</h1><p className="room-status">{actor?[characterName(lang,actor.character.key),actor.pose.label].join(' · '):t(lang,'tray.inbox',{n:scene.pending})}</p>{actor?.pose.hint==='dsh.auth'&&<DshWeb/>}</div><div className="room-actions">{(actor?.pose.thread||actor&&paired)&&<button data-testid="room-open" onClick={paired??(()=>open(scene.figures.find(f=>f.kind==='main')!))}>{t(lang,'inbox.openThread')}</button>}{!actor&&<button onClick={paired??(()=>go({type:'inbox'}))}>{t(lang,'tray.inbox',{n:scene.pending})}</button>}<button ref={backButton} data-testid="room-back" onClick={back}><span aria-hidden="true">←</span> {t(lang,'room.back')}</button></div></header>
+  <header className="room-header"><div><small>{actor?.island.name??t(lang,life?'group.island':'arch.dock')}</small><h1>{name}</h1><p className="room-status">{actor?[characterName(lang,actor.character.key),actor.pose.label].join(' · '):life?life.status:t(lang,'tray.inbox',{n:scene.pending})}</p>{actor?.pose.hint==='dsh.auth'&&<DshWeb/>}</div><div className="room-actions">{(actor?.pose.thread||actor&&paired)&&<button data-testid="room-open" onClick={paired??(()=>open(scene.figures.find(f=>f.kind==='main')!))}>{t(lang,'inbox.openThread')}</button>}{!actor&&!life&&<button onClick={paired??(()=>go({type:'inbox'}))}>{t(lang,'tray.inbox',{n:scene.pending})}</button>}<button ref={backButton} data-testid="room-back" onClick={back}><span aria-hidden="true">←</span> {t(lang,'room.back')}</button></div></header>
   <div className="room-scroll"><div className="room-stage" style={{width:room.size[0]*scale,height:room.size[1]*scale}}>
   {!atlas&&<span role="status">{t(lang,failed?'arch.assetError':'checkpoint.loading')}</span>}
   <canvas aria-hidden="true" ref={canvas} width={Math.round(room.size[0]*scale*env.dpr)} height={Math.round(room.size[1]*scale*env.dpr)}/>

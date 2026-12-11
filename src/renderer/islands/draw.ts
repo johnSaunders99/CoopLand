@@ -134,7 +134,7 @@ function visitor(ctx:CanvasRenderingContext2D,img:Atlas,live:Spot[],v:Visit,wall
     }
     ctx.save();ctx.translate(p.x,p.y);if(flip)ctx.scale(-1,1);ctx.drawImage(img[sheet],(index%4)*w,Math.floor(index/4)*h,w,h,-ax,-ay,w,h);ctx.restore();
 }
-export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeof layout>,view:{width:number;height:number},scale:number,dpr:number,scroll:Point,t:number,moving:boolean,motions:Motions,flights:Flight[],wall:number,{sky:showSky=true,arrivals,visit}:{sky?:boolean;arrivals?:ReadonlyMap<string,number>;visit?:Visit}={}){
+export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeof layout>,view:{width:number;height:number},scale:number,dpr:number,scroll:Point,t:number,moving:boolean,motions:Motions,flights:Flight[],wall:number,{sky:showSky=true,arrivals,visit,decor}:{sky?:boolean;arrivals?:ReadonlyMap<string,number>;visit?:Visit;decor?:ReadonlyMap<string,readonly string[]>}={}){
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;
     if(!showSky)ctx.clearRect(0,0,view.width,view.height);
     else {
@@ -157,11 +157,11 @@ export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeo
         if(s.y+130<scroll.y/scale||s.y-44>(scroll.y+view.height)/scale)continue;
         const birth=arrivals?.get(s.id);ctx.globalAlpha=moving&&birth!==undefined?Math.max(0,Math.min(1,(wall-birth)/600)):1;
         ctx.drawImage(img[s.terrain.image],s.x,s.y);
-        if(showSky)drawProps(ctx,img,s,new Date(wall),t,moving,'back');
+        if(showSky)drawProps(ctx,img,s,new Date(wall),t,moving,'back',decor?.get(s.id));
         const together=moving&&visit?stage(visit,wall):undefined;
         // While a guest is away its island stands empty; the host has tea with the guest during the stay.
         if(!(together&&s.id===visit!.guest))sprite(ctx,img,s,t,moving,motions,wall,together?.part==='stay'&&s.id===visit!.host&&s.actor&&hasLife(s.actor.character.key)?{habit:'tea',start:visit!.start+ride,end:visit!.start+ride+stay}:undefined);
-        if(showSky)drawProps(ctx,img,s,new Date(wall),t,moving,'front');
+        if(showSky)drawProps(ctx,img,s,new Date(wall),t,moving,'front',decor?.get(s.id));
     }
     ctx.globalAlpha=.32;
     if(showSky)for(const lane of map.lanes){
@@ -178,5 +178,5 @@ export function draw(ctx:CanvasRenderingContext2D,img:Atlas,map:ReturnType<typeo
     // The floating strip has no sky: it sits over your desktop, so it gets neither tint nor weather.
     if(showSky){ambience(ctx,w,h,new Date(wall),t,moving);
         // Lantern light goes on after the night tint, so it glows instead of being dimmed with the scene.
-        ctx.save();ctx.translate(-round(scroll.x/scale),-round(scroll.y/scale));lights(ctx,live,new Date(wall),t,moving);ctx.restore();}
+        ctx.save();ctx.translate(-round(scroll.x/scale),-round(scroll.y/scale));lights(ctx,live,new Date(wall),t,moving,decor);ctx.restore();}
 }

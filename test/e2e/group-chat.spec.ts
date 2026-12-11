@@ -1,0 +1,102 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {expect} from '@playwright/test';
+import {test,base,screens,enterIsland} from './desktop';
+import {defaults} from '../../src/main/store';
+import {t} from '../../src/shared/i18n';
+
+// F1 群聊島 v1 with the simulated Claude CLI (test/fakes/fake-chat.mjs): no real CLI, no real quota.
+const islands=()=>{const d=defaults('zh-TW');return [
+    {...d.islands[0],id:crypto.randomUUID()},
+    {...d.islands[1],id:crypto.randomUUID()},
+    {...d.islands[1],id:crypto.randomUUID(),name:'Opus',character:'opus'},
+]};
+test('life island: the lounge, a group, an @ reply with its tokens, and a masked PNG',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-chat-')),d=defaults('zh-TW'),list=islands();
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'island',islands:list}));
+    const p=await desktop.open(root,'plain',true);
+    await enterIsland(p,p.getByTestId('island-life-island'));
+    const chat=p.getByTestId('group-chat');
+    await expect(chat).toBeVisible();
+    await expect(p.getByTestId('room')).toHaveAttribute('data-room','shared');
+    await expect(p.getByTestId('room-guest-'+list[2].id)).toBeVisible();
+    // The first-use notice blocks sending until it is acknowledged, once.
+    await expect(p.getByTestId('group-notice')).toBeVisible();
+    await p.getByTestId('group-new').click();
+    await expect(p.getByTestId('group-send')).toBeDisabled();
+    await p.getByTestId('group-notice').getByRole('button').click();
+    await expect(p.getByTestId('group-notice')).toHaveCount(0);
+    // Codex is shown but joins later; the two Claude family islands can talk.
+    await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state','later');
+    await expect(p.getByTestId('group-member-opus')).toBeEnabled();
+    await p.getByTestId('group-member-opus').click();
+    const box=chat.getByRole('textbox');
+    await expect(box).toHaveValue('@Opus ');
+    await box.pressSequentially(t('zh-TW','group.title')+' D:\\work\\alpha\\notes.txt');
+    await box.press('Enter');
+    const reply=p.getByTestId('group-msg-member');
+    await expect(reply).toHaveCount(1);
+    await expect(reply).toContainText('Opus');
+    await expect(reply.getByTestId('group-cost')).toHaveText('1,234 token');
+    await expect(p.getByTestId('group-typing')).toHaveCount(0);
+    await p.waitForTimeout(300);
+    await p.screenshot({path:path.join(screens,'group-chat-zh-TW.png')});
+    const calls=fs.readFileSync(path.join(root,'fixture-chat-calls.jsonl'),'utf8').trim().split('\n').map(l=>JSON.parse(l));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args).toEqual(expect.arrayContaining(['--system-prompt','--tools','','--safe-mode']));
+    expect(path.basename(calls[0].cwd)).toBe('group-chat');
+    expect(calls[0].memoryOff).toBe('1');
+    // Share: tick both messages; the path is masked by default; the PNG is written locally.
+    await p.getByTestId('group-share').click();
+    for(const c of await chat.locator('.group-pick').all())await c.check();
+    await p.getByTestId('group-save-png').click();
+    await expect(p.getByTestId('group-saved')).toBeVisible();
+    const png=fs.readFileSync(path.join(root,'group-share.png'));fs.writeFileSync(path.join(screens,'group-share-zh-TW.png'),png);
+    expect(png.subarray(0,8).toString('hex')).toBe('89504e470d0a1a0a');
+    // The group survives a restart; the notice does not come back.
+    await desktop.close();
+    const again=await desktop.open(root,'plain',true);
+    await enterIsland(again,again.getByTestId('island-life-island'));
+    await expect(again.getByTestId('group-msg-member')).toHaveCount(1);
+    await expect(again.getByTestId('group-notice')).toHaveCount(0);
+});
+test('AGENT mode lists groups in the sidebar and opens the same panel',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-agent-')),d=defaults('zh-TW');
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'agent',islands:islands()}));
+    const p=await desktop.open(root,'plain',true);
+    // With no group the sidebar keeps its rows for conversations; the list appears once a group exists.
+    const nav=p.getByTestId('group-nav');
+    await expect(nav).toHaveCount(0);
+    await p.evaluate(()=>window.coop.group.create('第一群'));
+    await expect(nav.getByTestId('group-nav-item')).toHaveCount(1);
+    await nav.getByTestId('group-nav-item').click();
+    await expect(p.getByTestId('group-chat')).toBeVisible();
+    await nav.getByRole('button',{name:t('zh-TW','group.new')}).click();
+    await expect(nav.getByTestId('group-nav-item')).toHaveCount(2);
+    await p.getByTestId('open-stats').click();
+    await expect(p.getByTestId('group-chat')).toHaveCount(0);
+    await nav.getByTestId('group-nav-item').first().click();
+    await expect(p.getByTestId('group-chat')).toBeVisible();
+});
+test('the group chat settings tab saves the sleepy threshold and a persona card, and resets the card',async({desktop})=>{
+    const root=fs.mkdtempSync(path.join(base,'group-settings-')),d=defaults('zh-TW');
+    fs.writeFileSync(path.join(root,'settings.json'),JSON.stringify({...d,onboarded:true,mode:'agent',islands:islands()}));
+    const p=await desktop.open(root,'plain',true);
+    const stored=()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'group-chat.json'),'utf8'))}catch{return {}}};
+    await p.locator('.prefs').click();
+    await p.getByTestId('settings-tab-group').click();
+    const tab=p.getByTestId('group-settings');
+    await expect(tab).toBeVisible();
+    const sleepy=tab.getByTestId('group-sleepy');
+    await sleepy.fill('60');await sleepy.blur();
+    await expect(tab.getByRole('status')).toHaveText(t('zh-TW','group.settingsSaved'));
+    await expect.poll(()=>stored().sleepyPct).toBe(60);
+    const card=tab.locator('.group-card').first(),box=card.locator('textarea');
+    await box.fill('說話很慢，喜歡用比喻。');await box.blur();
+    await expect.poll(()=>Object.values(stored().personas??{})).toEqual(['說話很慢，喜歡用比喻。']);
+    await p.screenshot({path:path.join(screens,'group-settings-zh-TW.png')});
+    await card.getByRole('button',{name:t('zh-TW','group.personaReset')}).click();
+    await expect.poll(()=>stored().personas).toEqual({});
+    await expect(box).toHaveValue('');
+    await expect.poll(()=>p.evaluate(async()=>(await window.coop.group.read()).sleepyPct)).toBe(60);
+});

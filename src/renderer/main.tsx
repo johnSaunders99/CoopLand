@@ -14,6 +14,9 @@ import {panelWork} from './assignment-work';
 import {Avatar,Popover,StatusChip,islandCharacter} from './chat-chrome';
 import {ThreadMenu,type Anchor} from './thread-menu';
 import {StatsPage} from './stats';
+import {LifePage} from './life';
+import {GroupChat,GroupNav,lounge,useGroups} from './group-chat';
+import {lifeIsland} from '../shared/group-chat';
 import type {Card} from './view';
 import {FloatBar} from './islands/FloatBar';
 import {apply} from './snapshot';
@@ -83,6 +86,7 @@ function App() {
     useEffect(()=>{if(s){document.documentElement.lang=htmlLanguage(s.settings.language);document.title=tr('brand.name')}},[s?.settings.language]);
     useEffect(()=>{const a=s?.settings.appearance,root=document.documentElement;root.dataset.theme=a?.theme??'island';root.style.fontSize=a&&a.textSize!==14?a.textSize+'px':''},[s?.settings.appearance?.theme,s?.settings.appearance?.textSize]);
     const arrivals=useRef<Record<string,number>>({});
+    const groups=useGroups(api);
     const [room,enterRoom]=useState(''),[workLink,linkWork]=useState<{thread:string;anchor:string}>();
     const [expandedOptions,setExpandedOptions]=useState<Record<string,boolean>>({});
     const [scan,showScan]=useState(false),[switching,switchBusy]=useState(false);
@@ -114,7 +118,7 @@ function App() {
     useEffect(()=>{if(taskId==='islands'&&!settings)return;const h=setInterval(()=>clock(Date.now()),2000);return()=>clearInterval(h)},[taskId,settings]);
     const t = s?.state.threads.find(x => x.id === tid&&!removalPending(s.state,tid)), project = s?.state.projects.find(x => x.id === (t?.project || pid)), isl = s?.settings.islands.find(x => x.id === (t?.island || island))??s?.settings.islands[0], rows = t?s!.logs[tid] || empty:empty, v = useMemo(() => view(rows, now), [rows, now,s?.settings.language]);
     useEffect(()=>{if(!nav||!s)return;if(nav.type!=='other')showScan(false);creating.current=null;S(false);if(nav.type==='inbox'){Q('inbox');T('');if(s.settings.mode==='island')enterRoom('dock')}else if(nav.type==='thread'){const th=s.state.threads.find(x=>x.id===nav.id);if(th&&!removalPending(s.state,th.id)){Q('');P(th.project);I(th.island);T(th.id);if(s.settings.mode==='island')enterRoom(th.island)}}else if(nav.type==='task'){const task=s.state.tasks.find(x=>x.id===nav.id);if(task){if(s.settings.mode==='island')void act(()=>api.settings({...s.settings,mode:'agent'}));Q(task.id);P(task.project);T('')}}N(undefined)},[nav,s]);
-    const ready=!!s;useEffect(()=>{if(ready)api.viewing(settings||taskId==='quota'||taskId==='islands'||taskId==='stats'?{type:'other'}:taskId==='inbox'?{type:'inbox'}:taskId&&taskId!=='new'?{type:'task',id:taskId}:tid&&t?{type:'thread',id:tid}:{type:'other'}).catch(e=>err(String(e)))},[ready,settings,taskId,tid,t?.id]);
+    const ready=!!s;useEffect(()=>{if(ready)api.viewing(settings||taskId==='quota'||taskId==='islands'||taskId==='stats'||taskId==='life'||taskId==='group'?{type:'other'}:taskId==='inbox'?{type:'inbox'}:taskId&&taskId!=='new'?{type:'task',id:taskId}:tid&&t?{type:'thread',id:tid}:{type:'other'}).catch(e=>err(String(e)))},[ready,settings,taskId,tid,t?.id]);
     useEffect(()=>{if(tid&&t&&!settings&&!taskId){lastChat.current=tid;try{localStorage.setItem('recent:'+t.island,tid)}catch{}}},[tid,t,settings,taskId]);
     useEffect(()=>{if(s&&tid&&!t){T('');setDrafts(prev=>{const next={...prev};delete next[tid];return next})}},[s,tid,t]);
     const draftKey = tid || 'new:' + pid + ':' + (isl?.id??island);
@@ -130,7 +134,9 @@ function App() {
         else if (isl)
             O(islandOptions(isl,s?.acp?.[isl.id]?.modes));
     }, [tid, isl?.id]);
-    useEffect(()=>{if(room&&room!=='dock')void api.refreshModels(room,false).catch(()=>{})},[room]);
+    useEffect(()=>{if(room&&room!=='dock'&&room!==lifeIsland)void api.refreshModels(room,false).catch(()=>{})},[room]);
+    // F1: the group chat page always shows the life island lounge beside the chat.
+    useEffect(()=>{if(taskId==='group'&&room!==lifeIsland)enterRoom(lifeIsland)},[taskId,room]);
     // ACP negotiates the account model after thread creation. Adopt it without resetting other fields.
     useEffect(()=>{if(isl?.preset==='dsh'&&t?.options.model){const model=t.options.model;O(prev=>prev.model?prev:{...prev,model})}},[tid,t?.options.model,isl?.preset]);
     useEffect(() => { if (follow.current)
@@ -237,11 +243,11 @@ function App() {
     const needsKey=(dsh||isl.preset==='deepseek')&&summary(rows).category==='auth'&&t&&threadWatch(s,t,now).state==='failed';
     const home=()=>{creating.current=null;S(false);Q('islands');T('');enterRoom('');F('')};
     const recent=(id:string,includeArchived=false)=>{let last='';try{last=localStorage.getItem('recent:'+id)??''}catch{}return recentThreads(s,id,last,includeArchived)};
-    const visit=(id:string,reports:Record<string,number>={})=>{creating.current=null;arrivals.current=reports;enterRoom(id);S(false);if(!islandMode)return;
+    const visit=(id:string,reports:Record<string,number>={})=>{creating.current=null;arrivals.current=reports;enterRoom(id);S(false);if(id===lifeIsland){Q('group');return}if(!islandMode)return;
         if(id==='dock'){Q('inbox');T('');return}const th=recent(id)[0];Q('');I(id);T(th?.id??'');P(th?.project??recent(id,true)[0]?.project??s.state.projects[0]?.id??'')
     };
     const switchMode=async(mode:'island'|'agent')=>{if(mode===s.settings.mode||switching)return;switchBusy(true);
-        await act(async()=>{await api.settings({...s.settings,mode});S(false);showScan(false);if(mode==='island'){const id=threadIsland(s,tid);if(id&&!taskId){enterRoom(id);Q('')}else home()}else{Q(room==='dock'?'inbox':'');enterRoom('')}});switchBusy(false)
+        await act(async()=>{await api.settings({...s.settings,mode});S(false);showScan(false);if(mode==='island'){const id=threadIsland(s,tid);if(id&&!taskId){enterRoom(id);Q('')}else home()}else{Q(room==='dock'?'inbox':taskId==='group'?'group':'');enterRoom('')}});switchBusy(false)
     };
     const modes=<ModeSwitch mode={s.settings.mode} disabled={switching} select={switchMode}/>;
     const chooseChat=(id:string)=>{creating.current=null;const th=s.state.threads.find(x=>x.id===id);if(th)openThread(th);else{T('');P(t?.project??recent(isl.id)[0]?.project??project?.id??'')}};
@@ -399,9 +405,9 @@ function App() {
         </div>{workOpen&&t&&<WorkPanel s={s} thread={t} provider={isl.provider} now={now} selected={picked} select={pick} close={()=>setWorkOpen(false)} detail={workDetail} openThread={x=>N({type:'thread',id:x.id})}/>}</div></>;
     const inbox=<InboxPage pendingOnly s={s} act={act} go={N} focus={focus} now={now}/>;
     const arch=<IslandsPage enter={visit} s={s} go={N} watch={api.watch} firstSeen={firstSeen.current}/>;
-    const roomPage=<React.Suspense fallback={<p role="status">{tr('checkpoint.loading')}</p>}><RoomPage arrivals={arrivals.current} key={room} id={room} s={s} firstSeen={firstSeen.current} paired={islandMode?()=>panel.current?.focus():undefined} go={N} back={islandMode?home:()=>enterRoom('')} card={(thread,anchor)=>{linkWork({thread,anchor});N({type:'thread',id:thread})}} request={id=>{const item=s.inbox.find(i=>i.id===id);if(islandMode&&item?.thread&&item.turn&&item.request){linkWork({thread:item.thread,anchor:'request-'+item.thread+'-'+item.turn+':'+item.request+':'+(item.kind==='question'?'input':'approval')});N({type:'thread',id:item.thread})}else{F(id);N({type:'inbox'})}}}/></React.Suspense>;
+    const roomPage=<React.Suspense fallback={<p role="status">{tr('checkpoint.loading')}</p>}><RoomPage arrivals={arrivals.current} key={room} id={room} s={s} life={room===lifeIsland?lounge(s,groups):undefined} firstSeen={firstSeen.current} paired={islandMode?()=>panel.current?.focus():undefined} go={N} back={islandMode||room===lifeIsland?home:()=>enterRoom('')} card={(thread,anchor)=>{linkWork({thread,anchor});N({type:'thread',id:thread})}} request={id=>{const item=s.inbox.find(i=>i.id===id);if(islandMode&&item?.thread&&item.turn&&item.request){linkWork({thread:item.thread,anchor:'request-'+item.thread+'-'+item.turn+':'+item.request+':'+(item.kind==='question'?'input':'approval')});N({type:'thread',id:item.thread})}else{F(id);N({type:'inbox'})}}}/></React.Suspense>;
     return <LanguageContext.Provider value={s.settings.language}><div className={'app '+(islandMode?'island-mode':'agent-mode')+(focusOn?' focus-mode':'')+(!islandMode&&!sidebar?' no-sidebar':'')}>
-    {islandMode?<div className="island-bar"><button className="brand" onClick={home}><Mark/><strong>{tr('provider.coopland')}</strong></button>{modes}<div className="island-tools"><button onClick={()=>showScan(true)}>{tr('modes.scan')}</button><button onClick={()=>{F('');visit('dock')}}>{tr('tray.inbox',{n:s.inbox.filter(i=>i.state==='open').length})}</button><button onClick={()=>{S(false);Q('quota')}}>{tr('kind.quota')} · {s.quota?.[isl.id]?.windows.filter(w=>!w.inactive).map(w=>w.usedPct+'%').join(' / ')||'—'}</button><button className="prefs" onClick={()=>S(!settings)}>{tr('chat.islandSettings')}</button></div></div>:<aside>
+    {islandMode?<div className="island-bar"><button className="brand" onClick={home}><Mark/><strong>{tr('provider.coopland')}</strong></button>{modes}<div className="island-tools"><button onClick={()=>showScan(true)}>{tr('modes.scan')}</button><button onClick={()=>{F('');visit('dock')}}>{tr('tray.inbox',{n:s.inbox.filter(i=>i.state==='open').length})}</button><button data-testid="open-life" aria-pressed={!settings&&taskId==='life'} onClick={()=>{S(false);Q('life')}}>{tr('life.title')}</button><button onClick={()=>{S(false);Q('quota')}}>{tr('kind.quota')} · {s.quota?.[isl.id]?.windows.filter(w=>!w.inactive).map(w=>w.usedPct+'%').join(' / ')||'—'}</button><button className="prefs" onClick={()=>S(!settings)}>{tr('chat.islandSettings')}</button></div></div>:<aside>
     <div className="brand"><Mark /><div><strong>{tr("provider.coopland")}</strong><small>COOPLAND</small></div><button className="subtle sidebar-hide" aria-label={tr('chat.hideSidebar')} title={tr('chat.hideSidebar')+' (Ctrl+B)'} onClick={()=>setSidebar(false)}>«</button></div>
     {modes}<button className="inboxlink" onClick={()=>{S(false);T('');Q('inbox');F('')}}>{tr("inbox.needsAttention")} <b className={s.inbox.some(i=>i.state==='open')?'has-items':''}>{s.inbox.filter(i=>i.state==='open').length}</b></button>
     <WorkOverview s={s} now={now} open={openThread}/>
@@ -431,13 +437,14 @@ function App() {
             {!folded[p.id]&&archived.length>0&&<details className="archive-list"><summary>{tr('polish.archived',{n:archived.length})}</summary>{archived.map(x=><button key={x.id} className="thread" {...actions(x.id)} onClick={()=>openThread(x)}>{threadTitle(s.settings.language,s.state,x)}</button>)}</details>}
         </div>})}
     </nav>
+    <GroupNav api={api} lang={s.settings.language} active={!settings&&taskId==='group'} open={()=>{S(false);T('');Q('group')}}/>
     <div className="workspace-pages"><button data-testid="open-chat" aria-pressed={!settings&&!taskId} onClick={()=>{const x=s.state.threads.find(x=>x.id===lastChat.current&&!removalPending(s.state,x.id));if(x)openThread(x);else{P(project?.id??s.state.projects[0]?.id??'');T('');Q('');S(false)}}}>{tr('polish.chat')}</button><button className="islands-nav" data-testid="open-islands" aria-pressed={!settings&&taskId==='islands'} onClick={()=>{S(false);T('');enterRoom('');Q('islands')}}>{tr('arch.title')}</button><button data-testid="open-stats" aria-pressed={!settings&&taskId==='stats'} onClick={()=>{S(false);T('');Q('stats')}}>{tr('stats.title')}</button></div>
     <QuotaNav s={s} open={()=>{S(false);Q('quota')}}/>
     <button className="prefs" onClick={() => S(!settings)}>{tr("chat.islandSettings")}</button>
     </aside>}
     <main>
     {error && <div role="alert" className="alert">{error}<button onClick={() => err('')}>{tr("chat.close")}</button></div>}
-        {settings ? <SettingsPane snapshot={s} initial={s.settings} api={api} tab={settings==='projects'?'projects':undefined} done={() => S(false)}/> : islandMode&&taskId!=='quota'?room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?<div className="island-split">{roomPage}<section className="island-chat" data-testid={room==='dock'?'dock-inbox':'island-chat'} ref={panel} tabIndex={-1}>{room==='dock'?inbox:chat()}</section></div>:arch:taskId==='islands'&&room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?roomPage:taskId==='islands'?arch:taskId==='stats'?<StatsPage s={s} day={new Date(now).setHours(0,0,0,0)} openLedger={openLedger}/>:taskId==='quota'?<UsagePage s={s}/>:taskId==='inbox'?<InboxPage s={s} act={act} go={N} focus={focus} now={now}/>:taskId==='new'?<NewTask project={pid} s={s} select={Q} act={act}/>:s.state.tasks.some(q=>q.id===taskId)?<TaskPage answer={id=>{F(id);N({type:'inbox'})}} key={taskId} t={s.state.tasks.find(q=>q.id===taskId)!} s={s} now={now} act={act} leave={()=>Q('')} open={(id,turn)=>{T(id);I(s.state.threads.find(th=>th.id===id)!.island);Q('');J(turn||'')}}/>:chat()}
+        {settings ? <SettingsPane snapshot={s} initial={s.settings} api={api} tab={settings==='projects'?'projects':undefined} done={() => S(false)}/> : taskId==='group'?<div className="island-split">{room===lifeIsland&&roomPage}<section className="island-chat" data-testid="life-chat" ref={panel} tabIndex={-1}><GroupChat s={s} api={api} openLife={()=>{S(false);T('');Q('life')}}/></section></div>:islandMode&&taskId!=='quota'&&taskId!=='life'?room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?<div className="island-split">{roomPage}<section className="island-chat" data-testid={room==='dock'?'dock-inbox':'island-chat'} ref={panel} tabIndex={-1}>{room==='dock'?inbox:chat()}</section></div>:arch:taskId==='islands'&&room&&(room==='dock'||s.settings.islands.some(i=>i.id===room))?roomPage:taskId==='islands'?arch:taskId==='life'?<LifePage s={s} day={new Date(now).setHours(0,0,0,0)}/>:taskId==='stats'?<StatsPage s={s} day={new Date(now).setHours(0,0,0,0)} openLedger={openLedger} openLife={()=>{S(false);T('');Q('life')}}/>:taskId==='quota'?<UsagePage s={s}/>:taskId==='inbox'?<InboxPage s={s} act={act} go={N} focus={focus} now={now}/>:taskId==='new'?<NewTask project={pid} s={s} select={Q} act={act}/>:s.state.tasks.some(q=>q.id===taskId)?<TaskPage answer={id=>{F(id);N({type:'inbox'})}} key={taskId} t={s.state.tasks.find(q=>q.id===taskId)!} s={s} now={now} act={act} leave={()=>Q('')} open={(id,turn)=>{T(id);I(s.state.threads.find(th=>th.id===id)!.island);Q('');J(turn||'')}}/>:chat()}
     </main>
     {scan&&islandMode&&<AgentCatalog welcome={s} api={api} close={()=>showScan(false)}/>}
     {menu&&subject&&<ThreadMenu key={subject.id} anchor={menu} t={subject} title={threadTitle(s.settings.language,s.state,subject)} s={s} close={()=>M(null)} rename={()=>{M(null);openThread(subject);R(subject.id)}} archive={()=>act(async()=>{await api.archive(subject.id,!subject.archivedAt);M(null)})} relay={!subject.role&&!subject.relayTo&&!subject.task&&!threadLedger(s.logs[subject.id]??[]).busy?()=>{M(null);void act(()=>handoff(s,subject,id=>N({type:'thread',id})))}:undefined} showWork={()=>{M(null);openThread(subject);setWorkOpen(true)}} remove={()=>act(async()=>{M(null);await api.remove(subject.id);if(lastChat.current===subject.id)lastChat.current='';setDrafts(prev=>{const v={...prev};delete v[subject.id];return v});if(tid===subject.id){T('');P(subject.project);Q('');S(false)}})}/>}

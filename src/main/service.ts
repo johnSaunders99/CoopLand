@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import {Acp} from './providers/acp';
 import type {AcpInfo,WorkerReport} from '../shared/types';
 import {atomic} from './store';
+import {lifePlacements} from './life';
 import {Checkpoints} from './checkpoints';
 import type {Event,Kind} from '../shared/types';
 import {relay,relayDraft} from './relay';
@@ -169,7 +170,7 @@ export class Service {
             if(info.models.length&&previous?.models!==info.models)this.hooks.models(id,isAgy(this.island(id))?mergeAgy(this.models[id]??[],info.models):info.models);
         }, this.acp[id] || {defaults:{}, modes:[], models:[]});
     }
-    index() { return {cliVersions:this.cliVersions,verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
+    index() { return {placements:lifePlacements(this.db.root),cliVersions:this.cliVersions,verifying:[...this.verifier.live.keys()],modelStatus:this.modelStatus,islandFirstSeen:this.islandFirstSeen,acp:this.acp,checkpointQueue:this.checkpoints.pending(),checkpointRevision:this.checkpoints.revision,quota:this.limits.values,quotaHolds:this.db.settings.islands.filter(i=>this.limits.held(i.id)).map(i=>i.id),activeServers:[...this.pool].filter(([,a])=>(a instanceof Codex||a instanceof Acp)&&a.wire&&!a.wire.dead).map(([id])=>id), inbox:this.monitor.box.items,waits:this.monitor.waits,minuteMs:this.monitor.minute,state: this.db.state, settings: this.db.settings, models: this.models }; }
     changed(){this.monitor.tasks();this.pushIndex()}
     pushClock(clock:number) { this.notify({clock}); }
     private sentUsage?:Store['removedUsage'];

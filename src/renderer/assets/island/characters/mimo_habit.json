@@ -1,0 +1,51 @@
+{
+ "name": "mimo_habit",
+ "cell": [
+  48,
+  48
+ ],
+ "anchor": [
+  24,
+  47.0
+ ],
+ "grid": [
+  4,
+  4
+ ],
+ "figureHeight": 43,
+ "colors": 24,
+ "anims": {
+  "fish": [
+   0,
+   1
+  ],
+  "water": [
+   2,
+   3
+  ],
+  "music": [
+   4,
+   5
+  ],
+  "stargaze": [
+   6,
+   7
+  ],
+  "snack": [
+   8,
+   9
+  ],
+  "sweep": [
+   10,
+   11
+  ],
+  "garden": [
+   12,
+   13
+  ],
+  "snowball": [
+   14,
+   15
+  ]
+ }
+}

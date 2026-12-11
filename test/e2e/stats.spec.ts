@@ -31,7 +31,7 @@ test('statistics match the ledger, honor both filters, and switch language',asyn
     const amount=await numbers.nth(1).innerText();
     const today=stats.locator('.stats-heat rect').last();await expect(today).not.toHaveAttribute('data-level','0');
     await expect(today.locator('title')).toContainText(amount);
-    await stats.getByRole('link').click();
+    await stats.getByRole('link',{name:t('zh-TW','stats.ledger')}).click();
     const row=p.locator('.scrollbook tbody tr').last();
     await expect(row.locator('td').nth(0)).toHaveText('2');await expect(row.locator('td').nth(6)).toHaveText(amount);
     await p.getByTestId('open-stats').click();
@@ -46,12 +46,20 @@ test('statistics match the ledger, honor both filters, and switch language',asyn
     const chron=stats.getByTestId('chronicle');
     await expect(chron).toContainText(t('zh-TW','chronicle.turns',{n:'2',done:'2',failed:'0',limit:'0'}));
     await expect(chron).toContainText(t('zh-TW','chronicle.note'));
+    // 12/11 手記: the day's own note saves to journal.json after a pause; export (simulation) writes journal-export.md.
+    const note=chron.getByTestId('journal');await note.fill('今天把群聊島的設計定了。');
+    await expect.poll(()=>fs.existsSync(path.join(dir,'journal.json'))&&fs.readFileSync(path.join(dir,'journal.json'),'utf8').includes('群聊島'),{timeout:5000}).toBe(true);
     await chron.scrollIntoViewIfNeeded();await p.screenshot({path:path.join(screens,'stats-chronicle-zh-TW.png')});
+    await chron.getByRole('button',{name:t('zh-TW','journal.export')}).click();
+    await expect.poll(()=>fs.existsSync(path.join(dir,'journal-export.md'))&&fs.readFileSync(path.join(dir,'journal-export.md'),'utf8')).toContain('今天把群聊島的設計定了。');
     await chron.getByRole('button',{name:t('zh-TW','chat.close')}).click();await expect(chron).toHaveCount(0);
     await p.screenshot({path:path.join(screens,'m7-stats-zh-TW.png')});
     await p.evaluate(async()=>{const a=window.coop,s=await a.snapshot();await a.settings({...s.settings,language:'de'})});
     await expect(stats.getByRole('heading',{name:'Statistik',exact:true})).toBeVisible();
     await p.screenshot({path:path.join(screens,'m7-stats-de.png')});
+    // F2: in AGENT mode the life page opens from the statistics page (the sidebar keeps its three pages).
+    await p.getByTestId('stats-life').click();await expect(p.getByTestId('life-page')).toBeVisible();
+    await expect(p.locator('.workspace-pages button')).toHaveCount(3);
 });
 test('expand a real assignment, zoom the approval wait, restore the time axis',async({desktop})=>{
     const p=await desktop.open(root(),'plain',true);

@@ -16,6 +16,8 @@ export interface Figure {
 export interface RoomMemory {
  opened:number; greeting?:boolean; retired:Record<string,number>; seats:Record<string,Slot>;serial:number;seed:number; leisure?:{at:number;end:number;anim:string};
  prev?:State; reports:Record<string,number>;reduce:boolean;poke?:{key:string;at:number};firstSeen?:ReadonlyMap<string,number>;
+ // F1 life island: the group chat members seated in the shared lounge, in seat order.
+ life?:{island:string;anim:string}[];
 }
 export function newRoom(id:string,now:number,reduce=false):RoomMemory{
  let seed=2166136261;for(const ch of id)seed=Math.imul(seed^ch.charCodeAt(0),16777619);
@@ -67,6 +69,9 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
    const f=base(key,'guest',a.character.key,room.subs[seat],seat,seat%2?'read':'tea');f.period=900;f.label=a.island.name;f.thread=a.pose.thread;
    used.add(seat);memory.seats[key]={seat,since:previous.seats[key]?.since??now,serial:0};add(f);
   }
+ }else if(memory.life){
+  memory.life.forEach((m,seat)=>{const a=projected.actors.find(x=>x.island.id===m.island);if(!a)return;if(seat>=room.subs.length){overflow++;return}
+   const f=base(m.island,'guest',a.character.key,room.subs[seat],seat,m.anim);f.period=900;f.label=a.island.name;add(f)});
  }else if(actor){
   const p:Pose=actor.pose,main=base('main','main',actor.character.key,room.main,-1,p.anim);main.thread=p.thread;main.label=p.label;main.sign=p.sign;
   memory.greeting=!previous.prev?p.anim==='idle'&&!p.sign:previous.greeting&&p.anim==='idle'&&!p.sign;
@@ -93,7 +98,7 @@ export function roomScene(s:Snapshot,id:string,now:number,previous:RoomMemory){
    occupied[kind].add(seat);memory.seats[key]={...slot,seat};if(machine&&!old)memory.serial++;add(f);
   }add(main);
  }
- return {room,actor,figures,overflow,next,memory,loop:!reduce&&figures.some(f=>!!f.walk||f.period!==Infinity),pending:s.inbox.filter(i=>i.state==='open'&&i.kind!=='delivery').length};
+ return {room,actor,figures,overflow,next,memory,loop:!reduce&&figures.some(f=>!!f.walk||f.period!==Infinity),pending:memory.life?0:s.inbox.filter(i=>i.state==='open'&&i.kind!=='delivery').length};
 }
 export type RoomScene=ReturnType<typeof roomScene>;
 

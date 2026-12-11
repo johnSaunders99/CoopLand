@@ -103,9 +103,7 @@
    ],
    "figureHeight": 43,
    "match": [
-    "opus",
-    "sonnet",
-    "haiku"
+    "opus"
    ],
    "defaultFor": null,
    "alternateOf": "fable",
@@ -124,7 +122,9 @@
     47.0
    ],
    "figureHeight": 44,
-   "match": [],
+   "match": [
+    "hydrogen"
+   ],
    "defaultFor": null,
    "alternateOf": "gemini",
    "sub": null
@@ -272,6 +272,126 @@
    "defaultFor": null,
    "alternateOf": null,
    "sub": null
+  },
+  {
+   "key": "terra",
+   "sheet": "characters/terra.png",
+   "meta": "characters/terra.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "terra"
+   ],
+   "defaultFor": null,
+   "alternateOf": "astra",
+   "sub": null
+  },
+  {
+   "key": "luna",
+   "sheet": "characters/luna.png",
+   "meta": "characters/luna.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "luna"
+   ],
+   "defaultFor": null,
+   "alternateOf": "astra",
+   "sub": null
+  },
+  {
+   "key": "sonnet",
+   "sheet": "characters/sonnet.png",
+   "meta": "characters/sonnet.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "sonnet"
+   ],
+   "defaultFor": null,
+   "alternateOf": "fable",
+   "sub": null
+  },
+  {
+   "key": "haiku",
+   "sheet": "characters/haiku.png",
+   "meta": "characters/haiku.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 42,
+   "match": [
+    "haiku"
+   ],
+   "defaultFor": null,
+   "alternateOf": "fable",
+   "sub": null
+  },
+  {
+   "key": "neon",
+   "sheet": "characters/neon.png",
+   "meta": "characters/neon.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 43,
+   "match": [
+    "neon"
+   ],
+   "defaultFor": null,
+   "alternateOf": "gemini",
+   "sub": null
+  },
+  {
+   "key": "carbon",
+   "sheet": "characters/gemini.png",
+   "meta": "characters/gemini.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47.0
+   ],
+   "figureHeight": 44,
+   "match": [
+    "carbon"
+   ],
+   "defaultFor": null,
+   "alternateOf": "gemini",
+   "sub": "gemini_s"
   }
  ],
  "islands": [
@@ -760,6 +880,138 @@
      24,
      47.0
     ]
+   },
+   "grok": {
+    "sheet": "characters/grok_life.png",
+    "meta": "characters/grok_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "glm": {
+    "sheet": "characters/glm_life.png",
+    "meta": "characters/glm_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "kimi": {
+    "sheet": "characters/kimi_life.png",
+    "meta": "characters/kimi_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "qwen": {
+    "sheet": "characters/qwen_life.png",
+    "meta": "characters/qwen_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "mimo": {
+    "sheet": "characters/mimo_life.png",
+    "meta": "characters/mimo_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "terra": {
+    "sheet": "characters/terra_life.png",
+    "meta": "characters/terra_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "luna": {
+    "sheet": "characters/luna_life.png",
+    "meta": "characters/luna_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "sonnet": {
+    "sheet": "characters/sonnet_life.png",
+    "meta": "characters/sonnet_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "haiku": {
+    "sheet": "characters/haiku_life.png",
+    "meta": "characters/haiku_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "neon": {
+    "sheet": "characters/neon_life.png",
+    "meta": "characters/neon_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "carbon": {
+    "sheet": "characters/gemini_life.png",
+    "meta": "characters/gemini_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
    }
   }
  },
@@ -930,7 +1182,217 @@
      24,
      47.0
     ]
+   },
+   "qwen": {
+    "sheet": "characters/qwen_habit.png",
+    "meta": "characters/qwen_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "mimo": {
+    "sheet": "characters/mimo_habit.png",
+    "meta": "characters/mimo_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "terra": {
+    "sheet": "characters/terra_habit.png",
+    "meta": "characters/terra_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "luna": {
+    "sheet": "characters/luna_habit.png",
+    "meta": "characters/luna_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "sonnet": {
+    "sheet": "characters/sonnet_habit.png",
+    "meta": "characters/sonnet_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "haiku": {
+    "sheet": "characters/haiku_habit.png",
+    "meta": "characters/haiku_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "neon": {
+    "sheet": "characters/neon_habit.png",
+    "meta": "characters/neon_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
+   },
+   "carbon": {
+    "sheet": "characters/gemini_habit.png",
+    "meta": "characters/gemini_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47.0
+    ]
    }
+  }
+ },
+ "daily": {
+  "lantern-off": {
+   "image": "props/daily-lantern-off.png",
+   "size": [
+    16,
+    19
+   ]
+  },
+  "lantern-on": {
+   "image": "props/daily-lantern-on.png",
+   "size": [
+    15,
+    19
+   ]
+  },
+  "telescope": {
+   "image": "props/daily-telescope.png",
+   "size": [
+    17,
+    19
+   ]
+  },
+  "bench": {
+   "image": "props/daily-bench.png",
+   "size": [
+    18,
+    15
+   ]
+  },
+  "snow-1": {
+   "image": "props/daily-snow-1.png",
+   "size": [
+    12,
+    11
+   ]
+  },
+  "snow-2": {
+   "image": "props/daily-snow-2.png",
+   "size": [
+    13,
+    17
+   ]
+  },
+  "snow-3": {
+   "image": "props/daily-snow-3.png",
+   "size": [
+    20,
+    22
+   ]
+  },
+  "parasol": {
+   "image": "props/daily-parasol.png",
+   "size": [
+    21,
+    22
+   ]
+  },
+  "pot-bud": {
+   "image": "props/daily-pot-bud.png",
+   "size": [
+    12,
+    17
+   ]
+  },
+  "pot-bloom": {
+   "image": "props/daily-pot-bloom.png",
+   "size": [
+    14,
+    18
+   ]
+  },
+  "teatable": {
+   "image": "props/daily-teatable.png",
+   "size": [
+    22,
+    15
+   ]
+  },
+  "bucket": {
+   "image": "props/daily-bucket.png",
+   "size": [
+    13,
+    16
+   ]
+  },
+  "fire-off": {
+   "image": "props/daily-fire-off.png",
+   "size": [
+    17,
+    11
+   ]
+  },
+  "fire-1": {
+   "image": "props/daily-fire-1.png",
+   "size": [
+    18,
+    15
+   ]
+  },
+  "fire-2": {
+   "image": "props/daily-fire-2.png",
+   "size": [
+    18,
+    18
+   ]
+  },
+  "books": {
+   "image": "props/daily-books.png",
+   "size": [
+    16,
+    14
+   ]
   }
  },
  "rooms": [

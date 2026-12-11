@@ -10,6 +10,7 @@ import {Appearance,ArtCredits} from './islands/Appearance';
 import {useT} from './language';
 import { tr, resumeMessage,languages,languageNames,type Lang } from '../shared/i18n';
 import {CheckpointSettings} from './checkpoints';
+import {GroupChatSettings} from './group-chat';
 import {StorageSettings} from './storage';
 import {ProjectVerify} from './verify';
 import {ledger} from '../shared/ledger';
@@ -17,7 +18,7 @@ import {Cap} from './quota';
 import {quotaDefaults,budgets} from '../shared/quota';
 import React, { useState,useEffect } from 'react';
 import { efforts,themes,textSizes, type Api, type Island, type Settings,type Theme,type TextSize } from '../shared/types';
-const settingTabs=[['general','settings.tabGeneral'],['islands','settings.tabIslands'],['projects','settings.tabProjects'],['quota','settings.tabQuota'],['notify','settings.tabNotify'],['data','settings.tabData']] as const;
+const settingTabs=[['general','settings.tabGeneral'],['islands','settings.tabIslands'],['projects','settings.tabProjects'],['quota','settings.tabQuota'],['notify','settings.tabNotify'],['group','group.settings'],['data','settings.tabData']] as const;
 export function SettingsPane({ snapshot, initial, api, done, tab: start }: {
     snapshot:import('../shared/types').Snapshot;initial: Settings;
     tab?: 'projects';
@@ -107,6 +108,7 @@ export function SettingsPane({ snapshot, initial, api, done, tab: start }: {
             <option value="hidden">{tr('float.hidden')}</option><option value="always">{tr('float.always')}</option></select></label>
     </section>
     <h2>{tr(api.platform==='win32'?"settings.windowsNotifications":"settings.systemNotifications")}</h2>{(['sound','dnd','closeToTray'] as const).map((k,n)=><label key={k}><input type="checkbox" checked={s.notify[k]} onChange={e=>set({...s,notify:{...s.notify,[k]:e.target.checked}})}/>{[tr("settings.notificationSound"),tr("tray.dnd"),tr(api.platform==='darwin'?"settings.minimizeToMenuBarOnClose":"settings.minimizeToTrayOnClose")][n]}</label>)}<p>{shortcut.valid?tr("settings.systemNotificationsAvailable"):tr("settings.windowsNeedsAStartMenuShortcutTo")}</p><div className="actions">{!shortcut.valid&&<button onClick={()=>shortcutAction('create')}>{tr("settings.createStartMenuShortcut")}</button>}{shortcut.exists&&<button onClick={()=>shortcutAction('remove')}>{tr("settings.removeShortcut")}</button>}<button onClick={()=>shortcutAction('test')}>{tr("settings.sendTestNotification")}</button></div></>}
+    {tab==='group'&&<GroupChatSettings snapshot={snapshot} api={api}/>}
     {tab==='data'&&<><div className="form">
     <label>{tr("settings.rawLogRetentionInDays0Clears")}<input type="number" min="0" max="3650" value={s.rawDays} onChange={e => set({ ...s, rawDays: Number(e.target.value) })}/></label>
     </div>

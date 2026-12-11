@@ -22,6 +22,9 @@ import {workCounts} from '../shared/work';
 import {byteSize} from '../shared/bytes';
 import type {StorageInfo} from '../shared/types';
 import {cancelMove,completeMove,currentFolder,dismissFailure,folderSize,forgetOld,locationFile,planMove,readLocation,removeOld,usage} from './data-folder';
+import {buyLife,lifeState} from './life';
+import {exportJournal,readJournal,writeJournal} from './journal';
+import {GroupChat,pngBytes,pngName} from './group-chat';
 // COOPLAND_DATA fixes the data folder (tests, trials). Otherwise the default folder's location.json may point
 // elsewhere; a pointed folder that is gone is reported and never recreated empty.
 const home = path.join(app.getPath('appData'), 'CoopLand'), fixed = !!process.env.COOPLAND_DATA;
@@ -104,6 +107,9 @@ else {
             return {root,fixed,...(loc.moveFrom&&loc.path?{pending:loc.path}:{}),...(loc.failed?{failed:loc.failed}:{}),...(old?{previous:{path:old,bytes:await folderSize(old)}}:{}),usage:await usage(root)};
         };
         const movable=()=>check(!fixed,tr('storage.fixedByEnv'));
+        // F1 群聊島: group-chat.json only. Replies reach the window on their own channel, never in the work snapshot.
+        const chat=new GroupChat(root,{snapshot:()=>svc.snapshot(),quota:(id,info)=>svc.limits.update(id,'claude-event',info),push:v=>{if(win&&!win.isDestroyed())win.webContents.send('coop:group',v)}});
+        app.on('before-quit',()=>chat.close());
         const storage={
             'storage.info':[0,storageInfo],
             'storage.move':[0,async()=>{movable();const r=await dialog.showOpenDialog(win!,{title:tr('storage.pickFolder'),properties:['openDirectory','createDirectory']});if(!r.canceled&&r.filePaths[0])planMove(home,root,r.filePaths[0]);return storageInfo()}],
@@ -116,6 +122,33 @@ else {
             'storage.dismissFailure':[0,()=>{movable();dismissFailure(home);return storageInfo()}],
             'storage.clearCache':[0,async()=>{await session.defaultSession.clearCache();await session.defaultSession.clearCodeCaches({}).catch(()=>{});return storageInfo()}],
             'storage.reveal':[0,()=>showFile(root)],
+            // 手記 stays in journal.json; export only writes a Markdown copy where the user picks (simulation: in the data folder).
+            'journal.read':[0,()=>readJournal(root)],
+            'journal.write':[2,(day:unknown,text:unknown)=>writeJournal(root,day,text)],
+            'journal.export':[0,async()=>{
+                const r=fake()?{canceled:false,filePath:path.join(root,'journal-export.md')}:await dialog.showSaveDialog(win!,{title:tr('journal.export'),defaultPath:path.join(app.getPath('documents'),tr('journal.fileName')+'.md'),filters:[{name:'Markdown',extensions:['md']}]});
+                if(r.canceled||!r.filePath)return null;
+                exportJournal(root,r.filePath);return r.filePath}],
+            // F2 生活: life.json only; a purchase pushes the index so the islands see a new placement.
+            'life.read':[0,()=>lifeState(root,svc.snapshot())],
+            'life.buy':[2,(item:unknown,target:unknown)=>{const d=buyLife(root,svc.snapshot(),item,target);svc.pushIndex();return d}],
+            'group.read':[0,()=>chat.view()],
+            'group.create':[1,(title:unknown)=>chat.create(title)],
+            'group.rename':[2,(id:unknown,title:unknown)=>chat.rename(id,title)],
+            'group.remove':[1,async(id:unknown)=>{const g=chat.group(id);
+                if(!fake()&&(await dialog.showMessageBox(win!,{type:'warning',message:tr('group.confirmRemove',{title:g.title}),buttons:[tr('storage.delete'),tr('tray.cancel')],defaultId:1,cancelId:1})).response!==0)return false;
+                chat.remove(id);return true}],
+            'group.send':[2,(id:unknown,text:unknown)=>chat.send(id,text)],
+            'group.chatter':[1,(id:unknown)=>chat.chatter(id)],
+            'group.stop':[1,(id:unknown)=>chat.stop(id)],
+            'group.pin':[3,(id:unknown,message:unknown,pinned:unknown)=>chat.pin(id,message,pinned)],
+            'group.seen':[0,()=>chat.seen()],
+            'group.config':[1,(v:unknown)=>chat.config(v)],
+            // Share as PNG: rendered in the window, saved only where the user picks (simulation: in the data folder). Never uploaded.
+            'group.savePng':[2,async(dataUrl:unknown,title:unknown)=>{const bytes=pngBytes(dataUrl);
+                const r=fake()?{canceled:false,filePath:path.join(root,'group-share.png')}:await dialog.showSaveDialog(win!,{title:tr('group.savePng'),defaultPath:path.join(app.getPath('pictures'),pngName(title)+'.png'),filters:[{name:'PNG',extensions:['png']}]});
+                if(r.canceled||!r.filePath)return null;
+                fs.writeFileSync(r.filePath,bytes);return r.filePath}],
             'checkpoints.prune':[2,(keepDays:number,capMB:number)=>{check(Number.isInteger(keepDays)&&keepDays>=0&&keepDays<=3650&&Number.isInteger(capMB)&&capMB>=0&&capMB<=1000000);return svc.checkpoints.pruneAll(keepDays,capMB)}],
         } as const;
         const actions = {...storage,verify:[1,(thread:string)=>svc.verifier.manual(thread)],projectVerify:[2,(project:string,value:Parameters<Service['verifier']['configure']>[1])=>svc.verifier.configure(project,value)],refreshModels:[2,svc.refreshModels.bind(svc)],steer:[3,svc.steer.bind(svc)],workAction:[3,svc.workAction.bind(svc)],workProcesses:[1,svc.workProcesses.bind(svc)],copyAgentCommand:[1,(id:string)=>{const a=agentFor(id),cmd=a&&installCommand(a,process.platform);check(cmd);clipboard.writeText(cmd)}],copyDshWeb:[0,()=>clipboard.writeText('dsh web')],islandExecutable:[1,(id:string)=>{const i=svc.island(id);return (i.exe||(!fake()&&locate(i))||'').replace(/([\\/](?:Users|home)[\\/])[^\\/]+/ig,'$1…')}],agentCatalog:[0,probeCatalog],agentLink:[1,(url:unknown)=>{check(allowedAgentLink(url));if(!fake())return shell.openExternal(url)}],endpoint:[1,(preset:string)=>{const v=createEndpoint(root,preset);showFile(endpointFile(root,v.id));return v}],revealEndpoint:[1,(id:unknown)=>showFile(endpointFile(root,id))],receipt:[2,svc.deliveries.action.bind(svc.deliveries)], reveal:[2,(thread:string,file:string)=>{

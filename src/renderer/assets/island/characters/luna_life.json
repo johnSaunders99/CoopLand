@@ -1,0 +1,51 @@
+{
+ "name": "luna_life",
+ "cell": [
+  48,
+  48
+ ],
+ "anchor": [
+  24,
+  47.0
+ ],
+ "grid": [
+  4,
+  4
+ ],
+ "figureHeight": 44,
+ "colors": 24,
+ "anims": {
+  "poke": [
+   0,
+   1
+  ],
+  "walk": [
+   2,
+   3
+  ],
+  "tea": [
+   4,
+   5
+  ],
+  "stretch": [
+   6,
+   7
+  ],
+  "read": [
+   8,
+   9
+  ],
+  "highfive": [
+   10,
+   11
+  ],
+  "sad": [
+   12,
+   13
+  ],
+  "deliver": [
+   14,
+   15
+  ]
+ }
+}

@@ -24,7 +24,7 @@ function Bars({rows,title,label,format}:{rows:Result['models'];title:string;labe
                 </svg><span>{tokens(n,n==null?'—':format(n))} · {costText(r)}</span></div>
         })}</section>
 }
-export const StatsPage=React.memo(function StatsPage({s,openLedger,day}:{s:Snapshot;openLedger:()=>void;day:number}){
+export const StatsPage=React.memo(function StatsPage({s,openLedger,openLife,day}:{s:Snapshot;openLedger:()=>void;openLife?:()=>void;day:number}){
     const t=useT(),[days,D]=useState<Period>(30),[project,P]=useState(''),[picked,pick]=useState<number>();
     const lang=s.settings.language,loc=locale(lang);
     // Index IPC replaces array references even for a tray or quota refresh.
@@ -62,7 +62,9 @@ export const StatsPage=React.memo(function StatsPage({s,openLedger,day}:{s:Snaps
             <details><summary>{t('stats.daily')}</summary><div className="scrollbook"><table><thead><tr>{headers(['ledger.date','ledger.turn','ledger.totalTokens','stats.cost'])}</tr></thead><tbody>{selected.slice().reverse().map(d=><tr key={d.at}><th scope="row"><button className="chronicle-pick" aria-pressed={d.at===picked} onClick={()=>pick(d.at===picked?undefined:d.at)}>{dayText(d.at)}</button></th><td>{fmt(d.n)}</td><td>{nText(d.tokens)}</td><td>{costText(d)}</td></tr>)}</tbody></table></div></details></section>
         <div className="stats-legend">{bucketLabels.map((k,i)=><span key={k}><i className={'bucket-'+i}/>{t(k)}</span>)}</div>
         <div className="stats-bars"><Bars title={t('stats.islands')} rows={a.islands} label={name} format={fmt}/><Bars title={t('stats.models')} rows={a.models} label={k=>k||t('relay.unknownModel')} format={fmt}/></div>
-        <a href="#quota" onClick={e=>{e.preventDefault();openLedger()}}>{t('stats.ledger')} <span aria-hidden="true">→</span></a>
+        <p className="stats-links"><a href="#quota" onClick={e=>{e.preventDefault();openLedger()}}>{t('stats.ledger')} <span aria-hidden="true">→</span></a>
+            {/* F2: coins come from these same records; in AGENT mode this is the way to the life page (the sidebar has no room). */}
+            {openLife&&<a href="#life" data-testid="stats-life" onClick={e=>{e.preventDefault();openLife()}}>{t('life.coins')} · {t('life.shop')} <span aria-hidden="true">→</span></a>}</p>
         <section className="panel"><h2>{t('stats.efforts')}</h2>{a.comparisons.map(c=><p key={c.island}>{t(c.zeroBase?'stats.zeroBase':c.ratio==null?'stats.insufficient':'stats.ratio',{island:name(c.island),ratio:fmt(c.ratio??0)})}</p>)}
             <div className="scrollbook"><table><thead><tr>{headers(['chat.island','stats.effort','ledger.turn','stats.median','stats.mean','stats.duration','stats.cost'])}</tr></thead><tbody>{a.byEffort.map(r=><tr key={JSON.stringify([r.island,r.effort])}><th scope="row">{name(r.island)}</th><td>{r.effort||t('chat.defaultEffort')}</td><td>{fmt(r.n)}</td><td>{fmt(r.median)}</td><td>{fmt(r.mean)}</td><td>{t('count.elapsedSeconds.other',{n:fmt(r.duration/1000)})}</td><td>{costText(r)}</td></tr>)}</tbody></table></div></section>
         <section className="panel"><h2>{t('stats.incidents')}</h2><div className="scrollbook"><table><thead><tr>{headers(['chat.island','stats.limit','relay.unexpectedExit','kind.possiblyStuck','kind.possibleLoop','relay.overBudget'])}</tr></thead><tbody>{a.incidents.map(r=><tr key={r.island}><th scope="row">{name(r.island)}</th>{(['limit','failed','stuck','loop','budget'] as const).map(k=><td key={k}>{fmt(r[k])}</td>)}</tr>)}</tbody></table></div>{a.retention&&<small>{t('stats.retention')}</small>}</section>

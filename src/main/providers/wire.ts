@@ -92,7 +92,7 @@ export function command(i: Island, args: string[], fixtureScenario?:string, extr
         env.ELECTRON_RUN_AS_NODE = '1';
         env.CODEX_HOME = path.join(env.COOPLAND_DATA, 'fake-codex');
         env.CLAUDE_CONFIG_DIR = path.join(env.COOPLAND_DATA, 'fake-claude');
-        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? 'fake-codex-app-server.mjs' : i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
+        return { exe: process.execPath, args: [path.resolve(__dirname, path.basename(__dirname)==='providers'?'../../../test/fakes':'../../test/fakes', i.provider === 'codex' ? 'fake-codex-app-server.mjs' : fixtureScenario==='chat'?'fake-chat.mjs':i.preset==='dsh'?'fake-dsh.mjs':i.provider==='acp'?'fake-acp.mjs':'fake-claude.mjs'), '--scenario', fixtureScenario || env.COOPLAND_SCENARIO || 'plain', ...args], env };
     }
     const exe = locate(i);
     if (!exe)
@@ -125,7 +125,10 @@ export class Wire {
     constructor(private i: Island, args: string[], cwd: string, public first: string, public raw: (id: string, dir: string, msg: any) => void, route: (m: any) => string | undefined, onMsg: (m: any) => void, onExit: (reason: string|Msg) => void, fixtureScenario?:string, extraEnv?:Record<string,string>) {
         const cmd = command(i, args,fixtureScenario,extraEnv);
         this.child = spawn(cmd.exe, cmd.args, { cwd: fs.realpathSync.native(cwd), env: cmd.env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: 'pipe' });
-        let stderr = '';
+        // The reason shown is the last stderr line that reads like an error. A CLI's closing info log (24d: dsh ended with
+        // "[llm-…] model listing … loaded 2 model(s)") explains nothing, so a bare tagged log line is left to the raw log.
+        let stderr = '', lastError = '';
+        const reason = () => lastError || (/^\s*\[[\w.:-]+\]\s/.test(stderr) ? '' : stderr);
         const die = this.finish = (s: string|Msg) => {
             if (this.dead)
                 return;
@@ -136,15 +139,18 @@ export class Wire {
             onExit(s);
         };
         this.child.once('error', e => die(e.message));
-        this.child.once('close', (code, signal) => die(msg("provider.providerExitedUnexpectedlyValue1Value2", {value1: String(code ?? signal), value2: stderr ? concat(msg("punct.colon"),stderr) : ''})));
+        this.child.once('close', (code, signal) => die(msg("provider.providerExitedUnexpectedlyValue1Value2", {value1: String(code ?? signal), value2: reason() ? concat(msg("punct.colon"),reason()) : ''})));
         this.child.stdin.on('error', e => {
             die(e.message);
             stopTree(this.child);
         });
         createInterface({ input: this.child.stderr }).on('line', line => {
             line=redact(line);raw(first, 'stderr', line);
-            if (line.trim())
+            if (line.trim()) {
                 stderr = line.slice(-400);
+                if (/error|fail|fatal|exception|panic|denied|forbidden|unauthori[sz]ed|refused|invalid|cannot|can't|not found|expired|log ?in|limit/i.test(line))
+                    lastError = stderr;
+            }
         });
         createInterface({ input: this.child.stdout }).on('line', line => {
             if (this.dead)

@@ -34,7 +34,8 @@ export function floatLayout<T extends Pick<Actor,'island'|'terrain'>>(actors:T[]
         x:col*strip.pitch,y,tagTop}));
     return {width:actors.length*strip.pitch,height:strip.rowHeight,lanes:[],spots};
 }
-export function layout(actors:Actor[], viewport:{width:number;height:number},scale:number){
+// F1: `life` adds the life island beside the dock (or below the last row when the map is narrow); it has no actor.
+export function layout(actors:Actor[], viewport:{width:number;height:number},scale:number,life?:{id:string;terrain:typeof dock}){
     const width=Math.max(320,Math.floor(viewport.width/scale));
     const columns=Math.max(2,Math.floor((width-16)/156));
     const perRow=Math.min(columns,Math.max(2,Math.ceil(actors.length/2)));
@@ -53,6 +54,9 @@ export function layout(actors:Actor[], viewport:{width:number;height:number},sca
         const y=row===0?cy-spread:cy+Math.min(127,spread+2)+(row-1)*160;
         spots.push({actor,terrain:actor.terrain,x,y,row,col,id:actor.island.id});
     });
-    return {width,height:Math.max(height,spots.at(-1)!.y+spots.at(-1)!.terrain.size[1]+25),spots,lanes:cloudLanes(spots)};
+    const bottom=spots.at(-1)!.y+spots.at(-1)!.terrain.size[1]+25;
+    if(life){const x=spots[0].x+176,beside=x+life.terrain.size[0]<=width-4;
+        spots.push({id:life.id,terrain:life.terrain,x:beside?x:spots[0].x,y:beside?cy:spots.at(-1)!.y+160,row:-2,col:0})}
+    return {width,height:Math.max(height,bottom,life?spots.at(-1)!.y+spots.at(-1)!.terrain.size[1]+25:0),spots,lanes:cloudLanes(spots)};
 }
 export const adjacent=(a:Spot,b:Spot)=>a.row===b.row && Math.abs(a.col-b.col)===1;

@@ -1,0 +1,26 @@
+/* F2 生活: quiet, in the stats page's language. Coins never appear anywhere else. */
+.life-top{display:grid;grid-template-columns:minmax(9rem,auto) 1fr;gap:6px 24px;align-items:start}
+.life-coins{display:grid;gap:2px}.life-coins b{font-size:1.9rem;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.2}
+.life-week table{width:auto;font-size:.85rem}.life-week th{text-align:left;font-weight:normal;padding:1px 14px 1px 0}.life-week td{padding:1px 0 1px 12px;color:var(--muted)}
+.life-week>p{margin:.2rem 0}.life-earners{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.85rem;margin:.5rem 0 0}
+.life-rules{grid-column:1/-1}
+.life-achievements{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));gap:8px}
+.life-achievements li{display:grid;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:8px}
+.life-achievements li:not([data-reached]){opacity:.5;filter:grayscale(1);border-style:dashed}
+.life-achievements li[data-reached]{background:var(--active)}
+.life-shelf{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:6px}.life-shelf h3{margin:0;font-size:.9rem}
+.life-shelf label{display:flex;align-items:baseline;gap:6px;font-size:.8rem;color:var(--muted)}
+.life-items{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.life-items button{display:grid;justify-items:center;gap:0;min-width:5.5rem;padding:5px 10px}.life-items button small{font-size:.75rem}
+.life-shop small[role=status]{display:block;margin-top:4px}
+.life-affinity{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:6px 12px}
+.life-affinity li{display:flex;align-items:center;gap:8px}.life-affinity li>span:nth-child(2){display:grid;flex:1;min-width:0}
+.life-affinity .arch-portrait{flex:0 0 48px}
+.life-hearts{color:#c0566a;letter-spacing:1px;white-space:nowrap}.life-hearts i{font-style:normal;color:var(--line)}
+.life-feed{list-style:none;margin:0 0 6px;padding:0;font-size:.85rem;line-height:1.7;max-height:16rem;overflow:auto}
+.life-feed time{color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:920px){.life-top{grid-template-columns:1fr}}
+/* Every thumbnail sits in the same box, bottom-aligned, so the names below line up (the tallest piece is 38px at 2x). */
+.life-thumb-box{display:flex;align-items:flex-end;justify-content:center;height:40px;margin:2px 0 4px}
+.life-thumb{image-rendering:pixelated}
+.life-items button:disabled .life-thumb{opacity:.55}

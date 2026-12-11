@@ -10,8 +10,12 @@ import {layout} from './layout';
 import {projectScene,idleFlourishes,type IdleTimes,transitions,shorten,pier} from './model';
 import {newBook,planVisit,type VisitBook} from './visits';
 import {characterName} from './names';
+import {terrains} from '../../shared/island-art';
+import {lifeIsland} from '../../shared/group-chat';
 import './islands.css';
 
+// F1: the life island (group chat) uses the old town terrain and has no resident; clicking it enters the shared lounge.
+const life={id:lifeIsland,terrain:terrains.find(x=>x.key==='oldtown')??terrains[0]};
 type Props={enter?:(id:string,reports:Record<string,number>)=>void;s:Snapshot;go:(target:Target)=>void;watch:Api['watch'];firstSeen?:ReadonlyMap<string,number>;sample?:(ms:number)=>void};
 export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     const opened=useRef(Date.now());
@@ -55,7 +59,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         const book=visitBook.current??=newBook(opened.current);v.next=Math.min(v.next,planVisit(v.actors,book,now));
         return {...v,visit:book.visit}},[snapshot,revision,env.front,env.reduce,firstSeen]);
     const visit='visit' in scene?scene.visit:undefined;
-    const map=useMemo(()=>layout(scene.actors,size,scale),[scene,size,scale]);
+    const map=useMemo(()=>layout(scene.actors,size,scale,enter?life:undefined),[scene,size,scale,!enter]);
     const now=Date.now(), notes=env.reduce?flights.filter(f=>now<f.at+3000):[];
     const next=Math.min(scene.next,...notes.map(f=>f.at+3000));
     useEffect(()=>{
@@ -67,7 +71,9 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
     useLayoutEffect(()=>{const ids=new Set(snapshot.settings.islands.map(i=>i.id)),at=Date.now();for(const [id,born] of births.current)if(!ids.has(id)||at-born>=600)births.current.delete(id);
         if(snapshot.settings.mode==='island')for(const id of ids)if(!previousIds.current.has(id))births.current.set(id,at);
         previousIds.current=ids},[snapshot.settings.islands,snapshot.settings.mode]);
-    const drawing=useRef({map,flights,visit});const bridges:Flight[]=snapshot.state.threads.flatMap(t=>(snapshot.work?.[t.id]??[]).filter(w=>w.worker&&w.island&&w.island!==t.island&&w.status==='running').map(w=>({kind:'relay',from:t.island,to:w.island!,at:w.startedAt,ongoing:true})));drawing.current={map,flights:[...bridges,...flights],visit};
+    // F2: decor bought for each island in the 生活 shop.
+    const decor=useMemo(()=>{const m=new Map<string,string[]>();for(const p of snapshot.placements??[])m.set(p.island,[...m.get(p.island)??[],p.item]);return m},[snapshot.placements]);
+    const drawing=useRef({map,flights,visit,decor});const bridges:Flight[]=snapshot.state.threads.flatMap(t=>(snapshot.work?.[t.id]??[]).filter(w=>w.worker&&w.island&&w.island!==t.island&&w.status==='running').map(w=>({kind:'relay',from:t.island,to:w.island!,at:w.startedAt,ongoing:true})));drawing.current={map,flights:[...bridges,...flights],visit,decor};
     useLayoutEffect(()=>{
         if(!ready||!env.front)return;const el=canvas.current!,ctx=el.getContext('2d',{alpha:false}),pan=scroll.current!;
         if(!ctx)return;
@@ -76,7 +82,7 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         let request=0;
         const paint=(ts:number)=>{
             const start=sample?performance.now():0;
-            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now(),{arrivals:births.current,visit:drawing.current.visit});
+            draw(ctx,atlas!,drawing.current.map,size,scale,env.dpr,{x:pan.scrollLeft,y:pan.scrollTop},ts,moving,motions.current,drawing.current.flights,Date.now(),{arrivals:births.current,visit:drawing.current.visit,decor:drawing.current.decor});
             if(sample)sample(performance.now()-start);
         };
         const frame=(ts:number)=>{paint(ts);request=requestAnimationFrame(frame)};
@@ -114,8 +120,8 @@ export function IslandsPage({s,go,enter,watch,sample,firstSeen}:Props){
         <canvas ref={canvas} aria-hidden="true" style={{width:size.width,height:size.height}}/>
         <div className="arch-scroll" ref={scroll}><div className="arch-map" style={{width:map.width*scale,height:map.height*scale,visibility:ready?'visible':'hidden'}}>
             {map.spots.map(spot=>{
-                const a=spot.actor, isDock=spot.id===pier, name=a?.island.name??t(lang,'arch.dock'), persona=a?characterName(lang,a.character.key):'';
-                const label=a?.pose.label??t(lang,'tray.inbox',{n:pending}), aria=[name,persona,label].filter(Boolean).join(' · ');
+                const a=spot.actor, isDock=spot.id===pier, isLife=spot.id===lifeIsland, name=a?.island.name??t(lang,isLife?'group.island':'arch.dock'), persona=a?characterName(lang,a.character.key):'';
+                const label=a?.pose.label??(isLife?t(lang,'group.bubble'):t(lang,'tray.inbox',{n:pending})), aria=[name,persona,label].filter(Boolean).join(' · ');
                 const notice=notes.filter(f=>(f.from===pier?f.to:f.from)===spot.id).at(-1);
                 const caption=notice?.kind==='relay'?t(lang,'arch.handed',{island:snapshot.settings.islands.find(i=>i.id===notice.to)?.name??''}):notice?t(lang,'arch.sent'):'';
                 const jobs=a?countLabel(s.state.threads.filter(t=>t.island===a.island.id).flatMap(t=>s.work?.[t.id]??[])):'';

@@ -17,6 +17,15 @@ function art(ctx:CanvasRenderingContext2D,img:Atlas,name:string,x:number,feet:nu
 // Set down beside the character while a habit runs (sheet only): dx from the feet, + is to the right.
 const kit:Partial<Record<Habit,{name:string;dx:number}>>={fish:{name:'bucket',dx:18},read:{name:'books',dx:16},tea:{name:'teatable',dx:19},water:{name:'pot-bloom',dx:-20}};
 const lampTop=()=>daily?.['lantern-on']?.size[1]??lantern.length;
+// F2 decor bought in the 生活 shop (snapshot.placements), sheet art only. dx,dy from the feet: the pot and the tea table
+// stand where the water and tea habits set theirs down, so she tends her own pot; the rest keep to the island's corners.
+// Overrides are island pixels for terrains whose ground runs out there. Pieces in front of the feet draw after the sprite.
+const decorAt:Record<string,[number,number]>={flowerPot:[-20,0],teaTable:[19,0],bench:[-38,-16],telescope:[38,-18],campfire:[-42,8],books:[40,8]};
+const decorFixed:Record<string,Record<string,[number,number]>>={dock:{bench:[88,64],campfire:[24,64],books:[112,44]}};
+export function decorSpot(terrain:string,[fx,fy]:readonly number[],item:string):[number,number]|undefined{
+    const o=decorFixed[terrain]?.[item];if(o)return o;const d=decorAt[item];return d&&[fx+d[0],fy+d[1]];
+}
+const decorArt=(item:string,lit:boolean,t:number,moving:boolean)=>item==='campfire'?(lit?(moving&&Math.floor(t/260)%2?'fire-2':'fire-1'):'fire-off'):({books:'books',flowerPot:'pot-bloom',teaTable:'teatable',bench:'bench',telescope:'telescope'} as Record<string,string>)[item];
 
 const spots:Record<string,{lamp:[number,number];snow:[number,number]}>={
     canyon:{lamp:[38,47],snow:[86,48]},stonecircle:{lamp:[40,55],snow:[88,56]},skybridge:{lamp:[40,60],snow:[88,60]},
@@ -99,21 +108,26 @@ function parasol(ctx:CanvasRenderingContext2D,x:number,feet:number,top:number){
     ctx.fillStyle='#7a2c33';for(let i=-15;i<=15;i+=5)ctx.fillRect(cx+i,top+rows,3,1);
     ctx.fillStyle='#6b5444';ctx.fillRect(cx,top-2,1,2);
 }
-export function drawProps(ctx:CanvasRenderingContext2D,img:Atlas,s:Spot,at:Date,t:number,moving:boolean,layer:'back'|'front'){
+export function drawProps(ctx:CanvasRenderingContext2D,img:Atlas,s:Spot,at:Date,t:number,moving:boolean,layer:'back'|'front',decor:readonly string[]=[]){
     const p=spots[s.terrain.key];if(!p||!s.actor)return;
     const sky=weather(at),time=phase(at.getHours()),[fx,fy]=s.terrain.stand,lx=s.x+p.lamp[0],ly=s.y+p.lamp[1];
-    if(layer==='back'){
-        if((time==='dusk'||time==='night')&&!art(ctx,img,'lantern-on',lx,ly))pixels(ctx,lantern,lx-3,ly-lantern.length,lanternColors(true));
-        const stage=snowStage(at.getHours());
-        if(sky==='snow'&&!art(ctx,img,'snow-'+stage,s.x+p.snow[0],s.y+p.snow[1]))snowman(ctx,s.x+p.snow[0],s.y+p.snow[1],stage);
-        // Rain only shows while particles fall; a parasol under a dry sky would look odd with reduced motion.
-        if(sky==='rain'&&moving&&!s.actor.pose.sign&&!art(ctx,img,'parasol',s.x+fx+19,s.y+fy+1))parasol(ctx,s.x+fx,s.y+fy,s.y+fy-s.actor.character.figureHeight-10);
-        const f=s.actor.pose.flair,w=at.getTime(),k=f&&kit[f.habit];
-        if(moving&&k&&w>=f.start&&w<f.end)art(ctx,img,k.name,s.x+fx+k.dx,s.y+fy);
-    }
+    const lit=time==='dusk'||time==='night',mine=decor.flatMap(item=>{const at=decorSpot(s.terrain.key,s.terrain.stand,item),name=decorArt(item,lit,t,moving);return at&&name?[{name,x:s.x+at[0],y:s.y+at[1]}]:[]});
+    if(layer==='front'){for(const d of mine)if(d.y>s.y+fy)art(ctx,img,d.name,d.x,d.y);return}
+    // Back layer, painted far to near so a bench behind the lantern stays behind it.
+    const behind=mine.filter(d=>d.y<=s.y+fy).sort((a,b)=>a.y-b.y);
+    for(const d of behind)if(d.y<ly)art(ctx,img,d.name,d.x,d.y);
+    if((time==='dusk'||time==='night')&&!art(ctx,img,'lantern-on',lx,ly))pixels(ctx,lantern,lx-3,ly-lantern.length,lanternColors(true));
+    const stage=snowStage(at.getHours());
+    if(sky==='snow'&&!art(ctx,img,'snow-'+stage,s.x+p.snow[0],s.y+p.snow[1]))snowman(ctx,s.x+p.snow[0],s.y+p.snow[1],stage);
+    // Rain only shows while particles fall; a parasol under a dry sky would look odd with reduced motion.
+    if(sky==='rain'&&moving&&!s.actor.pose.sign&&!art(ctx,img,'parasol',s.x+fx+19,s.y+fy+1))parasol(ctx,s.x+fx,s.y+fy,s.y+fy-s.actor.character.figureHeight-10);
+    const f=s.actor.pose.flair,w=at.getTime(),k=f&&kit[f.habit];
+    for(const d of behind)if(d.y>=ly)art(ctx,img,d.name,d.x,d.y);
+    // A habit's own piece, unless the same piece already stands on that spot as decor.
+    if(moving&&k&&w>=f.start&&w<f.end&&!behind.some(d=>d.name===k.name&&d.x===s.x+fx+k.dx&&d.y===s.y+fy))art(ctx,img,k.name,s.x+fx+k.dx,s.y+fy);
 }
 // After the tint: a warm glow around each lit lantern, flickering only when motion is allowed.
-export function lights(ctx:CanvasRenderingContext2D,live:Spot[],at:Date,t:number,moving:boolean){
+export function lights(ctx:CanvasRenderingContext2D,live:Spot[],at:Date,t:number,moving:boolean,decor?:ReadonlyMap<string,readonly string[]>){
     const time=phase(at.getHours());if(time!=='dusk'&&time!=='night')return;
     ctx.save();ctx.globalCompositeOperation='lighter';
     live.forEach((s,n)=>{
@@ -123,6 +137,13 @@ export function lights(ctx:CanvasRenderingContext2D,live:Spot[],at:Date,t:number
         const g=ctx.createRadialGradient(x,y,0,x,y,r);
         g.addColorStop(0,`rgba(255,214,120,${(time==='night'?.55:.32)+flicker})`);g.addColorStop(.45,'rgba(255,170,80,.16)');g.addColorStop(1,'rgba(255,150,60,0)');
         ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
+        // A bought campfire glows lower and warmer than the lantern.
+        const fire=decor?.get(s.id)?.includes('campfire')&&daily?.['fire-1']?decorSpot(s.terrain.key,s.terrain.stand,'campfire'):undefined;
+        if(fire){
+            const fx=s.x+fire[0]+.5,fy=s.y+fire[1]-5,fr=time==='night'?20:14,fg=ctx.createRadialGradient(fx,fy,0,fx,fy,fr);
+            fg.addColorStop(0,`rgba(255,180,90,${(time==='night'?.5:.3)+flicker*1.5})`);fg.addColorStop(.5,'rgba(255,120,50,.14)');fg.addColorStop(1,'rgba(255,100,40,0)');
+            ctx.fillStyle=fg;ctx.fillRect(fx-fr,fy-fr,2*fr,2*fr);
+        }
     });
     ctx.restore();
 }

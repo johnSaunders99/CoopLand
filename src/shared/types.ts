@@ -114,6 +114,8 @@ export interface Snapshot {
     verifying?:string[];
     // 24c: the CLI version each island last reported (handshake or the settings check), by island id.
     cliVersions?:Record<string,import('./cli-versions').SeenVersion>;
+    // F2: decor bought on the 生活 page, by island (life.json). For the island drawing; coins are never in a snapshot.
+    placements?:import('./life').Placement[];
     models: Record<string, {
         description?:string;
         group?:string;groupName?:string;
@@ -166,6 +168,12 @@ export interface Api {
     floatDrag(active:boolean):Promise<void>;
     checkpoints:import('./checkpoints').CheckpointAPI;
     storage:StorageAPI;
+    /** The user's own day notes in the work chronicle: local only, never part of a snapshot. */
+    journal:import('./journal').JournalAPI;
+    /** F2 life page: purchases, affinity and announcements. Main recomputes the balance from history before a purchase. */
+    life:import('./life').LifeAPI;
+    /** F1 group chat: local only, never part of a snapshot, a work prompt or a report. */
+    group:import('./group-chat').GroupChatAPI;
     continueBudget(id:string,cap:number):Promise<void>;quota(island:string,action:'refresh'):Promise<void>;relayDraft(thread:string):Promise<{text:string;island:string;options:Options}>;relay(thread:string,island:string,text:string,options:Options):Promise<string>;resume(thread:string,opts:{auto?:boolean;now?:true}):Promise<void>;
     answer(thread:string,request:string,answers:Record<string,string>|null):Promise<void>;
     inbox(id:string,action:'wait'|'dismiss'):Promise<void>;
