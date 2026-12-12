@@ -32,7 +32,7 @@ Las conversaciones y los ajustes se guardan en `%APPDATA%\CoopLand` en Windows y
 
 ![Modo isla: la habitación de Claude Code a la izquierda y la conversación a la derecha.](docs/images/island-chat.png)
 
-- **Modo isla y modo AGENT.** Un interruptor pasa de una conversación sencilla junto a la habitación de una isla al espacio de trabajo completo, con proyectos, conversaciones, el tablero de tareas y las estadísticas. La conversación abierta sigue abierta.
+- **Modo isla y modo trabajo.** Un interruptor pasa de una conversación sencilla junto a la habitación de una isla al espacio de trabajo completo, con proyectos, conversaciones, el tablero de tareas y las estadísticas. La conversación abierta sigue abierta.
 - **Habitaciones.** Los subagentes entran en la habitación, trabajan en un escritorio, entregan su informe al personaje principal y se van. Los comandos en segundo plano funcionan como máquinas. Haz clic en un personaje o una máquina para ver qué hace, abrir su tarjeta o detenerlo. Cada habitación sigue el tema de su isla, o puedes elegir uno.
 - **Colaboración entre islas.** Un agente puede poner a trabajar a otra isla, esperar su resultado y continuar. La tarjeta de aprobación muestra las dos islas, el modelo, el esfuerzo, el acceso y la instrucción completa. El menú **Colaborar** tiene cuatro plantillas: Traspaso, Segunda opinión, Revisión en panel e Iterar hasta que pase. Mientras dura el trabajo, el trabajador visita la habitación de origen y un avión de papel trae de vuelta el informe.
 - **Islas de escritorio.** Actívalas para tener una franja compacta de islas en el escritorio mientras trabajas en otras ventanas. Responde a una aprobación desde ahí sin abrir la ventana principal.

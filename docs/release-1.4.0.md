@@ -1,6 +1,6 @@
 ## CoopLand 1.4.0 · Windows x64 · macOS preview
 
-1.4.0 is about handing work between islands without repeating yourself, checking what an agent changed, and life on the islands. CoopLand also has its own icon now: Fable and Astra on the dock island.
+1.4.0 is about handing work between islands without repeating yourself, checking what an agent changed, and life on the islands. CoopLand also has its own icon now: Fable and Astra on the dock island. The **AGENT** side of the mode switch is now called **Work**, in your own language.
 
 **See what changed.**
 - **Files** beside the chat opens a read-only project view: the file tree with a filter and **changed only**, and each file with line numbers and the lines added, changed or deleted, for the whole conversation or one turn. It reads CoopLand's own checkpoints, never the project's `.git`.
@@ -64,7 +64,7 @@ Size and SHA-256 are filled in when the release is built.
 
 ## 碼嶼 1.4.0 · Windows x64 · macOS 預覽版
 
-1.4.0 的重點是：換島接手不用重講、看得到 agent 改了什麼，還有島上的生活。碼嶼也有了自己的圖示：碼頭島上的 Fable 和 Astra。
+1.4.0 的重點是：換島接手不用重講、看得到 agent 改了什麼，還有島上的生活。碼嶼也有了自己的圖示：碼頭島上的 Fable 和 Astra。模式切換鈕的「AGENT」改名為「工作」，各語言都有翻譯。
 
 **看得到改了什麼**：
 - 對話旁的「檔案」會打開唯讀的專案檢視：有篩選和「只看改過的」的檔案樹，每個檔案都有行號，並標出新增、修改和刪除的行，可以看整段對話或單一回合。資料來自碼嶼自己的檢查點，不會讀專案的 `.git`。

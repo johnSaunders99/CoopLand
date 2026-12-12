@@ -32,7 +32,7 @@ Conversations and settings are stored in `%APPDATA%\CoopLand` on Windows and `~/
 
 ![Island mode: Claude Code's room on the left, the chat on the right.](docs/images/island-chat.png)
 
-- **Island mode and AGENT mode.** One switch moves between a plain chat beside an island's room and the full workbench with projects, threads, the task board and statistics. The conversation you have open stays open.
+- **Island mode and Work mode.** One switch moves between a plain chat beside an island's room and the full workbench with projects, threads, the task board and statistics. The conversation you have open stays open.
 - **Rooms.** Subagents walk into the room, work at a desk, hand their report to the main character and leave. Background commands run as machines. Click a character or a machine to see what it is doing, open its card or stop it. Each room follows its island's theme, or you can pick one.
 - **Island collaboration.** An agent can start a worker on another island, wait for its result and continue. The approval card shows both islands, the model, effort, access and the full prompt. The **Collaborate** menu has four templates: Handoff, Second opinion, Panel review and Iterate until passing. While the work is out, the worker visits the parent's room, and a paper plane brings the report back.
 - **Desktop islands.** Turn them on to keep a compact strip of islands on the desktop while you work in other windows. Answer an approval there without opening the main window.

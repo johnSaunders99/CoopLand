@@ -32,7 +32,7 @@ Les conversations et les réglages sont enregistrés dans `%APPDATA%\CoopLand` s
 
 ![Mode Îles : la pièce de Claude Code à gauche, la conversation à droite.](docs/images/island-chat.png)
 
-- **Mode Îles et mode AGENT.** Un seul bouton bascule entre une conversation simple à côté de la pièce d’une île et l’espace de travail complet, avec les projets, les discussions, le tableau des tâches et les statistiques. La conversation ouverte reste ouverte.
+- **Mode Îles et mode Travail.** Un seul bouton bascule entre une conversation simple à côté de la pièce d’une île et l’espace de travail complet, avec les projets, les discussions, le tableau des tâches et les statistiques. La conversation ouverte reste ouverte.
 - **Pièces.** Les sous-agents entrent dans la pièce, travaillent à un bureau, remettent leur rapport au personnage principal et repartent. Les commandes en arrière-plan deviennent des machines. Cliquez sur un personnage ou une machine pour voir ce qu’il fait, ouvrir sa fiche ou l’arrêter. Chaque pièce suit le thème de son île, ou vous en choisissez une.
 - **Coopération entre îles.** Un agent peut lancer un agent d’exécution sur une autre île, attendre son résultat et continuer. La carte d’approbation indique les deux îles, le modèle, l’effort, l’accès et le prompt complet. Le menu **Collaborer** propose quatre modèles : Passation, Second avis, Avis croisés et Itérer jusqu’à validation. Pendant le travail, l’agent d’exécution rend visite à la pièce de l’île d’origine, et un avion en papier rapporte le résultat.
 - **Îles du bureau.** Activez-les pour garder une rangée compacte d’îles sur le bureau pendant que vous travaillez dans d’autres fenêtres. Répondez à une approbation sans ouvrir la fenêtre principale.

@@ -32,7 +32,7 @@ Chats und Einstellungen liegen unter Windows in `%APPDATA%\CoopLand` und unter m
 
 ![Inselmodus: links der Raum von Claude Code, rechts der Chat.](docs/images/island-chat.png)
 
-- **Inselmodus und AGENT-Modus.** Ein Schalter wechselt zwischen einem einfachen Chat neben dem Raum einer Insel und dem vollen Arbeitsbereich mit Projekten, Chats, Aufgabenübersicht und Statistik. Der geöffnete Chat bleibt dabei offen.
+- **Inselmodus und Arbeitsmodus.** Ein Schalter wechselt zwischen einem einfachen Chat neben dem Raum einer Insel und dem vollen Arbeitsbereich mit Projekten, Chats, Aufgabenübersicht und Statistik. Der geöffnete Chat bleibt dabei offen.
 - **Räume.** Unteragenten betreten den Raum, arbeiten an einem Schreibtisch, übergeben ihren Bericht an die Hauptfigur und gehen wieder. Hintergrundbefehle laufen als Maschinen. Klicken Sie auf eine Figur oder Maschine, um zu sehen, was sie tut, ihre Karte zu öffnen oder sie zu stoppen. Jeder Raum folgt dem Thema seiner Insel, oder Sie wählen selbst einen.
 - **Zusammenarbeit der Inseln.** Ein Agent kann auf einer anderen Insel einen Arbeitsagenten starten, auf dessen Ergebnis warten und weitermachen. Die Freigabekarte zeigt beide Inseln, Modell, Aufwand, Zugriff und den vollständigen Prompt. Das Menü **Zusammenarbeiten** bietet vier Vorlagen: Übergabe, Zweitmeinung, Gemeinsame Prüfung und Bis zur Abnahme. Solange die Arbeit läuft, besucht der Arbeitsagent den Raum der auftraggebenden Insel, und ein Papierflieger bringt den Bericht zurück.
 - **Desktop-Inseln.** Schalten Sie sie ein, um eine kompakte Inselleiste auf dem Desktop zu behalten, während Sie in anderen Fenstern arbeiten. Freigaben erledigen Sie dort, ohne das Hauptfenster zu öffnen.

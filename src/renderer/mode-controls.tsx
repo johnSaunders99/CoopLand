@@ -23,7 +23,7 @@ export function ModeSwitch({
                     aria-pressed={mode === m}
                     onClick={() => select(m)}
                 >
-                    {m === 'island' ? tr('arch.title') : 'AGENT'}
+                    {tr(m === 'island' ? 'arch.title' : 'modes.agent')}
                 </button>
             ))}
         </div>
