@@ -125,6 +125,16 @@ test('members are the Claude, Codex and ACP islands; Claude islands on another e
     ]);
 });
 
+test('member quota: fractional use does not put a member to sleep early', () => {
+    const { claude } = islands();
+    const status = (pct: number, allowed = true) => memberStatus(claude, quota(claude.id, pct, allowed), 75);
+    expect.soft(status(99.6)).toEqual({ pct: 99, asleep: false, sleepy: true });
+    expect(status(100).asleep).toBe(true);
+    expect(status(20, false).asleep).toBe(true);
+    expect(status(74.6)).toEqual({ pct: 74, asleep: false, sleepy: false });
+    expect(status(75).sleepy).toBe(true);
+});
+
 test('who replies: @ order, otherwise the longest silent member that is not sleepy', () => {
     const { claude, opus } = islands(),
         ms = members([claude, opus], 'en'),

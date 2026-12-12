@@ -184,8 +184,9 @@ export function members(
     );
 }
 export function memberStatus(i: Island, q: Quota | undefined, sleepyPct: number) {
-    const pct = Math.round(quotaPercent(i, q)),
-        asleep = q?.allowed === false || pct >= 100;
+    const used = quotaPercent(i, q),
+        pct = Math.floor(used),
+        asleep = q?.allowed === false || used >= 100;
     return { pct, asleep, sleepy: asleep || pct >= sleepyPct };
 }
 
