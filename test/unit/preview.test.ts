@@ -196,4 +196,6 @@ test('fake replay pauses for both Claude edits with preview data already present
         s.close();
         vi.unstubAllEnvs();
     }
-});
+    // Its own waits allow 10 s per edit; under the 5 s default a slow CI machine ended the test while the fake CLI
+    // still ran, and the folder cleanup then broke its last writes.
+}, 60000);
