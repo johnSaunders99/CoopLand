@@ -127,14 +127,16 @@ function windows(q?: Quota, compact = false) {
         q?.windows
             .map(
                 w =>
-                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : Number(w.usedPct.toFixed(1)) + '%'}${w.resetsAt && (!compact || q.allowed === false || (!w.inactive && w.usedPct >= 70)) ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
+                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : Number(w.usedPct.toFixed(1)) + '%'}${w.resetsAt && (!compact || q.allowed === false || (!w.inactive && w.usedPct >= 70 && w.resetsAt > Date.now())) ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
             )
             .join(tr('quota.separator')) || '—'
     );
 }
 // The sidebar: islands near their limit stay in view; the others fold under one line, so the conversations keep the room.
-const attention = (q?: Quota) =>
-    q?.allowed === false || !!q?.windows.some(w => !w.inactive && w.usedPct >= 70);
+// A window whose reset time has passed no longer says anything about now (the reading is older than the reset).
+const current = (q?: Quota) =>
+    q?.windows.filter(w => !w.inactive && !(w.resetsAt && w.resetsAt <= Date.now())) ?? [];
+const attention = (q?: Quota) => q?.allowed === false || current(q).some(w => w.usedPct >= 70);
 export function QuotaNav({ s, open }: { s: Snapshot; open: () => void }) {
     const [more, setMore] = useState(
         () => typeof localStorage !== 'undefined' && localStorage.getItem('quota:more') === '1',
@@ -161,10 +163,7 @@ export function QuotaNav({ s, open }: { s: Snapshot; open: () => void }) {
                 onClick={open}
                 title={windows(q)}
                 className={
-                    'q' +
-                    (q?.allowed === false
-                        ? 95
-                        : color(Math.max(...(q?.windows.filter(w => !w.inactive).map(w => w.usedPct) ?? []))))
+                    'q' + (q?.allowed === false ? 95 : color(Math.max(...current(q).map(w => w.usedPct))))
                 }
             >
                 <b>{i.name}</b>
