@@ -281,6 +281,8 @@ export interface Api {
     rename(thread: string, title: string): Promise<void>;
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;
+    // Stops the turn only while it is still the running one.
+    stopTurn(thread: string, turn: string): Promise<void>;
     decide(thread: string, id: string, decision: Decision): Promise<void>;
     allowCommands(thread: string, request: string): Promise<void>;
     stopAllowing(task: string, assignment: string): Promise<void>;

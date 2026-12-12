@@ -1,4 +1,4 @@
-import { say } from '../../src/shared/i18n';
+import { say, tr } from '../../src/shared/i18n';
 import { tempDir } from '../fixtures/temp-dir';
 import { describe, test, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
@@ -290,6 +290,15 @@ test('quota updates from the island neither hold off, close nor cancel "keep wai
     // Real progress in this turn still closes it.
     r.n.emit('context', { used: 1 });
     expect(open()).toHaveLength(0);
+    s.close();
+});
+test('a stuck card stops only the turn it is about', async () => {
+    const { s, t, begin } = fixture(),
+        r = begin();
+    await expect(s.stopTurn(t.id, 'an-earlier-turn')).rejects.toThrow(tr('thread.noActiveTurn'));
+    expect(s.active.get(t.id)).toBe(r);
+    await s.stopTurn(t.id, r.localTurn!);
+    await vi.waitFor(() => expect(s.active.has(t.id)).toBe(false));
     s.close();
 });
 test('未決請求逐筆結案；焦點內立刻已讀；分工串沒有回合重複項目', () => {

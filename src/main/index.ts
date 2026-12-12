@@ -503,6 +503,7 @@ if (start.missing) {
                 rename: [2, svc.rename.bind(svc)],
                 send: [3, svc.interactive.bind(svc)],
                 stop: [1, svc.stop.bind(svc)],
+                stopTurn: [2, svc.stopTurn.bind(svc)],
                 decide: [3, svc.decide.bind(svc)],
                 settings: [
                     1,

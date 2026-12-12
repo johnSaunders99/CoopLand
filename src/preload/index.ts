@@ -101,6 +101,7 @@ const api: Api = {
     rename: (t, s) => call('rename', t, s),
     send: (t, s, o) => call('send', t, s, o),
     stop: t => call('stop', t),
+    stopTurn: (t, turn) => call('stopTurn', t, turn),
     decide: (t, r, d) => call('decide', t, r, d),
     settings: s => call('settings', s),
     detect: i => call('detect', i),

@@ -336,7 +336,15 @@ export function InboxPage({
                                 </button>
                             )}
                             {['stuck', 'loop'].includes(i.kind) && (
-                                <button onClick={() => act(() => window.coop.stop(i.thread!))}>
+                                <button
+                                    onClick={() =>
+                                        act(() =>
+                                            i.turn
+                                                ? window.coop.stopTurn(i.thread!, i.turn)
+                                                : window.coop.stop(i.thread!),
+                                        )
+                                    }
+                                >
                                     {tr('inbox.stop')}
                                 </button>
                             )}

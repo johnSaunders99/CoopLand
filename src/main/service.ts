@@ -1046,6 +1046,12 @@ export class Service {
         });
         return turn;
     }
+    // A stuck or loop card stops only the turn it is about: pressed just after that turn ended, it must not stop the
+    // next one, such as the turn a worker's report starts in its parent.
+    async stopTurn(key: string, turn: string) {
+        check(this.active.get(key)?.localTurn === turn, tr('thread.noActiveTurn'));
+        return this.stop(key);
+    }
     async stop(key: string) {
         const t = this.thread(key),
             r = this.active.get(key);
