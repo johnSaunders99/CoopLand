@@ -12,10 +12,14 @@ function* files(dir) {
     }
 }
 function needsBuild(root) {
-    const outputs = ['out/main/index.js', 'out/preload/index.js', 'out/renderer/index.html'].map(f => timestamp(path.join(root, f)));
+    const outputs = ['out/main/index.js', 'out/preload/index.js', 'out/renderer/index.html'].map(f =>
+        timestamp(path.join(root, f)),
+    );
     if (outputs.includes(undefined)) return true;
     const oldest = Math.min(...outputs);
-    for (const file of ['package.json', 'electron.vite.config.ts', 'tsconfig.json'].map(f => path.join(root, f)).concat([...files(path.join(root, 'src'))])) {
+    for (const file of ['package.json', 'electron.vite.config.ts', 'tsconfig.json']
+        .map(f => path.join(root, f))
+        .concat([...files(path.join(root, 'src'))])) {
         if (fs.statSync(file).mtimeMs > oldest) return true;
     }
     return false;
@@ -26,16 +30,20 @@ function needsInstall(root) {
         try {
             const entries = JSON.parse(fs.readFileSync(path.join(root, name), 'utf8')).packages;
             return entries && typeof entries === 'object' && !Array.isArray(entries) ? entries : null;
-        } catch { return null; }
+        } catch {
+            return null;
+        }
     };
-    const expected = packages('package-lock.json'), installed = packages('node_modules/.package-lock.json');
+    const expected = packages('package-lock.json'),
+        installed = packages('node_modules/.package-lock.json');
     if (!expected || !installed) return true; // Cannot verify: ask before changing anything.
     // The empty key describes the project itself, not an installed dependency.
     for (const [name, wanted] of Object.entries(expected)) {
         if (!name) continue;
         const actual = installed[name];
         if (!actual && wanted?.optional) continue;
-        if (!actual || !wanted || actual.version !== wanted.version || actual.integrity !== wanted.integrity) return true;
+        if (!actual || !wanted || actual.version !== wanted.version || actual.integrity !== wanted.integrity)
+            return true;
     }
     return Object.keys(installed).some(name => name && !Object.hasOwn(expected, name));
 }

@@ -1,41 +1,159 @@
-import React,{useEffect,useState} from 'react';
-import {tr} from '../shared/i18n';
-import {date} from '../shared/i18n/format';
-import {current,type Assignment,type MergeResult,type Task} from '../shared/tasks';
-import type {Row} from '../shared/checkpoints';
-import type {Snapshot} from '../shared/types';
+import React, { useEffect, useState } from 'react';
+import { tr } from '../shared/i18n';
+import { date } from '../shared/i18n/format';
+import { current, type Assignment, type MergeResult, type Task } from '../shared/tasks';
+import type { Row } from '../shared/checkpoints';
+import type { Snapshot } from '../shared/types';
 
 // An assignment's own worktree on its task card: what it changed, and your merge, undo or removal.
 // Merging copies the change onto the project's working files only; you make the commit yourself.
-const errText=(e:unknown)=>String(e).replace(/^Error: Error invoking remote method '[^']+': (Error: )?/,'').replace(/^WORKTREE_UNMERGED: /,'');
-export function WorktreeCard({t,a,s}:{t:Task;a:Assignment;s:Snapshot}){
-    const w=a.worktree,running=current(a)?.status==='running';
-    const [rows,setRows]=useState<Row[]>(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[result,setResult]=useState<MergeResult>(),[error,setError]=useState('');
-    const load=()=>window.coop.worktree.diff(t.id,a.id).then(d=>setRows(d.rows),e=>setError(errText(e)));
-    useEffect(()=>{if(open&&w?.state==='active')void load()},[open,w?.state,current(a)?.status]);
-    if(!w||w.state==='removed')return a.isolate?<p className="wt-card muted" data-testid="worktree-card">{w?tr('worktree.removedNote'):tr('worktree.pending')}</p>:null;
-    const step=(fn:()=>Promise<MergeResult>)=>{setBusy(true);setError('');setResult(undefined);fn().then(r=>{setResult(r);if(open)void load()},e=>setError(errText(e))).finally(()=>setBusy(false))};
-    const remove=async()=>{
-        let changed=w.state==='active'?(rows??(await window.coop.worktree.diff(t.id,a.id)).rows).length:0;
-        if(changed&&!window.confirm(tr('worktree.confirmDiscard',{n:changed})))return;
-        step(()=>window.coop.worktree.remove(t.id,a.id,changed>0));
+const errText = (e: unknown) =>
+    String(e)
+        .replace(/^Error: Error invoking remote method '[^']+': (Error: )?/, '')
+        .replace(/^WORKTREE_UNMERGED: /, '');
+export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot }) {
+    const w = a.worktree,
+        running = current(a)?.status === 'running';
+    const [rows, setRows] = useState<Row[]>(),
+        [open, setOpen] = useState(false),
+        [busy, setBusy] = useState(false),
+        [result, setResult] = useState<MergeResult>(),
+        [error, setError] = useState('');
+    const load = () =>
+        window.coop.worktree.diff(t.id, a.id).then(
+            d => setRows(d.rows),
+            e => setError(errText(e)),
+        );
+    useEffect(() => {
+        if (open && w?.state === 'active') void load();
+    }, [open, w?.state, current(a)?.status]);
+    if (!w || w.state === 'removed')
+        return a.isolate ? (
+            <p className="wt-card muted" data-testid="worktree-card">
+                {w ? tr('worktree.removedNote') : tr('worktree.pending')}
+            </p>
+        ) : null;
+    const step = (fn: () => Promise<MergeResult>) => {
+        setBusy(true);
+        setError('');
+        setResult(undefined);
+        fn()
+            .then(
+                r => {
+                    setResult(r);
+                    if (open) void load();
+                },
+                e => setError(errText(e)),
+            )
+            .finally(() => setBusy(false));
     };
-    const lang=s.settings.language;
-    return <div className={'wt-card'+(w.state==='merged'?' merged':'')} data-testid="worktree-card">
-        <div className="wt-head"><b>{tr('worktree.title')}</b><code title={w.folder}>{w.branch}</code>{w.linked?.length?<small>{tr('worktree.linked')}</small>:null}</div>
-        {w.state==='merged'&&<p className="wt-note">{tr('worktree.merged',{n:w.files?.length??0,time:date(lang,w.mergedAt??0,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})})}</p>}
-        {w.state==='active'&&<details open={open} onToggle={e=>setOpen((e.target as HTMLDetailsElement).open)}><summary>{rows?tr('worktree.changes',{n:rows.length}):tr('worktree.showChanges')}</summary>
-            {rows&&!rows.length&&<p className="wt-note">{tr('worktree.nothing')}</p>}
-            {rows&&rows.length>0&&<ul className="wt-files">{rows.map(r=><li key={r.path}><i className={'dot '+r.status}/><code>{r.path}</code><small>{r.binary?tr('worktree.binary'):`+${r.added??0} −${r.removed??0}`}</small></li>)}</ul>}
-        </details>}
-        {result?.conflicts&&<div className="wt-conflict" role="alert"><b>{tr('worktree.conflicts')}</b><ul>{result.conflicts.map(f=><li key={f}><code>{f}</code></li>)}</ul>{!result.conflicts.length&&result.detail&&<pre>{result.detail}</pre>}</div>}
-        {result?.applied!==undefined&&<p className="wt-note" role="status">{tr('worktree.appliedNote',{n:result.applied})}</p>}
-        {result?.undone&&<p className="wt-note" role="status">{tr('worktree.undoneNote')}</p>}
-        {error&&<p className="warning" role="alert">{error}</p>}
-        <div className="wt-actions">
-            {w.state==='active'&&<button className="primary" data-testid="worktree-merge" disabled={busy||running} title={tr('worktree.mergeHint')} onClick={()=>step(()=>window.coop.worktree.apply(t.id,a.id))}>{tr('worktree.merge')}</button>}
-            {w.state==='merged'&&<button data-testid="worktree-undo" disabled={busy||running} onClick={()=>step(()=>window.coop.worktree.undo(t.id,a.id))}>{tr('worktree.undo')}</button>}
-            <button data-testid="worktree-remove" disabled={busy||running} onClick={()=>void remove().catch(e=>setError(errText(e)))}>{tr('worktree.remove')}</button>
+    const remove = async () => {
+        let changed =
+            w.state === 'active' ? (rows ?? (await window.coop.worktree.diff(t.id, a.id)).rows).length : 0;
+        if (changed && !window.confirm(tr('worktree.confirmDiscard', { n: changed }))) return;
+        step(() => window.coop.worktree.remove(t.id, a.id, changed > 0));
+    };
+    const lang = s.settings.language;
+    return (
+        <div className={'wt-card' + (w.state === 'merged' ? ' merged' : '')} data-testid="worktree-card">
+            <div className="wt-head">
+                <b>{tr('worktree.title')}</b>
+                <code title={w.folder}>{w.branch}</code>
+                {w.linked?.length ? <small>{tr('worktree.linked')}</small> : null}
+            </div>
+            {w.state === 'merged' && (
+                <p className="wt-note">
+                    {tr('worktree.merged', {
+                        n: w.files?.length ?? 0,
+                        time: date(lang, w.mergedAt ?? 0, {
+                            month: 'numeric',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                        }),
+                    })}
+                </p>
+            )}
+            {w.state === 'active' && (
+                <details open={open} onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
+                    <summary>
+                        {rows ? tr('worktree.changes', { n: rows.length }) : tr('worktree.showChanges')}
+                    </summary>
+                    {rows && !rows.length && <p className="wt-note">{tr('worktree.nothing')}</p>}
+                    {rows && rows.length > 0 && (
+                        <ul className="wt-files">
+                            {rows.map(r => (
+                                <li key={r.path}>
+                                    <i className={'dot ' + r.status} />
+                                    <code>{r.path}</code>
+                                    <small>
+                                        {r.binary
+                                            ? tr('worktree.binary')
+                                            : `+${r.added ?? 0} −${r.removed ?? 0}`}
+                                    </small>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </details>
+            )}
+            {result?.conflicts && (
+                <div className="wt-conflict" role="alert">
+                    <b>{tr('worktree.conflicts')}</b>
+                    <ul>
+                        {result.conflicts.map(f => (
+                            <li key={f}>
+                                <code>{f}</code>
+                            </li>
+                        ))}
+                    </ul>
+                    {!result.conflicts.length && result.detail && <pre>{result.detail}</pre>}
+                </div>
+            )}
+            {result?.applied !== undefined && (
+                <p className="wt-note" role="status">
+                    {tr('worktree.appliedNote', { n: result.applied })}
+                </p>
+            )}
+            {result?.undone && (
+                <p className="wt-note" role="status">
+                    {tr('worktree.undoneNote')}
+                </p>
+            )}
+            {error && (
+                <p className="warning" role="alert">
+                    {error}
+                </p>
+            )}
+            <div className="wt-actions">
+                {w.state === 'active' && (
+                    <button
+                        className="primary"
+                        data-testid="worktree-merge"
+                        disabled={busy || running}
+                        title={tr('worktree.mergeHint')}
+                        onClick={() => step(() => window.coop.worktree.apply(t.id, a.id))}
+                    >
+                        {tr('worktree.merge')}
+                    </button>
+                )}
+                {w.state === 'merged' && (
+                    <button
+                        data-testid="worktree-undo"
+                        disabled={busy || running}
+                        onClick={() => step(() => window.coop.worktree.undo(t.id, a.id))}
+                    >
+                        {tr('worktree.undo')}
+                    </button>
+                )}
+                <button
+                    data-testid="worktree-remove"
+                    disabled={busy || running}
+                    onClick={() => void remove().catch(e => setError(errText(e)))}
+                >
+                    {tr('worktree.remove')}
+                </button>
+            </div>
         </div>
-    </div>;
+    );
 }

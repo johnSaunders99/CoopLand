@@ -1,23 +1,53 @@
-import {islandPng} from '../../src/main/island-png';
+import { islandPng } from '../../src/main/island-png';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { base, screens, test, type Desktop } from './desktop';
-const notices = (root: string): {
+const notices = (
+    root: string,
+): {
     keys: string[];
-}[] => { const f = path.join(root, 'notifications.jsonl'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; };
-const row = (p: Page, k: string, state = 'open') => p.locator(`.inboxrow[data-kind="${k}"][data-state="${state}"]`);
+}[] => {
+    const f = path.join(root, 'notifications.jsonl');
+    return fs.existsSync(f)
+        ? fs
+              .readFileSync(f, 'utf8')
+              .trim()
+              .split('\n')
+              .filter(Boolean)
+              .map(l => JSON.parse(l))
+        : [];
+};
+const row = (p: Page, k: string, state = 'open') =>
+    p.locator(`.inboxrow[data-kind="${k}"][data-state="${state}"]`);
 async function launch(d: Desktop, mode: string, provider = 'codex') {
-    const root = fs.mkdtempSync(path.join(base, 'm3-')), p = await d.open(root, mode, true, { minuteMs: 600, unfocused: true });
+    const root = fs.mkdtempSync(path.join(base, 'm3-')),
+        p = await d.open(root, mode, true, { minuteMs: 600, unfocused: true });
     await p.locator('.addProject').click();
-    await p.getByLabel('島', { exact: true }).selectOption({ label: provider === 'claude' ? 'Claude 島' : 'Codex 島' });
+    await p
+        .getByLabel('島', { exact: true })
+        .selectOption({ label: provider === 'claude' ? 'Claude 島' : 'Codex 島' });
     await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
     await send(p);
     return { p, root };
 }
-async function send(p: Page, text = '測試回合') { await p.getByLabel('訊息', { exact: true }).fill(text); await p.getByRole('button', { name: '送出 ↑' }).click(); }
-async function inbox(p: Page) { await p.locator('.inboxlink').click(); await expect(p.locator('.inboxpage')).toBeVisible(); }
-async function notifiedOnce(root: string, kind: string) { const keys = () => notices(root).flatMap(n => n.keys).filter(k => k.startsWith(kind + ':')); await expect.poll(keys).toHaveLength(1); await new Promise(resolve => setTimeout(resolve, 700)); expect(keys()).toHaveLength(1); }
+async function send(p: Page, text = '測試回合') {
+    await p.getByLabel('訊息', { exact: true }).fill(text);
+    await p.getByRole('button', { name: '送出 ↑' }).click();
+}
+async function inbox(p: Page) {
+    await p.locator('.inboxlink').click();
+    await expect(p.locator('.inboxpage')).toBeVisible();
+}
+async function notifiedOnce(root: string, kind: string) {
+    const keys = () =>
+        notices(root)
+            .flatMap(n => n.keys)
+            .filter(k => k.startsWith(kind + ':'));
+    await expect.poll(keys).toHaveLength(1);
+    await new Promise(resolve => setTimeout(resolve, 700));
+    expect(keys()).toHaveLength(1);
+}
 test('安靜 → 卡住；只通知一次，繼續等不會自行停止', async ({ desktop }) => {
     const { p, root } = await launch(desktop, 'silent');
     await expect(p.locator('.status')).toContainText('思考中（安靜');
@@ -53,7 +83,7 @@ test('收件匣批准，完成項目切回對話才結案', async ({ desktop }) 
 test('對話與收件匣共用提問，選 Red 後最後回覆是 Red', async ({ desktop }) => {
     const { p } = await launch(desktop, 'ask', 'claude');
     const selectRed = async (card: Locator) => {
-        const red = card.getByRole('button', {name:'Red', exact:true});
+        const red = card.getByRole('button', { name: 'Red', exact: true });
         await red.click();
         await expect(red).toHaveAttribute('aria-pressed', 'true');
         await expect(red).toContainText('✓');
@@ -68,7 +98,9 @@ test('對話與收件匣共用提問，選 Red 後最後回覆是 Red', async ({
     const q = row(p, 'question');
     await expect(q.getByRole('button', { name: '送出', exact: true })).toBeDisabled();
     await expect(q.locator(':scope > p')).toHaveText('Color');
-    const actions = q.locator('.actions').filter({has:p.getByRole('button', {name:'送出', exact:true})});
+    const actions = q
+        .locator('.actions')
+        .filter({ has: p.getByRole('button', { name: '送出', exact: true }) });
     await expect(actions.getByRole('button')).toHaveText(['送出', '略過', '開啟對話']);
     await selectRed(q);
     await p.screenshot({ path: path.join(screens, 'm3-question.png') });
@@ -94,24 +126,35 @@ test('關窗保留回合、系統匣、勿擾及隔離捷徑', async ({ desktop 
     const { p, root } = await launch(desktop, 'approval');
     await expect(p.locator('.approval')).toBeVisible();
     const app = desktop.application();
-    for(const size of [16,32] as const){
-        const bytes=islandPng(size,true).toString('base64');
-        expect(await app.evaluate(({nativeImage},b)=>nativeImage.createFromBuffer(Buffer.from(b,'base64')).getSize(),bytes)).toEqual({width:size,height:size});
+    for (const size of [16, 32] as const) {
+        const bytes = islandPng(size, true).toString('base64');
+        expect(
+            await app.evaluate(
+                ({ nativeImage }, b) => nativeImage.createFromBuffer(Buffer.from(b, 'base64')).getSize(),
+                bytes,
+            ),
+        ).toEqual({ width: size, height: size });
     }
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
-    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(false);
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible())).toBe(
+        false,
+    );
     const tray = await app.evaluate(() => (globalThis as any).coopTest());
     expect(tray.labels).toContain('需要你（1）');
     expect(tray.tooltip).toContain('1 個回合進行中');
     await notifiedOnce(root, 'approval');
     expect(notices(root).filter(n => !n.keys.length)).toHaveLength(1);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
-    await p.locator('.prefs').click();await p.getByTestId('settings-tab-notify').click();
+    await p.locator('.prefs').click();
+    await p.getByTestId('settings-tab-notify').click();
     // Only Windows needs a Start menu shortcut before it shows notifications.
     if (process.platform === 'win32') await p.getByRole('button', { name: '建立開始功能表捷徑' }).click();
     await expect(p.getByText('已可顯示系統通知')).toBeVisible();
     const file = path.join(root, 'start-menu', '碼嶼 CoopLand.lnk');
-    if (process.platform === 'win32') expect(await app.evaluate(({ shell }, f) => shell.readShortcutLink(f).appUserModelId, file)).toBe('CoopLand');
+    if (process.platform === 'win32')
+        expect(await app.evaluate(({ shell }, f) => shell.readShortcutLink(f).appUserModelId, file)).toBe(
+            'CoopLand',
+        );
     else expect(fs.existsSync(file)).toBe(false);
     await p.getByLabel('勿擾', { exact: true }).check();
     await p.getByRole('button', { name: '儲存設定' }).click();

@@ -1,53 +1,63 @@
-import {activityMessage} from './i18n/legacy';
-import {say} from './i18n';
-import {language as activeLang} from './i18n';
-import {locale,date} from './i18n/format';
+import { activityMessage } from './i18n/legacy';
+import { say } from './i18n';
+import { language as activeLang } from './i18n';
+import { locale, date } from './i18n/format';
 import { tr, text } from './i18n';
 import { keys, type Event, type Snapshot } from './types';
 import { current, type Assignment, type Task } from './tasks';
 export const fields = [...keys, 'costUsd'] as const;
-export type Values = Partial<Record<typeof fields[number], number>>;
+export type Values = Partial<Record<(typeof fields)[number], number>>;
 export function combine(xs: Values[]): Values {
     const out: Values = {};
-    for (const x of xs)
-        for (const k of fields)
-            if (x[k] != null)
-                out[k] = (out[k] ?? 0) + x[k]!;
+    for (const x of xs) for (const k of fields) if (x[k] != null) out[k] = (out[k] ?? 0) + x[k]!;
     return out;
 }
-const cache = new WeakMap<Event[], {seq:number;value:ReturnType<typeof read>}>();
+const cache = new WeakMap<Event[], { seq: number; value: ReturnType<typeof read> }>();
 function read(rows: Event[]) {
     // 6a: input estimates for turns whose CLI reported no usage (dsh). Never added to the totals.
     const estimates = new Map<string, number>();
-    const turns = new Map<string, Values>(), missing = new Set<string>(), points: {
-        at: number;
-        delta: number;
-    }[] = [];
-    let latestTurn:string|undefined,ctx = '', live: Values = {}, estimated = false, activity = tr("activity.idle"), changedAt = 0;
-    const changes: Event[] = [], writes = new Set<string>();
+    const turns = new Map<string, Values>(),
+        missing = new Set<string>(),
+        points: {
+            at: number;
+            delta: number;
+        }[] = [];
+    let latestTurn: string | undefined,
+        ctx = '',
+        live: Values = {},
+        estimated = false,
+        activity = tr('activity.idle'),
+        changedAt = 0;
+    const changes: Event[] = [],
+        writes = new Set<string>();
     let busy = false;
     const ticks: {
         at: number;
         turn: string;
         out: number;
     }[] = [];
-    let length=rows.length;
+    let length = rows.length;
     for (const e of rows) {
-        length+=e.foldedCount??0;
-        const d = e.data, k = e.turnId!;
+        length += e.foldedCount ?? 0;
+        const d = e.data,
+            k = e.turnId!;
         if (['turn.started', 'turn.ended', 'approval.requested', 'approval.resolved'].includes(e.kind))
             changes.push(e);
-        if (e.kind === 'turn.started' || e.kind === 'turn.ended')
-            busy = e.kind === 'turn.started';
+        if (e.kind === 'turn.started' || e.kind === 'turn.ended') busy = e.kind === 'turn.started';
         if (d.type === 'fileChange' && Array.isArray(d.fullPaths))
-            for (const p of d.relativePaths ?? d.fullPaths)
-                writes.add(p);
+            for (const p of d.relativePaths ?? d.fullPaths) writes.add(p);
         if (e.kind === 'context')
-            ctx = tr("usage.context") + Number(d.used).toLocaleString(locale(activeLang())) + (d.size == null ? '' : tr("engine.separator226") + Number(d.size).toLocaleString(locale(activeLang())));
+            ctx =
+                tr('usage.context') +
+                Number(d.used).toLocaleString(locale(activeLang())) +
+                (d.size == null
+                    ? ''
+                    : tr('engine.separator226') + Number(d.size).toLocaleString(locale(activeLang())));
         if (e.kind === 'activity')
-            activity = say(activeLang(),activityMessage({label:d.label,labelMsg:d.labelMsg}));
+            activity = say(activeLang(), activityMessage({ label: d.label, labelMsg: d.labelMsg }));
         if (e.kind === 'turn.started') {
-            latestTurn=k;live = {};
+            latestTurn = k;
+            live = {};
             estimated = false;
         }
         if (e.kind === 'turn.ended' && !turns.has(k)) {
@@ -55,93 +65,139 @@ function read(rows: Event[]) {
             live = {};
             estimated = false;
         }
-        if (e.kind !== 'usage')
-            continue;
-        if(!latestTurn||k===latestTurn){live = d.unreported ? (d.costUsd == null ? {} : {costUsd:d.costUsd}) : d;
-        estimated = !!d.estimated;
-        changedAt = e.at;}
-        if (d.output != null)
-            ticks.push({ at: e.at, turn: k, out: d.output });
+        if (e.kind !== 'usage') continue;
+        if (!latestTurn || k === latestTurn) {
+            live = d.unreported ? (d.costUsd == null ? {} : { costUsd: d.costUsd }) : d;
+            estimated = !!d.estimated;
+            changedAt = e.at;
+        }
+        if (d.output != null) ticks.push({ at: e.at, turn: k, out: d.output });
         const v = d.reported ?? (!d.estimated && !d.unreported ? d : undefined);
         if (v || d.unreported || d.costUsd != null) {
-            const prev = turns.get(k) || {}, next: Values = {};
-            if (!d.unreported)
-                for (const f of fields)
-                    if ((v ?? prev)[f] != null)
-                        next[f] = (v ?? prev)[f];
-            if (d.costUsd != null)
-                next.costUsd = d.costUsd;
+            const prev = turns.get(k) || {},
+                next: Values = {};
+            if (!d.unreported) for (const f of fields) if ((v ?? prev)[f] != null) next[f] = (v ?? prev)[f];
+            if (d.costUsd != null) next.costUsd = d.costUsd;
             if (d.unreported) {
                 missing.add(k);
-                if (Number.isFinite(d.estimatedInput) && d.estimatedInput > 0) estimates.set(k, d.estimatedInput); else estimates.delete(k);
-                if (next.costUsd == null)
-                    turns.delete(k);
-                else
-                    turns.set(k, next);
-            }
-            else {
+                if (Number.isFinite(d.estimatedInput) && d.estimatedInput > 0)
+                    estimates.set(k, d.estimatedInput);
+                else estimates.delete(k);
+                if (next.costUsd == null) turns.delete(k);
+                else turns.set(k, next);
+            } else {
                 missing.delete(k);
                 estimates.delete(k);
                 turns.set(k, next);
             }
             const delta = keys.reduce((s, f) => s + (next[f] || 0) - (prev[f] || 0), 0);
-            if (delta)
-                points.push({ at: e.at, delta });
+            if (delta) points.push({ at: e.at, delta });
         }
     }
-    return { lang:activeLang(),length,total: combine([...turns.values()]), turns, missing: missing.size, estimatedInput: [...estimates.values()].reduce((n, v) => n + v, 0), points, ctx, live, estimated, activity, changedAt, ticks, changes, writes, busy };
+    return {
+        lang: activeLang(),
+        length,
+        total: combine([...turns.values()]),
+        turns,
+        missing: missing.size,
+        estimatedInput: [...estimates.values()].reduce((n, v) => n + v, 0),
+        points,
+        ctx,
+        live,
+        estimated,
+        activity,
+        changedAt,
+        ticks,
+        changes,
+        writes,
+        busy,
+    };
 }
 const empty: Event[] = [];
 export function ledger(rows = empty) {
-    const seq=rows.at(-1)?.seq??0;let cached=cache.get(rows);
-    if(!cached||cached.seq!==seq||cached.value.lang!==activeLang()){
-        cached={seq,value:read(rows)};cache.set(rows,cached);
+    const seq = rows.at(-1)?.seq ?? 0;
+    let cached = cache.get(rows);
+    if (!cached || cached.seq !== seq || cached.value.lang !== activeLang()) {
+        cached = { seq, value: read(rows) };
+        cache.set(rows, cached);
     }
     return cached.value;
 }
 export function rate(l: ReturnType<typeof ledger>, now: number) {
-    const base = new Map<string, number>(), end = new Map<string, number>();
+    const base = new Map<string, number>(),
+        end = new Map<string, number>();
     for (const e of l.ticks) {
         end.set(e.turn, e.out);
-        if (e.at < now - 60000)
-            base.set(e.turn, e.out);
+        if (e.at < now - 60000) base.set(e.turn, e.out);
     }
     return [...end].reduce((n, [k, v]) => n + Math.max(0, v - (base.get(k) || 0)), 0);
 }
 export function tokenSum(values: Values): number | undefined {
-    return keys.some(k => values[k] != null)
-        ? keys.reduce((n, k) => n + (values[k] ?? 0), 0) : undefined;
+    return keys.some(k => values[k] != null) ? keys.reduce((n, k) => n + (values[k] ?? 0), 0) : undefined;
 }
 export function assignmentUsage(a: Assignment, s: Snapshot) {
     const ledgers = [...new Set(a.attempts.map(r => r.thread))].map(id => ledger(s.logs[id]));
-    return { ledgers, latest: ledger(s.logs[current(a)?.thread ?? '']),
-        total: combine(ledgers.map(l => l.total)), missing: ledgers.reduce((n,l) => n+l.missing,0), estimatedInput: ledgers.reduce((n,l) => n+l.estimatedInput,0) };
+    return {
+        ledgers,
+        latest: ledger(s.logs[current(a)?.thread ?? '']),
+        total: combine(ledgers.map(l => l.total)),
+        missing: ledgers.reduce((n, l) => n + l.missing, 0),
+        estimatedInput: ledgers.reduce((n, l) => n + l.estimatedInput, 0),
+    };
 }
 function taskGroups(t: Task, s: Snapshot) {
     const threads = s.state.threads.filter(th => th.task === t.id);
-    const groups = s.settings.islands.filter(i => threads.some(th=>!th.role&&th.island===i.id)||t.assignments.some(a=>!a.attempts.length&&a.island===i.id))
-        .map(i => ({id:i.id, name:i.name, threads:threads.filter(th => !th.role && th.island === i.id)}));
-    if (t.coordinator) groups.push({id:'coordinator', name:tr("inbox.coordinator"), threads:threads.filter(th => th.role === 'coordinator')});
-    return {groups, threads};
+    const groups = s.settings.islands
+        .filter(
+            i =>
+                threads.some(th => !th.role && th.island === i.id) ||
+                t.assignments.some(a => !a.attempts.length && a.island === i.id),
+        )
+        .map(i => ({
+            id: i.id,
+            name: i.name,
+            threads: threads.filter(th => !th.role && th.island === i.id),
+        }));
+    if (t.coordinator)
+        groups.push({
+            id: 'coordinator',
+            name: tr('inbox.coordinator'),
+            threads: threads.filter(th => th.role === 'coordinator'),
+        });
+    return { groups, threads };
 }
 export function overview(t: Task, s: Snapshot) {
-    const {groups,threads}=taskGroups(t,s);
-    return [...groups,{name:tr("ledger.total"),threads}].map(g=>{
-        const ls=g.threads.map(th=>ledger(s.logs[th.id]));
-        return {name:g.name, counts:combine(ls.map(l=>l.total)), missing:ls.reduce((n,l)=>n+l.missing,0), estimatedInput:ls.reduce((n,l)=>n+l.estimatedInput,0)};
+    const { groups, threads } = taskGroups(t, s);
+    return [...groups, { name: tr('ledger.total'), threads }].map(g => {
+        const ls = g.threads.map(th => ledger(s.logs[th.id]));
+        return {
+            name: g.name,
+            counts: combine(ls.map(l => l.total)),
+            missing: ls.reduce((n, l) => n + l.missing, 0),
+            estimatedInput: ls.reduce((n, l) => n + l.estimatedInput, 0),
+        };
     });
 }
 export function cumulative(t: Task, s: Snapshot) {
-    const {groups}=taskGroups(t,s);
-    const series=groups.map(({id,name,threads})=>{
-        const ls=threads.map(th=>ledger(s.logs[th.id]));
-        return {id,name,total:tokenSum(combine(ls.map(l=>l.total))), points:ls.flatMap(l=>l.points)};
+    const { groups } = taskGroups(t, s);
+    const series = groups.map(({ id, name, threads }) => {
+        const ls = threads.map(th => ledger(s.logs[th.id]));
+        return {
+            id,
+            name,
+            total: tokenSum(combine(ls.map(l => l.total))),
+            points: ls.flatMap(l => l.points),
+        };
     });
-    const values=new Map<string,number>();
-    const steps=series.flatMap(g=>g.points.map(p=>({...p,id:g.id}))).sort((a,b)=>a.at-b.at).map(p=>{
-        values.set(p.id,(values.get(p.id)??0)+p.delta);
-        return {at:p.at,values:new Map(values)};
-    });
-    return {series,steps};
+    const values = new Map<string, number>();
+    const steps = series
+        .flatMap(g => g.points.map(p => ({ ...p, id: g.id })))
+        .sort((a, b) => a.at - b.at)
+        .map(p => {
+            values.set(p.id, (values.get(p.id) ?? 0) + p.delta);
+            return { at: p.at, values: new Map(values) };
+        });
+    return { series, steps };
 }
-export const display = (n: number | undefined, usd = false) => n == null ? '—' : usd ? n.toFixed(5) : n.toLocaleString(locale(activeLang()));
+export const display = (n: number | undefined, usd = false) =>
+    n == null ? '—' : usd ? n.toFixed(5) : n.toLocaleString(locale(activeLang()));

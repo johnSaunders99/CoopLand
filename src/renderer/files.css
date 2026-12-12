@@ -1,43 +1,231 @@
 /* Read-only project view: beside the chat like the work panel, or over the whole chat body when expanded. */
-.files-panel{width:min(760px,60%);flex:none;border-left:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;min-height:0;min-width:0}
-.files-panel.full{width:100%;border-left:0}
-.chat-body.files-full>.chat-main{display:none}
-.files-panel .panel-head select{font-size:12px;padding:3px 6px;max-width:220px}
-.files-readonly{color:var(--muted);font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 5px}
-.files-body{display:flex;flex:1;min-height:0}
-.files-tree{width:clamp(180px,34%,320px);flex:none;border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;min-height:0}
-.files-main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--card)}
-.files-tools{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);font-size:12px}
-.files-tools input[type=search]{flex:1;min-width:0;font-size:12px;padding:3px 7px}
-.files-tools label{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
-.tree-list,.tree-list ul{list-style:none;margin:0;padding:0}
-.tree-list{padding:4px 0}
-.tree-dir,.tree-file{display:flex;align-items:center;gap:5px;width:100%;border:0;border-radius:0;background:none;padding:2px 8px;font-size:12px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tree-dir{color:var(--muted)}
-.tree-file.on{background:var(--active);box-shadow:inset 2px 0 var(--accent)}
-.tree-file.gone{text-decoration:line-through;color:var(--muted)}
-.dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;margin-left:auto}
-.dot.added{background:color-mix(in srgb,var(--accent) 85%,transparent)}
-.dot.modified,.dot.renamed{background:var(--warn)}
-.dot.deleted{background:var(--alert)}
-.dot.dir{width:5px;height:5px;background:var(--muted);opacity:.6}
-.file-view{display:flex;flex-direction:column;flex:1;min-height:0}
-.file-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 10px;border-bottom:1px solid var(--line)}
-.file-head code{font-weight:650;overflow-wrap:anywhere}
-.file-head small{color:var(--muted)}
-.code{flex:1;overflow:auto;font:12px/1.55 ui-monospace,"Cascadia Mono",Consolas,"Microsoft JhengHei UI",monospace;padding:4px 0 24px}
-.code-line{display:flex;min-width:max-content}
-.code.wrap .code-line{min-width:0}
-.code-line .ln{flex:none;width:4.2em;padding-right:10px;text-align:right;color:var(--muted);opacity:.7;user-select:none}
-.code-line code{font:inherit;white-space:pre;padding-right:16px}
-.code.wrap .code-line code{white-space:pre-wrap;overflow-wrap:anywhere}
-.code-line[data-mark=added]{background:color-mix(in srgb,var(--accent) 16%,transparent)}
-.code-line[data-mark=added] .ln{box-shadow:inset -2px 0 var(--accent)}
-.code-line[data-mark=modified]{background:var(--warnbg)}
-.code-line[data-mark=modified] .ln{box-shadow:inset -2px 0 var(--warn)}
-.code-line[data-mark=deleted]{background:color-mix(in srgb,var(--alert) 13%,transparent)}
-.code-gone{border-top:2px solid var(--alert);margin:0 0 0 4.2em;font-size:11px}
-.code-gone.replaced{border-top-color:var(--warn)}
-.code-gone button{border:0;background:none;padding:1px 8px;color:var(--alert);font-size:11px}
-.code-gone.replaced button{color:var(--warn)}
-.code-gone pre{margin:0;padding:4px 10px;background:color-mix(in srgb,var(--alert) 10%,transparent);white-space:pre-wrap;color:var(--muted);text-decoration:line-through}
+.files-panel {
+    width: min(760px, 60%);
+    flex: none;
+    border-left: 1px solid var(--line);
+    background: var(--side);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+}
+.files-panel.full {
+    width: 100%;
+    border-left: 0;
+}
+.chat-body.files-full > .chat-main {
+    display: none;
+}
+.files-panel .panel-head select {
+    font-size: 12px;
+    padding: 3px 6px;
+    max-width: 220px;
+}
+.files-readonly {
+    color: var(--muted);
+    font-size: 11px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 5px;
+}
+.files-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+.files-tree {
+    width: clamp(180px, 34%, 320px);
+    flex: none;
+    border-right: 1px solid var(--line);
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.files-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--card);
+}
+.files-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+}
+.files-tools input[type='search'] {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    padding: 3px 7px;
+}
+.files-tools label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+}
+.tree-list,
+.tree-list ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.tree-list {
+    padding: 4px 0;
+}
+.tree-dir,
+.tree-file {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 2px 8px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.tree-dir {
+    color: var(--muted);
+}
+.tree-file.on {
+    background: var(--active);
+    box-shadow: inset 2px 0 var(--accent);
+}
+.tree-file.gone {
+    text-decoration: line-through;
+    color: var(--muted);
+}
+.dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    margin-left: auto;
+}
+.dot.added {
+    background: color-mix(in srgb, var(--accent) 85%, transparent);
+}
+.dot.modified,
+.dot.renamed {
+    background: var(--warn);
+}
+.dot.deleted {
+    background: var(--alert);
+}
+.dot.dir {
+    width: 5px;
+    height: 5px;
+    background: var(--muted);
+    opacity: 0.6;
+}
+.file-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+.file-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    align-items: baseline;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--line);
+}
+.file-head code {
+    font-weight: 650;
+    overflow-wrap: anywhere;
+}
+.file-head small {
+    color: var(--muted);
+}
+.code {
+    flex: 1;
+    overflow: auto;
+    font:
+        12px/1.55 ui-monospace,
+        'Cascadia Mono',
+        Consolas,
+        'Microsoft JhengHei UI',
+        monospace;
+    padding: 4px 0 24px;
+}
+.code-line {
+    display: flex;
+    min-width: max-content;
+}
+.code.wrap .code-line {
+    min-width: 0;
+}
+.code-line .ln {
+    flex: none;
+    width: 4.2em;
+    padding-right: 10px;
+    text-align: right;
+    color: var(--muted);
+    opacity: 0.7;
+    user-select: none;
+}
+.code-line code {
+    font: inherit;
+    white-space: pre;
+    padding-right: 16px;
+}
+.code.wrap .code-line code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.code-line[data-mark='added'] {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.code-line[data-mark='added'] .ln {
+    box-shadow: inset -2px 0 var(--accent);
+}
+.code-line[data-mark='modified'] {
+    background: var(--warnbg);
+}
+.code-line[data-mark='modified'] .ln {
+    box-shadow: inset -2px 0 var(--warn);
+}
+.code-line[data-mark='deleted'] {
+    background: color-mix(in srgb, var(--alert) 13%, transparent);
+}
+.code-gone {
+    border-top: 2px solid var(--alert);
+    margin: 0 0 0 4.2em;
+    font-size: 11px;
+}
+.code-gone.replaced {
+    border-top-color: var(--warn);
+}
+.code-gone button {
+    border: 0;
+    background: none;
+    padding: 1px 8px;
+    color: var(--alert);
+    font-size: 11px;
+}
+.code-gone.replaced button {
+    color: var(--warn);
+}
+.code-gone pre {
+    margin: 0;
+    padding: 4px 10px;
+    background: color-mix(in srgb, var(--alert) 10%, transparent);
+    white-space: pre-wrap;
+    color: var(--muted);
+    text-decoration: line-through;
+}

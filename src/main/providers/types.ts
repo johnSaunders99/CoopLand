@@ -2,29 +2,43 @@ import { tr, fields, type Msg } from '../../shared/i18n';
 import { type Decision, type Island, type Options, type Thread, type Snapshot } from '../../shared/types';
 import { Normalizer } from './normalize';
 export interface Run {
-    getMcp?:()=>Promise<import('../collab-mcp').Endpoint>|undefined;collab?:import('../collab-mcp').Endpoint;dispatching?:boolean;
-    afterPoint?:Promise<{data:Record<string,any>;at:number}>;
-    backgroundAuto?:boolean;fixtureHold?:boolean;handoff?:()=>void;accepted?:()=>void;
+    getMcp?: () => Promise<import('../collab-mcp').Endpoint> | undefined;
+    collab?: import('../collab-mcp').Endpoint;
+    dispatching?: boolean;
+    afterPoint?: Promise<{ data: Record<string, any>; at: number }>;
+    backgroundAuto?: boolean;
+    fixtureHold?: boolean;
+    handoff?: () => void;
+    accepted?: () => void;
     thread: Thread;
     island: Island;
     cwd: string;
     // 2a: true when this command may be allowed without asking (the assignment allows its commands and it is not risky).
-    autoAllow?: (c: {command: string; cwd?: string}) => boolean;
+    autoAllow?: (c: { command: string; cwd?: string }) => boolean;
     text: string;
     options: Options;
     n: Normalizer;
-    budget?:import('../../shared/quota').Budget;cancel: boolean;
+    budget?: import('../../shared/quota').Budget;
+    cancel: boolean;
     localTurn?: string;
     remoteTurn?: string;
     interrupting?: Promise<void>;
-    inputs:Map<string,{questions:import('../../shared/types').Question[];answer:(v:Record<string,string>|null)=>void}>;
+    inputs: Map<
+        string,
+        {
+            questions: import('../../shared/types').Question[];
+            answer: (v: Record<string, string> | null) => void;
+        }
+    >;
     approvals: Map<string, (d: Decision) => void>;
 }
 export interface Hooks {
-    prices?:()=>import('../../shared/quota').Price[];
-    auto?:(previous:Run)=>Run; workIssue?:(r:Run,id:string)=>void;
-    serverChanged?:()=>void;
-    refresh?:(id:string)=>Promise<unknown>;quota?:(id:string,source:import('../../shared/quota').Quota['source'],raw:any)=>void;
+    prices?: () => import('../../shared/quota').Price[];
+    auto?: (previous: Run) => Run;
+    workIssue?: (r: Run, id: string) => void;
+    serverChanged?: () => void;
+    refresh?: (id: string) => Promise<unknown>;
+    quota?: (id: string, source: import('../../shared/quota').Quota['source'], raw: any) => void;
     raw: (id: string, d: string, m: any) => void;
     save: () => void;
     models: (id: string, list: Snapshot['models'][string], modes?: string[]) => void;
@@ -32,27 +46,51 @@ export interface Hooks {
     version?: (id: string, version: string) => void;
 }
 export interface ProviderAdapter {
-    steer?(r:Run,text:string):Promise<void>;
-    workAction?(thread:string,id:string,action:'stop'|'output'):Promise<string>;
-    processes?(thread:string):Promise<import('../../shared/work').WorkProcess[]>;
-    forgetWork?(thread:string,id:string):void;
-    alive?():boolean;
+    steer?(r: Run, text: string): Promise<void>;
+    workAction?(thread: string, id: string, action: 'stop' | 'output'): Promise<string>;
+    processes?(thread: string): Promise<import('../../shared/work').WorkProcess[]>;
+    forgetWork?(thread: string, id: string): void;
+    alive?(): boolean;
     send(r: Run): Promise<void>;
     stop(r: Run): Promise<void>;
     close(): void;
 }
-export function approval(r: Run, id: string, title: string|Msg, reason: string|Msg, answer: (d: Decision) => void, session = true, rawCommand?:string,preview?:import('../../shared/flow').Preview,context:Record<string,string>={},command?:{command:string;cwd?:string}) {
+export function approval(
+    r: Run,
+    id: string,
+    title: string | Msg,
+    reason: string | Msg,
+    answer: (d: Decision) => void,
+    session = true,
+    rawCommand?: string,
+    preview?: import('../../shared/flow').Preview,
+    context: Record<string, string> = {},
+    command?: { command: string; cwd?: string },
+) {
     if (command?.command && r.autoAllow?.(command)) {
         answer('allow');
-        r.n.emit('permission.auto', { id, ...fields('title', title), detail: command.command, by: 'assignment' });
+        r.n.emit('permission.auto', {
+            id,
+            ...fields('title', title),
+            detail: command.command,
+            by: 'assignment',
+        });
         return;
     }
-    r.approvals.set(id, (d) => {
-        if (d === 'session' && !session)
-            throw Error(tr("provider.cannotGrantThreadWidePermissionForThis"));
+    r.approvals.set(id, d => {
+        if (d === 'session' && !session) throw Error(tr('provider.cannotGrantThreadWidePermissionForThis'));
         answer(d);
         r.approvals.delete(id);
         r.n.emit('approval.resolved', { id, decision: d, by: 'user' });
     });
-    r.n.emit('approval.requested', { id,...context,...(command?.command?{command:'yes'}:{}), ...fields('title',title),...fields('reason',reason), session,...(preview?{preview}:{}), ...(rawCommand&&rawCommand!==title?{rawCommand}:{}) });
+    r.n.emit('approval.requested', {
+        id,
+        ...context,
+        ...(command?.command ? { command: 'yes' } : {}),
+        ...fields('title', title),
+        ...fields('reason', reason),
+        session,
+        ...(preview ? { preview } : {}),
+        ...(rawCommand && rawCommand !== title ? { rawCommand } : {}),
+    });
 }

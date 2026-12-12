@@ -6,13 +6,37 @@ import { createHash } from 'node:crypto';
 // objects/maintenance.lock can vanish while fingerprint() reads .git.
 export function fixtureGit(cwd: string, ...args: string[]) {
     const rel = path.relative(path.resolve('.cache/test'), fs.realpathSync(cwd));
-    if (!rel || rel.startsWith('..') || path.isAbsolute(rel))
-        throw Error('只允許測試資料夾');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw Error('只允許測試資料夾');
     const env = { ...process.env };
-    for (const k of Object.keys(env))
-        if (/^git_/i.test(k))
-            delete env[k];
-    return execFileSync('git', ['--no-optional-locks', '-c', 'core.hooksPath=', '-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=CoopLand', '-c', 'user.email=coopland@localhost', ...args], { cwd, env: { ...env, GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }, windowsHide: true });
+    for (const k of Object.keys(env)) if (/^git_/i.test(k)) delete env[k];
+    return execFileSync(
+        'git',
+        [
+            '--no-optional-locks',
+            '-c',
+            'core.hooksPath=',
+            '-c',
+            'core.autocrlf=false',
+            '-c',
+            'maintenance.auto=false',
+            '-c',
+            'gc.auto=0',
+            '-c',
+            'user.name=CoopLand',
+            '-c',
+            'user.email=coopland@localhost',
+            ...args,
+        ],
+        {
+            cwd,
+            env: {
+                ...env,
+                GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+                GIT_CONFIG_NOSYSTEM: '1',
+            },
+            windowsHide: true,
+        },
+    );
 }
 export function seed(cwd: string, rich: boolean) {
     fs.mkdirSync(cwd, { recursive: true });
@@ -43,11 +67,15 @@ export function fingerprint(dir: string) {
     function walk(rel: string) {
         for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
             const n = path.join(rel, e.name);
-            if (e.isDirectory())
-                walk(n);
+            if (e.isDirectory()) walk(n);
             else {
-                const f = path.join(dir, n), s = fs.statSync(f, { bigint: true });
-                result[n] = [Number(s.size), createHash('sha256').update(fs.readFileSync(f)).digest('hex'), ['HEAD', 'index'].includes(n) ? String(s.mtimeNs) : null];
+                const f = path.join(dir, n),
+                    s = fs.statSync(f, { bigint: true });
+                result[n] = [
+                    Number(s.size),
+                    createHash('sha256').update(fs.readFileSync(f)).digest('hex'),
+                    ['HEAD', 'index'].includes(n) ? String(s.mtimeNs) : null,
+                ];
             }
         }
     }

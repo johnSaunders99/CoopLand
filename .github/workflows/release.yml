@@ -27,6 +27,8 @@ jobs:
         run: test "v$VERSION" = "$GITHUB_REF_NAME"
       - name: Install locked dependencies
         run: npm ci
+      - name: Check code formatting
+        run: npm run format:check
       # Unit tests use fake providers only; they never start a real agent CLI.
       - name: Unit and language tests
         run: npm test

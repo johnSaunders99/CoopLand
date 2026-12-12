@@ -1,11 +1,11 @@
-import {effortChoices} from './agents';
-import {counted} from './i18n';
+import { effortChoices } from './agents';
+import { counted } from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
-import {validCap} from './quota';
-import {finalVerify,verifyOk,type Verification} from './verify';
+import { validCap } from './quota';
+import { finalVerify, verifyOk, type Verification } from './verify';
 import { efforts, type Island, type Options, type Permission } from './types';
 export interface Input {
-    budget?:number|null;
+    budget?: number | null;
     key: string;
     title: string;
     island: string;
@@ -23,51 +23,71 @@ export interface Input {
 // An assignment's own git worktree. root is the worktree, folder the project inside it (a project can be a
 // subfolder of its repository), top the repository's main working tree. patch is the merged change, kept to undo it.
 export interface Worktree {
-    root: string; folder: string; top: string; branch: string; base: string; createdAt: number;
+    root: string;
+    folder: string;
+    top: string;
+    branch: string;
+    base: string;
+    createdAt: number;
     linked?: string[];
     state: 'active' | 'merged' | 'removed';
-    mergedAt?: number; patch?: string; files?: string[]; removedAt?: number;
+    mergedAt?: number;
+    patch?: string;
+    files?: string[];
+    removedAt?: number;
     // The checkpoint of the project folder taken just before the merge.
     backup?: string;
 }
 export interface Attempt {
-    stamp?:import('./flow').Stamp;
+    stamp?: import('./flow').Stamp;
     // 24b: the project verification after the last completed turn. A failure turns the attempt into failed.
-    verify?:Verification;
+    verify?: Verification;
     id: string;
     n: number;
     thread: string;
     kind: 'dispatch' | 'continue' | 'redispatch' | 'revise' | 'resume' | 'relay';
-    since?:number; from?:string;
+    since?: number;
+    from?: string;
     startedAt: number;
     startTurn?: string;
     turns: string[];
     endedAt?: number;
-    error?: string; errorMsg?:Msg;
-    previousStatus?: 'completed' | 'missing' | 'failed' | 'stopped'|'paused';
-    status: 'running' | 'completed' | 'missing' | 'failed' | 'stopped' | 'superseded'|'paused';
+    error?: string;
+    errorMsg?: Msg;
+    previousStatus?: 'completed' | 'missing' | 'failed' | 'stopped' | 'paused';
+    status: 'running' | 'completed' | 'missing' | 'failed' | 'stopped' | 'superseded' | 'paused';
 }
 export interface Assignment extends Input {
     id: string;
     task: string;
     attempts: Attempt[];
     doneBy?: 'user' | 'auto';
-    warnings?: string[]; warningsMsg?:Msg[];
+    warnings?: string[];
+    warningsMsg?: Msg[];
     worktree?: Worktree;
     // 2a: the attempt whose commands CoopLand allows for you. It ends with that attempt; risky commands still ask.
     allowCommands?: string;
 }
 // What a merge or undo reports: the files it changed, or the files that stopped it (nothing was changed then).
-export type MergeResult={applied?:number;undone?:true;removed?:true;conflicts?:string[];detail?:string};
-export interface WorktreeAPI{
-    available(project:string):Promise<boolean>;
-    diff(task:string,assignment:string):Promise<{rows:import('./checkpoints').Row[];merged?:string[]}>;
-    apply(task:string,assignment:string):Promise<MergeResult>;
-    undo(task:string,assignment:string):Promise<MergeResult>;
-    remove(task:string,assignment:string,discard:boolean):Promise<MergeResult>;
+export type MergeResult = {
+    applied?: number;
+    undone?: true;
+    removed?: true;
+    conflicts?: string[];
+    detail?: string;
+};
+export interface WorktreeAPI {
+    available(project: string): Promise<boolean>;
+    diff(
+        task: string,
+        assignment: string,
+    ): Promise<{ rows: import('./checkpoints').Row[]; merged?: string[] }>;
+    apply(task: string, assignment: string): Promise<MergeResult>;
+    undo(task: string, assignment: string): Promise<MergeResult>;
+    remove(task: string, assignment: string, discard: boolean): Promise<MergeResult>;
 }
 export interface Task {
-    budget?:number|null;
+    budget?: number | null;
     id: string;
     project: string;
     title: string;
@@ -85,198 +105,286 @@ export interface Task {
     draft?: {
         assignments: Input[];
         raw?: string;
-        problems?: string[]; problemsMsg?:Msg[];
+        problems?: string[];
+        problemsMsg?: Msg[];
     };
     assignments: Assignment[];
-    draftTurn?:string; reportTurn?:string; finishedReport?:string;
+    draftTurn?: string;
+    reportTurn?: string;
+    finishedReport?: string;
     reportedSignature?: string;
     // Stopped as a whole: no automatic dispatch, resume or summary until the user resumes it.
     // stopped lists the assignments this stop interrupted; resuming continues them.
     halted?: { at: number; stopped: string[] };
-    reportError?: string; reportErrorMsg?:Msg;
+    reportError?: string;
+    reportErrorMsg?: Msg;
     createdAt: number;
     approvedAt?: number;
 }
 export type Action = 'dispatch' | 'stop' | 'continue' | 'revise' | 'redispatch' | 'pass' | 'override';
-export type Command = {
-    op: 'create';
-    project: string;
-    title: string;
-    goal: string;
-    island?: string;
-} | {
-    op: 'settings'; budget?:number|null;
-    task: string;
-    title: string;
-    autoDispatch: boolean;
-    reportToCoordinator: boolean;
-    maxParallel: number;
-} | {
-    op: 'draft' | 'edit';
-    task: string;
-    assignments: Input[];
-} | {
-    op: 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
-    task: string;
-} | {
-    op:'budget';task:string;assignment?:string;cap:number|null;
-} | {
-    op: 'action';
-    task: string;
-    assignment: string;
-    action: Action;
-    message?: string;
-};
-export const fresh = (island: string, key = 'A'): Input => ({ key, title: '', island, brief: '', writeScope: [], deliverables: [], dependsOn: [], effort: 'high', permission: 'ask', gate: 'auto' });
+export type Command =
+    | {
+          op: 'create';
+          project: string;
+          title: string;
+          goal: string;
+          island?: string;
+      }
+    | {
+          op: 'settings';
+          budget?: number | null;
+          task: string;
+          title: string;
+          autoDispatch: boolean;
+          reportToCoordinator: boolean;
+          maxParallel: number;
+      }
+    | {
+          op: 'draft' | 'edit';
+          task: string;
+          assignments: Input[];
+      }
+    | {
+          op: 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
+          task: string;
+      }
+    | {
+          op: 'budget';
+          task: string;
+          assignment?: string;
+          cap: number | null;
+      }
+    | {
+          op: 'action';
+          task: string;
+          assignment: string;
+          action: Action;
+          message?: string;
+      };
+export const fresh = (island: string, key = 'A'): Input => ({
+    key,
+    title: '',
+    island,
+    brief: '',
+    writeScope: [],
+    deliverables: [],
+    dependsOn: [],
+    effort: 'high',
+    permission: 'ask',
+    gate: 'auto',
+});
 export function cleanPath(s: string, file = false): string {
     if (typeof s !== 'string' || !s.trim() || s !== s.trim())
-        throw new MessageError(msg("plan.pathCannotBeEmptyOrHaveSurrounding"));
+        throw new MessageError(msg('plan.pathCannotBeEmptyOrHaveSurrounding'));
     const p = s.replace(/\\/g, '/');
-    if (/[?*\[\]]/.test(p))
-        throw new MessageError(msg("plan.wildcardsNotSupported"));
+    if (/[?*\[\]]/.test(p)) throw new MessageError(msg('plan.wildcardsNotSupported'));
     if (p.startsWith('/') || /[:<>"|\x00-\x1f]/.test(p))
-        throw new MessageError(msg("plan.useAProjectRelativePath"));
+        throw new MessageError(msg('plan.useAProjectRelativePath'));
     const parts: string[] = [];
     for (const bit of p.split('/')) {
-        if (!bit || bit === '.')
-            continue;
+        if (!bit || bit === '.') continue;
         if (bit === '..') {
-            if (!parts.pop())
-                throw new MessageError(msg("plan.pathCannotEscapeTheProject"));
+            if (!parts.pop()) throw new MessageError(msg('plan.pathCannotEscapeTheProject'));
             continue;
         }
         if (/[. ]$/.test(bit) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(bit))
-            throw new MessageError(msg("plan.unsupportedPathName"));
+            throw new MessageError(msg('plan.unsupportedPathName'));
         parts.push(bit);
     }
-    if (!parts.length || file && p.endsWith('/'))
-        throw new MessageError(msg(file?'plan.expected.file':'plan.expected.item'));
+    if (!parts.length || (file && p.endsWith('/')))
+        throw new MessageError(msg(file ? 'plan.expected.file' : 'plan.expected.item'));
     return parts.join('/') + (p.endsWith('/') ? '/' : '');
 }
-type PlanIsland=string|Pick<Island,'id'|'provider'|'preset'>;
+type PlanIsland = string | Pick<Island, 'id' | 'provider' | 'preset'>;
 export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
     const errors: Msg[] = [];
-    if (!Array.isArray(xs) || xs.length > 128)
-        return [msg("plan.invalidListOrMoreThan128Assignments")];
+    if (!Array.isArray(xs) || xs.length > 128) return [msg('plan.invalidListOrMoreThan128Assignments')];
     const graph = new Map<string, string[]>();
     for (const [ix, a] of xs.entries()) {
-        const k = a?.key || counted('plan.row',ix+1);
-        const err = (s: Msg) => errors.push(concat(k,msg("punct.colon"),s));
+        const k = a?.key || counted('plan.row', ix + 1);
+        const err = (s: Msg) => errors.push(concat(k, msg('punct.colon'), s));
         if (!a || typeof a !== 'object') {
-            err(msg("plan.invalidFormat"));
+            err(msg('plan.invalidFormat'));
             continue;
         }
         if (![a.key, a.title, a.brief].every(s => typeof s === 'string' && !!s.trim() && s.length <= 32000))
-            err(msg("plan.keyTitleAndBriefMustBeNonempty"));
-        if (graph.has(a.key))
-            err(msg("plan.duplicateKey"));
-        const target=islands.find(i=>(typeof i==='string'?i:i.id)===a.island);
-        if (!target)
-            err(msg("plan.specifiedIslandNotFound"));
-        if ((a.effort!==''&&!(target&&typeof target!=='string'&&target.provider==='acp'?effortChoices(target):[...efforts,'minimal','none']).includes(a.effort)) || !['read', 'ask', 'full'].includes(a.permission) || !['auto', 'review'].includes(a.gate))
-            err(msg("plan.invalidEffortPermissionsOrReviewMethod"));
-        if(a.budget!==undefined&&!validCap(a.budget))err(msg("plan.invalidAssignmentLimit"));
-        if(a.isolate!==undefined&&typeof a.isolate!=='boolean')err(msg('worktree.invalid'));
+            err(msg('plan.keyTitleAndBriefMustBeNonempty'));
+        if (graph.has(a.key)) err(msg('plan.duplicateKey'));
+        const target = islands.find(i => (typeof i === 'string' ? i : i.id) === a.island);
+        if (!target) err(msg('plan.specifiedIslandNotFound'));
+        if (
+            (a.effort !== '' &&
+                !(
+                    target && typeof target !== 'string' && target.provider === 'acp'
+                        ? effortChoices(target)
+                        : [...efforts, 'minimal', 'none']
+                ).includes(a.effort)) ||
+            !['read', 'ask', 'full'].includes(a.permission) ||
+            !['auto', 'review'].includes(a.gate)
+        )
+            err(msg('plan.invalidEffortPermissionsOrReviewMethod'));
+        if (a.budget !== undefined && !validCap(a.budget)) err(msg('plan.invalidAssignmentLimit'));
+        if (a.isolate !== undefined && typeof a.isolate !== 'boolean') err(msg('worktree.invalid'));
         if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 150))
-            err(msg("plan.invalidModel"));
+            err(msg('plan.invalidModel'));
         for (const f of ['writeScope', 'deliverables', 'dependsOn'] as const) {
-            if (!Array.isArray(a[f]) || a[f].length > 256 || !a[f].every(s => typeof s === 'string' && s.length <= 4096)) {
-                err(msg("plan.invalidListFormat"));
+            if (
+                !Array.isArray(a[f]) ||
+                a[f].length > 256 ||
+                !a[f].every(s => typeof s === 'string' && s.length <= 4096)
+            ) {
+                err(msg('plan.invalidListFormat'));
                 continue;
             }
             if (f !== 'dependsOn')
                 for (const p of a[f])
                     try {
                         cleanPath(p, f === 'deliverables');
-                    }
-                    catch (e) {
-                        err(concat(p,msg("punct.colon"),errorValue(e)));
+                    } catch (e) {
+                        err(concat(p, msg('punct.colon'), errorValue(e)));
                     }
         }
         graph.set(a.key, Array.isArray(a.dependsOn) ? a.dependsOn : []);
     }
-    const seen = new Set<string>(), stack = new Set<string>();
+    const seen = new Set<string>(),
+        stack = new Set<string>();
     function visit(k: string) {
         if (stack.has(k)) {
-            errors.push(concat(msg("plan.dependencyCycle"),k));
+            errors.push(concat(msg('plan.dependencyCycle'), k));
             return;
         }
-        if (seen.has(k))
-            return;
+        if (seen.has(k)) return;
         seen.add(k);
         stack.add(k);
         for (const d of graph.get(k) || [])
-            if (!graph.has(d))
-                errors.push(msg('plan.missingDependency',{assignment:k,key:d}));
-            else
-                visit(d);
+            if (!graph.has(d)) errors.push(msg('plan.missingDependency', { assignment: k, key: d }));
+            else visit(d);
         stack.delete(k);
     }
-    for (const k of graph.keys())
-        visit(k);
+    for (const k of graph.keys()) visit(k);
     return errors;
 }
 export function parsePlan(raw: string, islands: PlanIsland[]) {
     try {
         const m = [...raw.matchAll(/```json\s*([\s\S]*?)```/gi)].at(-1);
-        if (!m)
-            return { assignments: [], raw, problems: [msg("plan.jsonBlockNotFound")] };
+        if (!m) return { assignments: [], raw, problems: [msg('plan.jsonBlockNotFound')] };
         const xs = JSON.parse(m[1]).assignments;
-        if (!Array.isArray(xs) || !xs.every(x => x && typeof x === 'object'))
-            throw Error();
-        const problems = xs.length ? validate(xs, islands) : [msg("plan.draftHasNoAssignments")];
+        if (!Array.isArray(xs) || !xs.every(x => x && typeof x === 'object')) throw Error();
+        const problems = xs.length ? validate(xs, islands) : [msg('plan.draftHasNoAssignments')];
         // Keep valid fields editable even when the model returns malformed values.
-        const assignments = xs.slice(0, 128).map(x => Object.fromEntries(Object.entries(fresh('')).map(([k, v]) => [k, Array.isArray(v) ? (Array.isArray(x[k]) ? x[k].filter((s: unknown) => typeof s === 'string') : []) : typeof x[k] === 'string' ? x[k] : '']).concat(typeof x.model === 'string' ? [['model', x.model]] : [])) as unknown as Input);
-        for(const [i,a] of assignments.entries())if(validCap(xs[i].budget))a.budget=xs[i].budget;return { assignments, raw, problems };
-    }
-    catch {
-        return { assignments: [], raw, problems: [msg("plan.invalidJsonOrAssignmentList")] };
+        const assignments = xs.slice(0, 128).map(
+            x =>
+                Object.fromEntries(
+                    Object.entries(fresh(''))
+                        .map(([k, v]) => [
+                            k,
+                            Array.isArray(v)
+                                ? Array.isArray(x[k])
+                                    ? x[k].filter((s: unknown) => typeof s === 'string')
+                                    : []
+                                : typeof x[k] === 'string'
+                                  ? x[k]
+                                  : '',
+                        ])
+                        .concat(typeof x.model === 'string' ? [['model', x.model]] : []),
+                ) as unknown as Input,
+        );
+        for (const [i, a] of assignments.entries()) if (validCap(xs[i].budget)) a.budget = xs[i].budget;
+        return { assignments, raw, problems };
+    } catch {
+        return { assignments: [], raw, problems: [msg('plan.invalidJsonOrAssignmentList')] };
     }
 }
 const norm = (p: string) => cleanPath(p).replace(/\/$/, '').toLowerCase();
-export function covers(a: string, b: string) { try {
-    const x = norm(a), y = norm(b);
-    return x === y || y.startsWith(x + '/');
+export function covers(a: string, b: string) {
+    try {
+        const x = norm(a),
+            y = norm(b);
+        return x === y || y.startsWith(x + '/');
+    } catch {
+        return false;
+    }
 }
-catch {
-    return false;
-} }
-export function overlaps(a: Input, b: Input) { return a.writeScope.flatMap(x => b.writeScope.filter(y => covers(x, y) || covers(y, x)).map(y => covers(x, y) ? x : y)); }
+export function overlaps(a: Input, b: Input) {
+    return a.writeScope.flatMap(x =>
+        b.writeScope.filter(y => covers(x, y) || covers(y, x)).map(y => (covers(x, y) ? x : y)),
+    );
+}
 export function warnings(xs: Input[], a: Input) {
     const before = (x: Input, k: string, seen = new Set<Input>()): boolean => {
-        if (seen.has(x))
-            return false;
+        if (seen.has(x)) return false;
         seen.add(x);
         return x.dependsOn.some(d => d === k || xs.some(y => y.key === d && before(y, k, seen)));
     };
-    return xs.filter(b => b !== a && !before(a, b.key) && !before(b, a.key)).flatMap(b => overlaps(a, b).map(p => msg('warning.overlap',{other:b.key,path:p})));
+    return xs
+        .filter(b => b !== a && !before(a, b.key) && !before(b, a.key))
+        .flatMap(b => overlaps(a, b).map(p => msg('warning.overlap', { other: b.key, path: p })));
 }
 export const current = (a: Assignment) => a.attempts.at(-1);
-export const done = (a: Assignment) => !!a.doneBy || a.gate === 'auto' && current(a)?.status === 'completed' && verifyOk(current(a)?.verify);
+export const done = (a: Assignment) =>
+    !!a.doneBy || (a.gate === 'auto' && current(a)?.status === 'completed' && verifyOk(current(a)?.verify));
 // Completed, with the project verification still queued or running.
-export const verifying = (a: Assignment) => { const r = current(a); return r?.status === 'completed' && !!r.verify && !finalVerify(r.verify.status); };
+export const verifying = (a: Assignment) => {
+    const r = current(a);
+    return r?.status === 'completed' && !!r.verify && !finalVerify(r.verify.status);
+};
 // A dependency in its own worktree counts once its change is merged (or the worktree removed): until then the files are not here.
-export const blockers=(t:Task,a:Assignment)=>a.dependsOn.filter(k=>!t.assignments.some(x=>x.key===k&&done(x)&&x.worktree?.state!=='active'));
+export const blockers = (t: Task, a: Assignment) =>
+    a.dependsOn.filter(
+        k => !t.assignments.some(x => x.key === k && done(x) && x.worktree?.state !== 'active'),
+    );
 export function status(t: Task, a: Assignment) {
-    if (t.phase === 'draft')
-        return 'draft';
-    if (done(a))
-        return 'done';
-    if (verifying(a))
-        return 'verifying';
+    if (t.phase === 'draft') return 'draft';
+    if (done(a)) return 'done';
+    if (verifying(a)) return 'verifying';
     const s = current(a)?.status;
     if (s)
-        return ({ paused:'paused',running: 'running', completed: 'review', missing: 'missing', failed: 'failed', stopped: 'stopped', superseded: 'stopped' })[s];
-    const wait = blockers(t,a);
-    return wait.length ? 'blocked' : t.assignments.filter(x => current(x)?.status === 'running').length >= t.maxParallel ? 'queued' : 'ready';
+        return {
+            paused: 'paused',
+            running: 'running',
+            completed: 'review',
+            missing: 'missing',
+            failed: 'failed',
+            stopped: 'stopped',
+            superseded: 'stopped',
+        }[s];
+    const wait = blockers(t, a);
+    return wait.length
+        ? 'blocked'
+        : t.assignments.filter(x => current(x)?.status === 'running').length >= t.maxParallel
+          ? 'queued'
+          : 'ready';
 }
 export const terminal = (s: string) => ['done', 'failed', 'stopped', 'missing'].includes(s);
-export const signature = (t: Task) => JSON.stringify(t.assignments.map(a => [a.id, current(a)?.id, status(t, a)]));
+export const signature = (t: Task) =>
+    JSON.stringify(t.assignments.map(a => [a.id, current(a)?.id, status(t, a)]));
 // The coordinator summarizes on its own only when every assignment is done. An assignment you stopped,
 // or one that failed, waits for your choice: continue it, or ask for a summary of what is there.
-export const allDone = (t: Task) => t.assignments.length > 0 && t.assignments.every(a => status(t, a) === 'done');
+export const allDone = (t: Task) =>
+    t.assignments.length > 0 && t.assignments.every(a => status(t, a) === 'done');
 // The stored summary value starts with the statuses it covered (the engine appends deliverable times).
-export const reported = (t: Task) => !!t.reportedSignature && (t.reportedSignature === signature(t) || t.reportedSignature.startsWith(signature(t) + '\n'));
+export const reported = (t: Task) =>
+    !!t.reportedSignature &&
+    (t.reportedSignature === signature(t) || t.reportedSignature.startsWith(signature(t) + '\n'));
 
-const statusKeys:Record<string,string>={"verifying": "verify.verifying", "draft": "plan.draft", "done": "chat.done", "paused": "task.pausedForQuota", "running": "engine.running", "review": "inbox.awaitingReview", "missing": "inbox.missingDeliverables", "failed": "inbox.failed", "stopped": "inbox.stopped", "blocked": "plan.waitingFor", "queued": "plan.queued", "ready": "engine.readyToDispatch"};
-export function statusLabel(lang:Lang,t:Task,a:Assignment){const code=status(t,a);return translate(lang,statusKeys[code])+(code==='blocked'?blockers(t,a).join(translate(lang,'punct.list')):'')}
+const statusKeys: Record<string, string> = {
+    verifying: 'verify.verifying',
+    draft: 'plan.draft',
+    done: 'chat.done',
+    paused: 'task.pausedForQuota',
+    running: 'engine.running',
+    review: 'inbox.awaitingReview',
+    missing: 'inbox.missingDeliverables',
+    failed: 'inbox.failed',
+    stopped: 'inbox.stopped',
+    blocked: 'plan.waitingFor',
+    queued: 'plan.queued',
+    ready: 'engine.readyToDispatch',
+};
+export function statusLabel(lang: Lang, t: Task, a: Assignment) {
+    const code = status(t, a);
+    return (
+        translate(lang, statusKeys[code]) +
+        (code === 'blocked' ? blockers(t, a).join(translate(lang, 'punct.list')) : '')
+    );
+}

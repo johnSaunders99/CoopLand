@@ -8,42 +8,99 @@ import { acpSubagent } from './acp-subagent';
 import type { WorkItem } from '../../shared/work';
 export function acpCounts(u: any): Partial<Counts> {
     const result: Partial<Counts> = {};
-    for (const [k, v] of Object.entries({ input: u.inputTokens, cacheRead: u.cachedReadTokens, cacheWrite: u.cachedWriteTokens, reasoning: u.thoughtTokens,
-        output: Number.isFinite(u.outputTokens) && Number.isFinite(u.thoughtTokens) ? Math.max(0, u.outputTokens - u.thoughtTokens) : undefined }))
-        if (Number.isFinite(v))
-            result[k as keyof Counts] = v as number;
+    for (const [k, v] of Object.entries({
+        input: u.inputTokens,
+        cacheRead: u.cachedReadTokens,
+        cacheWrite: u.cachedWriteTokens,
+        reasoning: u.thoughtTokens,
+        output:
+            Number.isFinite(u.outputTokens) && Number.isFinite(u.thoughtTokens)
+                ? Math.max(0, u.outputTokens - u.thoughtTokens)
+                : undefined,
+    }))
+        if (Number.isFinite(v)) result[k as keyof Counts] = v as number;
     return result;
 }
-export function acpPath(cwd: string, raw: string, real: (p: string) => string = fs.realpathSync.native): string {
+export function acpPath(
+    cwd: string,
+    raw: string,
+    real: (p: string) => string = fs.realpathSync.native,
+): string {
     const path = pathFor(cwd || raw);
-    const full = path === win32 ? path.resolve(cwd, raw.replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/\//g, '\\')) : path.resolve(cwd, raw);
+    const full =
+        path === win32
+            ? path.resolve(cwd, raw.replace(/^\/(?=[A-Za-z]:\/)/, '').replace(/\//g, '\\'))
+            : path.resolve(cwd, raw);
     // Do not probe a different drive or a network share supplied by the agent.
-    if (!cwd || path.parse(full).root.toLowerCase() !== path.parse(cwd).root.toLowerCase() || !path.isAbsolute(pathLabel(cwd, full)))
+    if (
+        !cwd ||
+        path.parse(full).root.toLowerCase() !== path.parse(cwd).root.toLowerCase() ||
+        !path.isAbsolute(pathLabel(cwd, full))
+    )
         return full;
     let dir = full;
     while (true) {
         try {
             return path.join(real(dir), path.relative(dir, full));
-        }
-        catch {
+        } catch {
             const parent = path.dirname(dir);
-            if (dir === parent)
-                return full;
+            if (dir === parent) return full;
             dir = parent;
         }
     }
 }
-import {preview} from '../preview';
+import { preview } from '../preview';
 export function acpTool(cwd: string, u: any) {
-    const change=preview('acp',u,cwd);
-    const type = ({ execute: 'command', edit: 'fileChange', delete: 'fileChange', move: 'fileChange', read: 'read', search: 'search', fetch: 'web' } as Record<string, string>)[u.kind] || 'other';
-    if (u.locations?.length || u.content?.some((c:any)=>c.type==='diff')) {
-        try { cwd=fs.realpathSync.native(cwd); } catch { /* Offline fixture or removed project. */ }
+    const change = preview('acp', u, cwd);
+    const type =
+        (
+            {
+                execute: 'command',
+                edit: 'fileChange',
+                delete: 'fileChange',
+                move: 'fileChange',
+                read: 'read',
+                search: 'search',
+                fetch: 'web',
+            } as Record<string, string>
+        )[u.kind] || 'other';
+    if (u.locations?.length || u.content?.some((c: any) => c.type === 'diff')) {
+        try {
+            cwd = fs.realpathSync.native(cwd);
+        } catch {
+            /* Offline fixture or removed project. */
+        }
     }
-    const fullPaths = [...new Set<string>([...(u.locations || []), ...(u.content || []).filter((c: any) => c.type === 'diff')].filter(c => typeof c.path === 'string').map(c => acpPath(cwd, c.path)))];
-    const target = (type === 'command' ? u.rawInput?.CommandLine : type === 'fileChange' ? fullPaths.map(p => pathLabel(cwd, p)).join(tr("punct.list")) : null) || u.title || u.toolCallId;
-    const title=fields('title',msg(`tool.${type}` as `tool.${'command'|'fileChange'|'read'|'search'|'web'|'other'}`,{target}));
-    return { id: u.toolCallId,...(change?{preview:change}:{}), type, target, ...title, fullPaths, relativePaths: fullPaths.map(p => pathFor(cwd).relative(cwd, p).replace(/\\/g, '/')) };
+    const fullPaths = [
+        ...new Set<string>(
+            [...(u.locations || []), ...(u.content || []).filter((c: any) => c.type === 'diff')]
+                .filter(c => typeof c.path === 'string')
+                .map(c => acpPath(cwd, c.path)),
+        ),
+    ];
+    const target =
+        (type === 'command'
+            ? u.rawInput?.CommandLine
+            : type === 'fileChange'
+              ? fullPaths.map(p => pathLabel(cwd, p)).join(tr('punct.list'))
+              : null) ||
+        u.title ||
+        u.toolCallId;
+    const title = fields(
+        'title',
+        msg(`tool.${type}` as `tool.${'command' | 'fileChange' | 'read' | 'search' | 'web' | 'other'}`, {
+            target,
+        }),
+    );
+    return {
+        id: u.toolCallId,
+        ...(change ? { preview: change } : {}),
+        type,
+        target,
+        ...title,
+        fullPaths,
+        relativePaths: fullPaths.map(p => pathFor(cwd).relative(cwd, p).replace(/\\/g, '/')),
+    };
 }
 export class AcpTurn {
     private text = '';
@@ -52,30 +109,47 @@ export class AcpTurn {
     // an estimate of the turn's input tokens. It is shown as an estimate and never counted as reported usage.
     // Subagents opened in this turn (see acp-subagent.ts): shown as work until the turn ends, which is when they close.
     private subagents = new Map<string, WorkItem>();
-    constructor(readonly n: Normalizer, private estimateInput = false, private ctx: { turnId?: string; model?: () => string | undefined } = {}) { }
+    constructor(
+        readonly n: Normalizer,
+        private estimateInput = false,
+        private ctx: { turnId?: string; model?: () => string | undefined } = {},
+    ) {}
     private subagent(u: any) {
         if (this.subagents.has(u.toolCallId) || !this.ctx.turnId) return;
         const sub = acpSubagent(u, this.ctx.model?.());
         if (!sub) return;
-        const w: WorkItem = { id: 'acp-' + u.toolCallId, type: 'subagent', origin: u.toolCallId, turnId: this.ctx.turnId, background: true, startedAt: Date.now(), status: 'running', ...sub };
+        const w: WorkItem = {
+            id: 'acp-' + u.toolCallId,
+            type: 'subagent',
+            origin: u.toolCallId,
+            turnId: this.ctx.turnId,
+            background: true,
+            startedAt: Date.now(),
+            status: 'running',
+            ...sub,
+        };
         this.subagents.set(u.toolCallId, w);
         this.n.emit('work.updated', { ...w });
     }
     close(status: WorkItem['status']) {
-        for (const w of this.subagents.values()) if (w.status === 'running') { w.status = status; w.endedAt = Date.now(); this.n.emit('work.updated', { ...w }); }
+        for (const w of this.subagents.values())
+            if (w.status === 'running') {
+                w.status = status;
+                w.endedAt = Date.now();
+                this.n.emit('work.updated', { ...w });
+            }
     }
-    permissionTool(u:any){return acpTool(this.n.cwd,{...this.tools.get(u.toolCallId),...u})}
+    permissionTool(u: any) {
+        return acpTool(this.n.cwd, { ...this.tools.get(u.toolCallId), ...u });
+    }
     update(u: any) {
-        if (this.n.ended)
-            return;
+        if (this.n.ended) return;
         switch (u.sessionUpdate) {
             case 'agent_message_chunk':
             case 'agent_thought_chunk': {
-                if (u.content?.type !== 'text')
-                    return;
+                if (u.content?.type !== 'text') return;
                 const thought = u.sessionUpdate === 'agent_thought_chunk';
-                if (!thought)
-                    this.text += u.content.text;
+                if (!thought) this.text += u.content.text;
                 this.n.delta('reply', u.content.text, thought);
                 break;
             }
@@ -86,25 +160,34 @@ export class AcpTurn {
                 break;
             case 'tool_call':
             case 'tool_call_update': {
-                const old = this.tools.get(u.toolCallId), merged = { ...old, ...u };
+                const old = this.tools.get(u.toolCallId),
+                    merged = { ...old, ...u };
                 this.tools.set(u.toolCallId, merged);
                 const tool = acpTool(this.n.cwd, merged);
-                if (!old)
-                    this.n.emit('tool.started', tool);
-                else if(tool.preview&&u.content)this.n.emit('tool.updated',tool);
+                if (!old) this.n.emit('tool.started', tool);
+                else if (tool.preview && u.content) this.n.emit('tool.updated', tool);
                 this.subagent(merged);
                 if (['completed', 'failed'].includes(merged.status))
-                    this.n.emit('tool.done', { ...tool, status: merged.status, exitCode: merged.rawOutput?.exit_code, output: String(merged.rawOutput?.output ?? (merged.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n')).slice(0, 64000) });
+                    this.n.emit('tool.done', {
+                        ...tool,
+                        status: merged.status,
+                        exitCode: merged.rawOutput?.exit_code,
+                        output: String(
+                            merged.rawOutput?.output ??
+                                (merged.content || [])
+                                    .filter((c: any) => c.type === 'text')
+                                    .map((c: any) => c.text)
+                                    .join('\n'),
+                        ).slice(0, 64000),
+                    });
                 break;
             }
         }
     }
     finish(result: any) {
         const n = this.n;
-        if (n.ended)
-            return;
-        if (this.text)
-            n.emit('message.done', { role: 'assistant', id: 'reply', text: this.text });
+        if (n.ended) return;
+        if (this.text) n.emit('message.done', { role: 'assistant', id: 'reply', text: this.text });
         if (result.usage) {
             const counts = acpCounts(result.usage);
             n.known = new Set(Object.keys(counts) as (keyof Counts)[]);
@@ -113,14 +196,28 @@ export class AcpTurn {
             n.tail = n.thought = '';
         }
         const reason = result.stopReason;
-        this.close(reason === 'cancelled' ? 'stopped' : ['end_turn', 'max_tokens', 'max_turn_requests'].includes(reason) ? 'completed' : 'unknown');
-        if (reason === 'refusal')
-            n.end('failed', msg("provider.theAgentDeclinedThisRequest"), 'other');
-        else if (reason === 'cancelled')
-            n.end('interrupted');
+        this.close(
+            reason === 'cancelled'
+                ? 'stopped'
+                : ['end_turn', 'max_tokens', 'max_turn_requests'].includes(reason)
+                  ? 'completed'
+                  : 'unknown',
+        );
+        if (reason === 'refusal') n.end('failed', msg('provider.theAgentDeclinedThisRequest'), 'other');
+        else if (reason === 'cancelled') n.end('interrupted');
         else if (['end_turn', 'max_tokens', 'max_turn_requests'].includes(reason))
-            n.end('completed', undefined, undefined, undefined, false, reason === 'max_tokens' ? msg("provider.agentOutputLimitReached") : reason === 'max_turn_requests' ? msg("provider.agentRequestLimitReachedForThisTurn") : undefined);
-        else
-            n.end('failed', concat(msg('provider.unknownStopReason'),reason), 'protocol');
+            n.end(
+                'completed',
+                undefined,
+                undefined,
+                undefined,
+                false,
+                reason === 'max_tokens'
+                    ? msg('provider.agentOutputLimitReached')
+                    : reason === 'max_turn_requests'
+                      ? msg('provider.agentRequestLimitReachedForThisTurn')
+                      : undefined,
+            );
+        else n.end('failed', concat(msg('provider.unknownStopReason'), reason), 'protocol');
     }
 }

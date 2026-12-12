@@ -1,7 +1,18 @@
 import { tr } from './i18n';
-export const exclusions = '.git\nnode_modules/\n.cache/\n.npm/\n.venv/\nvenv/\n__pycache__/\n.pytest_cache/\n.gradle/\n';
+export const exclusions =
+    '.git\nnode_modules/\n.cache/\n.npm/\n.venv/\nvenv/\n__pycache__/\n.pytest_cache/\n.gradle/\n';
 // keepDays and capMB drive the automatic cleanup of each project's checkpoints; 0 turns that limit off.
-export const checkpointDefaults = { enabled: true, git: '', maxFileMB: 5, maxFiles: 20000, maxTotalMB: 300, exclude: '', keepDays: 30, capMB: 2048, worktreeLinks: true as boolean };
+export const checkpointDefaults = {
+    enabled: true,
+    git: '',
+    maxFileMB: 5,
+    maxFiles: 20000,
+    maxTotalMB: 300,
+    exclude: '',
+    keepDays: 30,
+    capMB: 2048,
+    worktreeLinks: true as boolean,
+};
 export type Config = typeof checkpointDefaults;
 export type Point = {
     phase: string;
@@ -11,7 +22,8 @@ export type Point = {
     files?: number;
     bytes?: number;
     skipped?: 'disabled' | 'no-git' | 'too-many' | 'too-large' | 'timeout' | 'error';
-    detail?: string; detailMsg?:import('./i18n').Msg;
+    detail?: string;
+    detailMsg?: import('./i18n').Msg;
     tooBig?: string[];
     tooBigCount?: number;
     nested?: string[];
@@ -24,12 +36,21 @@ export type Row = {
     removed?: number;
     binary?: boolean;
     byTurn: boolean;
-    detail?: string; detailMsg?:import('./i18n').Msg;
+    detail?: string;
+    detailMsg?: import('./i18n').Msg;
     restorable: boolean;
 };
-export const statusText = { modified: "file.modified", added: "file.added", deleted: "file.deleted", renamed: "file.renamed", tooBig: "file.tooLargeToCompare", nested: "file.nestedRepositoryContentsNotCompared", symlink: "file.linkNotCompared" };
+export const statusText = {
+    modified: 'file.modified',
+    added: 'file.added',
+    deleted: 'file.deleted',
+    renamed: 'file.renamed',
+    tooBig: 'file.tooLargeToCompare',
+    nested: 'file.nestedRepositoryContentsNotCompared',
+    symlink: 'file.linkNotCompared',
+};
 export type Diff = {
-    overlap?:string[];
+    overlap?: string[];
     rows: Row[];
     reason?: string;
 };
@@ -37,7 +58,8 @@ export type Action = 'write' | 'trash' | 'create';
 export type PlanRow = Row & {
     conflict: boolean;
     selected: boolean;
-    operation: string;operationMsg?:import('./i18n').Msg;
+    operation: string;
+    operationMsg?: import('./i18n').Msg;
 };
 export type Plan = {
     safety: string;
@@ -54,11 +76,13 @@ export type Receipt = {
     }[];
     failed: {
         path: string;
-        message: string; messageMsg?:import('./i18n').Msg;
+        message: string;
+        messageMsg?: import('./i18n').Msg;
     }[];
     skipped: {
         path: string;
-        reason: string; reasonMsg?:import('./i18n').Msg;
+        reason: string;
+        reasonMsg?: import('./i18n').Msg;
     }[];
     target: string;
 };
