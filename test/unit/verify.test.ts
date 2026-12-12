@@ -123,6 +123,34 @@ test('24b: the Verify button records a pass, a failure with its exit code and pl
     ).toEqual(['passed', 'failed', 'failed']);
 });
 
+test('verification queue: a single completed run releases its folder', async () => {
+    const { s, db, project, set } = setup(),
+        t = s.thread(s.create(project, db.settings.islands[0].id));
+    set('pass');
+    expect(await s.verifier.run(t, undefined, false)).toMatchObject({ status: 'passed' });
+    expect(s.verifier['queues'].size).toBe(0);
+});
+
+test('verification queue: same-folder runs wait their turn and only the last releases the folder', async () => {
+    const { s, db, project, set } = setup(),
+        t = s.thread(s.create(project, db.settings.islands[0].id));
+    set('pass');
+    const first = s.verifier.run(t, undefined, false),
+        second = s.verifier.run(t, undefined, false);
+    await first;
+    expect(s.verifier['queues'].has(project)).toBe(true);
+    await second;
+    expect(rows(s, t.id).map(e => e.data.status)).toEqual([
+        'queued',
+        'queued',
+        'running',
+        'passed',
+        'running',
+        'passed',
+    ]);
+    expect(s.verifier['queues'].size).toBe(0);
+});
+
 test('24b: one verification per project at a time, and a command over its time limit is stopped', async () => {
     const { s, db, project } = setup('100'),
         [codex, claude] = db.settings.islands; // a minute lasts 100 ms here

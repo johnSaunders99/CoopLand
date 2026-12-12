@@ -73,13 +73,11 @@ export class Verifier {
             .then(() => this.exec(t, turn, p, v, progress))
             .finally(() => {
                 this.live.delete(v.id);
-                if (this.queues.get(lane) === job) this.queues.delete(lane);
+                if (this.queues.get(lane) === tail) this.queues.delete(lane);
                 if (!this.s.closing) this.s.pushIndex();
             });
-        this.queues.set(
-            lane,
-            job.catch(() => undefined),
-        );
+        const tail = job.catch(() => undefined);
+        this.queues.set(lane, tail);
         return job;
     }
     private exec(
