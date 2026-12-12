@@ -48,8 +48,8 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
             .finally(() => setBusy(false));
     };
     const remove = async () => {
-        let changed =
-            w.state === 'active' ? (rows ?? (await window.coop.worktree.diff(t.id, a.id)).rows).length : 0;
+        // Always a fresh diff: the list on screen can still be the empty one from before an undo.
+        const changed = w.state === 'active' ? (await window.coop.worktree.diff(t.id, a.id)).rows.length : 0;
         if (changed && !window.confirm(tr('worktree.confirmDiscard', { n: changed }))) return;
         step(() => window.coop.worktree.remove(t.id, a.id, changed > 0));
     };

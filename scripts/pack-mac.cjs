@@ -81,6 +81,8 @@ async function pack() {
         ['CFBundleVersion', pkg.version],
     ])
         run('/usr/bin/plutil', ['-replace', key, '-string', value, plist]);
+    // The bundle's Info.plist names electron.icns as its icon, so CoopLand's icon replaces that file.
+    fs.copyFileSync(path.join(root, 'build/icon.icns'), path.join(app, 'Contents/Resources/electron.icns'));
     const resources = path.join(app, 'Contents/Resources/app');
     fs.mkdirSync(resources);
     fs.cpSync(output, path.join(resources, 'out'), { recursive: true });

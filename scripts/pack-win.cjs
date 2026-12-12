@@ -5,6 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { pipeline } = require('node:stream/promises');
+const { setExeIcon } = require('./exe-icon.cjs');
 const root = fs.realpathSync(path.join(__dirname, '..'));
 const pkg = require('../package.json');
 const dist = path.join(root, 'node_modules/electron/dist');
@@ -86,6 +87,7 @@ async function pack() {
         },
     });
     fs.renameSync(path.join(folder, 'electron.exe'), path.join(folder, 'CoopLand.exe'));
+    await setExeIcon(path.join(folder, 'CoopLand.exe'), path.join(root, 'build/icon.ico'));
     fs.renameSync(path.join(folder, 'LICENSE'), path.join(folder, 'LICENSE.electron.txt'));
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(folder, 'LICENSE'));
     fs.copyFileSync(

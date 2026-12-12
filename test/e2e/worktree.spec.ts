@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { base, screens, test } from './desktop';
+import { screens, test } from './desktop';
 import { fixtureGit, seed } from '../fixtures/shadow';
 import { t } from '../../src/shared/i18n';
 
@@ -10,7 +10,10 @@ test('separate worktree: the change waits for your merge, undo puts it back, rem
     desktop,
 }) => {
     test.setTimeout(120000);
-    const root = fs.mkdtempSync(path.join(base, 'worktree-')),
+    // Like m5.spec.ts: the git fixture helpers only work under .cache/test.
+    const parent = path.resolve('.cache/test');
+    fs.mkdirSync(parent, { recursive: true });
+    const root = fs.mkdtempSync(path.join(parent, 'worktree-ui-')),
         cwd = path.join(root, 'project'),
         config = path.join(root, 'gitconfig');
     fs.writeFileSync(config, '');

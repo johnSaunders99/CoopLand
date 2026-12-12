@@ -1008,6 +1008,10 @@ span.chip {
 .plan-card .row {
     margin-top: 8px;
 }
+/* .approval button sets the ink colour, which hid the text of primary buttons on the accent background. */
+.approval button.primary {
+    color: var(--on);
+}
 
 /* A relay chain read as one conversation: earlier segments, then a torn edge where the next island takes over. */
 .relay-segment {
@@ -1027,6 +1031,10 @@ span.chip {
     font-size: 13px;
     color: var(--muted);
 }
+.relay-tear-wrap {
+    margin: 22px -4px;
+    filter: drop-shadow(0 1px 0 var(--line)) drop-shadow(0 -1px 0 var(--line));
+}
 .relay-tear {
     --tooth: 7px;
     --mask:
@@ -1034,9 +1042,9 @@ span.chip {
             repeat-x,
         conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg)
             bottom/calc(2 * var(--tooth)) 51% repeat-x;
-    margin: 22px -4px;
     padding: calc(var(--tooth) + 10px) 18px;
-    background: var(--paper);
+    /* --side, not --paper: in the island theme --paper is the page colour and the strip would vanish. */
+    background: var(--side);
     color: var(--ink);
     -webkit-mask: var(--mask);
     mask: var(--mask);
@@ -1066,4 +1074,16 @@ span.chip {
 }
 .relay-faces .avatar + .avatar {
     margin-left: -8px;
+}
+/* In a sidebar row: small, at the right end, outside the title so a long title cannot hide them.
+   .thread span would make every face a block of its own. */
+.thread .relay-faces {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    overflow: visible;
+    zoom: 0.67;
+}
+.thread .relay-faces .avatar {
+    display: inline-block;
 }

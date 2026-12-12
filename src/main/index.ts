@@ -39,6 +39,7 @@ import {
 import { buyLife, lifeState } from './life';
 import { exportJournal, readJournal, writeJournal } from './journal';
 import { GroupChat, pngBytes, pngName } from './group-chat';
+import appIcon from '../../build/icon.png?asset';
 // COOPLAND_DATA fixes the data folder (tests, trials). Otherwise the default folder's location.json may point
 // elsewhere; a pointed folder that is gone is reported and never recreated empty.
 const home = path.join(app.getPath('appData'), 'CoopLand'),
@@ -137,6 +138,8 @@ if (start.missing) {
                 minHeight: 600,
                 enableLargerThanScreen: fake(),
                 backgroundColor: '#f6f6f0',
+                // Window and taskbar icon on Windows and Linux; the Mac app uses the bundle's icon.
+                icon: appIcon,
                 autoHideMenuBar: true,
                 webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload },
             });

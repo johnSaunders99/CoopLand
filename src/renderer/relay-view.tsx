@@ -119,25 +119,27 @@ export function RelaySegment({
 export function Tear({ s, from, to }: { s: Snapshot; from: Thread; to: Thread }) {
     const name = (t: Thread) => s.settings.islands.find(i => i.id === t.island)?.name ?? '',
         note = handoffNote(s.logs[to.id] ?? []);
+    // The wrapper draws the torn edges' outline: the masked strip itself cannot show a shadow.
     return (
-        <div
-            className="relay-tear"
-            role="separator"
-            aria-label={tr('relay.tearTitle', { from: name(from), to: name(to) })}
-            data-testid="relay-tear"
-        >
-            <b>{tr('relay.tearTitle', { from: name(from), to: name(to) })}</b>
-            <p>{tr('relay.tearNote', { island: name(to) })}</p>
-            {note && (
-                <details>
-                    <summary>{tr('relay.handoffNote')}</summary>
-                    <div className="relay-note">
-                        <Markdown skipHtml components={plain}>
-                            {note}
-                        </Markdown>
-                    </div>
-                </details>
-            )}
+        <div className="relay-tear-wrap">
+            <section
+                className="relay-tear"
+                aria-label={tr('relay.tearTitle', { from: name(from), to: name(to) })}
+                data-testid="relay-tear"
+            >
+                <b>{tr('relay.tearTitle', { from: name(from), to: name(to) })}</b>
+                <p>{tr('relay.tearNote', { island: name(to) })}</p>
+                {note && (
+                    <details>
+                        <summary>{tr('relay.handoffNote')}</summary>
+                        <div className="relay-note">
+                            <Markdown skipHtml components={plain}>
+                                {note}
+                            </Markdown>
+                        </div>
+                    </details>
+                )}
+            </section>
         </div>
     );
 }

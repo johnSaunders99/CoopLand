@@ -2135,36 +2135,6 @@ function App() {
                                                             <b>{badge(i)}</b>
                                                             <span>
                                                                 {threadTitle(s.settings.language, s.state, x)}
-                                                                {(segs =>
-                                                                    segs.length > 1 && (
-                                                                        <span
-                                                                            className="relay-faces"
-                                                                            data-testid="relay-faces"
-                                                                            title={tr('relay.chain', {
-                                                                                islands: segs
-                                                                                    .map(
-                                                                                        y =>
-                                                                                            s.settings.islands.find(
-                                                                                                i =>
-                                                                                                    i.id ===
-                                                                                                    y.island,
-                                                                                            )?.name ?? '',
-                                                                                    )
-                                                                                    .join(' → '),
-                                                                            })}
-                                                                        >
-                                                                            {segs.map(y => (
-                                                                                <Avatar
-                                                                                    key={y.id}
-                                                                                    size="sm"
-                                                                                    character={islandCharacter(
-                                                                                        s,
-                                                                                        y.island,
-                                                                                    )}
-                                                                                />
-                                                                            ))}
-                                                                        </span>
-                                                                    ))(chain(s.state, x.id))}
                                                                 <small>
                                                                     <i
                                                                         className={
@@ -2191,6 +2161,36 @@ function App() {
                                                                     {countLabel(s.work?.[x.id] ?? [])}
                                                                 </small>
                                                             </span>
+                                                            {(segs =>
+                                                                segs.length > 1 && (
+                                                                    <span
+                                                                        className="relay-faces"
+                                                                        data-testid="relay-faces"
+                                                                        title={tr('relay.chain', {
+                                                                            islands: segs
+                                                                                .map(
+                                                                                    y =>
+                                                                                        s.settings.islands.find(
+                                                                                            i =>
+                                                                                                i.id ===
+                                                                                                y.island,
+                                                                                        )?.name ?? '',
+                                                                                )
+                                                                                .join(' → '),
+                                                                        })}
+                                                                    >
+                                                                        {segs.map(y => (
+                                                                            <Avatar
+                                                                                key={y.id}
+                                                                                size="sm"
+                                                                                character={islandCharacter(
+                                                                                    s,
+                                                                                    y.island,
+                                                                                )}
+                                                                            />
+                                                                        ))}
+                                                                    </span>
+                                                                ))(chain(s.state, x.id))}
                                                         </button>
                                                     );
                                                 })}

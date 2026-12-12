@@ -9,6 +9,7 @@
 > Character design reference: 小叶子XIYZ (Bilibili); art and production: 喵了个猫了个咪了个猫.
 
 - 圖像由 OpenAI 圖像模型依上述參考圖繪製，再用 `tools/art-pixel.py` 縮成像素圖。
+- App 圖示（`build/icon.png`、`icon.ico`、`icon.icns`）由 `scripts/app-icon.mjs` 用這個資料夾的碼頭島、Fable 和 Astra 組成，出處和授權同上。
 - 角色不使用任何公司的商標圖形。角色名稱只用來對應模型，模型名和公司名屬於各自的權利人。
 - 「關於」頁要顯示上面的署名、原倉庫連結和下面的 MIT 條文。
 
