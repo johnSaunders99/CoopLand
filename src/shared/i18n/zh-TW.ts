@@ -642,6 +642,8 @@ export const zhTW = {
     'worktree.mergeHint':
         '先建立專案資料夾的檢查點，再把改動套到專案的檔案上；不動暫存區、不建立提交，提交由你自己做。有任何檔案對不上就一個都不套用。',
     'worktree.merged': '已合併 {n} 個檔案到專案資料夾（{time}），還沒提交。',
+    'worktree.changedAfterMerge':
+        '合併之後又改了 {n} 個檔案，這些還沒合併。要一起合併，先按「復原合併」再重新合併；直接移除會丟掉它們。',
     'worktree.appliedNote': '已套用 {n} 個檔案。',
     'worktree.undo': '復原合併',
     'worktree.undoneNote': '已把合併的改動從專案資料夾拿掉。',

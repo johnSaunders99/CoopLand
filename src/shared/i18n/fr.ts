@@ -694,6 +694,8 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         "Crée un point de contrôle du dossier du projet, puis applique la modification à ses fichiers ; l'index et les commits restent à votre charge. Si un fichier ne correspond pas, rien n'est appliqué.",
     'worktree.merged': '{n} fichiers fusionnés dans le dossier du projet ({time}) ; non validés.',
+    'worktree.changedAfterMerge':
+        'Depuis la fusion, {n} fichiers ont été modifiés. Pour inclure ces changements, cliquez sur « Annuler la fusion », puis relancez la fusion. Si vous supprimez l’espace de travail, ces changements seront perdus.',
     'worktree.appliedNote': '{n} fichiers appliqués.',
     'worktree.undo': 'Annuler la fusion',
     'worktree.undoneNote': 'La modification fusionnée a été retirée du dossier du projet.',

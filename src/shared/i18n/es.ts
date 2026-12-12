@@ -693,6 +693,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         'Crea un punto de control de la carpeta del proyecto y aplica el cambio a sus archivos; el índice y los commits quedan para ti. Si algún archivo no coincide, no se aplica nada.',
     'worktree.merged': '{n} archivos fusionados en la carpeta del proyecto ({time}); sin commit.',
+    'worktree.changedAfterMerge':
+        'Hay cambios sin fusionar en {n} archivos modificados después de la fusión. Para incluirlos, pulsa «Deshacer fusión» y vuelve a fusionar. Si quitas el espacio de trabajo, perderás esos cambios.',
     'worktree.appliedNote': '{n} archivos aplicados.',
     'worktree.undo': 'Deshacer fusión',
     'worktree.undoneNote': 'Se quitó el cambio fusionado de la carpeta del proyecto.',

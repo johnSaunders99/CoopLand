@@ -318,11 +318,33 @@ export class Worktrees {
             for (const f of [index, index + '.lock']) fs.rmSync(f, { force: true });
         }
     }
+    private async changedAfterMerge(w: Worktree) {
+        if (!fs.existsSync(w.root)) return [];
+        const { text, rows } = await this.patch(w),
+            files = rows.map(r => r.path);
+        if (!w.patch || !files.length) return files;
+        let saved: string;
+        try {
+            saved = await fs.promises.readFile(w.patch, 'utf8');
+        } catch {
+            return files;
+        }
+        if (saved === text) return [];
+        // The same index and --no-renames give the current sections and rows the same order.
+        // Compare whole headers, not parsed paths: git may quote names or include the project prefix.
+        const sections = (patch: string) => patch.split(/^diff --git /m).slice(1),
+            key = (part: string) => part.slice(0, part.indexOf('\n')),
+            now = sections(text),
+            merged = new Map(sections(saved).map(part => [key(part), part]));
+        if (now.length !== files.length) return files;
+        return files.filter((_, i) => merged.get(key(now[i])) !== now[i]);
+    }
     async diff(task: string, assignment: string) {
         const { a } = this.find(task, assignment),
             w = a.worktree;
         check(w && w.state !== 'removed', tr('worktree.none'));
-        if (w.state === 'merged') return { rows: [], merged: w.files ?? [] };
+        if (w.state === 'merged')
+            return { rows: [], merged: w.files ?? [], after: await this.changedAfterMerge(w) };
         return { rows: (await this.patch(w)).rows };
     }
     /** Your approval: the worktree's change onto the project's working files. Nothing changes when any file conflicts. */
@@ -386,8 +408,13 @@ export class Worktrees {
         check(w && w.state !== 'removed', tr('worktree.none'));
         this.idle(t, a);
         return this.exclusive(a, async () => {
-            if (w.state === 'active' && !discard && fs.existsSync(w.root))
-                check(!(await this.patch(w)).text.trim(), 'WORKTREE_UNMERGED: ' + tr('worktree.unmerged'));
+            if (!discard && fs.existsSync(w.root)) {
+                const unmerged =
+                    w.state === 'merged'
+                        ? (await this.changedAfterMerge(w)).length > 0
+                        : !!(await this.patch(w)).text.trim();
+                check(!unmerged, 'WORKTREE_UNMERGED: ' + tr('worktree.unmerged'));
+            }
             await this.s.releaseFolder(w.root);
             // Links first, by themselves: removing the folder must never reach the project's own node_modules.
             for (const l of w.linked ?? []) {

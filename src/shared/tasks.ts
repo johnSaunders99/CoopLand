@@ -81,7 +81,7 @@ export interface WorktreeAPI {
     diff(
         task: string,
         assignment: string,
-    ): Promise<{ rows: import('./checkpoints').Row[]; merged?: string[] }>;
+    ): Promise<{ rows: import('./checkpoints').Row[]; merged?: string[]; after?: string[] }>;
     apply(task: string, assignment: string): Promise<MergeResult>;
     undo(task: string, assignment: string): Promise<MergeResult>;
     remove(task: string, assignment: string, discard: boolean): Promise<MergeResult>;

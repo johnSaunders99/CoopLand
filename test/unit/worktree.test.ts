@@ -154,6 +154,60 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(s.monitor.box.items.some(i => i.kind === 'merge' && i.state === 'open')).toBe(false);
 }, 120000);
 
+async function mergedWorktree() {
+    const { s, t } = setup();
+    t.autoDispatch = false;
+    s.tasks.command({ op: 'approve', task: t.id });
+    const [a] = t.assignments;
+    await s.worktrees.prepare(t, a);
+    const w = a.worktree!,
+        file = path.join(w.folder, 'old.txt');
+    fs.writeFileSync(file, 'merged\n');
+    fs.writeFileSync(path.join(w.folder, '中文 名稱.txt'), 'also merged\n');
+    expect(await s.worktrees.apply(t.id, a.id)).toEqual({ applied: 2 });
+    return { s, t, a, w, file };
+}
+
+test('worktree: changes after a merge need confirmation before removal', async () => {
+    const { s, t, a, w, file } = await mergedWorktree(),
+        extra = path.join(w.folder, 'new file.txt');
+    fs.writeFileSync(file, 'edited again\n');
+    fs.writeFileSync(extra, 'added\n');
+    expect.soft(await s.worktrees.diff(t.id, a.id)).toEqual({
+        rows: [],
+        merged: ['old.txt', '中文 名稱.txt'],
+        after: ['new file.txt', 'old.txt'],
+    });
+    await expect(s.worktrees.remove(t.id, a.id, false)).rejects.toThrow(
+        'WORKTREE_UNMERGED: ' + tr('worktree.unmerged'),
+    );
+    expect(fs.existsSync(w.root)).toBe(true);
+    expect(read(file)).toBe('edited again\n');
+    expect(read(extra)).toBe('added\n');
+    expect(await s.worktrees.remove(t.id, a.id, true)).toEqual({ removed: true });
+    expect(fs.existsSync(w.root)).toBe(false);
+}, 60000);
+
+test('worktree: an unchanged merge can be removed without discarding anything', async () => {
+    const { s, t, a } = await mergedWorktree();
+    expect((await s.worktrees.diff(t.id, a.id)).after).toEqual([]);
+    expect(await s.worktrees.remove(t.id, a.id, false)).toEqual({ removed: true });
+}, 60000);
+
+test('worktree: a merged file restored to its base is not a new change', async () => {
+    const { s, t, a, file } = await mergedWorktree();
+    fs.writeFileSync(file, 'old\n');
+    expect((await s.worktrees.diff(t.id, a.id)).after).toEqual([]);
+    expect(await s.worktrees.remove(t.id, a.id, false)).toEqual({ removed: true });
+}, 60000);
+
+test('worktree: a missing merge patch leaves all current changes unconfirmed', async () => {
+    const { s, t, a, w } = await mergedWorktree();
+    w.patch = w.root + '.missing';
+    expect((await s.worktrees.diff(t.id, a.id)).after).toEqual(['old.txt', '中文 名稱.txt']);
+    await expect(s.worktrees.remove(t.id, a.id, false)).rejects.toThrow(tr('worktree.unmerged'));
+}, 60000);
+
 test('worktree: remove returning 128 keeps a surviving folder usable but accepts a missing folder', async () => {
     const { s, t, cwd, root, project } = setup();
     t.autoDispatch = false;

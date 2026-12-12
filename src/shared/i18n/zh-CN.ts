@@ -645,6 +645,8 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         '先建立项目文件夹的检查点，再把改动套到项目的文件上；不动暂存区、不建立提交，提交由你自己做。有任何文件对不上就一个都不套用。',
     'worktree.merged': '已合并 {n} 个文件到项目文件夹（{time}），还没提交。',
+    'worktree.changedAfterMerge':
+        '合并后又改了 {n} 个文件，这些改动还没合并。要一起合并，请先点击“复原合并”，然后重新合并。直接移除工作区会丢失这些改动。',
     'worktree.appliedNote': '已套用 {n} 个文件。',
     'worktree.undo': '复原合并',
     'worktree.undoneNote': '已把合并的改动从项目文件夹拿掉。',

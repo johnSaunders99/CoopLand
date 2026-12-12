@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { tr } from '../shared/i18n';
 import { date } from '../shared/i18n/format';
 import { current, type Assignment, type MergeResult, type Task } from '../shared/tasks';
@@ -15,17 +15,23 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
     const w = a.worktree,
         running = current(a)?.status === 'running';
     const [rows, setRows] = useState<Row[]>(),
+        [after, setAfter] = useState(0),
         [open, setOpen] = useState(false),
         [busy, setBusy] = useState(false),
         [result, setResult] = useState<MergeResult>(),
         [error, setError] = useState('');
-    const load = () =>
-        window.coop.worktree.diff(t.id, a.id).then(
-            d => setRows(d.rows),
-            e => setError(errText(e)),
-        );
+    const request = useRef(0);
+    const load = async () => {
+        const id = ++request.current;
+        const d = await window.coop.worktree.diff(t.id, a.id);
+        if (id !== request.current) return;
+        setRows(d.rows);
+        setAfter(d.after?.length ?? 0);
+        return d.after?.length ?? d.rows.length;
+    };
     useEffect(() => {
-        if (open && w?.state === 'active') void load();
+        if (w?.state === 'merged' || (open && w?.state === 'active'))
+            void load().catch(e => setError(errText(e)));
     }, [open, w?.state, current(a)?.status]);
     if (!w || w.state === 'removed')
         return a.isolate ? (
@@ -41,7 +47,7 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
             .then(
                 r => {
                     setResult(r);
-                    if (open) void load();
+                    if (open && r.conflicts) void load().catch(e => setError(errText(e)));
                 },
                 e => setError(errText(e)),
             )
@@ -49,7 +55,8 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
     };
     const remove = async () => {
         // Always a fresh diff: the list on screen can still be the empty one from before an undo.
-        const changed = w.state === 'active' ? (await window.coop.worktree.diff(t.id, a.id)).rows.length : 0;
+        const changed = await load().catch(e => void setError(errText(e)));
+        if (changed === undefined) return;
         if (changed && !window.confirm(tr('worktree.confirmDiscard', { n: changed }))) return;
         step(() => window.coop.worktree.remove(t.id, a.id, changed > 0));
     };
@@ -72,6 +79,11 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
                             minute: '2-digit',
                         }),
                     })}
+                </p>
+            )}
+            {w.state === 'merged' && after > 0 && (
+                <p className="warning" role="status">
+                    {tr('worktree.changedAfterMerge', { n: after })}
                 </p>
             )}
             {w.state === 'active' && (

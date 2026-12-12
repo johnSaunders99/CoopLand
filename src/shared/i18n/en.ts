@@ -665,6 +665,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         "Takes a checkpoint of the project folder, then applies the change to the project's files; the index and commits are left to you. If any file does not match, nothing is applied.",
     'worktree.merged': '{n} files merged into the project folder ({time}); not committed.',
+    'worktree.changedAfterMerge':
+        '{n} files changed after the merge and are not merged. To include them, use Undo merge and merge again; removing the worktree discards them.',
     'worktree.appliedNote': '{n} files applied.',
     'worktree.undo': 'Undo merge',
     'worktree.undoneNote': 'The merged change was taken out of the project folder.',

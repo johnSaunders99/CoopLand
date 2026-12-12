@@ -682,6 +682,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         'Legt einen Prüfpunkt des Projektordners an und überträgt dann die Änderung auf die Dateien; Index und Commits bleiben Ihnen überlassen. Passt eine Datei nicht, wird nichts übernommen.',
     'worktree.merged': '{n} Dateien in den Projektordner übernommen ({time}); nicht committet.',
+    'worktree.changedAfterMerge':
+        'Nach der Zusammenführung wurden {n} Dateien geändert. Diese Änderungen wurden noch nicht übernommen. Wählen Sie „Zusammenführung rückgängig“ und führen Sie die Dateien erneut zusammen. Wenn Sie den Arbeitsbaum entfernen, gehen die Änderungen verloren.',
     'worktree.appliedNote': '{n} Dateien übernommen.',
     'worktree.undo': 'Zusammenführung rückgängig',
     'worktree.undoneNote': 'Die übernommene Änderung wurde aus dem Projektordner entfernt.',

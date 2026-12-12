@@ -661,6 +661,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'worktree.mergeHint':
         '프로젝트 폴더의 체크포인트를 만든 뒤 변경을 파일에 적용합니다. 인덱스와 커밋은 직접 하세요. 맞지 않는 파일이 하나라도 있으면 아무것도 적용하지 않습니다.',
     'worktree.merged': '파일 {n}개를 프로젝트 폴더에 병합했습니다({time}). 아직 커밋하지 않았습니다.',
+    'worktree.changedAfterMerge':
+        '병합 후 파일 {n}개가 다시 변경되었고 이 변경 사항은 아직 병합되지 않았습니다. 변경 사항을 포함하려면 ‘병합 되돌리기’를 누른 뒤 다시 병합하세요. 작업 공간을 지우면 이 변경 사항이 사라집니다.',
     'worktree.appliedNote': '파일 {n}개를 적용했습니다.',
     'worktree.undo': '병합 되돌리기',
     'worktree.undoneNote': '병합한 변경을 프로젝트 폴더에서 뺐습니다.',
