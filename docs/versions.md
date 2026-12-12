@@ -10,6 +10,8 @@
 - **typescript 5.6.3**，搭配 **@types/node 18.19.67**、**@types/react 18.3.12**、**@types/react-dom 18.3.1**；Node 型別維持在開發機的大版本，主程序與 preload 共用 IPC 介面。
 - **vitest 1.6.1**：使用支援 Node 18 / Vite 5 的版本，範圍只含 `test/unit`，不誤跑 Electron 測試。
 - **@playwright/test 1.49.1**：使用該版 `_electron.launch()` 和本機專案的 Electron；不執行 `playwright install`。在 Windows 不傳 `--no-sandbox`、不略過 CSP。
+- **prettier 3.10.2**：只在開發時用，`npm run format` 整理格式，`npm run format:check` 在 CI 測試前檢查。設定在 `.prettierrc.json`，每個檔案保留原本的換行符號。
+- **resedit 3.1.1**：只在 Windows 打包時用，把 App 圖示寫進 `CoopLand.exe`。純 JavaScript，不另外執行程式；改寫後 exe 不再帶 Electron 原本的簽章，發佈版本來就沒有簽章。
 
 儲存和供應者通訊只用 Node 標準函式庫；不使用 SQLite、PTY 或需要 node-gyp 的應用程式相依套件。套件的 engines 宣告不是實機建置證據。首次安裝若產生 `package-lock.json`，應保留，之後使用 `npm ci`；不要手寫傳遞依賴的鎖檔。此版並不宣稱是最新安全版本。
 

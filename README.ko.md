@@ -19,8 +19,8 @@ CoopLand는 Claude Code, Codex, Antigravity, DeepSeek 등 여러 코딩 에이�
 
 1. Windows 10 또는 11 **x64**, 또는 Apple 실리콘이나 Intel의 macOS 12 이상(미리 보기)을 사용하세요. Claude Code, Codex(ChatGPT 데스크톱 앱에 포함된 CLI), Antigravity, DeepSeek Harness 중 하나 이상을 설치하고 로그인하세요.
 2. [최신 릴리스](https://github.com/johnSaunders99/CoopLand/releases/latest)에서 사용하는 시스템의 zip을 내려받고, SHA-256을 릴리스 노트와 비교하세요.
-   - **Windows:** `CoopLand-1.3.0-win-x64.zip`의 **폴더 전체**를 압축 해제하고 `CoopLand.exe`를 여세요. 실행 파일에 서명이 없어 처음 실행할 때 SmartScreen이 경고할 수 있습니다.
-   - **macOS:** `CoopLand-1.3.0-mac-arm64.zip`(Apple 실리콘) 또는 `CoopLand-1.3.0-mac-x64.zip`(Intel)의 압축을 풀고 `CoopLand.app`을 여세요. 앱은 서명이나 공증을 받지 않았습니다. 한 번 연 다음 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 클릭하세요. CoopLand는 로그인 셸의 `PATH`를 읽으므로 Homebrew, npm, 공식 설치 스크립트로 설치한 CLI도 찾습니다.
+   - **Windows:** `CoopLand-1.4.0-win-x64.zip`의 **폴더 전체**를 압축 해제하고 `CoopLand.exe`를 여세요. 실행 파일에 서명이 없어 처음 실행할 때 SmartScreen이 경고할 수 있습니다.
+   - **macOS:** `CoopLand-1.4.0-mac-arm64.zip`(Apple 실리콘) 또는 `CoopLand-1.4.0-mac-x64.zip`(Intel)의 압축을 풀고 `CoopLand.app`을 여세요. 앱은 서명이나 공증을 받지 않았습니다. 한 번 연 다음 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 클릭하세요. CoopLand는 로그인 셸의 `PATH`를 읽으므로 Homebrew, npm, 공식 설치 스크립트로 설치한 CLI도 찾습니다.
 3. 처음 실행하면 CoopLand가 어떤 에이전트가 설치되어 있는지 확인합니다. 실행하는 것은 `--version`뿐입니다. 원하는 것을 고르면 각각 섬이 됩니다.
 4. 섬을 클릭하면 방이 열리고 그 옆에서 대화할 수 있습니다. 첫 메시지에서 프로젝트 폴더를 고릅니다. CLI를 찾지 못하면 **섬 설정**에서 실행 파일을 지정하세요.
 
@@ -72,7 +72,7 @@ CoopLand는 Claude Code, Codex, Antigravity, DeepSeek 등 여러 코딩 에이�
 - CoopLand는 키나 로그인 정보를 읽거나 저장하거나 추출하지 않으며, CLI 자체의 설정 파일도 바꾸지 않습니다. Claude Code를 통해 실행되는 DeepSeek, GLM, Kimi 섬은 각각 전용 설정 파일을 가집니다. 키는 사용자가 거기에 붙여 넣고, CoopLand는 그것을 읽지 않습니다.
 - 섬 간 협업은 127.0.0.1에서만 연결을 받고 CoopLand 자신의 대화에만 응답하는 로컬 서버를 씁니다.
 - CoopLand는 프로젝트의 Git 저장소를 읽기만 하고 쓰지 않습니다. 복원은 사용자가 승인한 작업 파일만 바꿉니다.
-- Windows x64는 정식으로 지원합니다. macOS 빌드는 미리 보기로, GitHub의 macOS 빌드 머신에서는 테스트했지만 실제 Mac에서는 아직 확인하지 않았습니다. 두 빌드 모두 서명이 없고, Electron 아이콘을 그대로 쓰며, 자동으로 업데이트되지 않습니다. AI Pro 요금제로 Antigravity에 로그인하면 서비스 약관 위반 가능성을 앱이 경고합니다.
+- Windows x64는 정식으로 지원합니다. macOS 빌드는 미리 보기로, GitHub의 macOS 빌드 머신에서는 테스트했지만 실제 Mac에서는 아직 확인하지 않았습니다. 두 빌드 모두 서명이 없고 자동으로 업데이트되지 않습니다. AI Pro 요금제로 Antigravity에 로그인하면 서비스 약관 위반 가능성을 앱이 경고합니다.
 
 ## 소스에서 빌드하기
 
