@@ -399,7 +399,13 @@ export class Worktrees {
                 );
             }
             try {
-                await this.git(['worktree', 'remove', '--force', w.root], w.top, { ok: [128] });
+                const { err } = await this.git(['worktree', 'remove', '--force', w.root], w.top, {
+                    ok: [128],
+                });
+                check(
+                    !fs.existsSync(w.root),
+                    err.trim().slice(0, 600) || 'EEXIST: worktree directory still exists',
+                );
             } catch (e) {
                 // Something else still holds the folder: put the links back so the worktree keeps working.
                 for (const l of w.linked ?? [])

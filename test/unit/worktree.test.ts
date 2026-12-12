@@ -154,6 +154,44 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(s.monitor.box.items.some(i => i.kind === 'merge' && i.state === 'open')).toBe(false);
 }, 120000);
 
+test('worktree: remove returning 128 keeps a surviving folder usable but accepts a missing folder', async () => {
+    const { s, t, cwd, root, project } = setup();
+    t.autoDispatch = false;
+    s.tasks.command({ op: 'approve', task: t.id });
+    const [a] = t.assignments;
+    await s.worktrees.prepare(t, a);
+    const w = a.worktree!,
+        link = path.join(w.folder, 'node_modules'),
+        shadow = path.join(root, 'shadow', project + '-wt-' + a.id + '.git'),
+        git = s.worktrees['git'].bind(s.worktrees),
+        detail = 'fatal: directory is in use';
+    fs.mkdirSync(shadow, { recursive: true });
+    const calls: string[] = [];
+    s.worktrees['git'] = async (args, ...rest) => {
+        calls.push(args.slice(0, 2).join(' '));
+        if (args[0] === 'worktree' && args[1] === 'remove') return { code: 128, out: '', err: detail + '\n' };
+        return git(args, ...rest);
+    };
+    await expect(s.worktrees.remove(t.id, a.id, true)).rejects.toThrow(
+        tr('worktree.removeFailed', { detail }),
+    );
+    expect(calls).toEqual(['worktree remove']);
+    expect(w.state).toBe('active');
+    expect(fixtureGit(cwd, 'branch', '--list', w.branch).toString()).toContain(w.branch);
+    expect(fs.existsSync(shadow)).toBe(true);
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(read(path.join(link, 'pkg', 'index.js'))).toBe('keep');
+
+    // The same exit code is harmless if the folder was already removed by hand.
+    fs.unlinkSync(link);
+    fs.rmSync(w.root, { recursive: true });
+    expect(await s.worktrees.remove(t.id, a.id, false)).toEqual({ removed: true });
+    expect(w.state).toBe('removed');
+    expect(fixtureGit(cwd, 'branch', '--list', w.branch).toString().trim()).toBe('');
+    expect(fs.existsSync(shadow)).toBe(false);
+    expect(read(path.join(cwd, 'node_modules', 'pkg', 'index.js'))).toBe('keep');
+}, 60000);
+
 test('a folder that is not a git repository offers no worktree, and an isolated assignment there fails with the reason', async () => {
     const root = tempDir(path.resolve('.cache/test/worktree-plain-')),
         cwd = path.join(root, 'project');
