@@ -791,6 +791,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'quota.quotaUnavailableEnterUsageInAgy': 'クォータを取得できません（agy で /usage を入力）',
     'quota.separator': ' / ',
     'quota.quotaAndUsage': 'クォータと使用量 →',
+    'quota.otherIslands': 'ほかの島（{n}）',
+    'quota.allIslands': 'すべての島（{n}）',
     'quota.quotaExhausted': 'クォータ切れ · ',
     'quota.destinationIsland': '送り先の島',
     'quota.handoffSummary': '引き継ぎの要約',

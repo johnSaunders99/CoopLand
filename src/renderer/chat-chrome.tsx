@@ -131,7 +131,7 @@ export function StatusChip({ s, t, now }: { s: Snapshot; t: Thread; now: number 
             title={w.label}
         >
             <i aria-hidden="true" />
-            {w.label}
+            {('short' in w && w.short) || w.label}
         </span>
     );
 }

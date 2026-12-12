@@ -806,6 +806,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'quota.quotaUnavailableEnterUsageInAgy': 'Kontingent nicht lesbar (/usage in agy eingeben)',
     'quota.separator': ' / ',
     'quota.quotaAndUsage': 'Kontingent und Verbrauch →',
+    'quota.otherIslands': 'Weitere Inseln ({n})',
+    'quota.allIslands': 'Alle Inseln ({n})',
     'quota.quotaExhausted': 'Kontingent erschöpft · ',
     'quota.destinationIsland': 'Zielinsel',
     'quota.handoffSummary': 'Übergabebericht',

@@ -121,64 +121,89 @@ function acpQuota(s: Snapshot, id: string) {
     return (tier ? tr('quota.plan') + tier + ' · ' : '') + tr('quota.quotaUnavailableEnterUsageInAgy');
 }
 const color = (pct: number) => (pct >= 90 ? 95 : pct >= 70 ? 80 : null);
-function windows(q?: Quota) {
+// compact (the sidebar): a reset time only for a window at 70% or more, or when the island is blocked.
+function windows(q?: Quota, compact = false) {
     return (
         q?.windows
             .map(
                 w =>
-                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : Number(w.usedPct.toFixed(1)) + '%'}${w.resetsAt ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
+                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : Number(w.usedPct.toFixed(1)) + '%'}${w.resetsAt && (!compact || q.allowed === false || (!w.inactive && w.usedPct >= 70)) ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
             )
             .join(tr('quota.separator')) || '—'
     );
 }
+// The sidebar: islands near their limit stay in view; the others fold under one line, so the conversations keep the room.
+const attention = (q?: Quota) =>
+    q?.allowed === false || !!q?.windows.some(w => !w.inactive && w.usedPct >= 70);
 export function QuotaNav({ s, open }: { s: Snapshot; open: () => void }) {
+    const [more, setMore] = useState(
+        () => typeof localStorage !== 'undefined' && localStorage.getItem('quota:more') === '1',
+    );
+    const row = (i: Snapshot['settings']['islands'][number]) => {
+        const q = s.quota?.[i.id];
+        if (isEndpoint(i))
+            return (
+                <button key={i.id} onClick={open}>
+                    <b>{i.name}</b>
+                    <small>{tr('agents.na')}</small>
+                </button>
+            );
+        if (i.provider === 'acp' && !isAgy(i))
+            return (
+                <button key={i.id} onClick={open}>
+                    <b>{i.name}</b>
+                    <small>{acpQuota(s, i.id)}</small>
+                </button>
+            );
+        return (
+            <button
+                key={i.id}
+                onClick={open}
+                title={windows(q)}
+                className={
+                    'q' +
+                    (q?.allowed === false
+                        ? 95
+                        : color(Math.max(...(q?.windows.filter(w => !w.inactive).map(w => w.usedPct) ?? []))))
+                }
+            >
+                <b>{i.name}</b>
+                <small>
+                    {isAgy(i) && s.acp?.[i.id]?.tier ? s.acp[i.id].tier + ' · ' : ''}
+                    {q?.allowed === false ? tr('quota.quotaExhausted') : ''}
+                    {windows(q, true)}
+                    {q && Date.now() - q.observedAt > 1800000 ? ' · ' + age(q) : ''}
+                </small>
+            </button>
+        );
+    };
+    const near = s.settings.islands.filter(
+        i => !isEndpoint(i) && !(i.provider === 'acp' && !isAgy(i)) && attention(s.quota?.[i.id]),
+    );
+    const rest = s.settings.islands.filter(i => !near.includes(i));
     return (
         <div className="quota-nav">
             <button className="quota-open" aria-label={tr('quota.quotaAndUsage')} onClick={open}>
                 <span>{tr('quota.quotaAndUsage').replace(/\s*→$/, '')}</span>
                 <span aria-hidden="true">→</span>
             </button>
-            {s.settings.islands.map(i => {
-                const q = s.quota?.[i.id];
-                if (isEndpoint(i))
-                    return (
-                        <button key={i.id} onClick={open}>
-                            <b>{i.name}</b>
-                            <small>{tr('agents.na')}</small>
-                        </button>
-                    );
-                if (i.provider === 'acp' && !isAgy(i))
-                    return (
-                        <button key={i.id} onClick={open}>
-                            <b>{i.name}</b>
-                            <small>{acpQuota(s, i.id)}</small>
-                        </button>
-                    );
-                return (
-                    <button
-                        key={i.id}
-                        onClick={open}
-                        className={
-                            'q' +
-                            (q?.allowed === false
-                                ? 95
-                                : color(
-                                      Math.max(
-                                          ...(q?.windows.filter(w => !w.inactive).map(w => w.usedPct) ?? []),
-                                      ),
-                                  ))
-                        }
-                    >
-                        <b>{i.name}</b>
-                        <small>
-                            {isAgy(i) && s.acp?.[i.id]?.tier ? s.acp[i.id].tier + ' · ' : ''}
-                            {q?.allowed === false ? tr('quota.quotaExhausted') : ''}
-                            {windows(q)}
-                            {q && Date.now() - q.observedAt > 1800000 ? ' · ' + age(q) : ''}
-                        </small>
-                    </button>
-                );
-            })}
+            {near.map(row)}
+            {rest.length > 0 && (
+                <details
+                    className="quota-more"
+                    open={more}
+                    onToggle={e => {
+                        const on = (e.currentTarget as HTMLDetailsElement).open;
+                        setMore(on);
+                        localStorage.setItem('quota:more', on ? '1' : '0');
+                    }}
+                >
+                    <summary>
+                        {tr(near.length ? 'quota.otherIslands' : 'quota.allIslands', { n: rest.length })}
+                    </summary>
+                    {rest.map(row)}
+                </details>
+            )}
         </div>
     );
 }

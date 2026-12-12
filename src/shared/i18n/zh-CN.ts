@@ -755,6 +755,8 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'quota.quotaUnavailableEnterUsageInAgy': '额度无法读取（在 agy 输入 /usage 查看）',
     'quota.separator': ' ／ ',
     'quota.quotaAndUsage': '额度与用量 →',
+    'quota.otherIslands': '其他 {n} 座岛',
+    'quota.allIslands': '全部 {n} 座岛',
     'quota.quotaExhausted': '额度用尽 · ',
     'quota.destinationIsland': '目标岛',
     'quota.handoffSummary': '交接摘要',

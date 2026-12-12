@@ -784,6 +784,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'quota.quotaUnavailableEnterUsageInAgy': 'Quota unavailable (enter /usage in agy)',
     'quota.separator': ' / ',
     'quota.quotaAndUsage': 'Quota and usage →',
+    'quota.otherIslands': 'Other islands ({n})',
+    'quota.allIslands': 'All islands ({n})',
     'quota.quotaExhausted': 'Quota exhausted · ',
     'quota.destinationIsland': 'Destination island',
     'quota.handoffSummary': 'Handoff summary',

@@ -215,6 +215,10 @@ export function threadWatch(s: Snapshot, t: Thread, now: number) {
         return {
             ...w,
             state: pending.kind,
+            // The header chip: the state alone; the row, the status line and the card carry the detail.
+            short: tr(
+                pending.kind === 'approval' ? 'activity.awaitingYourApproval' : 'activity.awaitingYourAnswer',
+            ).replace(/[\s:\uFF1A]+$/u, ''),
             label: brief(
                 tr(
                     pending.kind === 'approval'

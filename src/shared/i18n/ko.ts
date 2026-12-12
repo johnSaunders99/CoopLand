@@ -777,6 +777,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'quota.quotaUnavailableEnterUsageInAgy': '할당량을 가져올 수 없음(agy에서 /usage 입력)',
     'quota.separator': ' / ',
     'quota.quotaAndUsage': '할당량 및 사용량 →',
+    'quota.otherIslands': '다른 섬 {n}개',
+    'quota.allIslands': '모든 섬 {n}개',
     'quota.quotaExhausted': '할당량 소진 · ',
     'quota.destinationIsland': '받을 섬',
     'quota.handoffSummary': '인계 요약',

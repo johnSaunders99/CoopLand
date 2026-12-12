@@ -752,6 +752,8 @@ export const zhTW = {
     'quota.quotaUnavailableEnterUsageInAgy': '額度無法讀取（在 agy 輸入 /usage 查看）',
     'quota.separator': ' ／ ',
     'quota.quotaAndUsage': '額度與用量 →',
+    'quota.otherIslands': '其他 {n} 座島',
+    'quota.allIslands': '全部 {n} 座島',
     'quota.quotaExhausted': '額度用盡 · ',
     'quota.destinationIsland': '目標島',
     'quota.handoffSummary': '交接摘要',

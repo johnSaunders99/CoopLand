@@ -511,6 +511,12 @@ footer {
     max-height: 27vh;
     overflow: auto;
 }
+.quota-more > summary {
+    cursor: pointer;
+    padding: 0.22rem 0.35rem;
+    font-size: 0.85rem;
+    color: var(--muted, #5d6b64);
+}
 .quota-nav button {
     background: transparent;
     border: 0;
