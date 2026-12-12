@@ -687,6 +687,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         "이번 건은 허용합니다. 이후 이 시도가 끝날 때까지 명령은 CoopLand가 '한 번 허용'을 누르며, 작업 페이지에서 언제든 끌 수 있습니다. 삭제, 푸시, 자격 증명, 설치, 다운로드, 프로젝트 밖 쓰기는 계속 묻습니다. CoopLand는 명령 문자만 보고 스크립트 내용은 보지 못하므로 npm run이나 python 스크립트는 그대로 실행됩니다.",
     'allow.worktreeNote': '이 분담은 별도 작업 공간에 있어 위험이 가장 적습니다.',
+    'approval.sharedModules':
+        '이 작업 공간은 프로젝트의 node_modules를 함께 씁니다. 이 명령은 프로젝트 자체의 패키지를 바꿉니다.',
     'allow.auto': '분담에서 허용한 명령: {title}',
     'allow.on': '이 시도의 명령은 허용되었습니다(위험한 것은 계속 묻습니다).',
     'allow.off': '끄기',

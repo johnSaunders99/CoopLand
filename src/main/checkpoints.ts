@@ -28,6 +28,7 @@ import {
 import type { Thread } from '../shared/types';
 import { fileMax, relativePath, type FileSides } from '../shared/project-view';
 import { place } from './worktree';
+import { workspaceKey } from '../shared/tasks';
 const same = (a?: Entry, b?: Entry) => a?.sha === b?.sha && a?.mode === b?.mode;
 const operation = {
     modified: 'restore.restoreOriginalContents',
@@ -110,11 +111,17 @@ export class Checkpoints {
     pending() {
         return [...this.queue.keys()];
     }
-    private busy(p: string) {
+    // Which folder a thread's turns change: the project folder, or its assignment's worktree. Queues, restores and
+    // the "other conversations changed files meanwhile" notes go by this key, so two worktrees never hold each other up.
+    private key(t: Thread) {
+        return workspaceKey(this.s.db.state, t);
+    }
+    // A turn or running work in this folder. key is a project id for the project folder itself.
+    private busy(key: string) {
         return (
-            [...this.s.active.values()].some(r => r.thread.project === p) ||
+            [...this.s.active.values()].some(r => this.key(r.thread) === key) ||
             this.s.db.state.threads.some(
-                t => t.project === p && this.s.work(t.id).some(w => w.status === 'running'),
+                t => this.key(t) === key && this.s.work(t.id).some(w => w.status === 'running'),
             )
         );
     }
@@ -151,7 +158,7 @@ export class Checkpoints {
         return this.serial(project, () => this.shadow(project).snapshot(task, assignment, 'before'));
     }
     capture(t: Thread, u: string, phase: 'before' | 'after', signal?: AbortSignal) {
-        return this.serial(t.project, () => this.shadowOf(t).snapshot(t.id, u, phase, signal));
+        return this.serial(this.key(t), () => this.shadowOf(t).snapshot(t.id, u, phase, signal));
     }
     private async pair(t: Thread, u: string, g: Shadow) {
         check(id(u));
@@ -179,8 +186,9 @@ export class Checkpoints {
         const before = rows.find(e => e.kind === 'checkpoint' && e.data.phase === 'before')!,
             since = before.data.sourceAt ?? before.at,
             until = rows.find(e => e.kind === 'checkpoint' && e.data.phase === 'after')!.at;
-        const overlap = new Set<string>();
-        for (const other of this.s.db.state.threads.filter(x => x.project === t.project)) {
+        const overlap = new Set<string>(),
+            key = this.key(t);
+        for (const other of this.s.db.state.threads.filter(x => this.key(x) === key)) {
             const events = this.s.db.logs[other.id] || [],
                 name = this.s.island(other.island).name,
                 ends = new Map(events.filter(e => e.kind === 'turn.ended').map(e => [e.turnId, e.at]));
@@ -227,8 +235,9 @@ export class Checkpoints {
             }));
     }
     private others(t: Thread, since: number, until: number) {
-        const names = new Set<string>();
-        for (const other of this.s.db.state.threads.filter(x => x.project === t.project && x.id !== t.id)) {
+        const names = new Set<string>(),
+            key = this.key(t);
+        for (const other of this.s.db.state.threads.filter(x => x.id !== t.id && this.key(x) === key)) {
             const events = this.s.db.logs[other.id] || [],
                 name = this.s.island(other.island).name,
                 ends = new Map(events.filter(e => e.kind === 'turn.ended').map(e => [e.turnId, e.at]));
@@ -303,9 +312,10 @@ export class Checkpoints {
         return e.data as Receipt;
     }
     async plan(thread: string, u: string, of?: number): Promise<Plan> {
-        const t = this.s.thread(thread);
-        this.idle(t.project);
-        return this.serial(t.project, async () => {
+        const t = this.s.thread(thread),
+            key = this.key(t);
+        this.idle(key);
+        return this.serial(key, async () => {
             const g = this.shadowOf(t),
                 { a, b, tools, overlap } = await this.pair(t, u, g),
                 receipt = of == null ? undefined : this.receipt(t, u, of),
@@ -317,7 +327,7 @@ export class Checkpoints {
                 base.some(r => r.restorable),
                 tr('restore.noFilesToRestore'),
             );
-            // The project queue also serializes reservations for canceled previews.
+            // This folder's queue also serializes reservations for canceled previews.
             const refs = await fs.readdir(path.join(g.dir, 'refs', 'coopland', t.id, u));
             const next =
                 refs.reduce(
@@ -385,19 +395,20 @@ export class Checkpoints {
                 safety: safety.commit,
                 rows: rows.sort((a, b) => Number(b.restorable) - Number(a.restorable)),
             };
-            this.plans.set(t.project, { thread, turn: u, of, target, plan });
+            this.plans.set(key, { thread, turn: u, of, target, plan });
             return plan;
         });
     }
     async restore(thread: string, u: string, safety: string, paths: string[]) {
-        const t = this.s.thread(thread);
-        this.idle(t.project);
+        const t = this.s.thread(thread),
+            key = this.key(t);
+        this.idle(key);
         const g = this.shadowOf(t);
-        this.exclusive.add(t.project);
+        this.exclusive.add(key);
         try {
-            await this.serial(t.project, async () => {
+            await this.serial(key, async () => {
                 await this.pair(t, u, g);
-                const p = this.plans.get(t.project);
+                const p = this.plans.get(key);
                 check(
                     p?.thread === thread && p.turn === u && p.plan.safety === safety,
                     tr('restore.reviewTheRestorePlanAgain'),
@@ -447,7 +458,7 @@ export class Checkpoints {
                             ),
                         })),
                 };
-                this.plans.delete(t.project);
+                this.plans.delete(key);
                 const bin = path.join(g.data, 'fake-trash', Date.now() + '-' + randomUUID());
                 for (const r of selected)
                     for (const n of names(r)) {
@@ -496,7 +507,7 @@ export class Checkpoints {
                 this.s.record(thread, undefined, 'restore', event);
             });
         } finally {
-            this.exclusive.delete(t.project);
+            this.exclusive.delete(key);
         }
     }
     async storage() {

@@ -14,6 +14,7 @@ import {
 } from '../shared/checkpoints';
 import type { Snapshot, Thread } from '../shared/types';
 import { ledger } from '../shared/ledger';
+import { workspaceKey } from '../shared/tasks';
 import { byteSize } from '../shared/bytes';
 const storageSize = (mb: number) => (mb < 1 ? `${Math.round(mb * 1024)} KB` : `${mb.toFixed(1)} MB`);
 const display = (r: Row) => (r.oldPath ? `${r.oldPath} → ${r.path}` : r.path);
@@ -130,10 +131,12 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
             alive = false;
         };
     }, [t.id, u, last, visible, s.checkpointRevision]);
-    const busy = s.state.threads.some(x => x.project === t.project && ledger(s.logs[x.id]).busy),
+    // Only turns in the same folder (the project folder, or this assignment's worktree) hold a restore up.
+    const key = workspaceKey(s.state, t),
+        busy = s.state.threads.some(x => workspaceKey(s.state, x) === key && ledger(s.logs[x.id]).busy),
         blocked = busy
             ? tr('restore.aTurnIsStillRunningInThis')
-            : s.checkpointQueue?.includes(t.project)
+            : s.checkpointQueue?.includes(key)
               ? tr('restore.aCheckpointOperationIsInProgressIn')
               : diff?.reason || (!diff?.rows.some(r => r.restorable) ? tr('restore.noFilesToRestore') : '');
     // Until the file list arrives the summary already says it is being collected: the restore row stays quiet
@@ -180,7 +183,8 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
                                   arrow: expanded ? '▾' : '▸',
                               })
                             : tr('checkpoint.noFileChanges')
-                        : points.some(p => p.data.phase === 'after') || s.checkpointQueue?.includes(t.project)
+                        : points.some(p => p.data.phase === 'after') ||
+                            s.checkpointQueue?.includes(workspaceKey(s.state, t))
                           ? tr('checkpoint.collectingFileChanges')
                           : tr('restore.noCompleteCheckpointForThisTurn'))}
             </button>

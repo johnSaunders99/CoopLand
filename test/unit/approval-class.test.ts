@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { askAlways, classify, outsidePath, type CommandClass } from '../../src/shared/approval-class';
+import {
+    askAlways,
+    changesNodeModules,
+    classify,
+    outsidePath,
+    type CommandClass,
+} from '../../src/shared/approval-class';
 
 // 2a's table: what "allow this assignment's commands" may approve by itself, and what always asks.
 const root = 'E:/work/proj',
@@ -211,4 +217,28 @@ test('2a: running in another folder, and paths inside the project or its worktre
     const wt = 'C:/Data/CoopLand/worktrees/ab-cd';
     expect(classify('npm test', wt, wt)).toBe('other');
     expect(classify('copy a.txt E:\\work\\proj\\a.txt', wt, wt)).toBe('outside');
+});
+test('commands that change node_modules, which a worktree shares with its project', () => {
+    for (const c of [
+        'npm install',
+        'npm i -D vitest',
+        'npm ci',
+        'npm uninstall left-pad',
+        'pnpm add zod',
+        'bun install',
+        'yarn',
+        'yarn add zod',
+        'cd web && npm install',
+    ])
+        expect(changesNodeModules(c), c).toBe(true);
+    for (const c of [
+        'npm test',
+        'npm run build',
+        'pnpm test',
+        'yarn test',
+        'npx vitest',
+        'pip install x',
+        'git status',
+    ])
+        expect(changesNodeModules(c), c).toBe(false);
 });

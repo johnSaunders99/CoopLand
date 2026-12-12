@@ -996,6 +996,14 @@ span.chip {
     font-size: 12px;
 }
 
+/* Under a command approval: what the command reaches beyond its worktree (the project's shared node_modules). */
+.approval-note {
+    display: block;
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 4px 0;
+}
+
 /* Codex Plan mode: the proposed plan, in the reading colours rather than the warning ones. */
 .approval.plan-card {
     background: var(--card);

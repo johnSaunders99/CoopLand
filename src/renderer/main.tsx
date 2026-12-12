@@ -606,6 +606,11 @@ function App() {
                         {localText(s.settings.language, d, 'reason')}
                     </p>
                     <ChangesPreview value={d.preview} thread={tid!} />
+                    {d.sharedModules === 'yes' && (
+                        <small className="approval-note" data-testid="shared-modules">
+                            {tr('approval.sharedModules')}
+                        </small>
+                    )}
                     {active ? (
                         <div className="row">
                             {(['allow', 'session', 'deny'] as const).map(

@@ -42,7 +42,7 @@ import { TaskEngine } from './task-engine';
 import { Deliveries, settle } from './receipts';
 import { Verifier } from './verify';
 import { Worktrees, place, owner } from './worktree';
-import { classify } from '../shared/approval-class';
+import { changesNodeModules, classify } from '../shared/approval-class';
 import { findVersion, parseVersion, type SeenVersion } from '../shared/cli-versions';
 import type { Receipt } from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
@@ -292,6 +292,10 @@ export class Service {
             return false;
         const root = place(this, t).cwd;
         return !!root && classify(c.command, c.cwd || root, root) === 'other';
+    }
+    // A worktree links the project's node_modules instead of copying it: installing there changes the project's own.
+    sharedModules(t: Thread, c: { command: string; cwd?: string }) {
+        return !!place(this, t).worktree?.w.linked?.includes('node_modules') && changesNodeModules(c.command);
     }
     /** Allows this request, and from now on the commands of its assignment's current attempt. */
     allowCommands(thread: string, request: string) {
@@ -641,8 +645,8 @@ export class Service {
         check(
             !this.active.has(key) &&
                 !this.preparing.has(key) &&
-                !this.checkpoints.pending().includes(t.project) &&
-                !this.checkpoints.exclusive.has(t.project),
+                !this.checkpoints.pending().includes(place(this, t).key) &&
+                !this.checkpoints.exclusive.has(place(this, t).key),
             'THREAD_BUSY: ' + tr('polish.busy'),
         );
         check(
@@ -735,7 +739,10 @@ export class Service {
         previous?: Run,
     ) {
         const t = this.thread(key);
-        check(!this.checkpoints.exclusive.has(t.project), tr('thread.aRestoreOrCleanupIsInProgress'));
+        check(
+            !this.checkpoints.exclusive.has(place(this, t).key),
+            tr('thread.aRestoreOrCleanupIsInProgress'),
+        );
         check(!this.active.has(key), tr('thread.turnHasNotEnded'));
         if (auto !== 'background' && t.task && t.assignment) {
             const task = this.tasks.task(t.task),
@@ -908,6 +915,7 @@ export class Service {
         );
         const r: Run = {
             autoAllow: c => this.autoAllow(t, c),
+            sharedModules: c => this.sharedModules(t, c),
             backgroundAuto: auto === 'background',
             thread: t,
             cwd,

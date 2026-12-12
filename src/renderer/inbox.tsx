@@ -102,6 +102,11 @@ export function RequestForm({
         return (
             <>
                 {!previewShown && <ChangesPreview value={d.preview} thread={i.thread} />}
+                {d.sharedModules === 'yes' && (
+                    <small className="approval-note" data-testid="shared-modules">
+                        {tr('approval.sharedModules')}
+                    </small>
+                )}
                 <div className="actions">
                     {(['allow', 'session', 'deny'] as const).map(
                         (k, j) =>

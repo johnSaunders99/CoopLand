@@ -722,6 +722,8 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         "Celle-ci est autorisée ; ensuite CoopLand clique « Autoriser une fois » pour les commandes de cette tentative jusqu'à sa fin, désactivable sur la page de la tâche. Suppression, push, identifiants, installation, téléchargement et écriture hors du projet demandent toujours. CoopLand ne voit que le texte de la commande, pas le contenu d'un script : npm run ou un script python s'exécutent normalement.",
     'allow.worktreeNote': "Cette tâche est dans son propre espace de travail : c'est le moins risqué.",
+    'approval.sharedModules':
+        'Cet espace de travail partage node_modules avec le projet : cette commande modifie les paquets du projet lui-même.',
     'allow.auto': 'Autorisé pour la tâche : {title}',
     'allow.on': 'Les commandes de cette tentative sont autorisées (les risquées demandent toujours).',
     'allow.off': 'Désactiver',

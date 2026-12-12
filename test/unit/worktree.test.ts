@@ -7,7 +7,9 @@ import { Store } from '../../src/main/store';
 import { Service } from '../../src/main/service';
 import { ProjectView } from '../../src/main/project-view';
 import { branchName, conflicts, place } from '../../src/main/worktree';
-import { blockers, current, fresh, status } from '../../src/shared/tasks';
+import { blockers, current, fresh, status, workspaceKey } from '../../src/shared/tasks';
+import { approval, type Run } from '../../src/main/providers/types';
+import { tr } from '../../src/shared/i18n';
 
 // Separate worktrees with real git in a temp folder. The fake CLI edits README.md, deletes old.txt and adds
 // src/fake-new.ts and dist/out.js in whatever folder it runs in.
@@ -202,3 +204,73 @@ test('a folder that is not a git repository offers no worktree, and an isolated 
         }),
     ).toThrow();
 }, 60000);
+
+// A worktree is its own folder. A conversation running in the project folder meanwhile is no overlap for it and
+// holds none of its restores or verifications up; work in the same worktree still does.
+test('a worktree goes by its own folder for restores, verification and the shared node_modules note', async () => {
+    const { s, project, t } = setup();
+    s.tasks.command({ op: 'approve', task: t.id });
+    const [a] = t.assignments;
+    await until(() => status(t, a) === 'done');
+    const thread = s.thread(current(a)!.thread);
+    await until(
+        () => (s.db.logs[thread.id] ?? []).filter(e => e.kind === 'checkpoint' && e.data.commit).length === 2,
+    );
+    const before = s.db.logs[thread.id].find(e => e.kind === 'checkpoint' && e.data.phase === 'before')!,
+        turn = before.turnId!;
+    // A project-folder conversation whose turn started inside the worktree turn and is still running.
+    const chat = s.thread(s.create(project, s.db.settings.islands[0].id));
+    s.record(chat.id, 'chat-turn', 'turn.started', {});
+    s.db.logs[chat.id].at(-1)!.at = before.data.sourceAt ?? before.at;
+    const worker = s.thread(s.createWorker(thread, thread.island, thread.options, 'w', current(a)!.turns[0]));
+    expect(workspaceKey(s.db.state, thread)).toBe(project + '-wt-' + a.id);
+    expect(workspaceKey(s.db.state, worker)).toBe(workspaceKey(s.db.state, thread));
+    expect(workspaceKey(s.db.state, chat)).toBe(project);
+    s.verifier.configure(project, { command: 'node -e \"process.exit(0)\"', timeoutMin: 5 });
+    try {
+        s.active.set(chat.id, { thread: chat } as unknown as Run);
+        expect((await s.checkpoints.diff(thread.id, turn)).overlap).toEqual([]);
+        expect((await s.checkpoints.changes(thread.id)).overlap).toEqual([]);
+        const plan = await s.checkpoints.plan(thread.id, turn),
+            restorable = plan.rows.filter(r => r.restorable);
+        expect(restorable.length).toBeGreaterThan(0);
+        expect(restorable.every(r => r.selected)).toBe(true);
+        const alone = await s.verifier.run(thread, turn, false);
+        expect(alone).toMatchObject({ status: 'passed' });
+        expect(alone!.others).toBeUndefined();
+        // Work in the same worktree: it holds the restore up, and the verification says others may have changed files.
+        s.active.set(worker.id, { thread: worker } as unknown as Run);
+        await expect(s.checkpoints.plan(thread.id, turn)).rejects.toThrow(
+            tr('restore.aTurnIsStillRunningInThis'),
+        );
+        expect((await s.verifier.run(thread, turn, false))!.others).toBe(true);
+    } finally {
+        s.active.delete(chat.id);
+        s.active.delete(worker.id);
+    }
+    // The approval card notes an install that reaches the project's node_modules through the worktree's link.
+    const flags = (who: typeof thread, command: string) => {
+        const events: [string, any][] = [];
+        approval(
+            {
+                thread: who,
+                approvals: new Map(),
+                sharedModules: (c: { command: string }) => s.sharedModules(who, c),
+                n: { emit: (k: string, d: any) => events.push([k, d]) },
+            } as unknown as Run,
+            'req',
+            command,
+            '',
+            () => {},
+            true,
+            command,
+            undefined,
+            {},
+            { command },
+        );
+        return events.find(([k]) => k === 'approval.requested')![1].sharedModules;
+    };
+    expect(flags(thread, 'npm install left-pad')).toBe('yes');
+    expect(flags(thread, 'npm test')).toBeUndefined();
+    expect(flags(chat, 'npm install left-pad')).toBeUndefined();
+}, 120000);

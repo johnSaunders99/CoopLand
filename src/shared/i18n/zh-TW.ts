@@ -666,6 +666,7 @@ export const zhTW = {
     'allow.hint':
         '這一筆照樣允許；之後這次分工的命令由碼嶼替你按「允許一次」，到這次分工結束為止，任務頁可以隨時關掉。刪除、推送、憑證、安裝、下載、寫到專案外的命令仍然會問你。碼嶼只看得到命令文字，看不到腳本內容，所以 npm run、python 腳本這類會照常執行。',
     'allow.worktreeNote': '這個分工在獨立工作區裡，風險最小。',
+    'approval.sharedModules': '這個工作區和專案共用 node_modules：這個指令會改到專案本身的套件。',
     'allow.auto': '分工已允許的命令：{title}',
     'allow.on': '這次分工的命令都已允許（危險的仍會問你）。',
     'allow.off': '關掉',

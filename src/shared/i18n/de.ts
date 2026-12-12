@@ -713,6 +713,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         'Diese wird erlaubt; danach drückt CoopLand für die Befehle dieses Versuchs bis zu seinem Ende „Einmal erlauben“, abschaltbar auf der Aufgabenseite. Löschen, Push, Zugangsdaten, Installation, Download und Schreiben außerhalb des Projekts fragen weiterhin. CoopLand sieht nur den Befehlstext, nicht den Inhalt eines Skripts; npm run oder ein Python-Skript laufen also normal.',
     'allow.worktreeNote': 'Dieser Auftrag läuft im eigenen Arbeitsbaum, das hält das Risiko am geringsten.',
+    'approval.sharedModules':
+        'Dieser Arbeitsbaum teilt node_modules mit dem Projekt: Dieser Befehl ändert die Pakete des Projekts selbst.',
     'allow.auto': 'Für den Auftrag erlaubt: {title}',
     'allow.on': 'Die Befehle dieses Versuchs sind erlaubt (riskante fragen weiterhin).',
     'allow.off': 'Ausschalten',

@@ -692,6 +692,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         'This one is allowed; after it, CoopLand presses "Allow once" for this attempt\'s commands until it ends, and you can turn it off on the task page. Delete, push, credential, install, download and outside-the-project commands still ask you. CoopLand sees only the command text, not what a script does, so npm run or a python script runs as usual.',
     'allow.worktreeNote': 'This assignment is in its own worktree, which keeps the risk lowest.',
+    'approval.sharedModules':
+        "This worktree shares the project's node_modules: this command changes the project's own packages.",
     'allow.auto': 'Allowed for the assignment: {title}',
     'allow.on': "This attempt's commands are allowed (risky ones still ask you).",
     'allow.off': 'Turn off',

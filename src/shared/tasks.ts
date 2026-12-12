@@ -3,7 +3,7 @@ import { counted } from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
 import { validCap } from './quota';
 import { finalVerify, verifyOk, type Verification } from './verify';
-import { efforts, type Island, type Options, type Permission } from './types';
+import { efforts, type Island, type Options, type Permission, type Thread } from './types';
 export interface Input {
     budget?: number | null;
     key: string;
@@ -85,6 +85,30 @@ export interface WorktreeAPI {
     apply(task: string, assignment: string): Promise<MergeResult>;
     undo(task: string, assignment: string): Promise<MergeResult>;
     remove(task: string, assignment: string, discard: boolean): Promise<MergeResult>;
+}
+/** The assignment a thread works for: its own, or its parent's for a delegated worker. */
+export function ownerOf(
+    state: { threads: Thread[]; tasks: Task[] },
+    t: Thread,
+): { task?: Task; a?: Assignment } {
+    let root = t;
+    for (let i = 0; i < 32 && root.delegatedFrom; i++) {
+        const parent = state.threads.find(x => x.id === root.delegatedFrom!.thread);
+        if (!parent) break;
+        root = parent;
+    }
+    const task = root.task ? state.tasks.find(x => x.id === root.task) : undefined;
+    return { task, a: task?.assignments.find(x => x.id === root.assignment) };
+}
+/** The key of the folder an assignment's worktree works in. Its checkpoints live in a shadow of that name. */
+export const worktreeKey = (project: string, assignment: string) => project + '-wt-' + assignment;
+/**
+ * Which folder a thread works in, as a key: its assignment's worktree while that exists, else its project.
+ * Turns, checkpoints and verification in different keys never touch the same files.
+ */
+export function workspaceKey(state: { threads: Thread[]; tasks: Task[] }, t: Thread) {
+    const { task, a } = ownerOf(state, t);
+    return task && a?.worktree && a.worktree.state !== 'removed' ? worktreeKey(t.project, a.id) : t.project;
 }
 export interface Task {
     budget?: number | null;

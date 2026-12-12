@@ -723,6 +723,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         'Esta se permite; después CoopLand pulsa «Permitir una vez» para los comandos de este intento hasta que termine, y puedes desactivarlo en la página de la tarea. Borrar, push, credenciales, instalar, descargar y escribir fuera del proyecto siguen preguntando. CoopLand solo ve el texto del comando, no el contenido de un script, así que npm run o un script de python se ejecutan normalmente.',
     'allow.worktreeNote': 'Esta tarea está en su propio espacio de trabajo, lo que minimiza el riesgo.',
+    'approval.sharedModules':
+        'Este espacio de trabajo comparte node_modules con el proyecto: este comando cambia los paquetes del propio proyecto.',
     'allow.auto': 'Permitido para la tarea: {title}',
     'allow.on': 'Los comandos de este intento están permitidos (los riesgosos siguen preguntando).',
     'allow.off': 'Desactivar',

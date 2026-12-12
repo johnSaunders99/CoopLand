@@ -176,6 +176,17 @@ export function outsidePath(command: string, cwd: string, root: string): string 
     }
     return undefined;
 }
+/**
+ * Commands that change a JavaScript project's node_modules. An assignment worktree links the project's own
+ * node_modules (see worktree.ts), so there they change the project's packages too; the approval card says so.
+ */
+export function changesNodeModules(command: string) {
+    return (
+        /\b(npm|pnpm|bun)\s+(i|install|ci|add|remove|rm|uninstall|un|update|upgrade|up|link|unlink|prune|dedupe|rebuild)\b/i.test(
+            command,
+        ) || /\byarn(\s+(add|install|remove|upgrade|up|link|unlink)\b|\s*$|\s*[;&|])/i.test(command)
+    );
+}
 /** The class of a command for 2a. cwd is where it runs; root is the folder the assignment may write (project or its worktree). */
 export function classify(command: string, cwd: string, root: string): CommandClass {
     const text = command.trim();

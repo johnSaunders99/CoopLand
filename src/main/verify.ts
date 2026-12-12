@@ -14,7 +14,9 @@ import {
 } from '../shared/verify';
 
 // 24b: runs a project's verification command. Never a model call, so it costs no tokens.
-// One verification per project at a time; the rest wait in that project's queue.
+// One verification per folder at a time; the rest wait in that folder's queue. Each assignment worktree is its own
+// folder, except one that shares the project's node_modules: it waits with the project, so two test runs never
+// write the same dependency caches at once.
 export class Verifier {
     private queues = new Map<string, Promise<unknown>>();
     private children = new Set<ChildProcessWithoutNullStreams>();
@@ -65,15 +67,17 @@ export class Verifier {
         this.s.record(t.id, turn, 'verify', { ...v });
         progress?.(v);
         this.s.pushIndex();
-        const job: Promise<Verification> = (this.queues.get(p.id) ?? Promise.resolve())
+        const w = place(this.s, t),
+            lane = w.worktree?.w.linked?.includes('node_modules') ? p.id : w.key;
+        const job: Promise<Verification> = (this.queues.get(lane) ?? Promise.resolve())
             .then(() => this.exec(t, turn, p, v, progress))
             .finally(() => {
                 this.live.delete(v.id);
-                if (this.queues.get(p.id) === job) this.queues.delete(p.id);
+                if (this.queues.get(lane) === job) this.queues.delete(lane);
                 if (!this.s.closing) this.s.pushIndex();
             });
         this.queues.set(
-            p.id,
+            lane,
             job.catch(() => undefined),
         );
         return job;
@@ -86,8 +90,11 @@ export class Verifier {
         progress?: (v: Verification) => void,
     ): Promise<Verification> {
         if (this.s.closing) return Promise.resolve({ ...queued, status: 'interrupted' });
-        const start = Date.now(),
-            busy = () => [...this.s.active.values()].some(r => r.thread.project === p.id);
+        // Another turn in the same folder may change files while the command runs. Turns in other worktrees,
+        // or in the project folder while this runs in a worktree, cannot.
+        const key = place(this.s, t).key,
+            start = Date.now(),
+            busy = () => [...this.s.active.values()].some(r => place(this.s, r.thread).key === key);
         const v: Verification = { ...queued, status: 'running', at: start };
         this.s.record(t.id, turn, 'verify', { ...v });
         progress?.(v);

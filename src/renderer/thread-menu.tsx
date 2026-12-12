@@ -3,6 +3,7 @@ import { tr } from '../shared/i18n';
 import { removalPending, type Snapshot, type Thread } from '../shared/types';
 import { ledger } from '../shared/ledger';
 import { workCounts } from '../shared/work';
+import { workspaceKey } from '../shared/tasks';
 export type Anchor = { id: string; el: HTMLElement; x: number; y: number };
 export function ThreadMenu({
     anchor,
@@ -35,7 +36,7 @@ export function ThreadMenu({
         ? 'polish.task'
         : working
           ? 'polish.work'
-          : ledger(s.logs[t.id]).busy || s.checkpointQueue?.includes(t.project)
+          : ledger(s.logs[t.id]).busy || s.checkpointQueue?.includes(workspaceKey(s.state, t))
             ? 'polish.busy'
             : s.state.receipts?.some(
                     r =>

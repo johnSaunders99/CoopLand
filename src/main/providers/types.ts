@@ -15,6 +15,8 @@ export interface Run {
     cwd: string;
     // 2a: true when this command may be allowed without asking (the assignment allows its commands and it is not risky).
     autoAllow?: (c: { command: string; cwd?: string }) => boolean;
+    // True when this command would change the project's own node_modules through a worktree's shared link.
+    sharedModules?: (c: { command: string; cwd?: string }) => boolean;
     text: string;
     options: Options;
     n: Normalizer;
@@ -87,6 +89,7 @@ export function approval(
         id,
         ...context,
         ...(command?.command ? { command: 'yes' } : {}),
+        ...(command?.command && r.sharedModules?.(command) ? { sharedModules: 'yes' } : {}),
         ...fields('title', title),
         ...fields('reason', reason),
         session,

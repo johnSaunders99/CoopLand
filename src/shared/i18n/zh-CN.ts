@@ -669,6 +669,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'allow.hint':
         '这一笔照样允许；之后这次分工的命令由码屿替你按“允许一次”，到这次分工结束为止，任务页可以随时关掉。删除、推送、凭证、安装、下载、写到项目外的命令仍然会问你。码屿只看得到命令文字，看不到脚本内容，所以 npm run、python 脚本这类会照常执行。',
     'allow.worktreeNote': '这个分工在独立工作区里，风险最小。',
+    'approval.sharedModules': '这个工作区和项目共用 node_modules：这条命令会改到项目本身的依赖包。',
     'allow.auto': '分工已允许的命令：{title}',
     'allow.on': '这次分工的命令都已允许（危险的仍会问你）。',
     'allow.off': '关掉',

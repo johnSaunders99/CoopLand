@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { tr } from '../shared/i18n';
-import { current, type Assignment, type Task, type Worktree } from '../shared/tasks';
+import { current, ownerOf, worktreeKey, type Assignment, type Task, type Worktree } from '../shared/tasks';
 import type { Row } from '../shared/checkpoints';
 import type { Thread } from '../shared/types';
 import type { Service } from './service';
@@ -14,18 +14,12 @@ import { gitPath } from './shadow';
 // .git/worktrees. Their changes reach the project folder only through apply(), which you start:
 // git apply to the working files only, no index, no commit, nothing applied when any file conflicts.
 
-/** Where a thread works: its assignment's worktree (a delegated worker follows its parent), else the project folder. */
 /** The assignment a thread works for: its own, or its parent's for a delegated worker. */
-export function owner(s: Service, t: Thread): { task?: Task; a?: Assignment } {
-    let root = t;
-    for (let i = 0; i < 32 && root.delegatedFrom; i++) {
-        const parent = s.db.state.threads.find(x => x.id === root.delegatedFrom!.thread);
-        if (!parent) break;
-        root = parent;
-    }
-    const task = root.task ? s.db.state.tasks.find(x => x.id === root.task) : undefined;
-    return { task, a: task?.assignments.find(x => x.id === root.assignment) };
-}
+export const owner = (s: Service, t: Thread) => ownerOf(s.db.state, t);
+/**
+ * Where a thread works: its assignment's worktree (a delegated worker follows its parent), else the project folder.
+ * key is the same as workspaceKey() in shared/tasks.ts, which the renderer uses.
+ */
 export function place(
     s: Service,
     t: Thread,
@@ -33,7 +27,7 @@ export function place(
     const { task, a } = owner(s, t),
         w = a?.worktree;
     if (task && a && w && w.state !== 'removed')
-        return { key: t.project + '-wt-' + a.id, cwd: w.folder, worktree: { task, a, w } };
+        return { key: worktreeKey(t.project, a.id), cwd: w.folder, worktree: { task, a, w } };
     return { key: t.project, cwd: s.db.state.projects.find(p => p.id === t.project)?.path ?? '' };
 }
 
