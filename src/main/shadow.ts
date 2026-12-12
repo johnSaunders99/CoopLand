@@ -116,16 +116,19 @@ export class Shadow {
     async version() { return scalar((await this.git(['--version'])).out); }
     // Snapshot refs, oldest first. They are loose files under refs/coopland (this shadow never packs refs);
     // group is the turn folder, so all phases of one turn share it.
+    // Only turn refs (refs/coopland/<thread>/<turn>/<phase>) are snapshots. refs/coopland/latest is where each commit
+    // lands before its turn ref is written, so on Windows' ~15.6 ms file clock it could share the newest turn's time
+    // and be taken for the newest turn; cleanup then removed every real turn.
     async snapshotRefs() {
         const out: { file: string; group: string; mtimeMs: number }[] = [];
-        const walk = async (dir: string) => {
+        const walk = async (dir: string, depth: number) => {
             for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
                 const f = path.join(dir, e.name);
-                if (e.isDirectory() && !e.isSymbolicLink()) await walk(f);
-                else if (e.isFile() && !e.name.endsWith('.lock')) out.push({ file: f, group: dir, mtimeMs: (await fs.lstat(f)).mtimeMs });
+                if (e.isDirectory() && !e.isSymbolicLink()) { if (depth < 2) await walk(f, depth + 1); }
+                else if (depth === 2 && e.isFile() && !e.name.endsWith('.lock')) out.push({ file: f, group: dir, mtimeMs: (await fs.lstat(f)).mtimeMs });
             }
         };
-        await walk(path.join(this.dir, 'refs', 'coopland'));
+        await walk(path.join(this.dir, 'refs', 'coopland'), 0);
         return out.sort((a, b) => a.mtimeMs - b.mtimeMs || a.file.localeCompare(b.file));
     }
     // Deletes the given snapshot refs, then every object no ref or the index still reaches, and the size

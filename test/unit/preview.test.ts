@@ -33,4 +33,6 @@ test('fake replay pauses for both Claude edits with preview data already present
  const {Service}=await import('../../src/main/service'),{Store}=await import('../../src/main/store');const root=tempDir(path.resolve('.cache/test/flow-replay-')),cwd=path.join(root,'project');fs.mkdirSync(cwd);vi.stubEnv('COOPLAND_DATA',root);const db=new Store(root),s=new Service(db,()=>{});
  try{db.settings.checkpoints.enabled=false;const t=s.thread(s.create(s.project(cwd),db.settings.islands[1].id));s.send(t.id,'[[fake:preview]]',t.options);for(const kind of ['write','update']){await vi.waitFor(()=>expect(s.active.get(t.id)?.approvals.size).toBe(1),{timeout:10000});const req=db.logs[t.id].filter(e=>e.kind==='approval.requested').at(-1)!;const f=req.data.preview.files[0];expect(f).toMatchObject({kind,path:'notes.txt'});expect(db.logs[t.id].some(e=>e.kind==='tool.started'&&e.seq<req.seq&&e.data.preview?.files[0].kind===kind)).toBe(true);s.decide(t.id,req.data.id,'allow')}await vi.waitFor(()=>expect(s.active.size).toBe(0));expect(fs.readFileSync(path.join(cwd,'notes.txt'),'utf8')).toBe('beta\n');
  }finally{s.close();vi.unstubAllEnvs()}
-});
+// Its own waits allow 10 s per edit; under the 5 s default a slow CI machine ended the test while the fake CLI still
+// ran, and the folder cleanup then broke its last writes.
+},60000);

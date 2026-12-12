@@ -19,13 +19,17 @@ beforeEach(()=>{
     g=new Shadow(root,t.project,cwd,db.settings.checkpoints);
 });
 afterEach(()=>s.close());
-// One finished turn: a before point, a change, an after point.
+// One finished turn: a before point, a change, an after point. Each turn's refs get their own time, a second apart
+// and an hour ago, as real turns are; quick test turns could otherwise tie on Windows' ~15.6 ms file clock. The
+// shadow's own refs/coopland/latest keeps the current time: cleanup must never take it for the newest turn.
+let tick=0;
 async function turn(content:string){
     const u=uuid(),points:Point[]=[];
     for(const phase of ['before','after'] as const){
         if(phase==='after')fs.writeFileSync(path.join(cwd,'README.md'),content);
         const p=await g.snapshot(t.id,u,phase);expect(p.skipped,p.detail).toBeUndefined();s.record(t.id,u,'checkpoint',p);points.push(p);
     }
+    const when=new Date(Date.now()-3600000+(++tick)*1000);for(const n of fs.readdirSync(refs(u)))fs.utimesSync(path.join(refs(u),n),when,when);
     return {u,points};
 }
 const refs=(u:string)=>path.join(g.dir,'refs','coopland',t.id,u);
