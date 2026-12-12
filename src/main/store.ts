@@ -275,23 +275,38 @@ export function defaults(lang: Lang = 'zh-TW'): Settings {
         })),
     };
 }
-// 1.3 writes settings and state that 1.2.x cannot read (themes, new languages, task stop), so the
-// first time it opens older data it copies both files to backup-1.2/ before anything is written.
-// The marker keeps fresh folders and already-upgraded ones from being backed up again.
+// A release whose data the one before cannot read copies settings.json and state.json once, before anything is
+// written, so you can go back:
+// - 1.3 writes themes, new languages and task stop, which 1.2.x cannot read: 1.2 data (no marker yet) goes to
+//   backup-1.2/.
+// - 1.4 writes new checkpoint options (worktreeLinks), which 1.3's strict checks reject: data that 1.3 marked
+//   ({ since } without data) goes to backup-1.3/.
+// The marker's data field names the version that last upgraded the folder, so fresh and already-upgraded folders are
+// left alone, and so is a folder a newer version already upgraded. An existing backup folder is never overwritten.
 export const dataMarker = 'data-version.json',
-    oldBackup = 'backup-1.2';
+    oldBackup = 'backup-1.2',
+    backup13 = 'backup-1.3',
+    dataVersion = '1.4.0';
 export function backupOldData(root: string) {
     const marker = path.join(root, dataMarker);
-    if (fs.existsSync(marker)) return false;
+    let seen: { since?: unknown; data?: unknown } | undefined;
+    if (fs.existsSync(marker))
+        try {
+            const v = JSON.parse(fs.readFileSync(marker, 'utf8'));
+            seen = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+        } catch {
+            seen = {};
+        }
+    if (seen?.data) return false;
     const old = ['settings.json', 'state.json'].filter(n => fs.existsSync(path.join(root, n)));
-    const dir = path.join(root, oldBackup);
+    const dir = path.join(root, seen ? backup13 : oldBackup);
     const copy = old.length > 0 && !fs.existsSync(dir);
     if (copy) {
         fs.mkdirSync(dir);
         for (const n of old)
             fs.copyFileSync(path.join(root, n), path.join(dir, n), fs.constants.COPYFILE_EXCL);
     }
-    atomic(marker, { since: '1.3.0' });
+    atomic(marker, { since: typeof seen?.since === 'string' ? seen.since : dataVersion, data: dataVersion });
     return copy;
 }
 export function atomic(file: string, v: unknown) {
