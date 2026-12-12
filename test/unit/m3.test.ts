@@ -64,12 +64,13 @@ test('五級門檻、空白、所有事件與活動例外', () => {
         'tool.done',
         'usage',
         'context',
-        'rateLimit',
         'instructions',
         'error',
     ] as const)
         expect(w([ev(k, 79)], 80).state, k).toBe('running');
     expect(w([ev('activity', 79, { label: '等待回應' })], 80).state).toBe('stuck');
+    // A quota update is account news that reaches every conversation on the island, not this turn's progress.
+    expect(w([ev('rateLimit', 79)], 80).state).toBe('stuck');
 });
 for (const provider of ['codex', 'claude'])
     test(provider + '：失敗工具簽章、跨回合和檔案修改', () => {
@@ -259,6 +260,37 @@ test('安靜事件解除、延長門檻、不同提醒鍵、繞圈及回合結�
     ).toEqual(['done']);
     s.monitor.viewing({ type: 'thread', id: r.thread.id });
     expect(items().at(-1)?.closedBy).toBe('user');
+});
+// Another conversation on the same Codex island keeps using quota; each update reaches this turn as rateLimit.
+test('quota updates from the island neither hold off, close nor cancel "keep waiting" on a stuck card', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.stubEnv('COOPLAND_MINUTE_MS', '100');
+    const { s, begin, items } = fixture(),
+        r = begin(),
+        open = () => items().filter(i => i.state === 'open'),
+        tick = (at: number) => {
+            vi.setSystemTime(at);
+            s.monitor.tick();
+        };
+    for (const at of [1300, 1600]) {
+        tick(at);
+        r.n.emit('rateLimit', {});
+    }
+    tick(1800);
+    expect(open().map(i => i.kind)).toEqual(['stuck']);
+    r.n.emit('rateLimit', {});
+    expect(open().map(i => i.kind)).toEqual(['stuck']);
+    s.monitor.action(open()[0].id, 'wait');
+    r.n.emit('rateLimit', {});
+    tick(2599);
+    expect(open()).toHaveLength(0);
+    tick(2600);
+    expect(open().map(i => i.kind)).toEqual(['stuck']);
+    // Real progress in this turn still closes it.
+    r.n.emit('context', { used: 1 });
+    expect(open()).toHaveLength(0);
+    s.close();
 });
 test('未決請求逐筆結案；焦點內立刻已讀；分工串沒有回合重複項目', () => {
     const { s, t, begin, items } = fixture(() => true);

@@ -52,7 +52,15 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
     for (let i = start + 1; i < rows.length; i++) {
         const e = rows[i],
             d = e.data;
-        if (e.turnId !== first.turnId || e.kind === 'call' || e.kind === 'checkpoint' || e.kind === 'restore')
+        // rateLimit is account news, not this turn's progress: Codex sends it to every conversation on the island
+        // whenever any of them uses quota, so it must not keep a stalled turn from counting as stuck.
+        if (
+            e.turnId !== first.turnId ||
+            e.kind === 'call' ||
+            e.kind === 'checkpoint' ||
+            e.kind === 'restore' ||
+            e.kind === 'rateLimit'
+        )
             continue;
         if (e.kind !== 'activity') {
             if (e.at - last >= minute && !approvals.size && !questions.size) runningSince = e.at;
