@@ -76,7 +76,7 @@
 
 ## 从源码构建
 
-安装 Node.js 18.16 或更高版本，在项目文件夹运行 `npm ci`，然后双击 `啟動碼嶼.cmd`；也可以依次运行 `npm run build`、`npm start`。
+安装 Node.js 24 或更高版本，在项目文件夹运行 `npm ci`，然后双击 `啟動碼嶼.cmd`；也可以依次运行 `npm run build`、`npm start`。
 
 开发时，`npm test` 运行单元测试，`npm run e2e` 运行桌面流程测试，`npm run l10n` 检查翻译。测试只使用模拟的服务商，不会调用真实的智能体 CLI 或模型服务。`npm run pack:win` 会打包 Windows 免安装版 zip；`npm run pack:mac` 需要在 Mac 上运行，会打包 macOS 应用的 zip。
 

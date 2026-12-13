@@ -76,7 +76,7 @@ L’interface est disponible en chinois traditionnel, chinois simplifié, anglai
 
 ## Compiler depuis les sources
 
-Installez Node.js 18.16 ou une version ultérieure. Dans le dossier du projet, exécutez `npm ci`, puis double-cliquez sur `啟動碼嶼.cmd`, ou exécutez `npm run build` puis `npm start`.
+Installez Node.js 24 ou une version ultérieure. Dans le dossier du projet, exécutez `npm ci`, puis double-cliquez sur `啟動碼嶼.cmd`, ou exécutez `npm run build` puis `npm start`.
 
 Pour le développement, `npm test` lance les tests unitaires, `npm run e2e` les parcours de bureau et `npm run l10n` les vérifications de traduction. Les tests utilisent de faux fournisseurs et n’appellent jamais de vraie CLI d’agent ni de service de modèle. `npm run pack:win` crée le zip portable pour Windows, et `npm run pack:mac` crée le zip de l’app macOS sur un Mac.
 

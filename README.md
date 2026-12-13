@@ -76,7 +76,7 @@ The interface is available in Traditional Chinese, Simplified Chinese, English, 
 
 ## Build from source
 
-Install Node.js 18.16 or later. In the project folder run `npm ci`, then double-click `啟動碼嶼.cmd`, or run `npm run build` and then `npm start`.
+Install Node.js 24 or later. In the project folder run `npm ci`, then double-click `啟動碼嶼.cmd`, or run `npm run build` and then `npm start`.
 
 For development, `npm test` runs the unit tests, `npm run e2e` the desktop flows and `npm run l10n` the language checks. Tests use fake providers and never call a real agent CLI or model service. `npm run pack:win` builds the portable Windows zip, and `npm run pack:mac` builds the macOS app zip on a Mac.
 

@@ -76,7 +76,7 @@ Die Oberfläche gibt es in traditionellem Chinesisch, vereinfachtem Chinesisch, 
 
 ## Aus dem Quellcode bauen
 
-Installieren Sie Node.js 18.16 oder neuer. Führen Sie im Projektordner `npm ci` aus und doppelklicken Sie dann auf `啟動碼嶼.cmd`, oder führen Sie `npm run build` und danach `npm start` aus.
+Installieren Sie Node.js 24 oder neuer. Führen Sie im Projektordner `npm ci` aus und doppelklicken Sie dann auf `啟動碼嶼.cmd`, oder führen Sie `npm run build` und danach `npm start` aus.
 
 Für die Entwicklung startet `npm test` die Unit-Tests, `npm run e2e` die Desktop-Abläufe und `npm run l10n` die Sprachprüfungen. Die Tests nutzen nur simulierte Anbieter und rufen nie eine echte Agenten-CLI oder einen Modelldienst auf. `npm run pack:win` erstellt das portable Windows-ZIP, `npm run pack:mac` auf einem Mac das ZIP der macOS-App.
 

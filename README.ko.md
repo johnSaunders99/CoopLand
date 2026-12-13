@@ -76,7 +76,7 @@ CoopLand는 Claude Code, Codex, Antigravity, DeepSeek 등 여러 코딩 에이�
 
 ## 소스에서 빌드하기
 
-Node.js 18.16 이상을 설치하세요. 프로젝트 폴더에서 `npm ci`를 실행한 뒤 `啟動碼嶼.cmd`를 더블클릭하거나, `npm run build`와 `npm start`를 차례로 실행하세요.
+Node.js 24 이상을 설치하세요. 프로젝트 폴더에서 `npm ci`를 실행한 뒤 `啟動碼嶼.cmd`를 더블클릭하거나, `npm run build`와 `npm start`를 차례로 실행하세요.
 
 개발할 때 `npm test`는 단위 테스트, `npm run e2e`는 데스크톱 흐름, `npm run l10n`은 언어 검사를 실행합니다. 테스트는 가짜 제공자를 쓰며 실제 에이전트 CLI나 모델 서비스를 호출하지 않습니다. `npm run pack:win`은 Windows 휴대용 zip을, Mac에서 `npm run pack:mac`을 실행하면 macOS 앱 zip을 만듭니다.
 

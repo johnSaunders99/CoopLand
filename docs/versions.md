@@ -7,7 +7,7 @@
 - **electron 39.2.7**：桌面視窗、主程序和隔離的 preload；安裝套件與 Electron 執行期的 Node 是兩回事。本版 npm 安裝套件宣告 `node >=12.20.55`。不另外安裝 Chromium。
 - **electron-vite 2.3.0 + vite 5.4.21**：分別建置 main、preload、renderer。兩者宣告支援 Node 18；electron-vite 的 Vite peer 範圍包含 5。不要單獨升級 Vite 大版本。
 - **react 18.3.1 + react-dom 18.3.1**：使用相同的 React 18 版本；不引入 UI 框架。**react-markdown 9.0.1** 只產生 React 元素，停用原始 HTML、遠端圖片與連結導覽。
-- **typescript 5.6.3**，搭配 **@types/node 18.19.67**、**@types/react 18.3.12**、**@types/react-dom 18.3.1**；Node 型別維持在開發機的大版本，主程序與 preload 共用 IPC 介面。
+- **typescript 5.6.3**，搭配 **@types/node 18.19.67**、**@types/react 18.3.12**、**@types/react-dom 18.3.1**；Node 型別仍停在 18 版，沒有跟著開發機升到 24；主程序與 preload 共用 IPC 介面。
 - **vitest 1.6.1**：使用支援 Node 18 / Vite 5 的版本，範圍只含 `test/unit`，不誤跑 Electron 測試。
 - **@playwright/test 1.49.1**：使用該版 `_electron.launch()` 和本機專案的 Electron；不執行 `playwright install`。在 Windows 不傳 `--no-sandbox`、不略過 CSP。
 - **prettier 3.10.2**：只在開發時用，`npm run format` 整理格式，`npm run format:check` 在 CI 測試前檢查。設定在 `.prettierrc.json`，每個檔案保留原本的換行符號。

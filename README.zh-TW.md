@@ -76,7 +76,7 @@
 
 ## 從原始碼建置
 
-安裝 Node.js 18.16 以上版本，在專案資料夾執行 `npm ci`，然後雙擊 `啟動碼嶼.cmd`；也可以依序執行 `npm run build`、`npm start`。
+安裝 Node.js 24 以上版本，在專案資料夾執行 `npm ci`，然後雙擊 `啟動碼嶼.cmd`；也可以依序執行 `npm run build`、`npm start`。
 
 開發時，`npm test` 跑單元測試，`npm run e2e` 跑桌面流程，`npm run l10n` 檢查翻譯。測試只用假供應者，不會呼叫真正的 agent CLI 或模型服務。`npm run pack:win` 會打包 Windows 免安裝版 zip；`npm run pack:mac` 要在 Mac 上執行，會打包 macOS App 的 zip。
 
