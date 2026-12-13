@@ -734,6 +734,16 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'plan.mode': 'Planen',
     'plan.hint':
         'Codex liest nur und ändert keine Dateien: Es fragt Sie, was es wissen muss, und schlägt dann einen Plan vor. Erst wenn Sie „Diesen Plan umsetzen“ drücken, ändert es etwas.',
+    'plan.from': 'Plan von {agent}',
+    'plan.approvalTitle': 'Plan wartet auf Freigabe',
+    'plan.acceptHint':
+        'Verlässt den Planmodus und beginnt mit diesem Plan; jede weitere Änderung wird vorher erfragt.',
+    'plan.keep': 'Weiter planen',
+    'plan.keepHint': 'Noch nicht umsetzen. Es hält an und wartet, bis gesagt wird, was sich ändern soll.',
+    'plan.accepted': 'Mit diesem Plan begonnen',
+    'plan.kept': 'Plant weiter; sag, was sich ändern soll',
+    'provider.keepPlanning':
+        'Der Nutzer möchte weiter planen. Noch nicht umsetzen; warte, bis der Nutzer sagt, was geändert werden soll.',
     'plan.title': 'Plan von Codex',
     'plan.go': 'Diesen Plan umsetzen',
     'plan.goHint':

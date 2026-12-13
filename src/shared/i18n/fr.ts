@@ -742,6 +742,16 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'plan.mode': 'Planifier',
     'plan.hint':
         'Codex lit seulement et ne modifie aucun fichier : il vous pose ses questions, puis propose un plan. Il ne modifie rien avant que vous cliquiez sur « Suivre ce plan ».',
+    'plan.from': 'Plan de {agent}',
+    'plan.approvalTitle': 'Plan en attente de votre accord',
+    'plan.acceptHint':
+        'Quitte le mode plan et commence ce plan ; chaque modification ensuite vous sera demandée.',
+    'plan.keep': 'Continuer à planifier',
+    'plan.keepHint': "Pas encore d'implémentation. Il s'arrête et attend que vous disiez quoi changer.",
+    'plan.accepted': 'Plan lancé',
+    'plan.kept': "Planification en cours ; dites ce qu'il faut changer",
+    'provider.keepPlanning':
+        "L'utilisateur veut continuer à planifier. N'implémente rien pour l'instant ; attends qu'il dise ce qu'il faut changer.",
     'plan.title': 'Plan proposé par Codex',
     'plan.go': 'Suivre ce plan',
     'plan.goHint':

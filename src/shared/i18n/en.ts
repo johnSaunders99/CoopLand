@@ -713,6 +713,16 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'plan.mode': 'Plan',
     'plan.hint':
         'Codex only reads and changes no files: it asks you what it needs, then proposes a plan. It starts changing things only when you press “Go with this plan”.',
+    'plan.from': 'Plan from {agent}',
+    'plan.approvalTitle': 'Plan waiting for you',
+    'plan.acceptHint':
+        'Let it leave plan mode and start on this plan; every change after that asks you first.',
+    'plan.keep': 'Keep planning',
+    'plan.keepHint': "Don't implement yet. It stops and waits for you to say what to change.",
+    'plan.accepted': 'Started on this plan',
+    'plan.kept': 'Still planning; tell it what to change',
+    'provider.keepPlanning':
+        'The user wants to keep planning. Do not implement yet; wait for the user to say what to change.',
     'plan.title': "Codex's plan",
     'plan.go': 'Go with this plan',
     'plan.goHint':

@@ -707,6 +707,15 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'plan.mode': '계획',
     'plan.hint':
         "Codex는 읽기만 하고 파일을 바꾸지 않습니다. 필요한 것을 묻고 계획을 제안합니다. '이 계획대로 진행'을 누를 때까지 아무것도 바꾸지 않습니다.",
+    'plan.from': '{agent}의 계획',
+    'plan.approvalTitle': '계획 확인 대기',
+    'plan.acceptHint': '계획 모드를 끝내고 이 계획대로 작업을 시작합니다. 이후 변경은 매번 먼저 묻습니다.',
+    'plan.keep': '계속 계획',
+    'plan.keepHint': '아직 구현하지 않습니다. 멈추고 무엇을 바꿀지 알려 주기를 기다립니다.',
+    'plan.accepted': '이 계획대로 시작함',
+    'plan.kept': '계속 계획 중, 바꿀 점을 알려 주세요',
+    'provider.keepPlanning':
+        '사용자가 계획을 계속하려고 합니다. 아직 구현하지 말고 무엇을 바꿀지 사용자가 말할 때까지 기다리세요.',
     'plan.title': 'Codex의 계획',
     'plan.go': '이 계획대로 진행',
     'plan.goHint': '일반 모드(선택한 권한)로 돌아가 Codex에게 이 계획대로 진행하라고 요청합니다.',

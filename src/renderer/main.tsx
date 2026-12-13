@@ -662,6 +662,64 @@ function App() {
                             i.kind === 'approval' &&
                             i.state === 'open',
                     ));
+            // Claude in plan mode: the plan itself, with the two choices Claude Code offers.
+            if (typeof d.plan === 'string')
+                return (
+                    <section
+                        key={c.key}
+                        id={'request-' + tid + '-' + c.key}
+                        className={'approval plan-card ' + (active ? 'waiting' : 'settled')}
+                        data-testid="claude-plan"
+                    >
+                        <small>{tr('plan.from', { agent: isl.name })}</small>
+                        <div className="plan-body">
+                            <Markdown
+                                skipHtml
+                                components={{
+                                    a: ({ children }: { children?: React.ReactNode }) => (
+                                        <span>{children}</span>
+                                    ),
+                                    img: () => null,
+                                }}
+                            >
+                                {d.plan}
+                            </Markdown>
+                        </div>
+                        {active ? (
+                            <div className="row">
+                                <button
+                                    className="primary"
+                                    data-testid="plan-accept"
+                                    title={tr('plan.acceptHint')}
+                                    onClick={() =>
+                                        act(async () => {
+                                            await api.decide(tid!, d.id, 'allow');
+                                            // Later turns leave plan mode too, as Codex's plan card does.
+                                            if (opts.permission === 'read') O({ ...opts, permission: 'ask' });
+                                        })
+                                    }
+                                >
+                                    {tr('plan.go')}
+                                </button>
+                                <button
+                                    data-testid="plan-keep"
+                                    title={tr('plan.keepHint')}
+                                    onClick={() => act(() => api.decide(tid!, d.id, 'deny'))}
+                                >
+                                    {tr('plan.keep')}
+                                </button>
+                            </div>
+                        ) : (
+                            <small>
+                                {d.decision === 'allow'
+                                    ? tr('plan.accepted')
+                                    : d.decision === 'deny'
+                                      ? tr('plan.kept')
+                                      : tr('chat.requestClosed')}
+                            </small>
+                        )}
+                    </section>
+                );
             return (
                 <section
                     key={c.key}

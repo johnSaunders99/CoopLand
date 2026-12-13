@@ -14,6 +14,7 @@ import {
 } from '../shared/types';
 import { ApprovalButtons } from './allow-commands';
 import { ChangesPreview, ReceiptControls } from './flow';
+import Markdown from 'react-markdown';
 type Act = (f: () => Promise<unknown>) => Promise<void>;
 const selection = <T,>(values: Record<string, T>, key: string, fallback: T): T =>
     Object.hasOwn(values, key) ? values[key] : fallback;
@@ -57,6 +58,16 @@ export function ApprovalContent({
     return (
         <div className="request-content">
             {longCommand(detail) ? <pre className="request-command">{detail}</pre> : <p>{detail}</p>}
+            {typeof d?.plan === 'string' && (
+                <div className="request-plan">
+                    <Markdown
+                        skipHtml
+                        components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}
+                    >
+                        {d.plan}
+                    </Markdown>
+                </div>
+            )}
             <ChangesPreview value={d?.preview} thread={floating ? undefined : i.thread} />
             {raw && raw !== detail && <pre className="request-command">{raw}</pre>}
             {reason && reason !== detail && (

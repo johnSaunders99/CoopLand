@@ -720,6 +720,15 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'plan.mode': '計画',
     'plan.hint':
         'Codex は読むだけでファイルを変更しません。必要なことを質問してから計画を提案します。「この計画で進める」を押すまで変更しません。',
+    'plan.from': '{agent} の計画',
+    'plan.approvalTitle': '計画の確認待ち',
+    'plan.acceptHint': '計画モードを終えて、この計画どおりに作業を始めます。以降の変更は毎回先に確認します。',
+    'plan.keep': '計画を続ける',
+    'plan.keepHint': 'まだ実装しません。止まって、どこを直すか指示を待ちます。',
+    'plan.accepted': 'この計画で開始しました',
+    'plan.kept': '計画を継続中。直す点を伝えてください',
+    'provider.keepPlanning':
+        'ユーザーは計画を続けたいと考えています。まだ実装せず、どこを変更するかユーザーの指示を待ってください。',
     'plan.title': 'Codex の計画',
     'plan.go': 'この計画で進める',
     'plan.goHint': '通常モード（選んだ権限）に戻し、この計画どおりに進めるよう Codex に頼みます。',

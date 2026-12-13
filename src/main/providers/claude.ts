@@ -621,8 +621,14 @@ export class Claude implements ProviderAdapter {
                     s.rules?.length &&
                     s.rules.every((rule: any) => rule.toolName === q.tool_name),
             );
+            // Plan mode: Claude asks to leave it with the whole plan in the request. Show the plan, never a bare tool name.
+            const plan =
+                q.tool_name === 'ExitPlanMode' && typeof q.input?.plan === 'string' && q.input.plan.trim()
+                    ? q.input.plan.slice(0, 100000)
+                    : '';
             const file = q.input?.file_path || q.input?.path;
             const title =
+                (plan && tr('plan.approvalTitle')) ||
                 q.input?.command ||
                 (typeof file === 'string' && pathLabel(r.cwd, file)) ||
                 q.display_name ||
@@ -632,7 +638,7 @@ export class Claude implements ProviderAdapter {
                 r,
                 key,
                 title,
-                q.decision_reason || q.description || '',
+                plan ? '' : q.decision_reason || q.description || '',
                 d =>
                     reply({
                         type: 'control_response',
@@ -641,7 +647,14 @@ export class Claude implements ProviderAdapter {
                             request_id: key,
                             response:
                                 d === 'deny'
-                                    ? { behavior: 'deny', message: tr('provider.userDeniedThisOperation') }
+                                    ? {
+                                          behavior: 'deny',
+                                          message: tr(
+                                              plan
+                                                  ? 'provider.keepPlanning'
+                                                  : 'provider.userDeniedThisOperation',
+                                          ),
+                                      }
                                     : {
                                           behavior: 'allow',
                                           updatedInput: q.input,
@@ -649,10 +662,10 @@ export class Claude implements ProviderAdapter {
                                       },
                         },
                     }),
-                !q.suppress_always_allow_rule && suggestions.length > 0,
+                !plan && !q.suppress_always_allow_rule && suggestions.length > 0,
                 undefined,
                 preview(q.tool_name, q.input, r.cwd),
-                context,
+                plan ? { ...context, plan } : context,
                 ['Bash', 'PowerShell'].includes(q.tool_name) && typeof q.input?.command === 'string'
                     ? { command: q.input.command }
                     : undefined,

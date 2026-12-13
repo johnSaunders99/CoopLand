@@ -1254,6 +1254,23 @@ span.chip {
 .plan-card > small {
     color: var(--muted);
 }
+.approval.plan-card.waiting {
+    border-left-width: 1px;
+}
+.approval.plan-card.waiting > small:first-child {
+    color: var(--warn);
+}
+.plan-body,
+.request-plan {
+    max-height: min(60vh, 640px);
+    overflow: auto;
+}
+.request-plan {
+    margin: 6px 0;
+    padding: 4px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+}
 .plan-card .row {
     margin-top: 8px;
 }

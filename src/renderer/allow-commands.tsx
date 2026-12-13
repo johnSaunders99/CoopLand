@@ -63,10 +63,11 @@ export function ApprovalButtons({
 }) {
     const decide = (decision: Decision) => () =>
         void run(() => window.coop.decide(thread, data.id, decision));
+    const plan = typeof data.plan === 'string';
     return (
         <div className="actions">
             <button className="primary" disabled={busy || !!data.allowUnavailable} onClick={decide('allow')}>
-                {tr('inbox.allow')}
+                {tr(plan ? 'plan.go' : 'inbox.allow')}
             </button>
             {data.session && (
                 <button disabled={busy} onClick={decide('session')}>
@@ -74,7 +75,7 @@ export function ApprovalButtons({
                 </button>
             )}
             <button disabled={busy} onClick={decide('deny')}>
-                {tr('inbox.deny')}
+                {tr(plan ? 'plan.keep' : 'inbox.deny')}
             </button>
             {/* The floating window only has permission to answer individual requests. */}
             {!floating && (
