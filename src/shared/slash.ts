@@ -8,8 +8,22 @@ export interface SlashCommand {
     skill?: true;
 }
 
+// Shown on every island, before the island's own commands. CoopLand handles model, effort, permissions, clear and
+// handoff itself; the rest go to the CLI as typed. CoopLand does not check whether a command works there: the menu says so.
+const common: SlashCommand[] = [
+    'compact',
+    'plan',
+    'goal',
+    'review',
+    'init',
+    'context',
+    'model',
+    'effort',
+    'permissions',
+    'clear',
+    'handoff',
+].map(name => ({ name }));
 // Built-in lists shown before an island has reported its own (Claude and ACP send theirs when a session starts).
-// CoopLand does not check whether a command works: the menu says so, and every command is passed on as typed.
 const claudeBuiltin = [
     'compact',
     'context',
@@ -53,19 +67,29 @@ const codexCommands: SlashCommand[] = [
     { name: 'new' },
 ];
 
+// own: the island's own commands only; the context advice offers Compact only when the island lists it.
 export function commandsFor(s: Pick<Snapshot, 'slashCommands' | 'codexModes'>, island: Island) {
     const agent = island.name;
+    let own: SlashCommand[] = [],
+        pending = false;
     if (island.provider === 'codex') {
         const plan = s.codexModes?.[island.id]?.includes('plan');
-        return { items: codexCommands.filter(c => c.name !== 'plan' || plan), pending: false, agent };
+        own = codexCommands.filter(c => c.name !== 'plan' || plan);
+    } else if (s.slashCommands?.[island.id]) own = s.slashCommands[island.id];
+    else if (island.provider === 'claude') {
+        own = claudeBuiltin.map(name => ({ name }));
+        pending = true;
+    } else if (island.preset === 'antigravity') {
+        own = antigravityBuiltin;
+        pending = true;
     }
-    const items = s.slashCommands?.[island.id];
-    if (items) return { items, pending: false, agent };
-    if (island.provider === 'claude')
-        return { items: claudeBuiltin.map(name => ({ name })), pending: true, agent };
-    if (island.preset === 'antigravity') return { items: antigravityBuiltin, pending: true, agent };
-    // DeepSeek Harness and other ACP agents may never send a list.
-    return { items: [{ name: 'compact' }], pending: island.preset !== 'dsh', agent };
+    // DeepSeek Harness (0.2) sends no list and runs no slash commands over ACP; other ACP agents may send theirs later.
+    else pending = island.preset !== 'dsh';
+    const key = (c: SlashCommand) => c.name.toLowerCase(),
+        mine = new Map(own.map(c => [key(c), c]));
+    const items = common.map(c => mine.get(key(c)) ?? c);
+    const shown = new Set(items.map(key));
+    return { items: items.concat(own.filter(c => !shown.has(key(c)))), own, pending, agent };
 }
 
 export function matchCommands(commands: SlashCommand[], value: string, cursor: number) {
@@ -89,11 +113,13 @@ export function localCommand(name: string) {
         case 'effort':
         case 'permissions':
             return 'options';
+        case 'handoff':
+            return 'handoff';
     }
 }
 
 type Action =
-    | { kind: 'message' | 'passthrough' | 'compact' | 'clear' | 'options' }
+    | { kind: 'message' | 'passthrough' | 'compact' | 'clear' | 'options' | 'handoff' }
     | { kind: 'plan'; text: string }
     | { kind: 'error'; message: string };
 // Only composer sends are commands. Do not reinterpret assignments, relay text or worker reports.

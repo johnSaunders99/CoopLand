@@ -38,6 +38,11 @@ test('Codex: unknown commands stay in the composer; both context actions use the
     await p.getByTestId('context-handoff').click();
     await expect(p.locator('dialog').getByLabel('交接摘要')).toBeVisible();
     await p.locator('dialog').getByRole('button', { name: '取消' }).click();
+    await box.fill('/hand');
+    await box.press('Enter');
+    await expect(p.locator('dialog').getByLabel('交接摘要')).toBeVisible();
+    await p.locator('dialog').getByRole('button', { name: '取消' }).click();
+    await expect(box).toHaveValue('');
     await advice.getByRole('button', { name: '關閉' }).click();
     await high(2);
     await expect(advice).toHaveCount(0);
@@ -67,14 +72,16 @@ test('Claude: fallback, keyboard and pointer completion, local actions and folde
     await expect(menu).toContainText('開始對話後會列出');
     await expect(menu).toContainText('碼嶼不檢查指令，會原樣交給 Claude 島');
     await expect(menu.getByRole('option', { name: /\/goal/ })).toHaveCount(1);
-    await box.press('Escape');
-    await expect(menu).toHaveCount(0);
+    await box.fill('/handoff');
+    await box.press('Enter');
+    await expect(p.locator('.slash-feedback')).toContainText('先開始對話，才能交接。');
     await box.fill('[[fake:compact]]');
     await box.press('Control+Enter');
     await expect(p.locator('.conversation .receipt')).toHaveCount(1);
     await box.fill('/');
     const choices = menu.getByRole('option');
-    await expect(choices).toHaveCount(11);
+    // The common list (11) plus Claude's own loop, batch, simplify and debug.
+    await expect(choices).toHaveCount(15);
     await box.press('ArrowDown');
     await expect(choices.nth(1)).toHaveAttribute('aria-selected', 'true');
     await p.screenshot({ path: path.join(screens, 'slash-menu.png') });

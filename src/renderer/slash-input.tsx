@@ -4,7 +4,10 @@ import { localCommand, matchCommands, type SlashCommand } from '../shared/slash'
 
 function description(c: SlashCommand) {
     const local = localCommand(c.name);
-    if (local) return tr(local === 'options' ? 'slash.options' : 'slash.clear');
+    if (local)
+        return tr(
+            local === 'options' ? 'slash.options' : local === 'clear' ? 'slash.clear' : 'slash.handoff',
+        );
     if (c.description) return c.description;
     switch (c.name.toLowerCase()) {
         case 'compact':
@@ -36,7 +39,7 @@ export function SlashInput({
     change: (text: string) => void;
     send: () => void;
     commands: { items: SlashCommand[]; pending: boolean; agent: string };
-    local: (action: 'options' | 'clear') => void;
+    local: (action: 'options' | 'clear' | 'handoff') => void;
     feedback?: { message: string; error?: boolean };
 }) {
     const [selected, select] = useState(0),

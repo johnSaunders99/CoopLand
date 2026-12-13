@@ -531,8 +531,21 @@ function App() {
         setFeedback(undefined);
         setDrafts(prev => ({ ...prev, [key]: value }));
     };
-    const local = (action: 'options' | 'clear') => {
-        if (!isl) return;
+    const local = (action: 'options' | 'clear' | 'handoff') => {
+        if (!isl || !s) return;
+        if (action === 'handoff') {
+            const why = !t
+                ? 'slash.handoffNeedsThread'
+                : v.busy
+                  ? 'thread.turnHasNotEnded'
+                  : !canHandoff(t, false)
+                    ? 'slash.handoffUnavailable'
+                    : undefined;
+            if (why) return setFeedback({ key: draftKey, message: tr(why), error: true });
+            changeDraft('');
+            void act(() => handoff(s, t!, id => N({ type: 'thread', id })));
+            return;
+        }
         changeDraft('');
         if (action === 'options') setExpandedOptions(prev => ({ ...prev, [isl.id]: true }));
         else
@@ -545,7 +558,8 @@ function App() {
         act(async () => {
             if (!s || !isl || editing.current || !value.trim()) return;
             const action = slashAction(isl.provider, value, s.codexModes?.[isl.id]);
-            if (action.kind === 'clear' || action.kind === 'options') return local(action.kind);
+            if (action.kind === 'clear' || action.kind === 'options' || action.kind === 'handoff')
+                return local(action.kind);
             if (
                 action.kind === 'error' ||
                 (v.busy && (action.kind === 'plan' || action.kind === 'compact'))
@@ -1881,9 +1895,7 @@ function App() {
                                 <ContextAdvice
                                     thread={t}
                                     percent={context.percent}
-                                    commands={
-                                        commands.pending && isl.provider === 'acp' ? [] : commands.items
-                                    }
+                                    commands={commands.pending && isl.provider === 'acp' ? [] : commands.own}
                                     compact={() => void submit('/compact', true)}
                                     handoff={() =>
                                         void act(() => handoff(s, t, id => N({ type: 'thread', id })))
