@@ -3,7 +3,7 @@ import { useT } from './language';
 import { tr, text, language } from '../shared/i18n';
 import { ledger } from '../shared/ledger';
 import { resumeNow, handoff, budgetContinue } from './quota';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
     removalPending,
     kindLabels,
@@ -92,7 +92,8 @@ export function RequestForm({
     act: Act;
 }) {
     const d = requestData(i, s);
-    const [choices, C] = useState<Record<string, string[]>>({}),
+    const uid = useId(),
+        [choices, C] = useState<Record<string, string[]>>({}),
         [other, O] = useState<Record<string, string>>({}),
         [busy, B] = useState(false);
     const submit = (f: () => Promise<void>) => {
@@ -132,7 +133,7 @@ export function RequestForm({
         answers = collectAnswers(questions, choices, other);
     return (
         <div className="questions">
-            {questions.map(q => (
+            {questions.map((q, qi) => (
                 <fieldset key={q.question}>
                     <legend>
                         {q.header && <span className="q-header">{q.header}</span>}
@@ -140,13 +141,16 @@ export function RequestForm({
                     </legend>
                     {q.multiSelect && <small>{tr('inbox.multipleSelections')}</small>}
                     <div className="actions">
-                        {q.options.map(o => {
-                            const labels = selection(choices, q.question, []),
+                        {q.options.map((o, oi) => {
+                            // The description is read as the option's description, so its name stays the label.
+                            const hint = o.description ? `${uid}-${qi}-${oi}` : undefined,
+                                labels = selection(choices, q.question, []),
                                 on = labels.includes(o.label);
                             return (
                                 <button
                                     key={o.label}
                                     aria-pressed={on}
+                                    aria-describedby={hint}
                                     onClick={() => {
                                         C({
                                             ...choices,
@@ -163,7 +167,11 @@ export function RequestForm({
                                         {on && <span aria-hidden="true">✓ </span>}
                                         {o.label}
                                     </span>
-                                    {o.description && <small>{o.description}</small>}
+                                    {hint && (
+                                        <small id={hint} aria-hidden="true">
+                                            {o.description}
+                                        </small>
+                                    )}
                                 </button>
                             );
                         })}

@@ -221,7 +221,11 @@ test('question cards show each header and every option description; plan approva
         React.createElement(RequestForm, { i: item('question', 'q'), s, act: async () => {} }),
     );
     expect(form).toContain('<span class="q-header">Color</span>');
-    expect(form).toContain('<small>Choose red</small>');
+    // The option's name stays its label; the description is attached as its description.
+    const hint = /<button aria-pressed="false" aria-describedby="([^"]+)">/.exec(form)?.[1];
+    expect(hint).toBeTruthy();
+    expect(form).toContain(`<small id="${hint}" aria-hidden="true">Choose red</small>`);
+    expect(form.match(/aria-describedby=/g)).toHaveLength(1);
     expect(form).not.toContain('title="Choose red"');
     const content = renderToStaticMarkup(
         React.createElement(ApprovalContent, { i: item('approval', 'a'), s }),
