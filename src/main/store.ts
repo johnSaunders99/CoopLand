@@ -248,7 +248,7 @@ export function defaults(lang: Lang = 'zh-TW'): Settings {
         mode: 'island',
         float: { enabled: false, when: 'hidden' },
         islandView: { scale: 2 },
-        appearance: { theme: 'island', textSize: 14 },
+        appearance: { theme: 'light', textSize: 14 },
         language: lang,
         checkpoints: { ...checkpointDefaults },
         quota: { ...quotaDefaults, resumeText: t(lang, 'quota.resumeText') },

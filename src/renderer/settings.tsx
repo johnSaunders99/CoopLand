@@ -138,7 +138,7 @@ export function SettingsPane({
             ? tr('polish.lastIsland')
             : '';
     const [tab, setTab] = useState<(typeof settingTabs)[number][0]>(start ?? 'islands');
-    const look = initial.appearance ?? { theme: 'island' as Theme, textSize: 14 as TextSize };
+    const look = initial.appearance ?? { theme: 'light' as Theme, textSize: 14 as TextSize };
     const appearance = async (v: Partial<typeof look>) => {
         const next = { ...look, ...v };
         try {

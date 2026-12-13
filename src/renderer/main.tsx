@@ -192,7 +192,7 @@ function App() {
     useEffect(() => {
         const a = s?.settings.appearance,
             root = document.documentElement;
-        root.dataset.theme = a?.theme ?? 'island';
+        root.dataset.theme = a?.theme ?? 'light';
         root.style.fontSize = a && a.textSize !== 14 ? a.textSize + 'px' : '';
     }, [s?.settings.appearance?.theme, s?.settings.appearance?.textSize]);
     const arrivals = useRef<Record<string, number>>({});
