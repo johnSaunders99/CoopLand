@@ -744,6 +744,7 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'plan.kept': 'Plant weiter; sag, was sich ändern soll',
     'provider.keepPlanning':
         'Der Nutzer möchte weiter planen. Noch nicht umsetzen; warte, bis der Nutzer sagt, was geändert werden soll.',
+    'todo.title': 'Aufgaben · {done}/{total}',
     'plan.title': 'Plan von Codex',
     'plan.go': 'Diesen Plan umsetzen',
     'plan.goHint':

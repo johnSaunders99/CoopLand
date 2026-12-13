@@ -2,6 +2,7 @@ import { tr, msg, fields, concat, type Msg, isAuthored } from '../../shared/i18n
 import { pathFor, escapes } from '../path-for';
 import { estimate, zero, plus, type Counts, type Emit } from '../../shared/types';
 import type { ContextUsage } from '../../shared/ledger';
+import { todoList } from '../../shared/todos';
 import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
 import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
 // Cached input and reasoning are subsets of Codex's input/output. Store disjoint buckets.
@@ -133,11 +134,13 @@ function tool(id: string, name: string, input: any, cwd: string) {
         input?.url ||
         input?.tool ||
         name;
-    const change = preview(name, input, cwd);
+    const change = preview(name, input, cwd),
+        todos = todoList(input?.todos);
     return {
         id,
         type,
         target,
+        ...(todos ? { todos } : {}),
         ...(type === 'agent' && typeof input?.prompt === 'string' ? { prompt: input.prompt } : {}),
         ...(change ? { preview: change } : {}),
         ...(paths.length
@@ -435,6 +438,21 @@ export class Normalizer {
                 this.boundary(manual ? 'manual' : 'auto', before, after);
                 this.awaitingAfter = after == null;
             }
+            return;
+        }
+        // Codex's own to-do list (update_plan). Each update is the whole list; it is not a tool call of its own.
+        if (k === 'turn/plan/updated') {
+            const todos = todoList(p.plan);
+            if (todos)
+                this.emit('tool.updated', {
+                    id: 'codex-plan',
+                    type: 'other',
+                    target: 'plan',
+                    todos,
+                    ...(typeof p.explanation === 'string' && p.explanation.trim()
+                        ? { todoNote: p.explanation.trim().slice(0, 2000) }
+                        : {}),
+                });
             return;
         }
         if (k === 'item/agentMessage/delta') this.delta(p.itemId, p.delta);

@@ -32,6 +32,7 @@ export function view(events: Event[], now = Date.now()) {
         Object.assign(c.d, d);
         return c;
     };
+    const lastTodo = new Map<string, Card>();
     for (const e of withMarkers(events)) {
         const d = e.data,
             k = e.turnId + ':' + d.id;
@@ -76,9 +77,15 @@ export function view(events: Event[], now = Date.now()) {
                 break;
             }
             case 'tool.updated':
-            case 'tool.started':
-                add(k, 'tool', d);
+            case 'tool.started': {
+                const c = add(k, 'tool', d);
+                if (d.todos) {
+                    const prev = lastTodo.get(e.turnId ?? '');
+                    if (prev && prev !== c) prev.d.todoSuperseded = true;
+                    lastTodo.set(e.turnId ?? '', c);
+                }
                 break;
+            }
             case 'tool.output': {
                 const work = d.workOutput && items.get(k + ':work');
                 if (work) work.d.outputTail = ((work.d.outputTail ?? '') + d.text).slice(-2000);

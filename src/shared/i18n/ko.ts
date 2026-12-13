@@ -716,6 +716,7 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'plan.kept': '계속 계획 중, 바꿀 점을 알려 주세요',
     'provider.keepPlanning':
         '사용자가 계획을 계속하려고 합니다. 아직 구현하지 말고 무엇을 바꿀지 사용자가 말할 때까지 기다리세요.',
+    'todo.title': '할 일 · {done}/{total}',
     'plan.title': 'Codex의 계획',
     'plan.go': '이 계획대로 진행',
     'plan.goHint': '일반 모드(선택한 권한)로 돌아가 Codex에게 이 계획대로 진행하라고 요청합니다.',

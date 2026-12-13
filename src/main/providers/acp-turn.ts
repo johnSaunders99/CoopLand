@@ -5,6 +5,7 @@ import { pathFor } from '../path-for';
 import { type Counts, zero } from '../../shared/types';
 import { Normalizer, pathLabel } from './normalize';
 import { acpSubagent } from './acp-subagent';
+import { todoList } from '../../shared/todos';
 import type { WorkItem } from '../../shared/work';
 export function acpCounts(u: any): Partial<Counts> {
     const result: Partial<Counts> = {};
@@ -92,9 +93,11 @@ export function acpTool(cwd: string, u: any) {
             target,
         }),
     );
+    const todos = todoList(u.rawInput?.todos);
     return {
         id: u.toolCallId,
         ...(change ? { preview: change } : {}),
+        ...(todos ? { todos } : {}),
         type,
         target,
         ...title,
@@ -151,6 +154,13 @@ export class AcpTurn {
                 const thought = u.sessionUpdate === 'agent_thought_chunk';
                 if (!thought) this.text += u.content.text;
                 this.n.delta('reply', u.content.text, thought);
+                break;
+            }
+            // ACP's own plan update: the agent's whole to-do list, replaced each time.
+            case 'plan': {
+                const todos = todoList(u.entries);
+                if (todos)
+                    this.n.emit('tool.updated', { id: 'acp-plan', type: 'other', target: 'plan', todos });
                 break;
             }
             case 'usage_update':

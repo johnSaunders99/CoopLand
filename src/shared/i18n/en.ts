@@ -723,6 +723,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'plan.kept': 'Still planning; tell it what to change',
     'provider.keepPlanning':
         'The user wants to keep planning. Do not implement yet; wait for the user to say what to change.',
+    'todo.title': 'To-do · {done}/{total}',
     'plan.title': "Codex's plan",
     'plan.go': 'Go with this plan',
     'plan.goHint':

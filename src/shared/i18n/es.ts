@@ -754,6 +754,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'plan.kept': 'Sigue planificando; dile qué cambiar',
     'provider.keepPlanning':
         'El usuario quiere seguir planificando. No implementes todavía; espera a que diga qué cambiar.',
+    'todo.title': 'Pendientes · {done}/{total}',
     'plan.title': 'Plan de Codex',
     'plan.go': 'Seguir este plan',
     'plan.goHint':

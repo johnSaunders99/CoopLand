@@ -695,6 +695,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'plan.accepted': '已按这份计划开始',
     'plan.kept': '继续规划中，等你说要改哪里',
     'provider.keepPlanning': '用户想继续规划，先不要实现，请等用户说要改哪里。',
+    'todo.title': '待办清单 · {done}/{total}',
     'plan.title': 'Codex 提出的计划',
     'plan.go': '按这个计划做',
     'plan.goHint': '切回一般模式（按你选的权限），请 Codex 按这个计划开始改。',

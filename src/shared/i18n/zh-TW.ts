@@ -692,6 +692,7 @@ export const zhTW = {
     'plan.accepted': '已照這份計畫開始',
     'plan.kept': '繼續規劃中，等你說要改哪裡',
     'provider.keepPlanning': '使用者想繼續規劃，先不要實作，請等使用者說要改哪裡。',
+    'todo.title': '待辦清單 · {done}/{total}',
     'plan.title': 'Codex 提出的計畫',
     'plan.go': '照這個計畫做',
     'plan.goHint': '切回一般模式（照你選的權限），請 Codex 照這個計畫開始改。',

@@ -729,6 +729,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'plan.kept': '計画を継続中。直す点を伝えてください',
     'provider.keepPlanning':
         'ユーザーは計画を続けたいと考えています。まだ実装せず、どこを変更するかユーザーの指示を待ってください。',
+    'todo.title': 'ToDo · {done}/{total}',
     'plan.title': 'Codex の計画',
     'plan.go': 'この計画で進める',
     'plan.goHint': '通常モード（選んだ権限）に戻し、この計画どおりに進めるよう Codex に頼みます。',

@@ -99,6 +99,7 @@ import { ChangesPreview, Reveal, ReceiptLabel } from './flow';
 import { CliNewer } from './cli-version';
 import { ApprovalButtons, WorkerCommandStatus } from './allow-commands';
 import { FilesPanel, openFileEvent, type FileTarget } from './files-panel';
+import { TodoCard } from './todo-card';
 function ToolCard({
     card: c,
     lang,
@@ -111,6 +112,9 @@ function ToolCard({
     lang: Snapshot['settings']['language'];
 }) {
     const d = c.d;
+    // A to-do list is shown open; within a turn only the newest one (each update carries the whole list).
+    if (Array.isArray(d.todos))
+        return d.todoSuperseded ? null : <TodoCard todos={d.todos} note={d.todoNote} />;
     return (
         <details key={c.key} className="tool" data-tool-type={d.type}>
             <summary>
