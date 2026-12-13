@@ -593,6 +593,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.workspace': 'Workspace',
     'chat.addProject': '+ Add project',
     'chat.newTask': '+ New task',
+    'chat.projectMore': 'More for {name}',
     'chat.done': 'Done',
     'chat.taskThreads': 'Task threads',
     'chat.waitingForYou': 'Waiting for you',

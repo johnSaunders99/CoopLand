@@ -205,6 +205,26 @@ function App() {
     const [nav, N] = useState<Target>(),
         [focus, F] = useState('');
     const [folded, fold] = useState<Record<string, boolean>>({});
+    const [projectMenu, setProjectMenu] = useState('');
+    useEffect(() => {
+        if (!projectMenu) return;
+        const out = (e: MouseEvent) => {
+            if (!(e.target as Element).closest?.('.project-row')) setProjectMenu('');
+        };
+        const esc = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            setProjectMenu('');
+            document
+                .querySelector<HTMLButtonElement>('.project-row .row-more[aria-expanded="true"]')
+                ?.focus();
+        };
+        document.addEventListener('mousedown', out);
+        document.addEventListener('keydown', esc);
+        return () => {
+            document.removeEventListener('mousedown', out);
+            document.removeEventListener('keydown', esc);
+        };
+    }, [projectMenu]);
     const stored = (key: string) => {
             try {
                 return localStorage.getItem(key);
@@ -1983,6 +2003,7 @@ function App() {
                                     <div key={p.id}>
                                         <div className="project-row">
                                             <button
+                                                className="fold"
                                                 aria-expanded={!folded[p.id]}
                                                 aria-label={tr(
                                                     folded[p.id] ? 'polish.expand' : 'polish.collapse',
@@ -2005,28 +2026,54 @@ function App() {
                                                 {tr('project.icon')}
                                                 {p.name}
                                             </button>
+                                            <button
+                                                className="row-act"
+                                                aria-label={tr('chat.newThread') + tr('punct.dot') + p.name}
+                                                title={tr('chat.newThread')}
+                                                data-testid="sidebar-new-chat"
+                                                onClick={() => act(() => start(isl.id, p))}
+                                            >
+                                                +
+                                            </button>
+                                            <button
+                                                className="row-act row-more"
+                                                aria-label={tr('chat.projectMore', { name: p.name })}
+                                                title={tr('chat.projectMore', { name: p.name })}
+                                                aria-haspopup="menu"
+                                                aria-expanded={projectMenu === p.id}
+                                                onClick={() => setProjectMenu(m => (m === p.id ? '' : p.id))}
+                                            >
+                                                ⋯
+                                            </button>
+                                            {projectMenu === p.id && (
+                                                <div className="project-menu" role="menu">
+                                                    <button
+                                                        role="menuitem"
+                                                        autoFocus
+                                                        onClick={() => {
+                                                            setProjectMenu('');
+                                                            act(() => start(isl.id, p));
+                                                        }}
+                                                    >
+                                                        {tr('chat.newThread')}
+                                                    </button>
+                                                    <button
+                                                        role="menuitem"
+                                                        onClick={() => {
+                                                            setProjectMenu('');
+                                                            P(p.id);
+                                                            T('');
+                                                            S(false);
+                                                            Q('new');
+                                                        }}
+                                                    >
+                                                        {tr('chat.newTask')}
+                                                    </button>
+                                                </div>
+                                            )}
                                         </div>
                                         {!folded[p.id] && (
                                             <div className="tasknav">
-                                                <button
-                                                    aria-label={
-                                                        tr('chat.newThread') + tr('punct.dot') + p.name
-                                                    }
-                                                    data-testid="sidebar-new-chat"
-                                                    onClick={() => act(() => start(isl.id, p))}
-                                                >
-                                                    {tr('chat.newThread')}
-                                                </button>
-                                                <button
-                                                    onClick={() => {
-                                                        P(p.id);
-                                                        T('');
-                                                        S(false);
-                                                        Q('new');
-                                                    }}
-                                                >
-                                                    {tr('chat.newTask')}
-                                                </button>
                                                 {s.state.tasks
                                                     .filter(q => q.project === p.id)
                                                     .map(q => (

@@ -92,7 +92,7 @@ button.primary:hover:not(:disabled) {
 .app {
     height: 100vh;
     display: grid;
-    grid-template-columns: 235px minmax(0, 1fr);
+    grid-template-columns: 288px minmax(0, 1fr);
 }
 aside {
     background: var(--side);
@@ -482,7 +482,7 @@ footer {
 }
 @media (max-width: 980px) {
     .app {
-        grid-template-columns: 190px 1fr;
+        grid-template-columns: 232px 1fr;
     }
     header,
     footer {
@@ -828,10 +828,56 @@ select {
 .project-row {
     display: flex;
     align-items: center;
+    position: relative;
+    gap: 2px;
 }
 .project-row > .project {
     flex: 1;
+    min-width: 0;
     text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.project-row > .row-act {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 17px;
+    line-height: 1;
+}
+.project-row > .row-act:hover,
+.project-row > .row-act[aria-expanded='true'] {
+    background: var(--active);
+    color: var(--ink);
+}
+.project-menu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 11em;
+    padding: 4px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+}
+.project-menu button {
+    border: 0;
+    background: transparent;
+    text-align: left;
+    white-space: nowrap;
+}
+.project-menu button:hover,
+.project-menu button:focus-visible {
+    background: var(--active);
 }
 .archive-list {
     margin: 6px 0 12px 18px;

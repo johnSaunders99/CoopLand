@@ -578,6 +578,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'chat.workspace': '工作空间',
     'chat.addProject': '＋ 新增项目',
     'chat.newTask': '＋ 新任务',
+    'chat.projectMore': '{name} 的更多操作',
     'chat.done': '完成',
     'chat.taskThreads': '任务对话',
     'chat.waitingForYou': '等你',

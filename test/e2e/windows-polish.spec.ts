@@ -67,10 +67,11 @@ for (const lang of ['zh-TW', 'de'] as const)
         }
         await p.locator('.project').click();
         await p.locator('.project').click();
-        const toggle = p.locator('.project-row [aria-expanded]');
+        const toggle = p.locator('.project-row .fold');
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await toggle.click();
-        await expect(p.getByTestId('sidebar-new-chat')).toHaveCount(0);
+        await expect(p.locator('nav .thread')).toHaveCount(0);
+        await expect(p.getByTestId('sidebar-new-chat')).toBeVisible();
         await toggle.click();
         const row = p.locator('nav .thread').filter({ hasText: 'Navigation fixture' });
         await row.click({ button: 'right' });

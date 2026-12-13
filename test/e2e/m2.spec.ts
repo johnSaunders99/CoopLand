@@ -47,7 +47,8 @@ async function seed(page: Page, brief: string, file?: string) {
 test('蜂群主流程與逐串對帳', async ({ desktop }) => {
     await session(desktop, async p => {
         await p.getByRole('button', { name: '＋ 新增專案' }).click();
-        await p.getByRole('button', { name: '＋ 新任務' }).click();
+        await p.locator('.project-row .row-more').click();
+        await p.getByRole('menuitem', { name: '＋ 新任務' }).click();
         await p.getByLabel('任務標題').fill('並行交付');
         await p.getByLabel('任務目標').fill('[[fake:plan]] 驗證分工');
         await p.getByLabel('協調者島').selectOption({ label: 'Claude 島' });

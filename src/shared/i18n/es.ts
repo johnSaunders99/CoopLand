@@ -621,6 +621,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.workspace': 'Espacio de trabajo',
     'chat.addProject': '+ Añadir proyecto',
     'chat.newTask': '+ Nueva tarea',
+    'chat.projectMore': 'Más para {name}',
     'chat.done': 'Hecho',
     'chat.taskThreads': 'Conversaciones de la tarea',
     'chat.waitingForYou': 'Esperándote',

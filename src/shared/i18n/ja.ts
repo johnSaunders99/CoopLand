@@ -602,6 +602,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.workspace': 'ワークスペース',
     'chat.addProject': '＋ プロジェクトを追加',
     'chat.newTask': '＋ 新しいタスク',
+    'chat.projectMore': '{name} のその他の操作',
     'chat.done': '完了',
     'chat.taskThreads': 'タスクの会話',
     'chat.waitingForYou': 'あなたを待っています',

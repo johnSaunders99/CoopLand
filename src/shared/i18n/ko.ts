@@ -591,6 +591,7 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'chat.workspace': '작업 공간',
     'chat.addProject': '+ 프로젝트 추가',
     'chat.newTask': '+ 새 작업',
+    'chat.projectMore': '{name} 더보기',
     'chat.done': '완료',
     'chat.taskThreads': '작업 대화',
     'chat.waitingForYou': '사용자를 기다리는 중',

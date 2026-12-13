@@ -575,6 +575,7 @@ export const zhTW = {
     'chat.workspace': '工作空間',
     'chat.addProject': '＋ 新增專案',
     'chat.newTask': '＋ 新任務',
+    'chat.projectMore': '{name} 的更多動作',
     'chat.done': '完成',
     'chat.taskThreads': '任務對話',
     'chat.waitingForYou': '等你',
