@@ -39,7 +39,7 @@ const fixture = `const [mode,n]=process.argv.slice(2);
 if(mode==='pass'){console.log('all good');process.exit(0)}
 if(mode==='fail'){console.log('running 2 tests');console.error('\\x1b[31mFAIL\\x1b[0m src/a.test.ts > adds');process.exit(3)}
 if(mode==='slow'){setTimeout(()=>{console.log('slow done');process.exit(0)},Number(n)||10000)}
-if(mode==='long'){process.stdout.write('x'.repeat(9000)+'END');process.exit(1)}`;
+if(mode==='long'){process.stdout.write('x'.repeat(9000)+'END',()=>process.exit(1))}`;
 function setup(minute?: string) {
     if (minute) vi.stubEnv('COOPLAND_MINUTE_MS', minute);
     vi.stubEnv('COOPLAND_COLLAB_DELAY', '300');

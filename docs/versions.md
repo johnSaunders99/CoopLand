@@ -2,7 +2,7 @@
 
 ## 鎖版邊界
 
-開發基準是 Windows、Node **18.16.0**、npm **9.5.1**。`package.json` 的直接依賴全部使用完整版本，不使用 `^`、`~` 或 `latest`。
+開發基準是 Windows、Node **24.23.0**、npm **9.6.4**；GitHub Actions 的建置和單元測試也用 Node 24.23.0。`package.json` 的直接依賴全部使用完整版本，不使用 `^`、`~` 或 `latest`。
 
 - **electron 39.2.7**：桌面視窗、主程序和隔離的 preload；安裝套件與 Electron 執行期的 Node 是兩回事。本版 npm 安裝套件宣告 `node >=12.20.55`。不另外安裝 Chromium。
 - **electron-vite 2.3.0 + vite 5.4.21**：分別建置 main、preload、renderer。兩者宣告支援 Node 18；electron-vite 的 Vite peer 範圍包含 5。不要單獨升級 Vite 大版本。
