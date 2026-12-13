@@ -1,6 +1,6 @@
 ## CoopLand 1.4.0 · Windows x64 · macOS preview
 
-1.4.0 is about handing work between islands without repeating yourself, checking what an agent changed, and life on the islands. CoopLand also has its own icon now: Fable and Astra on the dock island. The **AGENT** side of the mode switch is now called **Work**, in your own language. The sidebar keeps room for your conversations: quota details fold under one line, and only an island at 70% or more, or out of quota, stays in view.
+1.4.0 is about handing work between islands without repeating yourself, checking what an agent changed, and life on the islands. CoopLand also has its own icon now, Fable and Astra on the dock island, and Windows Task Manager shows it as CoopLand 1.4.0. The **AGENT** side of the mode switch is now called **Work**, in your own language. The sidebar keeps room for your conversations: quota details fold under one line, and only an island at 70% or more, or out of quota, stays in view.
 
 **See what changed.**
 
@@ -24,7 +24,19 @@
 - The handoff note carries all your messages, including what you added while a turn was running. Very long histories are shortened in the middle, and the note says how many messages were left out. It also carries the last 40 lines of failed commands and of a failed verification.
 - When the note is not enough, the island that took over can read the original conversation page by page with a read-only tool. Only that conversation gets the tool.
 
-**Codex plan mode.** Choose **Plan** before you send: Codex reads but changes nothing, asks its questions on the question card, and shows its plan on its own card. **Go with this plan** switches back to the access you chose and starts the work.
+**Slash commands and compaction.**
+
+- Type `/` in the message box for a command menu, with one line on what each command does. Every island lists the same common commands first (compact, plan, goal, review, init, context, model, effort, permissions, clear, handoff), then its CLI's own: Claude's commands and skills, the list Antigravity sends, and Codex's. ↑↓ picks, Tab or Enter inserts, Esc closes. CoopLand passes commands to the CLI as typed and doesn't check whether that island supports them; the menu says so.
+- `/model`, `/effort` and `/permissions` open CoopLand's Options, `/clear` points you to **+ New conversation**, and `/handoff` opens the handoff dialog.
+- While a CLI compacts its context, on its own or after `/compact`, the island shows **Organizing context…** and isn't treated as stuck. Afterwards a divider in the chat shows the tokens before and after, with Claude's summary folded under it.
+- From 70%, the status bar shows how much of the context is in use. At 80%, once the turn ends, a note offers **Compact** or **Hand off to a new conversation**. CoopLand never compacts on its own.
+
+**Plans, questions and to-do lists.**
+
+- Codex plan mode: choose **Plan** before you send. Codex reads but changes nothing, asks its questions on the question card, and shows its plan on its own card. **Go with this plan** switches back to the access you chose and starts the work.
+- Claude's plan shows in full on its own plan card. **Go with this plan** leaves plan mode and starts the work; **Keep planning** asks Claude to wait for what you want changed. The inbox and the floating window show the plan too.
+- Question cards show each question's header and each option's description.
+- To-do lists from Claude, Codex, DeepSeek and other ACP islands show as one checklist per turn, with finished items struck through.
 
 **Group chat on Life Island.**
 
@@ -77,7 +89,7 @@ Size and SHA-256 are filled in when the release is built.
 
 ## 碼嶼 1.4.0 · Windows x64 · macOS 預覽版
 
-1.4.0 的重點是：換島接手不用重講、看得到 agent 改了什麼，還有島上的生活。碼嶼也有了自己的圖示：碼頭島上的 Fable 和 Astra。模式切換鈕的「AGENT」改名為「工作」，各語言都有翻譯。側欄把空間留給對話：額度明細收成一行，只有用到 70% 以上或用完的島會一直顯示。
+1.4.0 的重點是：換島接手不用重講、看得到 agent 改了什麼，還有島上的生活。碼嶼也有了自己的圖示：碼頭島上的 Fable 和 Astra。Windows 的工作管理員也會顯示 CoopLand 1.4.0。模式切換鈕的「AGENT」改名為「工作」，各語言都有翻譯。側欄把空間留給對話：額度明細收成一行，只有用到 70% 以上或用完的島會一直顯示。
 
 **看得到改了什麼**：
 
@@ -101,7 +113,19 @@ Size and SHA-256 are filled in when the release is built.
 - 接手說明會帶上你所有的訊息，包括回合進行中你補充的話。訊息太多時從中間省略，並寫明省略了幾則。失敗指令和沒通過的驗證，也會附上最後 40 行輸出。
 - 接手說明不夠時，接手的島可以用一個唯讀工具，一頁一頁讀原本那段對話。只有接手的對話拿得到這個工具。
 
-**Codex 規劃模式**：送出前選「規劃」，Codex 只讀不改，有問題會用提問卡問你，計畫放在獨立的卡片上。按「照這個計畫做」會切回你選的權限，開始動手。
+**斜線指令和壓縮**：
+
+- 在輸入框打 `/` 會出現指令選單，每個指令附一行說明。每座島都先列同一份通用指令（compact、plan、goal、review、init、context、model、effort、permissions、clear、handoff），後面再接這個 CLI 自己的指令：Claude 的指令和 Skills、Antigravity 送來的清單，以及 Codex 的指令。↑↓ 選擇，Tab 或 Enter 填入，Esc 關閉。碼嶼會把指令原樣交給 CLI，不檢查這座島支不支援，選單上也會寫明。
+- `/model`、`/effort`、`/permissions` 會打開碼嶼的「選項」，`/clear` 會提示你按「＋ 新對話」，`/handoff` 會打開交接視窗。
+- CLI 壓縮上下文時（它自己觸發，或你打了 `/compact`），島會顯示「整理上下文中…」，不會被當成卡住。壓縮完，對話裡會出現一條分隔線，寫著壓縮前後的 token 數，Claude 的摘要收在裡面。
+- 上下文用到 70% 起，狀態列會顯示用了多少。到 80% 且回合結束後，會出現一條提示，可以選「壓縮」或「交接給新對話」。碼嶼不會自己去壓縮。
+
+**計畫、提問和待辦清單**：
+
+- Codex 規劃模式：送出前選「規劃」，Codex 只讀不改，有問題會用提問卡問你，計畫放在獨立的卡片上。按「照這個計畫做」會切回你選的權限，開始動手。
+- Claude 的計畫會完整顯示在自己的計畫卡上。按「照這個計畫做」會離開規劃模式、開始動手；按「繼續規劃」則請 Claude 先停下來，等你說要改哪裡。收件匣和浮窗也看得到計畫。
+- 提問卡會顯示每題的標題，以及每個選項的說明。
+- Claude、Codex、DeepSeek 和其他 ACP 島的待辦清單，每個回合顯示成一張勾選清單，做完的項目會劃線。
 
 **生活島的群聊**：
 
