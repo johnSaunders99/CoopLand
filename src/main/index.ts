@@ -354,6 +354,7 @@ if (start.missing) {
                 ],
                 allowCommands: [2, (thread: string, request: string) => svc.allowCommands(thread, request)],
                 stopAllowing: [2, (task: string, a: string) => svc.stopAllowing(task, a)],
+                stopWorkerCommands: [1, (thread: string) => svc.stopWorkerCommands(thread)],
                 'worktree.available': [1, (project: string) => svc.worktrees.available(project)],
                 'worktree.diff': [2, (task: string, a: string) => svc.worktrees.diff(task, a)],
                 'worktree.apply': [2, (task: string, a: string) => svc.worktrees.apply(task, a)],

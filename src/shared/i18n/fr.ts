@@ -34,6 +34,13 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'collab.read': 'Lecture seule',
     'collab.ask': 'Demander à chaque fois',
     'collab.open': 'Ouvrir la conversation',
+    'collab.back': '← Retour à la conversation principale : {title}',
+    'collab.workers': 'Agents délégués : {n}',
+    'allow.workerButton': 'Autoriser désormais les commandes de cet agent',
+    'allow.workerHint':
+        'Autorise cette commande et les prochaines commandes ordinaires de cet agent jusqu’à ce que vous cliquiez sur « Arrêter » ou archiviez la conversation. Les suppressions, les push, l’accès aux identifiants, les installations, les téléchargements, l’exécution ou l’écriture hors du projet et les commandes masquées ou avec élévation de privilèges nécessitent toujours votre accord. CoopLand ne vérifie que le texte de la commande, pas le contenu des scripts. Les scripts Python et npm run s’exécutent donc normalement.',
+    'allow.workerOn': 'Les prochaines commandes de cet agent sont autorisées',
+    'allow.workerAuto': 'Autorisé automatiquement pour cet agent : {title}',
     'collab.handoff': 'Passation',
     'collab.opinion': 'Second avis',
     'collab.panel': 'Avis croisés',

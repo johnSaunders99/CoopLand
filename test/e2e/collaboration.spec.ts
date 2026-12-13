@@ -84,6 +84,81 @@ test('island chat delegates with consent, shows the visitor and route, reports c
         w = state.threads.find(t => t.delegatedFrom)!;
     expect(state.threads.find(t => t.id === w.delegatedFrom!.thread)?.project).toBe(w.project);
 });
+test('approve a worker from the parent, follow the nested sidebar, and return to the same card', async ({
+    desktop,
+}) => {
+    const p = await desktop.open(dir(), 'plain', true);
+    const parent = await p.evaluate(async () => {
+        const api = window.coop,
+            settings = (await api.snapshot()).settings;
+        settings.checkpoints.enabled = false;
+        settings.collab!.autoResume = false;
+        await api.settings(settings);
+        const project = (await api.project())!,
+            source = settings.islands.find(i => i.provider === 'claude')!,
+            target = settings.islands.find(i => i.provider === 'codex')!,
+            id = await api.create(project, source.id);
+        await api.rename(id, 'Parent review');
+        await api.send(
+            id,
+            '[[coop-tool]] ' +
+                JSON.stringify({
+                    name: 'start_worker',
+                    args: {
+                        island: target.id,
+                        prompt: '[[fake:approval]]',
+                        title: 'Check files',
+                        access: 'ask',
+                    },
+                }),
+            { permission: 'ask', model: '', effort: '' },
+        );
+        return id;
+    });
+    await p.locator('nav button.thread').filter({ hasText: 'Parent review' }).click();
+    await p
+        .locator('.conversation .approval')
+        .getByRole('button', { name: t('zh-TW', 'inbox.allow'), exact: true })
+        .click();
+    const card = p.locator('.conversation .work-line').filter({ hasText: 'Check files' }),
+        request = card.locator('.approval'),
+        group = p.locator('nav .thread-group[data-parent="' + parent + '"]'),
+        toggle = group.locator('.worker-toggle'),
+        child = group.locator('.thread-children button.thread');
+    await expect(card.locator('.work-meta')).toContainText(t('zh-TW', 'task.awaitingApproval'));
+    await expect(card.locator('.work-meta')).toContainText(t('zh-TW', 'collab.ask'));
+    await expect(request).toContainText('cmd /c echo coopland-probe');
+    await expect(request.getByRole('button', { name: t('zh-TW', 'inbox.allowForThread') })).toHaveCount(0);
+    await expect(request.getByTestId('allow-worker-commands')).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(child).toContainText('Check files');
+    const a = (await group.locator('.thread-parent button.thread').boundingBox())!,
+        b = (await child.boundingBox())!;
+    expect(b.x).toBeGreaterThan(a.x);
+    expect(b.y).toBeGreaterThan(a.y);
+    await p.screenshot({ path: '.cache/e2e/screens/27-parent-approval.png' });
+    await request.getByRole('button', { name: t('zh-TW', 'inbox.allow'), exact: true }).click();
+    await expect(request).toHaveCount(0);
+    await expect(card).toHaveAttribute('data-status', 'completed');
+    expect(
+        await p.evaluate(async () => {
+            const s = await window.coop.snapshot(),
+                w = s.state.threads.find(t => t.delegatedFrom)!;
+            return s.logs[w.id].find(e => e.kind === 'approval.resolved')?.data.decision;
+        }),
+    ).toBe('allow');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await child.click();
+    await expect(child).toHaveClass(/selected/);
+    const back = p.getByTestId('back-to-parent');
+    await expect(back).toHaveText(t('zh-TW', 'collab.back', { title: 'Parent review' }));
+    await back.click();
+    await expect(card).toBeInViewport();
+    await expect(card.locator('.work-open')).toBeFocused();
+    await card.locator('.worker-open').click();
+    await expect(back).toBeVisible();
+});
 test('deny, allow a directed pair, then revoke it in settings', async ({ desktop }) => {
     const { root, source, target } = islands(),
         p = await desktop.open(root, 'plain', true);

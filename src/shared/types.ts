@@ -64,6 +64,8 @@ export interface Thread {
     delegatedFrom?: { thread: string; turn: string; depth: number };
     workerEndedTurn?: string;
     workerAccess?: Permission;
+    // Ordinary commands for this delegated thread only, until stopped or archived.
+    allowCommands?: true;
     workerReadTurn?: string;
     workerReports?: WorkerReport[];
     workerQueue?: string[];
@@ -290,6 +292,7 @@ export interface Api {
     decide(thread: string, id: string, decision: Decision): Promise<void>;
     allowCommands(thread: string, request: string): Promise<void>;
     stopAllowing(task: string, assignment: string): Promise<void>;
+    stopWorkerCommands(thread: string): Promise<void>;
     settings(value: Settings): Promise<void>;
     copyAgentCommand(id: string): Promise<void>;
     islandExecutable(id: string): Promise<string>;

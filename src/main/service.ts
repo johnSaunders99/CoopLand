@@ -15,7 +15,7 @@ import { Checkpoints } from './checkpoints';
 import type { Event, Kind } from '../shared/types';
 import { relay, relayDraft } from './relay';
 import { Limits } from './limits';
-import { current } from '../shared/tasks';
+import { commandTarget, current } from '../shared/tasks';
 import { validCap } from '../shared/quota';
 import { Monitor } from './monitor';
 import type { InboxItem } from '../shared/types';
@@ -43,7 +43,7 @@ import { detect, fake } from './providers/wire';
 import { TaskEngine } from './task-engine';
 import { Deliveries, settle } from './receipts';
 import { Verifier } from './verify';
-import { Worktrees, place, owner } from './worktree';
+import { Worktrees, place } from './worktree';
 import { changesNodeModules, classify } from '../shared/approval-class';
 import { findVersion, parseVersion, type SeenVersion } from '../shared/cli-versions';
 import type { Receipt } from '../shared/flow';
@@ -302,21 +302,9 @@ export class Service {
         }
     }
     private idleClaude = new Map<string, string>(); // insertion order is last completion order
-    // 2a: whether a command may be allowed for you. Only while the attempt that was granted it runs, never for a
-    // read-only worker, and never for the classes that always ask (delete, push, credentials, install, download,
-    // outside the folder, hidden or elevated).
+    // The two grants differ in lifetime, never in which commands still need a decision.
     autoAllow(t: Thread, c: { command: string; cwd?: string }) {
-        const { a } = owner(this, t),
-            r = a && current(a);
-        if (
-            !a ||
-            !r ||
-            a.allowCommands !== r.id ||
-            r.status !== 'running' ||
-            a.permission === 'read' ||
-            t.workerAccess === 'read'
-        )
-            return false;
+        if (!commandTarget(this.db.state, t)?.on) return false;
         const root = place(this, t).cwd;
         return !!root && classify(c.command, c.cwd || root, root) === 'other';
     }
@@ -324,14 +312,26 @@ export class Service {
     sharedModules(t: Thread, c: { command: string; cwd?: string }) {
         return !!place(this, t).worktree?.w.linked?.includes('node_modules') && changesNodeModules(c.command);
     }
-    /** Allows this request, and from now on the commands of its assignment's current attempt. */
+    /** Resolve the live request first. An expired approval must not leave a grant behind. */
     allowCommands(thread: string, request: string) {
         const t = this.thread(thread),
-            { task, a } = owner(this, t),
-            r = a && current(a);
-        check(task && a && r && r.status === 'running' && a.permission !== 'read', tr('allow.notAssignment'));
+            target = commandTarget(this.db.state, t);
+        check(target, tr('allow.notAssignment'));
+        if (target.kind === 'worker')
+            check(
+                text(request, 256) && this.requestRun(thread, request)?.approvals.get(request)?.command,
+                tr('thread.approvalExpired'),
+            );
         this.decide(thread, request, 'allow');
-        a.allowCommands = r.id;
+        if (target.kind === 'assignment') target.a.allowCommands = target.attempt.id;
+        else t.allowCommands = true;
+        this.db.save();
+        this.changed();
+    }
+    stopWorkerCommands(thread: string) {
+        const t = this.thread(thread);
+        check(t.delegatedFrom);
+        delete t.allowCommands;
         this.db.save();
         this.changed();
     }
@@ -699,8 +699,10 @@ export class Service {
     archive(key: string, archived: boolean) {
         check(typeof archived === 'boolean', 'INVALID_ARCHIVE_FLAG');
         const t = this.mutableThread(key);
-        if (archived) t.archivedAt ??= Date.now();
-        else delete t.archivedAt;
+        if (archived) {
+            t.archivedAt ??= Date.now();
+            delete t.allowCommands;
+        } else delete t.archivedAt;
         this.db.save();
         this.changed();
     }
@@ -735,6 +737,7 @@ export class Service {
             relates = (r: Receipt) => r.thread === key || r.source === key;
         const turns = (this.db.logs[key] ?? []).map(e => e.turnId);
         this.collab.forget(key);
+        delete t.allowCommands;
         this.db.purgeThread(t);
         this.idleClaude.delete(key);
         const shared = this.pool.get(t.island);

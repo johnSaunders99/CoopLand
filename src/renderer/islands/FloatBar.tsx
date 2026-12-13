@@ -482,7 +482,7 @@ function RequestCard({
                     previewShown
                     i={i}
                     s={s}
-                    waitForRemoval
+                    floating
                     act={async f => {
                         fail('');
                         try {

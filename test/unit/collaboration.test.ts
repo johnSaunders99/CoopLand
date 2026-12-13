@@ -20,6 +20,7 @@ import { history, aggregate } from '../../src/shared/history';
 import { tokenSum } from '../../src/shared/ledger';
 import { Store, uuid } from '../../src/main/store';
 import { Service } from '../../src/main/service';
+import { workerPermission } from '../../src/main/collaboration';
 import { tempDir } from '../fixtures/temp-dir';
 import type { Thread } from '../../src/shared/types';
 const services: Service[] = [];
@@ -580,7 +581,132 @@ test('agy delegation polls only the effective family and lists default effort, i
         true,
     );
 });
-test('a worker can use Turbo only with explicit full access from a full parent', async () => {
+// Columns: omitted, ask, readonly, full. ACP cannot honor a read-only ceiling, including on dsh.
+for (const island of [
+    { provider: 'codex' },
+    { provider: 'claude' },
+    { provider: 'acp' },
+    { provider: 'acp', preset: 'dsh' },
+] as const) {
+    const dsh = 'preset' in island && island.preset === 'dsh',
+        read = island.provider === 'acp' ? /cannot guarantee read-only/ : 'read',
+        denied = /full-access or Turbo parent/;
+    const table = {
+        full: dsh ? ['ask', 'ask', read, denied] : ['full', 'full', read, 'full'],
+        read: [read, read, read, denied],
+        ask: ['ask', 'ask', read, denied],
+    };
+    for (const parent of ['full', 'read', 'ask'] as const)
+        test(`worker access: ${parent} parent to ${dsh ? 'dsh' : island.provider}`, () => {
+            ([undefined, 'ask', 'readonly', 'full'] as const).forEach((access, index) => {
+                const expected = table[parent][index],
+                    resolve = () => workerPermission(parent, undefined, island, access);
+                if (expected instanceof RegExp) expect(resolve).toThrow(expected);
+                else expect(resolve(), String(access)).toBe(expected);
+            });
+        });
+}
+test('delegated parents do not escape their own worker ceiling', () => {
+    const target = { provider: 'codex' } as const;
+    expect(workerPermission('full', 'ask', target)).toBe('ask');
+    expect(workerPermission('full', 'ask', target, 'ask')).toBe('ask');
+    expect(() => workerPermission('full', 'ask', target, 'full')).toThrow(/full-access/);
+    expect(workerPermission('read', 'read', target, 'ask')).toBe('read');
+    expect(workerPermission('full', 'full', target, 'ask')).toBe('full');
+});
+test('a full parent delegating with ask confirms full access once and creates a full Codex worker', async () => {
+    const { s, db, project, claude, codex } = setup(),
+        p = s.thread(s.create(project, claude.id));
+    s.settings({
+        ...db.settings,
+        collab: { ...s.collab.cfg, autoResume: false, pairs: [claude.id + '>' + codex.id] },
+    });
+    s.send(p.id, text('start_worker', { island: codex.id, prompt: '[[fake:plain]]', access: 'ask' }), {
+        ...p.options,
+        permission: 'full',
+    });
+    await until(() => s.active.get(p.id)?.approvals.size);
+    const request = db.logs[p.id].find(e => e.kind === 'approval.requested')!.data;
+    expect(request.session).toBe(false);
+    s.decide(p.id, request.id, 'allow');
+    await until(() => db.state.threads.length === 2 && !s.active.size);
+    expect(db.state.threads.find(t => t.delegatedFrom)).toMatchObject({
+        workerAccess: 'full',
+        options: { permission: 'full' },
+    });
+});
+test.each(['claude', 'codex', 'acp'] as const)(
+    'worker command grant through fake %s: allow once, auto, then stop',
+    async provider => {
+        const fixture = setup(),
+            { s, db, project, claude } = fixture,
+            p = s.thread(s.create(project, claude.id)),
+            id = s.createWorker(
+                p,
+                fixture[provider].id,
+                { ...p.options, permission: 'ask' },
+                'Worker',
+                'turn',
+            ),
+            w = s.thread(id);
+        s.settings({ ...db.settings, collab: { ...s.collab.cfg, autoResume: false } });
+        if (provider === 'claude') vi.stubEnv('COOPLAND_FAKE_COMMAND', 'npm test');
+        const prompt = {
+            claude: '[[fake:approval]]',
+            codex: '[[fake:worker-command]]',
+            acp: '[[fake:twice]]',
+        }[provider];
+        const pending = () => s.active.get(id)?.approvals.size;
+        const send = () => s.send(id, prompt, w.options);
+        send();
+        await until(pending);
+        const first = db.logs[id].find(e => e.kind === 'approval.requested')!.data;
+        expect(first.command).toBe('yes');
+        expect(() => s.allowCommands(id, 'expired')).toThrow();
+        expect(w.allowCommands).toBeUndefined();
+        s.allowCommands(id, first.id);
+        expect(w.allowCommands).toBe(true);
+        expect(db.logs[id].find(e => e.kind === 'approval.resolved')?.data).toMatchObject({
+            id: first.id,
+            decision: 'allow',
+        });
+        await until(() => pending() || !s.active.has(id));
+        if (provider !== 'acp') {
+            send();
+            await until(() => pending() || !s.active.has(id));
+        }
+        expect(db.logs[id].filter(e => e.kind === 'permission.auto' && e.data.by === 'worker')).toHaveLength(
+            1,
+        );
+        expect(db.logs[id].filter(e => e.kind === 'approval.requested')).toHaveLength(1);
+        s.stopWorkerCommands(id);
+        expect(() => s.allowCommands(id, first.id)).toThrow();
+        send();
+        await until(pending);
+        expect(db.logs[id].filter(e => e.kind === 'approval.requested')).toHaveLength(2);
+        s.decide(id, [...s.active.get(id)!.approvals.keys()][0], 'deny');
+        await until(() => !s.active.has(id));
+    },
+);
+test('worker grants cannot be created by file approvals or by a missing allow-once decision', async () => {
+    const { s, db, project, claude, acp } = setup(),
+        p = s.thread(s.create(project, claude.id));
+    s.settings({ ...db.settings, collab: { ...s.collab.cfg, autoResume: false } });
+    for (const [island, prompt] of [
+        [claude.id, '[[fake:approval]]'],
+        [acp.id, '[[fake:no-once]]'],
+    ]) {
+        const id = s.createWorker(p, island, p.options, 'Worker', 'turn');
+        s.send(id, prompt, p.options);
+        await until(() => s.active.get(id)?.approvals.size);
+        const request = [...s.active.get(id)!.approvals.keys()][0];
+        expect(() => s.allowCommands(id, request)).toThrow();
+        expect(s.thread(id).allowCommands).toBeUndefined();
+        s.decide(id, request, 'deny');
+        await until(() => !s.active.has(id));
+    }
+});
+test('explicit Turbo requires a full parent and consent even for a previously approved pair', async () => {
     const { s, db, project, claude, acp } = setup(),
         p = s.thread(s.create(project, claude.id)),
         request = text('start_worker', { island: acp.id, prompt: '[[fake:twice]]', access: 'full' });

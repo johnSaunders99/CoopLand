@@ -15,7 +15,7 @@ export interface Run {
     thread: Thread;
     island: Island;
     cwd: string;
-    // 2a: true when this command may be allowed without asking (the assignment allows its commands and it is not risky).
+    // Only ordinary commands covered by a live assignment or worker grant.
     autoAllow?: (c: { command: string; cwd?: string }) => boolean;
     // True when this command would change the project's own node_modules through a worktree's shared link.
     sharedModules?: (c: { command: string; cwd?: string }) => boolean;
@@ -34,7 +34,7 @@ export interface Run {
             answer: (v: Record<string, string> | null) => void;
         }
     >;
-    approvals: Map<string, (d: Decision) => void>;
+    approvals: Map<string, ((d: Decision) => void) & { command?: boolean }>;
 }
 export interface Hooks {
     commands?: (id: string, commands: SlashCommand[]) => void;
@@ -93,22 +93,27 @@ export function approval(
     context: Record<string, string> = {},
     command?: { command: string; cwd?: string },
 ) {
-    if (command?.command && r.autoAllow?.(command)) {
+    const canAllowCommand = !!command?.command && !context.allowUnavailable;
+    if (canAllowCommand && r.autoAllow?.(command)) {
         answer('allow');
         r.n.emit('permission.auto', {
             id,
             ...fields('title', title),
             detail: command.command,
-            by: 'assignment',
+            by: r.thread.allowCommands ? 'worker' : 'assignment',
         });
         return;
     }
-    r.approvals.set(id, d => {
+    const resolve = (d: Decision) => {
+        if (d === 'allow' && context.allowUnavailable) throw Error(tr('provider.noMatchingApprovalOption'));
         if (d === 'session' && !session) throw Error(tr('provider.cannotGrantThreadWidePermissionForThis'));
         answer(d);
         r.approvals.delete(id);
         r.n.emit('approval.resolved', { id, decision: d, by: 'user' });
-    });
+    };
+    // Keep eligibility on the live request, not on a renderer-supplied flag or a historical log entry.
+    resolve.command = canAllowCommand;
+    r.approvals.set(id, resolve);
     r.n.emit('approval.requested', {
         id,
         ...context,

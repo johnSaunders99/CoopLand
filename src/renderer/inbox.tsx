@@ -12,7 +12,7 @@ import {
     type Target,
     type Question,
 } from '../shared/types';
-import { AllowCommands } from './allow-commands';
+import { ApprovalButtons } from './allow-commands';
 import { ChangesPreview, ReceiptControls } from './flow';
 type Act = (f: () => Promise<unknown>) => Promise<void>;
 const selection = <T,>(values: Record<string, T>, key: string, fallback: T): T =>
@@ -70,10 +70,10 @@ export function RequestForm({
     s,
     act,
     onOpenThread,
-    waitForRemoval = false,
+    floating = false,
     previewShown = false,
 }: {
-    waitForRemoval?: boolean;
+    floating?: boolean;
     previewShown?: boolean;
     onOpenThread?: () => void;
     i: InboxItem;
@@ -94,7 +94,7 @@ export function RequestForm({
                     B(false);
                     throw e;
                 }
-                if (!waitForRemoval) B(false);
+                if (!floating) B(false);
             });
     };
     if (!d) return null;
@@ -107,34 +107,14 @@ export function RequestForm({
                         {tr('approval.sharedModules')}
                     </small>
                 )}
-                <div className="actions">
-                    {(['allow', 'session', 'deny'] as const).map(
-                        (k, j) =>
-                            (k !== 'session' || d.session) && (
-                                <button
-                                    key={k}
-                                    disabled={busy || (k === 'allow' && !!d.allowUnavailable)}
-                                    onClick={() => submit(() => window.coop.decide(i.thread!, i.request!, k))}
-                                >
-                                    {
-                                        [
-                                            tr('inbox.allow'),
-                                            tr(d.collabTarget ? 'collab.always' : 'inbox.allowForThread'),
-                                            tr('inbox.deny'),
-                                        ][j]
-                                    }
-                                </button>
-                            ),
-                    )}
-                    <AllowCommands
-                        s={s}
-                        thread={i.thread!}
-                        request={i.request!}
-                        data={d}
-                        disabled={busy}
-                        run={f => submit(f as () => Promise<void>)}
-                    />
-                </div>
+                <ApprovalButtons
+                    s={s}
+                    thread={i.thread!}
+                    data={d}
+                    run={submit}
+                    busy={busy}
+                    floating={floating}
+                />
             </>
         );
     const questions: Question[] = d.questions,

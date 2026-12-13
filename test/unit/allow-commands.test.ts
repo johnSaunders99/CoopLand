@@ -4,6 +4,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { tempDir } from '../fixtures/temp-dir';
 import { Store } from '../../src/main/store';
 import { Service } from '../../src/main/service';
+import { codexWorkerCommand } from '../../src/main/providers/codex';
+import { classify } from '../../src/shared/approval-class';
 import { approval, type Run } from '../../src/main/providers/types';
 import { current, fresh, status } from '../../src/shared/tasks';
 import type { Decision } from '../../src/shared/types';
@@ -131,6 +133,61 @@ test('2a: the button allows this request and, for this attempt, its ordinary com
     r.status = 'running';
     expect(ask(s, r.thread, 'npm test').asked).toBe(true);
 }, 60000);
+
+test('Codex worker checks the exact Windows action, not just a friendly display label', () => {
+    const root = 'E:/project',
+        wrap = (c: string) =>
+            '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command \'' + c + "'",
+        check = (raw: string, command: string) =>
+            classify(codexWorkerCommand(raw, [{ command }]), root, root);
+    const ordinary = 'Get-Content src/a.ts';
+    expect(check(wrap(ordinary), ordinary)).toBe('other');
+    for (const c of ['git push', 'rm a', 'cat .env', 'echo x > ../a', 'iex $code', 'echo $(whoami)'])
+        expect(check(wrap(c), c), c).not.toBe('other');
+    expect(check(wrap(ordinary) + ' ; echo x', ordinary)).not.toBe('other');
+    expect(check(wrap(ordinary), 'echo x')).not.toBe('other');
+    expect(codexWorkerCommand(wrap(ordinary), [])).toBe(wrap(ordinary));
+});
+
+test('worker commands: ordinary only, scoped to that worker, never read-only; stop, archive and removal revoke', () => {
+    const { s, db, cwd, project, island } = setup(),
+        parent = s.thread(s.create(project, island)),
+        w = s.thread(s.createWorker(parent, island, parent.options, 'Review', 'turn')),
+        other = s.thread(s.createWorker(parent, island, parent.options, 'Other', 'turn'));
+    const ordinary = { command: 'Get-Content src/a.ts' };
+    expect(s.autoAllow(w, ordinary)).toBe(false);
+    w.allowCommands = true;
+    expect(s.autoAllow(w, ordinary)).toBe(true);
+    expect(s.autoAllow(parent, ordinary)).toBe(false);
+    expect(s.autoAllow(other, ordinary)).toBe(false);
+    for (const c of [
+        'Remove-Item a',
+        'git push',
+        'cat .env',
+        'npm install x',
+        'curl https://example.test',
+        'echo a > ../a',
+        'iex $code',
+        'sudo ls',
+    ])
+        expect(ask(s, w.id, c).asked, c).toBe(true);
+    expect(ask(s, w.id, 'npm test', path.dirname(cwd)).asked).toBe(true);
+    w.workerAccess = 'read';
+    expect(s.autoAllow(w, ordinary)).toBe(false);
+    w.workerAccess = 'ask';
+    s.stopWorkerCommands(w.id);
+    expect(s.autoAllow(w, ordinary)).toBe(false);
+    expect(() => s.stopWorkerCommands(parent.id)).toThrow();
+    w.allowCommands = true;
+    s.archive(w.id, true);
+    s.archive(w.id, false);
+    expect(s.autoAllow(w, ordinary)).toBe(false);
+    expect(new Store(db.root).state.threads.find(x => x.id === w.id)?.allowCommands).toBeUndefined();
+    w.allowCommands = true;
+    s.remove(w.id);
+    expect(s.autoAllow(w, ordinary)).toBe(false);
+    expect(() => s.thread(w.id)).toThrow();
+});
 
 test('2a: not for a chat outside a task, nor a read-only assignment', async () => {
     const { s, project, island, t } = setup();

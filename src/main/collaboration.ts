@@ -4,14 +4,41 @@ import type { Service } from './service';
 import { McpServer, tools, firstObject } from './collab-mcp';
 import { approval, type Run } from './providers/types';
 import { check, uuid, validOptions } from './store';
-import { collabDefaults, islandPurpose } from '../shared/collab';
+import { collabDefaults, islandPurpose, workerAccessLabel } from '../shared/collab';
 import { effortChoices, isAgy } from '../shared/agents';
-import { firstThreadTitle, type Thread, type Island, type Options, type WorkerReport } from '../shared/types';
+import {
+    firstThreadTitle,
+    type Thread,
+    type Island,
+    type Options,
+    type Permission,
+    type WorkerReport,
+} from '../shared/types';
 import { msg } from '../shared/i18n';
 import type { WorkItem } from '../shared/work';
 import { finalVerify, type Verification } from '../shared/verify';
 import { verifyReport } from './verify';
 import { sourceLog } from './relay';
+
+// Only new workers inherit the calling turn's permission. A restricted worker cannot pass on full access.
+export function workerPermission(
+    permission: Permission,
+    ceiling: Thread['workerAccess'],
+    island: Pick<Island, 'provider' | 'preset'>,
+    access?: 'readonly' | 'ask' | 'full',
+): Permission {
+    const full = permission === 'full' && (!ceiling || ceiling === 'full') && island.preset !== 'dsh';
+    check(
+        access !== 'full' || full,
+        'Full worker access requires a full-access or Turbo parent and a compatible target',
+    );
+    if (access === 'readonly' || permission === 'read' || ceiling === 'read') {
+        check(island.provider !== 'acp', 'This ACP island cannot guarantee read-only access');
+        return 'read';
+    }
+    return full ? 'full' : 'ask';
+}
+
 export class Collaboration {
     private points = new Map<string, NonNullable<Run['afterPoint']>>();
     private reservations = new Map<string, number>();
@@ -159,15 +186,7 @@ export class Collaboration {
                 title,
                 model: options.model || fallback(known.model),
                 effort: options.effort || fallback(known.effort ? hint : ''),
-                access: msg(
-                    options.permission === 'full'
-                        ? island.provider === 'acp'
-                            ? 'models.turbo'
-                            : 'chat.fullAccess'
-                        : options.permission === 'read'
-                          ? 'collab.read'
-                          : 'collab.ask',
-                ),
+                access: msg(workerAccessLabel(options.permission, island.provider)),
                 prompt,
             });
             approval(
@@ -417,14 +436,8 @@ export class Collaboration {
             matches.length === 1,
             'Select an unambiguous island: ' + islands.map(i => `${i.name} (${i.id})`).join(', '),
         );
-        const i = matches[0];
-        check(
-            a.access !== 'full' ||
-                (r.options.permission === 'full' &&
-                    (!parent.workerAccess || parent.workerAccess === 'full') &&
-                    i.preset !== 'dsh'),
-            'Full worker access requires a full-access or Turbo parent and a compatible target',
-        );
+        const i = matches[0],
+            permission = workerPermission(r.options.permission, parent.workerAccess, i, a.access);
         this.available(i, a.model);
         const reserved = this.reservations.get(id) ?? 0;
         check(
@@ -434,17 +447,8 @@ export class Collaboration {
         const o: Options = {
             model: a.model ?? i.model,
             effort: a.effort ?? (i.effort && this.defaults(i, a.model).effort === i.effort ? i.effort : ''),
-            permission:
-                a.access === 'full'
-                    ? 'full'
-                    : r.options.permission === 'read' || a.access === 'readonly'
-                      ? 'read'
-                      : 'ask',
+            permission,
         };
-        check(
-            i.provider !== 'acp' || o.permission !== 'read',
-            'This ACP island cannot guarantee read-only access',
-        );
         validOptions(o, i.provider, i.preset);
         const model = s.models[i.id]?.find(m => (o.model ? m.model === o.model : m.default));
         check(

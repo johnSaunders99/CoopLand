@@ -10,7 +10,7 @@ import { ModeSwitch, ChatPicker } from './mode-controls';
 import { AgentCatalog } from './agent-catalog';
 import { summary, pose, type Anim } from '../shared/pose';
 import { recentThreads, threadIsland } from '../shared/modes';
-import { WorkOverview, countLabel } from './work';
+import { WorkCard, WorkOverview, countLabel, anchor } from './work';
 import { visibleWork, type WorkItem } from '../shared/work';
 import { WorkRow, WorkPanel } from './work-panel';
 import { panelWork } from './assignment-work';
@@ -18,6 +18,7 @@ import { Avatar, Popover, StatusChip, islandCharacter, turnCharacter } from './c
 import { RelaySegment, Tear, turnModels } from './relay-view';
 import { chain, earlier, head, superseded } from '../shared/relay-chain';
 import { ThreadMenu, type Anchor } from './thread-menu';
+import { ThreadList, threadTree, type ThreadNode } from './thread-tree';
 import { StatsPage } from './stats';
 import { LifePage } from './life';
 import { GroupChat, GroupNav, lounge, useGroups } from './group-chat';
@@ -96,7 +97,7 @@ function Mark({ large = false }: { large?: boolean }) {
 const badge = (i?: Island) => (i?.provider === 'claude' ? '✳' : i?.provider === 'acp' ? '△' : '⌘');
 import { ChangesPreview, Reveal, ReceiptLabel } from './flow';
 import { CliNewer } from './cli-version';
-import { AllowCommands } from './allow-commands';
+import { ApprovalButtons, WorkerCommandStatus } from './allow-commands';
 import { FilesPanel, openFileEvent, type FileTarget } from './files-panel';
 function ToolCard({
     card: c,
@@ -676,34 +677,7 @@ function App() {
                         </small>
                     )}
                     {active ? (
-                        <div className="row">
-                            {(['allow', 'session', 'deny'] as const).map(
-                                (k, i) =>
-                                    (isl.provider !== 'acp' || k !== 'session' || d.session) && (
-                                        <button
-                                            key={k}
-                                            disabled={
-                                                (k === 'session' && !d.session) ||
-                                                (k === 'allow' && !!d.allowUnavailable)
-                                            }
-                                            onClick={() => act(() => api.decide(tid, d.id, k))}
-                                        >
-                                            {
-                                                [
-                                                    tr('inbox.allow'),
-                                                    tr(
-                                                        d.collabTarget
-                                                            ? 'collab.always'
-                                                            : 'inbox.allowForThread',
-                                                    ),
-                                                    tr('inbox.deny'),
-                                                ][i]
-                                            }
-                                        </button>
-                                    ),
-                            )}
-                            <AllowCommands s={s} thread={tid!} request={d.id} data={d} run={f => act(f)} />
-                        </div>
+                        <ApprovalButtons s={s} thread={tid} data={d} run={act} />
                     ) : (
                         <small>
                             {(
@@ -736,6 +710,75 @@ function App() {
             }
         },
     });
+    const threadButton = ({ thread: x, watch }: ThreadNode) => {
+        const i = s.settings.islands.find(i => i.id === x.island),
+            { label: activity, state } = watch;
+        if (removalPending(s.state, x.id))
+            return (
+                <button
+                    key={x.id}
+                    className="thread pending-removal"
+                    {...actions(x.id)}
+                    onClick={e => launchMenu(x.id, e.currentTarget)}
+                >
+                    <span>
+                        {threadTitle(s.settings.language, s.state, x)}
+                        <small>{tr('polish.removalPending')}</small>
+                    </span>
+                </button>
+            );
+        if (x.task)
+            return (
+                <button {...actions(x.id)} onClick={() => openThread(x)}>
+                    {threadTitle(s.settings.language, s.state, x)}
+                    <small> ● {activity}</small>
+                    <small>{countLabel(s.work?.[x.id] ?? [])}</small>
+                </button>
+            );
+        return (
+            <button
+                {...actions(x.id)}
+                className={'thread ' + (x.id === tid && !settings ? 'selected' : '')}
+                onClick={() => openThread(x)}
+            >
+                <b>{badge(i)}</b>
+                <span>
+                    {threadTitle(s.settings.language, s.state, x)}
+                    <small>
+                        <i
+                            className={
+                                ['failed', 'stuck', 'loop', 'limit'].includes(state)
+                                    ? 'failed'
+                                    : ['approval', 'question'].includes(state)
+                                      ? 'waiting'
+                                      : ''
+                            }
+                        >
+                            ●
+                        </i>{' '}
+                        {i?.name} · {activity}
+                    </small>
+                    <small>{countLabel(s.work?.[x.id] ?? [])}</small>
+                </span>
+                {(segs =>
+                    segs.length > 1 && (
+                        <span
+                            className="relay-faces"
+                            data-testid="relay-faces"
+                            title={tr('relay.chain', {
+                                islands: segs
+                                    .map(y => s.settings.islands.find(i => i.id === y.island)?.name ?? '')
+                                    .join(' → '),
+                            })}
+                        >
+                            {segs.map(y => (
+                                <Avatar key={y.id} size="sm" character={islandCharacter(s, y.island)} />
+                            ))}
+                        </span>
+                    ))(chain(s.state, x.id))}
+            </button>
+        );
+    };
     const islandMode = s.settings.mode === 'island';
     const dsh = isl.preset === 'dsh',
         authHint = dsh ? 'dsh.auth' : 'modes.keyNeeded';
@@ -1135,7 +1178,12 @@ function App() {
     const agy = agyWarning(isl, s.acp?.[isl.id]?.version);
     // Task conversations: jump between the assignments and the coordinator without going back to the board.
     const ownTask = t?.task ? s.state.tasks.find(q => q.id === t.task) : undefined,
-        before = t ? earlier(s.state, t.id) : [];
+        before = t ? earlier(s.state, t.id) : [],
+        parent =
+            t?.delegatedFrom &&
+            s.state.threads.find(
+                x => x.id === t.delegatedFrom!.thread && !x.archivedAt && !removalPending(s.state, x.id),
+            );
     const peers = ownTask
         ? [
               ...ownTask.assignments.flatMap(a => {
@@ -1155,6 +1203,23 @@ function App() {
           ]
         : [];
     const notices = [
+        parent && t && (
+            <button
+                key="parent"
+                className="back-to-parent"
+                data-testid="back-to-parent"
+                onClick={() => {
+                    const id = islandMode ? parent.id : (head(s.state, parent.id)?.id ?? parent.id);
+                    setFilesOpen(false);
+                    setWorkOpen(false);
+                    linkWork({ thread: id, anchor: anchor(parent.id, t.id) });
+                    N({ type: 'thread', id });
+                }}
+            >
+                {tr('collab.back', { title: threadTitle(s.settings.language, s.state, parent) })}
+            </button>
+        ),
+        t?.allowCommands && <WorkerCommandStatus key="worker-grant" thread={t} run={act} />,
         t?.task && (
             <button
                 key="task"
@@ -1282,6 +1347,7 @@ function App() {
                 now={now}
                 provider={isl.provider}
                 open={openWork}
+                openWorker={x => N({ type: 'thread', id: x.id })}
             >
                 {kids
                     .filter(k => (k.kind === 'approval' || k.kind === 'input') && requestOpen(k))
@@ -1435,6 +1501,19 @@ function App() {
                                     s={s}
                                     t={x}
                                     first={n === 0}
+                                    worker={w => (
+                                        <WorkCard
+                                            w={w}
+                                            s={s}
+                                            thread={x.id}
+                                            now={now}
+                                            provider={
+                                                s.settings.islands.find(i => i.id === x.island)?.provider ??
+                                                isl.provider
+                                            }
+                                            openWorker={child => N({ type: 'thread', id: child.id })}
+                                        />
+                                    )}
                                     tool={(c, thread) => (
                                         <ToolCard card={c} lang={s.settings.language} thread={thread} />
                                     )}
@@ -1470,9 +1549,16 @@ function App() {
                                     return (
                                         <details className="tool turbo-record" key={c.key}>
                                             <summary>
-                                                {tr(d.by === 'assignment' ? 'allow.auto' : 'models.auto', {
-                                                    title: localText(s.settings.language, d, 'title'),
-                                                })}
+                                                {tr(
+                                                    d.by === 'worker'
+                                                        ? 'allow.workerAuto'
+                                                        : d.by === 'assignment'
+                                                          ? 'allow.auto'
+                                                          : 'models.auto',
+                                                    {
+                                                        title: localText(s.settings.language, d, 'title'),
+                                                    },
+                                                )}
                                             </summary>
                                             <pre>{d.params || d.detail}</pre>
                                         </details>
@@ -2061,6 +2147,7 @@ function App() {
                         </button>
                         <nav>
                             {s.state.projects.map(p => {
+                                const tree = folded[p.id] ? [] : threadTree(s, p.id, tid, now);
                                 const archived = s.state.threads.filter(
                                     x =>
                                         x.project === p.id &&
@@ -2145,176 +2232,58 @@ function App() {
                                             <div className="tasknav">
                                                 {s.state.tasks
                                                     .filter(q => q.project === p.id)
-                                                    .map(q => (
-                                                        <div key={q.id}>
-                                                            <button
-                                                                onClick={() => {
-                                                                    P(p.id);
-                                                                    T('');
-                                                                    S(false);
-                                                                    Q(q.id);
-                                                                }}
-                                                            >
-                                                                {countText(
-                                                                    'chat.taskProgress',
-                                                                    q.assignments.length,
-                                                                    {
-                                                                        title: q.title,
-                                                                        done: q.assignments.filter(done)
-                                                                            .length,
-                                                                    },
-                                                                )}
-                                                            </button>
-                                                            <details>
-                                                                <summary>{tr('chat.taskThreads')}</summary>
-                                                                {s.state.threads
-                                                                    .filter(x => x.task === q.id)
-                                                                    .map(x => (
-                                                                        <button
-                                                                            key={x.id}
-                                                                            {...actions(x.id)}
-                                                                            onClick={() => {
-                                                                                P(p.id);
-                                                                                T(x.id);
-                                                                                I(x.island);
-                                                                                Q('');
-                                                                                S(false);
-                                                                            }}
-                                                                        >
-                                                                            {threadTitle(
-                                                                                s.settings.language,
-                                                                                s.state,
-                                                                                x,
-                                                                            )}
-                                                                            <small>
-                                                                                {' '}
-                                                                                ●{' '}
-                                                                                {threadWatch(s, x, now).label}
-                                                                            </small>
-                                                                            <small>
-                                                                                {countLabel(
-                                                                                    s.work?.[x.id] ?? [],
-                                                                                )}
-                                                                            </small>
-                                                                        </button>
-                                                                    ))}
-                                                            </details>
-                                                        </div>
-                                                    ))}
+                                                    .map(q => {
+                                                        const nodes = tree.filter(
+                                                            n => n.thread.task === q.id,
+                                                        );
+                                                        const selected = nodes.some(n => n.selectedBelow);
+                                                        return (
+                                                            <div key={q.id}>
+                                                                <button
+                                                                    onClick={() => {
+                                                                        P(p.id);
+                                                                        T('');
+                                                                        S(false);
+                                                                        Q(q.id);
+                                                                    }}
+                                                                >
+                                                                    {countText(
+                                                                        'chat.taskProgress',
+                                                                        q.assignments.length,
+                                                                        {
+                                                                            title: q.title,
+                                                                            done: q.assignments.filter(done)
+                                                                                .length,
+                                                                        },
+                                                                    )}
+                                                                </button>
+                                                                <details
+                                                                    open={
+                                                                        selected ||
+                                                                        nodes.some(n => n.activeBelow)
+                                                                    }
+                                                                    onToggle={e => {
+                                                                        if (selected)
+                                                                            e.currentTarget.open = true;
+                                                                    }}
+                                                                >
+                                                                    <summary>
+                                                                        {tr('chat.taskThreads')}
+                                                                    </summary>
+                                                                    <ThreadList
+                                                                        nodes={nodes}
+                                                                        render={threadButton}
+                                                                    />
+                                                                </details>
+                                                            </div>
+                                                        );
+                                                    })}
                                             </div>
                                         )}
-                                        {!folded[p.id] &&
-                                            s.state.threads
-                                                .filter(
-                                                    x =>
-                                                        (!x.archivedAt || removalPending(s.state, x.id)) &&
-                                                        !x.task &&
-                                                        x.project === p.id &&
-                                                        !superseded(s.state, x),
-                                                )
-                                                .map(x => {
-                                                    const i = s.settings.islands.find(i => i.id === x.island),
-                                                        { label: activity, state } = threadWatch(s, x, now);
-                                                    if (removalPending(s.state, x.id))
-                                                        return (
-                                                            <button
-                                                                key={x.id}
-                                                                className="thread pending-removal"
-                                                                {...actions(x.id)}
-                                                                onClick={e =>
-                                                                    launchMenu(x.id, e.currentTarget)
-                                                                }
-                                                            >
-                                                                <span>
-                                                                    {threadTitle(
-                                                                        s.settings.language,
-                                                                        s.state,
-                                                                        x,
-                                                                    )}
-                                                                    <small>
-                                                                        {tr('polish.removalPending')}
-                                                                    </small>
-                                                                </span>
-                                                            </button>
-                                                        );
-                                                    return (
-                                                        <button
-                                                            key={x.id}
-                                                            {...actions(x.id)}
-                                                            className={
-                                                                'thread ' +
-                                                                (x.id === tid && !settings ? 'selected' : '')
-                                                            }
-                                                            onClick={() => {
-                                                                Q('');
-                                                                P(p.id);
-                                                                T(x.id);
-                                                                I(x.island);
-                                                                S(false);
-                                                            }}
-                                                        >
-                                                            <b>{badge(i)}</b>
-                                                            <span>
-                                                                {threadTitle(s.settings.language, s.state, x)}
-                                                                <small>
-                                                                    <i
-                                                                        className={
-                                                                            [
-                                                                                'failed',
-                                                                                'stuck',
-                                                                                'loop',
-                                                                                'limit',
-                                                                            ].includes(state)
-                                                                                ? 'failed'
-                                                                                : [
-                                                                                        'approval',
-                                                                                        'question',
-                                                                                    ].includes(state)
-                                                                                  ? 'waiting'
-                                                                                  : ''
-                                                                        }
-                                                                    >
-                                                                        ●
-                                                                    </i>{' '}
-                                                                    {i?.name} · {activity}
-                                                                </small>
-                                                                <small>
-                                                                    {countLabel(s.work?.[x.id] ?? [])}
-                                                                </small>
-                                                            </span>
-                                                            {(segs =>
-                                                                segs.length > 1 && (
-                                                                    <span
-                                                                        className="relay-faces"
-                                                                        data-testid="relay-faces"
-                                                                        title={tr('relay.chain', {
-                                                                            islands: segs
-                                                                                .map(
-                                                                                    y =>
-                                                                                        s.settings.islands.find(
-                                                                                            i =>
-                                                                                                i.id ===
-                                                                                                y.island,
-                                                                                        )?.name ?? '',
-                                                                                )
-                                                                                .join(' → '),
-                                                                        })}
-                                                                    >
-                                                                        {segs.map(y => (
-                                                                            <Avatar
-                                                                                key={y.id}
-                                                                                size="sm"
-                                                                                character={islandCharacter(
-                                                                                    s,
-                                                                                    y.island,
-                                                                                )}
-                                                                            />
-                                                                        ))}
-                                                                    </span>
-                                                                ))(chain(s.state, x.id))}
-                                                        </button>
-                                                    );
-                                                })}
+                                        <ThreadList
+                                            nodes={tree.filter(n => !n.thread.task)}
+                                            render={threadButton}
+                                        />
                                         {!folded[p.id] && archived.length > 0 && (
                                             <details className="archive-list">
                                                 <summary>

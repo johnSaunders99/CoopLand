@@ -345,6 +345,20 @@ export function warnings(xs: Input[], a: Input) {
         .flatMap(b => overlaps(a, b).map(p => msg('warning.overlap', { other: b.key, path: p })));
 }
 export const current = (a: Assignment) => a.attempts.at(-1);
+
+// UI and service must agree on the scope. An assignment never falls back to a longer-lived worker grant.
+export function commandTarget(state: { threads: Thread[]; tasks: Task[] }, t: Thread) {
+    if (t.archivedAt || t.workerAccess === 'read' || (t.delegatedFrom && t.options.permission === 'read'))
+        return;
+    const { a } = ownerOf(state, t);
+    if (a) {
+        const attempt = current(a);
+        if (attempt?.status === 'running' && a.permission !== 'read')
+            return { kind: 'assignment' as const, a, attempt, on: a.allowCommands === attempt.id };
+        return;
+    }
+    if (t.delegatedFrom) return { kind: 'worker' as const, on: t.allowCommands === true };
+}
 export const done = (a: Assignment) =>
     !!a.doneBy || (a.gate === 'auto' && current(a)?.status === 'completed' && verifyOk(current(a)?.verify));
 // Completed, with the project verification still queued or running.

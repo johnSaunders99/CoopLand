@@ -33,6 +33,13 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'collab.read': '읽기 전용',
     'collab.ask': '매번 묻기',
     'collab.open': '작업자 대화 열기',
+    'collab.back': '← 상위 대화로 돌아가기: {title}',
+    'collab.workers': '작업자 수: {n}',
+    'allow.workerButton': '이 작업자의 이후 명령 모두 허용',
+    'allow.workerHint':
+        '이번 명령을 허용하고 중지를 누르거나 대화를 보관할 때까지 이 작업자의 일반 명령을 자동으로 허용합니다. 삭제, 푸시, 인증 정보 접근, 설치, 다운로드, 프로젝트 밖에서 실행하거나 쓰는 작업, 숨겨진 명령과 권한 상승 명령은 계속 승인을 요청합니다. CoopLand는 명령 텍스트만 확인하고 스크립트 내용은 확인하지 않으므로 npm run과 Python 스크립트는 평소대로 실행됩니다.',
+    'allow.workerOn': '이 작업자의 이후 명령이 허용되었습니다',
+    'allow.workerAuto': '이 작업자에게 자동으로 허용한 명령: {title}',
     'collab.handoff': '인계',
     'collab.opinion': '두 번째 의견',
     'collab.panel': '패널 검토',

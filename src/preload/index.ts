@@ -23,6 +23,7 @@ const api: Api = {
     floatDrag: b => call('floatDrag', b),
     allowCommands: (t, r) => call('allowCommands', t, r),
     stopAllowing: (t, a) => call('stopAllowing', t, a),
+    stopWorkerCommands: t => call('stopWorkerCommands', t),
     worktree: {
         available: p => call('worktree.available', p),
         diff: (t, a) => call('worktree.diff', t, a),

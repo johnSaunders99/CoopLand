@@ -152,6 +152,41 @@
     font-size: 12px;
     padding: 3px 9px;
 }
+.chat-notices .back-to-parent {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.thread-parent {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.thread-parent > :first-child {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.thread-children {
+    margin-inline-start: 13px;
+    padding-inline-start: 5px;
+    border-inline-start: 1px solid var(--line);
+}
+.worker-toggle {
+    flex: none;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 3px 6px;
+    background: transparent;
+    font-variant-numeric: tabular-nums;
+}
+.worker-toggle:disabled {
+    opacity: 1;
+    border-color: transparent;
+}
 .chat-chips {
     display: flex;
     gap: 6px;
@@ -480,6 +515,28 @@ span.chip {
 }
 .work-line > .approval {
     margin: 4px 0 6px;
+    min-width: 0;
+}
+.work-line > .worker-open {
+    color: var(--accent);
+    background: transparent;
+    max-width: 36%;
+    overflow-wrap: anywhere;
+}
+.worker-grant {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--accent);
+    font-size: 12px;
+}
+.worker-grant button {
+    flex: none;
+    padding: 2px 8px;
+}
+.work-line > .worker-grant {
+    flex-basis: 100%;
+    padding: 2px 8px 6px;
 }
 .work-nest {
     padding-left: 26px;

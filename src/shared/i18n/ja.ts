@@ -33,6 +33,13 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'collab.read': '読み取り専用',
     'collab.ask': '毎回確認',
     'collab.open': 'ワーカーの会話を開く',
+    'collab.back': '← 親の会話に戻る：{title}',
+    'collab.workers': 'ワーカー数：{n}',
+    'allow.workerButton': 'このワーカーの以降のコマンドをすべて許可',
+    'allow.workerHint':
+        '今回のコマンドと、このワーカーの以降の通常のコマンドを「停止」を押すか会話をアーカイブするまで許可します。削除、プッシュ、認証情報へのアクセス、インストール、ダウンロード、プロジェクト外での実行や書き込み、コマンドの隠蔽や権限の昇格は引き続き確認します。CoopLand はコマンドの文字列だけを確認し、スクリプトの中身は調べないため、npm run や Python スクリプトは通常どおり実行されます。',
+    'allow.workerOn': 'このワーカーの以降のコマンドは許可済みです',
+    'allow.workerAuto': 'このワーカーに自動で許可したコマンド：{title}',
     'collab.handoff': '引き継ぎ',
     'collab.opinion': 'セカンドオピニオン',
     'collab.panel': '複数レビュー',

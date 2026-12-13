@@ -103,14 +103,18 @@ export const tools = [
     ),
     tool(
         'start_worker',
-        'Delegate a task in this project. User approval may be required. Effort defaults to the island default, which can be high; pass a lower effort for small tasks.',
+        'Delegate a task in this project. Omit access to inherit your permissions, including full access when the user granted it to you. Starting a worker may require user approval. Effort defaults to the island default, which can be high; pass a lower effort for small tasks.',
         {
             island: str(128),
             prompt: str(180000),
             title: str(300),
             effort: str(32),
             model: str(150),
-            access: opt('readonly', 'ask', 'full'),
+            access: {
+                ...opt('readonly', 'ask', 'full'),
+                description:
+                    'Omit or use ask to inherit your access. With a full-access parent, both give the worker full access (dsh stays on ask). Use readonly for review: the worker cannot edit files or ask the user to approve changes. ACP cannot guarantee readonly. Explicit full requires a full-access parent and a compatible target.',
+            },
             wait: bool,
         },
         ['island', 'prompt'],

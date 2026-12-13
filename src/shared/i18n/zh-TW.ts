@@ -32,6 +32,13 @@ export const zhTW = {
     'collab.read': '唯讀',
     'collab.ask': '逐項詢問',
     'collab.open': '開啟工作對話',
+    'collab.back': '← 回到主對話：{title}',
+    'collab.workers': '工作者：{n}',
+    'allow.workerButton': '這個工作者接下來的命令都允許',
+    'allow.workerHint':
+        '允許這次命令，之後只替這個工作者允許一般命令，直到你按「停止」或封存對話。刪除、推送、存取帳號密碼、安裝、下載、在專案外執行或寫入、隱藏命令或提升權限，仍會問你。碼嶼只檢查命令文字，不看腳本內容，所以 npm run 或 Python 腳本會照常執行。',
+    'allow.workerOn': '已允許這個工作者接下來的命令',
+    'allow.workerAuto': '已為這個工作者自動允許：{title}',
     'collab.handoff': '交接',
     'collab.opinion': '第二意見',
     'collab.panel': '會審',

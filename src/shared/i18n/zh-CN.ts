@@ -33,6 +33,13 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'collab.read': '只读',
     'collab.ask': '逐项询问',
     'collab.open': '打开任务对话',
+    'collab.back': '← 返回主对话：{title}',
+    'collab.workers': '工作者：{n}',
+    'allow.workerButton': '允许这个工作者接下来的所有命令',
+    'allow.workerHint':
+        '允许本次命令，之后仅为这个工作者自动批准普通命令，直到你点击“停止”或将对话归档。删除、推送、访问账号密码、安装、下载、在项目外执行或写入、隐藏命令和提权操作仍会询问你。码屿只检查命令文本，不读取脚本内容，因此 npm run 和 Python 脚本会照常运行。',
+    'allow.workerOn': '已允许这个工作者接下来的命令',
+    'allow.workerAuto': '已为这个工作者自动批准：{title}',
     'collab.handoff': '交接',
     'collab.opinion': '独立评审',
     'collab.panel': '联合评审',

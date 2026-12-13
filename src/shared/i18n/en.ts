@@ -33,6 +33,13 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'collab.read': 'Read only',
     'collab.ask': 'Ask each time',
     'collab.open': 'Open worker conversation',
+    'collab.back': '← Back to parent conversation: {title}',
+    'collab.workers': 'Workers: {n}',
+    'allow.workerButton': 'Allow this worker’s commands from now on',
+    'allow.workerHint':
+        'Allow this command and future ordinary commands for this worker until you press Stop or archive the conversation. Deletions, pushes, credential access, installs, downloads, running or writing outside the project, and hidden or elevated commands still need approval. CoopLand checks command text only, not script contents, so npm run and Python scripts run as usual.',
+    'allow.workerOn': 'This worker’s future commands are allowed',
+    'allow.workerAuto': 'Automatically allowed for this worker: {title}',
     'collab.handoff': 'Handoff',
     'collab.opinion': 'Second opinion',
     'collab.panel': 'Panel review',

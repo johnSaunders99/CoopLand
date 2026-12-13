@@ -34,6 +34,13 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'collab.read': 'Nur lesen',
     'collab.ask': 'Einzeln nachfragen',
     'collab.open': 'Auftragsgespräch öffnen',
+    'collab.back': '← Zurück zum Hauptgespräch: {title}',
+    'collab.workers': 'Arbeitsagenten: {n}',
+    'allow.workerButton': 'Befehle dieses Arbeitsagenten ab jetzt erlauben',
+    'allow.workerHint':
+        'Erlaubt diesen Befehl und weitere gewöhnliche Befehle dieses Arbeitsagenten, bis du auf „Stoppen“ klickst oder das Gespräch archivierst. Löschen, Push, Zugriff auf Anmeldedaten, Installationen, Downloads, Ausführen oder Schreiben außerhalb des Projekts sowie versteckte Befehle oder erhöhte Rechte erfordern weiter deine Zustimmung. CoopLand prüft nur den Befehlstext, nicht den Skriptinhalt. Daher laufen npm run und Python-Skripte wie gewohnt.',
+    'allow.workerOn': 'Weitere Befehle dieses Arbeitsagenten sind erlaubt',
+    'allow.workerAuto': 'Für diesen Arbeitsagenten automatisch erlaubt: {title}',
     'collab.handoff': 'Übergabe',
     'collab.opinion': 'Zweitmeinung',
     'collab.panel': 'Gemeinsame Prüfung',

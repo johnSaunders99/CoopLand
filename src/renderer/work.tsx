@@ -1,13 +1,65 @@
 import { outfits } from '../shared/island-art';
 import { url, frames } from './islands/assets';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { WorkItem } from '../shared/work';
 import { workCounts, runningWork } from '../shared/work';
-import type { Snapshot, Thread, Provider } from '../shared/types';
+import { removalPending, type Snapshot, type Thread, type Provider } from '../shared/types';
 import { tr, language, tokens } from '../shared/i18n';
 import { threadTitle } from '../shared/i18n/legacy';
 import { compact } from '../shared/i18n/format';
 import { stopWork } from './assignment-work';
+import { workerAccessLabel } from '../shared/collab';
+import { ApprovalContent, RequestForm } from './inbox';
+import { WorkerCommandStatus } from './allow-commands';
+
+// Requests live in the worker's log and inbox, not in the parent's work.updated events.
+export function workerInfo(s: Snapshot, w: WorkItem) {
+    const child =
+        w.worker && !w.taskRef && !removalPending(s.state, w.worker)
+            ? s.state.threads.find(t => t.id === w.worker)
+            : undefined;
+    const requests = child
+        ? s.inbox.filter(i => i.thread === child.id && i.state === 'open' && i.kind === 'approval')
+        : [];
+    const permission =
+        child &&
+        tr(
+            workerAccessLabel(
+                child.options.permission,
+                s.settings.islands.find(i => i.id === child.island)?.provider,
+            ),
+        );
+    const activity =
+        requests.length || w.workerStatus === 'awaiting_approval' ? tr('task.awaitingApproval') : w.activity;
+    return { child, requests, permission, activity };
+}
+
+export function WorkerApprovals({ s, info }: { s: Snapshot; info: ReturnType<typeof workerInfo> }) {
+    const { child, requests } = info;
+    const [error, setError] = useState('');
+    if (!child) return null;
+    const act = async (f: () => Promise<unknown>) => {
+        setError('');
+        try {
+            await f();
+        } catch (e) {
+            setError(String(e));
+        }
+    };
+    return (
+        <>
+            <WorkerCommandStatus thread={child} run={act} />
+            {requests.map(i => (
+                <section className="approval" key={i.id}>
+                    <small>{tr('task.awaitingApproval')}</small>
+                    <ApprovalContent i={i} s={s} />
+                    <RequestForm previewShown i={i} s={s} act={act} />
+                </section>
+            ))}
+            {error && <small role="alert">{error}</small>}
+        </>
+    );
+}
 export function countLabel(rows: WorkItem[]) {
     const { agents, commands } = workCounts(rows);
     return [agents && tr('work.agents', { n: agents }), commands && tr('work.commands', { n: commands })]
@@ -73,19 +125,26 @@ export function WorkCard({
     thread: string;
     now: number;
     provider: Provider;
-    children: React.ReactNode;
+    children?: React.ReactNode;
 }) {
     const [output, O] = useState(''),
-        child = w.worker && s.state.threads.find(t => t.id === w.worker),
+        info = workerInfo(s, w),
+        { child, requests, permission, activity } = info,
         c = child
             ? outfits(s.settings.islands).find(o => o.island.id === child.island)?.character
             : undefined,
         frame = c ? frames(c.meta, 'idle')[0] : 0;
+    const card = useRef<HTMLDetailsElement>(null);
+    const latest = requests.at(-1)?.id;
+    useEffect(() => {
+        if (latest && card.current) card.current.open = true;
+    }, [latest]);
     return (
         <details
+            ref={card}
             className="work-card tool"
             id={anchor(thread, w.id)}
-            open={w.status === 'running'}
+            open={!!latest || !!child?.allowCommands || w.status === 'running'}
             data-status={w.status}
         >
             <summary title={w.title}>
@@ -105,7 +164,7 @@ export function WorkCard({
                 {tr(
                     w.workerStatus === 'quota_paused'
                         ? 'chat.errorQuota'
-                        : w.workerStatus === 'awaiting_approval'
+                        : latest || w.workerStatus === 'awaiting_approval'
                           ? 'task.awaitingApproval'
                           : 'work.' + w.status,
                 )}{' '}
@@ -114,7 +173,10 @@ export function WorkCard({
             <div className="work-body">
                 <code>{w.command ?? w.title}</code>
                 {w.controlError && <small role="alert">{w.controlError}</small>}
-                <small>{[w.agentType, w.model, w.effort, w.activity].filter(Boolean).join(' · ')}</small>
+                <small>
+                    {[w.agentType, w.model, w.effort, permission, activity].filter(Boolean).join(' · ')}
+                </small>
+                <WorkerApprovals s={s} info={info} />
                 {children}
                 {child && <button onClick={() => openWorker(child)}>{tr('collab.open')}</button>}
                 {w.outputTail && <pre>{w.outputTail}</pre>}
@@ -158,7 +220,9 @@ export function Working({ s, t, now }: { s: Snapshot; t: Thread; now: number }) 
                         }}
                     >
                         {w.type === 'command' ? '▣' : '♙'} {w.title}
-                        <small>{[age(w, now), w.activity, usage(w)].filter(Boolean).join(' · ')}</small>
+                        <small>
+                            {[workerInfo(s, w).activity, age(w, now), usage(w)].filter(Boolean).join(' · ')}
+                        </small>
                     </button>
                     <Stop w={w} thread={t.id} provider={provider} />
                 </div>
@@ -187,7 +251,11 @@ export function WorkOverview({ s, now, open }: { s: Snapshot; now: number; open:
                             onClick={() => open(s.state.threads.find(x => x.id === w.worker) ?? t)}
                         >
                             {threadTitle(s.settings.language, s.state, t)} · {i.name}
-                            <small>{[w.title, usage(w), age(w, now)].filter(Boolean).join(' · ')}</small>
+                            <small>
+                                {[w.worker && workerInfo(s, w).activity, w.title, usage(w), age(w, now)]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </small>
                         </button>
                         <Stop compact w={w} thread={t.id} provider={i.provider} />
                     </div>

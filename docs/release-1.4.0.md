@@ -6,6 +6,8 @@
 - **Files** beside the chat opens a read-only project view: the file tree with a filter and **changed only**, and each file with line numbers and the lines added, changed or deleted, for the whole conversation or one turn. It reads CoopLand's own checkpoints, never the project's `.git`.
 - **Verify** (new **Projects** tab in Settings): each project can have one verification command and a timeout. When a task assignment or a collaboration worker finishes a turn, CoopLand runs it in the project folder and keeps the exit code, the time and the end of the output. An assignment is done only when it passes, and a worker's report says when it failed, with the output. The **Verify** button runs it from any conversation.
 
+**Workers.** New workers inherit the parent conversation’s access by default, and you can jump between the two conversations from the chat or the grouped sidebar. Approve requests in the parent conversation or allow that worker’s ordinary commands from now on; risky commands still ask.
+
 **Tasks.**
 - **Separate worktree** (git projects, chosen per assignment): the assignment works in its own git worktree and branch inside CoopLand's data folder. Its changes reach your project only when you approve **Merge into the project folder**. CoopLand takes a checkpoint first and changes only the working files, without staging or committing. If any file conflicts, nothing is applied and the conflicts are listed.
 - The worktree shares the project's `node_modules`. An install command in it asks first and says that it changes the project's own packages.
@@ -69,6 +71,8 @@ Size and SHA-256 are filled in when the release is built.
 **看得到改了什麼**：
 - 對話旁的「檔案」會打開唯讀的專案檢視：有篩選和「只看改過的」的檔案樹，每個檔案都有行號，並標出新增、修改和刪除的行，可以看整段對話或單一回合。資料來自碼嶼自己的檢查點，不會讀專案的 `.git`。
 - **驗證**（設定新增「專案」分頁）：每個專案可以設一條驗證指令和逾時時間。分工或協作工作者結束一個回合時，碼嶼會在專案資料夾執行它，記下結束碼、花的時間和輸出的最後一段。分工要通過驗證才算完成；工作者的回報會寫明驗證沒過，並附上輸出。在任何對話按「驗證」都能直接執行。
+
+**工作者**：新工作者預設沿用主對話的權限，從對話或側欄的分組都能在兩邊切換。你可以直接在主對話批准，也可以選「這個工作者接下來的命令都允許」，有風險的命令仍會問你。
 
 **任務**：
 - **獨立工作區**（git 專案，每份分工自己選）：這份分工在碼嶼資料夾裡自己的 git worktree 和分支上做。你按「合併到專案資料夾」同意後，改動才會進到專案。碼嶼會先建一個檢查點，而且只改工作中的檔案，不會暫存也不會提交。只要有一個檔案衝突，就整批都不套用，並列出衝突的檔案。

@@ -1,23 +1,13 @@
 import React from 'react';
 import { tr } from '../shared/i18n';
-import { current } from '../shared/tasks';
-import type { Snapshot } from '../shared/types';
+import { commandTarget } from '../shared/tasks';
+import type { Decision, Snapshot, Thread } from '../shared/types';
 
-// 2a: "allow this assignment's commands from now on", on a command approval of an assignment that is working.
-// Risky commands (delete, push, credentials, install, download, outside the folder) still ask; see approval-class.ts.
+type Run = (f: () => Promise<void>) => unknown;
+
 export function allowTarget(s: Snapshot, thread: string) {
-    let t = s.state.threads.find(x => x.id === thread);
-    for (let i = 0; i < 32 && t?.delegatedFrom; i++) {
-        const p = s.state.threads.find(x => x.id === t!.delegatedFrom!.thread);
-        if (!p) break;
-        t = p;
-    }
-    const task = s.state.tasks.find(x => x.id === t?.task),
-        a = task?.assignments.find(x => x.id === t?.assignment),
-        r = a && current(a);
-    return task && a && r?.status === 'running' && a.permission !== 'read'
-        ? { task, a, on: a.allowCommands === r.id }
-        : undefined;
+    const t = s.state.threads.find(x => x.id === thread);
+    return t && commandTarget(s.state, t);
 }
 export function AllowCommands({
     s,
@@ -31,21 +21,84 @@ export function AllowCommands({
     thread: string;
     request: string;
     data?: Record<string, any>;
-    run: (f: () => Promise<unknown>) => unknown;
+    run: Run;
     disabled?: boolean;
 }) {
-    const target = allowTarget(s, thread),
-        inWorktree = !!target?.a.worktree && target.a.worktree.state !== 'removed';
-    if (!target || target.on || data?.command !== 'yes' || data?.allowUnavailable) return null;
+    if (data?.command !== 'yes' || data.allowUnavailable) return null;
+    const target = allowTarget(s, thread);
+    if (!target || target.on) return null;
+    const worker = target.kind === 'worker',
+        inWorktree = !worker && target.a.worktree && target.a.worktree.state !== 'removed';
     return (
         <button
             className="allow-commands"
-            data-testid="allow-commands"
+            data-testid={worker ? 'allow-worker-commands' : 'allow-commands'}
             disabled={disabled}
-            title={tr('allow.hint') + (inWorktree ? ' ' + tr('allow.worktreeNote') : '')}
+            title={
+                worker
+                    ? tr('allow.workerHint')
+                    : tr('allow.hint') + (inWorktree ? ' ' + tr('allow.worktreeNote') : '')
+            }
             onClick={() => void run(() => window.coop.allowCommands(thread, request))}
         >
-            {tr('allow.button', { key: target.a.key })}
+            {worker ? tr('allow.workerButton') : tr('allow.button', { key: target.a.key })}
         </button>
+    );
+}
+
+export function ApprovalButtons({
+    s,
+    thread,
+    data,
+    run,
+    busy = false,
+    floating = false,
+}: {
+    s: Snapshot;
+    thread: string;
+    data: Record<string, any>;
+    run: Run;
+    busy?: boolean;
+    floating?: boolean;
+}) {
+    const decide = (decision: Decision) => () =>
+        void run(() => window.coop.decide(thread, data.id, decision));
+    return (
+        <div className="actions">
+            <button disabled={busy || !!data.allowUnavailable} onClick={decide('allow')}>
+                {tr('inbox.allow')}
+            </button>
+            {data.session && (
+                <button disabled={busy} onClick={decide('session')}>
+                    {tr(data.collabTarget ? 'collab.always' : 'inbox.allowForThread')}
+                </button>
+            )}
+            <button disabled={busy} onClick={decide('deny')}>
+                {tr('inbox.deny')}
+            </button>
+            {/* The floating window only has permission to answer individual requests. */}
+            {!floating && (
+                <AllowCommands
+                    s={s}
+                    thread={thread}
+                    request={data.id}
+                    data={data}
+                    disabled={busy}
+                    run={run}
+                />
+            )}
+        </div>
+    );
+}
+
+export function WorkerCommandStatus({ thread, run }: { thread: Thread; run: Run }) {
+    if (!thread.delegatedFrom || !thread.allowCommands || thread.archivedAt) return null;
+    return (
+        <span className="worker-grant" data-testid="worker-grant">
+            {tr('allow.workerOn')}
+            <button onClick={() => void run(() => window.coop.stopWorkerCommands(thread.id))}>
+                {tr('inbox.stop')}
+            </button>
+        </span>
     );
 }

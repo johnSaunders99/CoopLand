@@ -3,7 +3,7 @@ import type { WorkItem, WorkProcess } from '../shared/work';
 import type { Provider, Snapshot, Thread } from '../shared/types';
 import { tr } from '../shared/i18n';
 import { threadTitle } from '../shared/i18n/legacy';
-import { Stop, age, usage, anchor } from './work';
+import { Stop, age, usage, anchor, workerInfo, WorkerApprovals } from './work';
 import { Avatar, islandCharacter, workerCharacter } from './chat-chrome';
 import { verifyState } from './verify';
 import { panelWork, stopWork } from './assignment-work';
@@ -96,6 +96,7 @@ export function WorkRow({
     now,
     provider,
     open,
+    openWorker,
     children,
 }: {
     w: WorkItem;
@@ -104,13 +105,17 @@ export function WorkRow({
     now: number;
     provider: Provider;
     open: (id: string) => void;
+    openWorker: (t: Thread) => void;
     children?: React.ReactNode;
 }) {
+    const info = workerInfo(s, w),
+        { child } = info;
     const meta =
         w.status === 'running'
-            ? [w.activity, tools(w), usage(w), age(w, now)]
+            ? [info.activity, info.permission, tools(w), usage(w), age(w, now)]
             : [
                   statusText(w),
+                  info.permission,
                   verifyText(w),
                   reportText(w, s, thread),
                   tools(w),
@@ -118,6 +123,7 @@ export function WorkRow({
                   age(w, now),
                   firstLine(w.summary),
               ];
+    const detail = meta.filter(Boolean).join(' · ');
     return (
         <div
             className="work-line"
@@ -130,9 +136,17 @@ export function WorkRow({
                 <StateMark w={w} />
                 <b>{typeText(w)}</b>
                 <span className="work-title">{w.title}</span>
-                <span className="work-meta">{meta.filter(Boolean).join(' · ')}</span>
+                <span className="work-meta" title={detail}>
+                    {detail}
+                </span>
             </button>
+            {child && (
+                <button className="worker-open" onClick={() => openWorker(child)}>
+                    {tr('collab.open')}
+                </button>
+            )}
             <Stop w={w} thread={thread.id} provider={provider} />
+            <WorkerApprovals s={s} info={info} />
             {children}
         </div>
     );
@@ -216,49 +230,55 @@ export function WorkPanel({
             !!w.controlError ||
             (provider === 'codex' && w.type === 'command' && !!procError));
     const current = items.find(w => w.id === selected);
-    const row = (w: WorkItem) => (
-        <div
-            key={w.id}
-            className={'panel-item' + (w.id === selected ? ' on' : '')}
-            data-testid="panel-item"
-            data-status={w.status}
-        >
-            <button className="panel-pick" aria-pressed={w.id === selected} onClick={() => select(w.id)}>
-                <WorkIcon w={w} s={s} thread={thread} />
-                <span>
-                    <b>{w.title}</b>
-                    <small>
-                        {[
-                            typeText(w),
-                            w.model,
-                            w.status === 'running' ? undefined : statusText(w),
-                            verifyText(w),
-                            reportText(w, s, thread),
-                            age(w, now),
-                            usage(w),
-                            processText(procs[w.id]),
-                        ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                    </small>
-                    {w.status === 'running' && w.activity && <small>{w.activity}</small>}
+    const row = (w: WorkItem) => {
+        const { permission, activity } = workerInfo(s, w);
+        return (
+            <div
+                key={w.id}
+                className={'panel-item' + (w.id === selected ? ' on' : '')}
+                data-testid="panel-item"
+                data-status={w.status}
+            >
+                <button className="panel-pick" aria-pressed={w.id === selected} onClick={() => select(w.id)}>
+                    <WorkIcon w={w} s={s} thread={thread} />
+                    <span>
+                        <b>{w.title}</b>
+                        <small>
+                            {[
+                                typeText(w),
+                                w.model,
+                                permission,
+                                w.status === 'running' ? undefined : statusText(w),
+                                verifyText(w),
+                                reportText(w, s, thread),
+                                age(w, now),
+                                usage(w),
+                                processText(procs[w.id]),
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        </small>
+                        {w.status === 'running' && activity && <small>{activity}</small>}
+                    </span>
+                </button>
+                <span className="panel-actions">
+                    <Stop w={w} thread={thread.id} provider={provider} />
+                    {dismissable(w) && (
+                        <button
+                            title={tr('work.dismissHint')}
+                            onClick={() =>
+                                window.coop
+                                    .workAction(thread.id, w.id, 'dismiss')
+                                    .catch(e => setError(String(e)))
+                            }
+                        >
+                            {tr('work.dismiss')}
+                        </button>
+                    )}
                 </span>
-            </button>
-            <span className="panel-actions">
-                <Stop w={w} thread={thread.id} provider={provider} />
-                {dismissable(w) && (
-                    <button
-                        title={tr('work.dismissHint')}
-                        onClick={() =>
-                            window.coop.workAction(thread.id, w.id, 'dismiss').catch(e => setError(String(e)))
-                        }
-                    >
-                        {tr('work.dismiss')}
-                    </button>
-                )}
-            </span>
-        </div>
-    );
+            </div>
+        );
+    };
     return (
         <section
             className="work-panel"

@@ -14,6 +14,23 @@ const policies = {
     ask: ['workspace-write', 'untrusted'],
     full: ['danger-full-access', 'never'],
 } as const satisfies Record<string, readonly [SandboxMode, string]>;
+
+// The recorded Windows launcher is outside the workspace even for Get-Content. Only unwrap an
+// exact, single action corroborated by the full command. Preserve unknown wrappers and subexpressions.
+export function codexWorkerCommand(raw: string, actions: unknown) {
+    const inner =
+        /^"C:\\{1,2}Windows\\{1,2}System32\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe" -Command '([^'\r\n]+)'$/i.exec(
+            raw,
+        )?.[1];
+    return inner &&
+        !inner.includes('$(') &&
+        Array.isArray(actions) &&
+        actions.length === 1 &&
+        actions[0]?.command === inner
+        ? inner
+        : raw;
+}
+
 export class Codex implements ProviderAdapter {
     private children = new Map<
         string,
@@ -584,6 +601,8 @@ export class Codex implements ProviderAdapter {
                     return;
                 }
                 if (m.method === 'item/commandExecution/requestApproval') this.awaiting.add(key);
+                const raw = (child?.n ?? r.n).approvalCommand(p),
+                    choices = Array.isArray(p.availableDecisions) ? p.availableDecisions : undefined;
                 // JSON-RPC IDs belong to a process, not to a persisted conversation.
                 approval(
                     r,
@@ -598,22 +617,24 @@ export class Codex implements ProviderAdapter {
                                 decision: {
                                     allow: 'accept',
                                     session: 'acceptForSession',
-                                    deny:
-                                        Array.isArray(p.availableDecisions) &&
-                                        !p.availableDecisions.includes('decline')
-                                            ? 'cancel'
-                                            : 'decline',
+                                    deny: choices && !choices.includes('decline') ? 'cancel' : 'decline',
                                 }[d],
                             },
                         })
                     ),
-                    !p.availableDecisions || p.availableDecisions.includes('acceptForSession'),
-                    (child?.n ?? r.n).approvalCommand(p),
+                    !choices || choices.includes('acceptForSession'),
+                    raw,
                     (child?.n ?? r.n).approvalPreview(p.itemId),
-                    { origin: p.itemId, ...(child ? { workId: child.w.id } : {}) },
-                    m.method === 'item/commandExecution/requestApproval'
+                    {
+                        origin: p.itemId,
+                        ...(child ? { workId: child.w.id } : {}),
+                        ...(choices && !choices.includes('accept') ? { allowUnavailable: 'yes' } : {}),
+                    },
+                    m.method === 'item/commandExecution/requestApproval' && raw
                         ? {
-                              command: (child?.n ?? r.n).approvalCommand(p) ?? '',
+                              command: r.thread.allowCommands
+                                  ? codexWorkerCommand(raw, p.commandActions)
+                                  : raw,
                               ...(typeof p.cwd === 'string' ? { cwd: p.cwd } : {}),
                           }
                         : undefined,

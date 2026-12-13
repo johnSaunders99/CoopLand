@@ -280,7 +280,7 @@ function play(f) {
             ? scenario
             : ['preview', 'preview-external'].includes(scenario)
               ? 'edit'
-              : scenario === 'approval'
+              : scenario === 'approval' || scenario === 'worker-command'
                 ? 'approval'
                 : scenario === 'interrupt'
                   ? 'interrupt'
@@ -330,6 +330,8 @@ function play(f) {
             return false;
         }
         if (m.method.endsWith('/requestApproval')) {
+            // Keep the recorded PowerShell wrapper and choices, but execute in the fixture project.
+            if (scenario === 'worker-command') p.cwd = dirs.get(f.threadId);
             m.id = ++next;
             approvals.set(m.id, f);
             f.item = p.itemId;

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import Markdown from 'react-markdown';
 import { tr, text as localText } from '../shared/i18n';
 import type { Event, Snapshot, Thread } from '../shared/types';
+import type { WorkItem } from '../shared/work';
 import { view, type Card } from './view';
 import { Avatar, turnCharacter } from './chat-chrome';
 import { CompactionLine } from './compaction';
@@ -30,11 +31,13 @@ export function RelaySegment({
     s,
     t,
     first,
+    worker,
     tool,
 }: {
     s: Snapshot;
     t: Thread;
     first: boolean;
+    worker?: (w: WorkItem) => React.ReactNode;
     tool: (c: Card, thread: string) => React.ReactNode;
 }) {
     const events = s.logs[t.id],
@@ -97,6 +100,8 @@ export function RelaySegment({
                             ))}
                         </p>
                     );
+                if (c.kind === 'work' && d.worker && worker)
+                    return <React.Fragment key={c.key}>{worker(d as WorkItem)}</React.Fragment>;
                 if (c.kind === 'work')
                     return (
                         <p key={c.key} className="relay-line">
