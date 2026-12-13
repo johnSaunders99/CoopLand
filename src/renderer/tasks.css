@@ -274,6 +274,30 @@
     border-color: var(--accent);
     color: var(--on);
 }
+/* Each option shows its description under the label, as Claude Code's own question list does. */
+.questions fieldset > .actions button {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    max-width: 100%;
+}
+.questions fieldset > .actions button small {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.8;
+}
+.q-header {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--active);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: 1px;
+}
 .questions label {
     display: flex;
     align-items: center;

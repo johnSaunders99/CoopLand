@@ -123,7 +123,10 @@ export function RequestForm({
         <div className="questions">
             {questions.map(q => (
                 <fieldset key={q.question}>
-                    <legend>{q.question}</legend>
+                    <legend>
+                        {q.header && <span className="q-header">{q.header}</span>}
+                        {q.question}
+                    </legend>
                     {q.multiSelect && <small>{tr('inbox.multipleSelections')}</small>}
                     <div className="actions">
                         {q.options.map(o => {
@@ -132,7 +135,6 @@ export function RequestForm({
                             return (
                                 <button
                                     key={o.label}
-                                    title={o.description}
                                     aria-pressed={on}
                                     onClick={() => {
                                         C({
@@ -146,8 +148,11 @@ export function RequestForm({
                                         if (!q.multiSelect) O({ ...other, [q.question]: '' });
                                     }}
                                 >
-                                    {on && <span aria-hidden="true">✓ </span>}
-                                    {o.label}
+                                    <span>
+                                        {on && <span aria-hidden="true">✓ </span>}
+                                        {o.label}
+                                    </span>
+                                    {o.description && <small>{o.description}</small>}
                                 </button>
                             );
                         })}

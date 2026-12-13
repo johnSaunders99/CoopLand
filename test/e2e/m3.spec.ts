@@ -89,8 +89,19 @@ test('對話與收件匣共用提問，選 Red 後最後回覆是 Red', async ({
         await expect(red).toContainText('✓');
         for (const pointerTarget of [card.locator('legend'), red]) {
             await pointerTarget.hover();
-            await expect(red).toHaveCSS('background-color', 'rgb(40, 90, 71)');
-            await expect(red).toHaveCSS('color', 'rgb(255, 255, 255)');
+            // The selected option uses the theme's accent and its "on" colour, whatever the theme.
+            const [accent, on] = await p.evaluate(() =>
+                ['--accent', '--on'].map(v => {
+                    const probe = document.createElement('div');
+                    probe.style.color = 'var(' + v + ')';
+                    document.body.append(probe);
+                    const c = getComputedStyle(probe).color;
+                    probe.remove();
+                    return c;
+                }),
+            );
+            await expect(red).toHaveCSS('background-color', accent);
+            await expect(red).toHaveCSS('color', on);
         }
     };
     await selectRed(p.locator('.conversation .questions'));
