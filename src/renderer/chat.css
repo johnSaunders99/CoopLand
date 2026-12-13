@@ -12,6 +12,7 @@
     --on: #fff;
     --warn: #7a5200;
     --warnbg: #fbf0d8;
+    --attn: #b7790e;
     --alert: #a33a2d;
     --shadow: 0 4px 18px #0000000f;
 }
@@ -28,6 +29,7 @@
     --on: #121212;
     --warn: #e8c47a;
     --warnbg: #3a3220;
+    --attn: #e8b04a;
     --alert: #ff9f90;
     --shadow: 0 4px 18px #0007;
 }
@@ -45,6 +47,7 @@
         --on: #fff;
         --warn: #7a5200;
         --warnbg: #fbf0d8;
+        --attn: #b7790e;
         --alert: #a33a2d;
         --shadow: 0 4px 18px #0000000f;
     }
@@ -63,6 +66,7 @@
         --on: #121212;
         --warn: #e8c47a;
         --warnbg: #3a3220;
+        --attn: #e8b04a;
         --alert: #ff9f90;
         --shadow: 0 4px 18px #0007;
     }
@@ -773,8 +777,10 @@ span.chip {
     align-items: center;
     padding: 8px 34px 8px 12px;
     margin-bottom: 6px;
-    color: var(--warn);
-    background: var(--warnbg);
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid color-mix(in srgb, var(--attn) 55%, var(--line));
+    box-shadow: inset 4px 0 0 var(--attn);
     border-radius: 9px;
     font-size: 0.88rem;
     line-height: 1.5;

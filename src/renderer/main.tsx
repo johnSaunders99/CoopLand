@@ -622,7 +622,11 @@ function App() {
                 i => i.thread === tid && i.turn === d.turn && i.request === d.id && i.kind === 'question',
             );
             return (
-                <section key={c.key} id={'request-' + tid + '-' + c.key} className="approval">
+                <section
+                    key={c.key}
+                    id={'request-' + tid + '-' + c.key}
+                    className={'approval ' + (i?.state === 'open' ? 'waiting' : 'settled')}
+                >
                     <small>
                         {i?.state === 'open' ? tr('chat.awaitingYourAnswer') : tr('chat.questionHistory')}
                     </small>
@@ -659,7 +663,11 @@ function App() {
                             i.state === 'open',
                     ));
             return (
-                <section key={c.key} id={'request-' + tid + '-' + c.key} className="approval">
+                <section
+                    key={c.key}
+                    id={'request-' + tid + '-' + c.key}
+                    className={'approval ' + (active ? 'waiting' : 'settled')}
+                >
                     <small>{tr('chat.approvalRequired')}</small>
                     {(title =>
                         longCommand(title) ? (

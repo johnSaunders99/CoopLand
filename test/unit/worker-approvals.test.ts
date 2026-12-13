@@ -73,7 +73,7 @@ test('shared approval choices follow the request, not the provider; no session p
     expect(pair).toContain(tr('collab.always'));
     expect(pair).not.toContain(tr('inbox.allowForThread'));
     const unavailable = buttons({ ...command, allowUnavailable: 'yes' });
-    expect(unavailable).toContain('<button disabled="">' + tr('inbox.allow') + '</button>');
+    expect(unavailable).toContain('<button class="primary" disabled="">' + tr('inbox.allow') + '</button>');
     expect(unavailable).not.toContain(tr('allow.workerButton'));
     expect(buttons(command, parent.id)).not.toContain(tr('allow.workerButton'));
     expect(buttons(command, child.id, true)).not.toContain(tr('allow.workerButton'));
@@ -186,7 +186,7 @@ test('parent work rows show all open worker approvals, the file preview and the 
     expect(html).toContain('src/a.ts');
     expect(html).toContain('+new line');
     expect(html).not.toContain('Closed');
-    expect(html.split('class="approval"')).toHaveLength(3);
+    expect(html.split('class="approval waiting"')).toHaveLength(3);
     expect(html.split(tr('inbox.allowForThread'))).toHaveLength(2);
     expect(html.split('allow-worker-commands')).toHaveLength(2);
     expect(renderToStaticMarkup(createElement(Working, { s, t: parent, now: 5 }))).toContain(
@@ -208,7 +208,7 @@ test('parent work rows show all open worker approvals, the file preview and the 
     child.allowCommands = true;
     s.inbox = [];
     expect(row()).toContain(tr('allow.workerOn'));
-    expect(row()).not.toContain('class="approval"');
+    expect(row()).not.toContain('class="approval waiting"');
 });
 test('sidebar groups nested workers under visible task parents, opens active and selected paths, and promotes orphans', () => {
     const { s, parent, child } = setup();

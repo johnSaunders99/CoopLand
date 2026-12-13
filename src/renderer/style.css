@@ -11,6 +11,7 @@
     --on: #fff;
     --warn: #785622;
     --warnbg: #f5ebd0;
+    --attn: #b7790e;
     --alert: #913e32;
     --shadow: 0 4px 18px #23452b09;
     font:
@@ -35,6 +36,7 @@
         --on: #102b1d;
         --warn: #e8c47a;
         --warnbg: #3c3423;
+        --attn: #e8b04a;
         --alert: #ffb2a3;
     }
 }
@@ -350,12 +352,35 @@ article small,
     padding: 10px 14px;
     border-radius: 8px;
 }
+/* Requests read like the rest of the conversation: card background, ink text. An open one is marked by an amber
+   bar and its label, never by tinting the whole card (yellow on yellow lost the eye). */
 .approval {
-    background: var(--warnbg);
+    background: var(--card);
+    color: var(--ink);
+}
+.approval.waiting {
+    border-color: color-mix(in srgb, var(--attn) 55%, var(--line));
+    box-shadow:
+        inset 4px 0 0 var(--attn),
+        var(--shadow);
+    padding-left: 18px;
+}
+.approval.waiting > small:first-child {
     color: var(--warn);
+    font-size: 12px;
+    font-weight: 750;
+}
+.approval.settled > small:first-child {
+    color: var(--muted);
+}
+.approval > b {
+    display: block;
+    font-size: 15px;
+    line-height: 1.45;
 }
 .approval p {
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1.6;
     margin: 6px 0;
 }
 .approval button {

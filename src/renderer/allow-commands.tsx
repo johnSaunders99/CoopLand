@@ -65,7 +65,7 @@ export function ApprovalButtons({
         void run(() => window.coop.decide(thread, data.id, decision));
     return (
         <div className="actions">
-            <button disabled={busy || !!data.allowUnavailable} onClick={decide('allow')}>
+            <button className="primary" disabled={busy || !!data.allowUnavailable} onClick={decide('allow')}>
                 {tr('inbox.allow')}
             </button>
             {data.session && (

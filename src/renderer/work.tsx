@@ -50,7 +50,7 @@ export function WorkerApprovals({ s, info }: { s: Snapshot; info: ReturnType<typ
         <>
             <WorkerCommandStatus thread={child} run={act} />
             {requests.map(i => (
-                <section className="approval" key={i.id}>
+                <section className="approval waiting" key={i.id}>
                     <small>{tr('task.awaitingApproval')}</small>
                     <ApprovalContent i={i} s={s} />
                     <RequestForm previewShown i={i} s={s} act={act} />
