@@ -95,9 +95,10 @@ test('Codex /plan sends just its argument in the existing read-only plan mode', 
     });
     expect(rows().some(e => e.kind === 'plan')).toBe(true);
 });
-test('unknown, malformed and local commands are refused before a turn or steer is recorded', async () => {
+test('malformed and local commands are refused before a turn or steer is recorded', async () => {
     const { s, t, rows } = setup('codex');
-    for (const p of ['/foo', '/compact extra', '/clear', '/effort', '/model', '/plan '])
+    // Unknown commands are not checked: they go to Codex as typed (see slash.test.ts).
+    for (const p of ['/clear', '/effort', '/model', '/new', '/permissions', '/plan '])
         await expect(s.interactive(t.id, p, t.options)).rejects.toThrow();
     expect(rows()).toHaveLength(0);
     const turn = s.send(t.id, '[[fake:silent]]', t.options);

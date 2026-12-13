@@ -762,6 +762,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': 'メッセージを入力。/ でコマンドを表示',
     'slash.commands': 'スラッシュコマンド',
     'slash.keys': '↑↓ 選択 · Tab 挿入 · Esc 閉じる',
+    'slash.disclaimer':
+        'CoopLand はコマンドを確認せず、そのまま {agent} に渡します。対応しているかはご自身で判断してください。',
     'slash.pending': '会話を始めると、この島のすべてのコマンドが表示されます',
     'slash.compact': '会話を圧縮して要約を残す',
     'slash.context': 'コンテキストの使用量を確認',

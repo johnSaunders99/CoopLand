@@ -777,6 +777,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': 'Nachricht eingeben oder mit / Befehle anzeigen',
     'slash.commands': 'Slash-Befehle',
     'slash.keys': '↑↓ Auswählen · Tab Einfügen · Esc Schließen',
+    'slash.disclaimer':
+        'CoopLand prüft Befehle nicht und gibt sie unverändert an {agent} weiter; ob {agent} einen Befehl unterstützt, beurteilen Sie bitte selbst.',
     'slash.pending': 'Starte eine Unterhaltung, um alle Befehle dieser Insel zu sehen',
     'slash.compact': 'Unterhaltung komprimieren und Zusammenfassung behalten',
     'slash.context': 'Kontextauslastung anzeigen',

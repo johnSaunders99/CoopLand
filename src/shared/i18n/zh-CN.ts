@@ -726,6 +726,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': '输入消息，按 / 查看命令',
     'slash.commands': '斜杠命令',
     'slash.keys': '↑↓ 选择 · Tab 补全 · Esc 关闭',
+    'slash.disclaimer': '码屿不检查指令，会原样交给 {agent}；请自行判断它是否支持。',
     'slash.pending': '开始对话后会列出这座岛的全部命令',
     'slash.compact': '压缩对话，保留摘要',
     'slash.context': '查看上下文用量',

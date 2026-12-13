@@ -755,6 +755,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': 'Type a message, or / for commands',
     'slash.commands': 'Slash commands',
     'slash.keys': '↑↓ Select · Tab Insert · Esc Close',
+    'slash.disclaimer':
+        'CoopLand does not check commands and passes them to {agent} as typed; whether {agent} supports one is up to you to judge.',
     'slash.pending': 'Start a conversation to see all commands for this island',
     'slash.compact': 'Compact the conversation and keep a summary',
     'slash.context': 'Check context usage',

@@ -24,10 +24,13 @@ test('Codex: unknown commands stay in the composer; both context actions use the
         await expect(p.locator('.conversation .receipt')).toHaveCount(n);
         await expect(p.getByTestId('context-used')).toContainText('82%');
     };
-    await box.fill('/unknown');
-    await box.press('Enter');
-    await expect(p.locator('.slash-feedback')).toContainText('Codex 沒有 /unknown 這個指令');
-    await expect(box).toHaveValue('/unknown');
+    // Codex lists its own commands; CoopLand does not check them and says so.
+    await box.fill('/');
+    const menu = p.getByTestId('slash-menu');
+    await expect(menu.getByRole('option', { name: /\/review/ })).toHaveCount(1);
+    await expect(menu).toContainText('碼嶼不檢查指令，會原樣交給 Codex 島');
+    await box.press('Escape');
+    await expect(menu).toHaveCount(0);
     await expect(p.locator('.bubble.user')).toHaveCount(0);
     await high(1);
     await expect(advice).toContainText('上下文已用 82%');
@@ -62,6 +65,8 @@ test('Claude: fallback, keyboard and pointer completion, local actions and folde
         line = p.getByTestId('compaction');
     await box.fill('/');
     await expect(menu).toContainText('開始對話後會列出');
+    await expect(menu).toContainText('碼嶼不檢查指令，會原樣交給 Claude 島');
+    await expect(menu.getByRole('option', { name: /\/goal/ })).toHaveCount(1);
     await box.press('Escape');
     await expect(menu).toHaveCount(0);
     await box.fill('[[fake:compact]]');

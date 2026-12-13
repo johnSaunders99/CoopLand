@@ -787,6 +787,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': 'Escribe un mensaje o pulsa / para ver los comandos',
     'slash.commands': 'Comandos de barra',
     'slash.keys': '↑↓ Seleccionar · Tab Insertar · Esc Cerrar',
+    'slash.disclaimer':
+        'CoopLand no comprueba los comandos y los pasa tal cual a {agent}; usted decide si {agent} los admite.',
     'slash.pending': 'Inicia una conversación para ver todos los comandos de esta isla',
     'slash.compact': 'Compactar la conversación y conservar un resumen',
     'slash.context': 'Ver el uso del contexto',

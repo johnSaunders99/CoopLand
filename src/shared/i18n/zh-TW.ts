@@ -723,6 +723,7 @@ export const zhTW = {
     'chat.enterAMessage': '輸入訊息，打 / 看指令',
     'slash.commands': '斜線指令',
     'slash.keys': '↑↓ 選擇 · Tab 填入 · Esc 關閉',
+    'slash.disclaimer': '碼嶼不檢查指令，會原樣交給 {agent}；請自行判斷它是否支援。',
     'slash.pending': '開始對話後會列出這座島的全部指令',
     'slash.compact': '壓縮對話，保留摘要',
     'slash.context': '看上下文用量',

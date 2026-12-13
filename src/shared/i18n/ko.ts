@@ -748,6 +748,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'chat.enterAMessage': '메시지를 입력하거나 / 키로 명령어 보기',
     'slash.commands': '슬래시 명령어',
     'slash.keys': '↑↓ 선택 · Tab 입력 · Esc 닫기',
+    'slash.disclaimer':
+        'CoopLand은 명령을 확인하지 않고 그대로 {agent}에 전달합니다. 지원 여부는 직접 판단해 주세요.',
     'slash.pending': '대화를 시작하면 이 섬의 모든 명령어가 표시됩니다',
     'slash.compact': '대화를 압축하고 요약 남기기',
     'slash.context': '컨텍스트 사용량 확인',

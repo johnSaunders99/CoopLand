@@ -35,7 +35,7 @@ export function SlashInput({
     value: string;
     change: (text: string) => void;
     send: () => void;
-    commands: { items: SlashCommand[]; pending: boolean };
+    commands: { items: SlashCommand[]; pending: boolean; agent: string };
     local: (action: 'options' | 'clear') => void;
     feedback?: { message: string; error?: boolean };
 }) {
@@ -108,8 +108,11 @@ export function SlashInput({
                         })}
                     </div>
                     <div className="slash-guide">
-                        {tr('slash.keys')}
+                        <div className="slash-disclaimer">
+                            {tr('slash.disclaimer', { agent: commands.agent })}
+                        </div>
                         {commands.pending && <div>{tr('slash.pending')}</div>}
+                        <div>{tr('slash.keys')}</div>
                     </div>
                 </div>
             )}

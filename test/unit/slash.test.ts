@@ -30,24 +30,42 @@ test('slash matches only the first word, prefix first, stable order and case-ins
     for (const v of [' /co', '/co ', '/co\nmore', 'x/co', '/zzz']) expect(matches(v)).toEqual([]);
     expect(matches('/co', 0)).toEqual([]);
 });
-test('island commands distinguish undiscovered and explicitly empty; plan requires a listed mode', () => {
+test('island commands: built-in lists until the island reports its own; plan only with a listed mode', () => {
     const s: Pick<Snapshot, 'codexModes' | 'slashCommands'> = {};
-    const island = { id: 'a', provider: 'acp' } as Island;
-    expect(commandsFor(s, island)).toEqual({ items: [{ name: 'compact' }], pending: true });
+    const island = { id: 'a', name: 'Agent', provider: 'acp' } as Island;
+    expect(commandsFor(s, island)).toEqual({ items: [{ name: 'compact' }], pending: true, agent: 'Agent' });
+    expect(commandsFor(s, { ...island, preset: 'dsh' }).pending).toBe(false);
+    const agy = commandsFor(s, { ...island, preset: 'antigravity' });
+    expect(agy.pending).toBe(true);
+    expect(agy.items.map(c => c.name)).toEqual(['plan', 'goal', 'compact', 'browser', 'schedule']);
+    const claude = commandsFor(s, { ...island, provider: 'claude' });
+    expect(claude.pending).toBe(true);
+    expect(claude.items.map(c => c.name)).toEqual(
+        expect.arrayContaining(['compact', 'context', 'init', 'goal', 'review']),
+    );
     s.slashCommands = { a: [] };
-    expect(commandsFor(s, island)).toEqual({ items: [], pending: false });
+    expect(commandsFor(s, island)).toEqual({ items: [], pending: false, agent: 'Agent' });
+    expect(commandsFor(s, { ...island, provider: 'claude' }).items).toEqual([]);
     island.provider = 'codex';
-    expect(commandsFor(s, island).items).toEqual([{ name: 'compact' }]);
+    const codex = () => commandsFor(s, island).items.map(c => c.name);
+    expect(codex()).toEqual(expect.arrayContaining(['compact', 'goal', 'review', 'init', 'diff', 'status']));
+    expect(codex()).not.toContain('plan');
+    expect(commandsFor(s, island).pending).toBe(false);
     s.codexModes = { a: ['plan'] };
-    expect(commandsFor(s, island).items).toEqual([{ name: 'compact' }, { name: 'plan' }]);
+    expect(codex()).toContain('plan');
 });
 test('slash routes local controls and never rewrites a provider command as a Codex command', () => {
     expect(slashAction('claude', '/model')).toMatchObject({ kind: 'options' });
     expect(slashAction('acp', '/effort high')).toMatchObject({ kind: 'options' });
     expect(slashAction('codex', '/clear')).toMatchObject({ kind: 'clear' });
+    expect(slashAction('codex', '/new')).toMatchObject({ kind: 'clear' });
+    expect(slashAction('codex', '/permissions')).toMatchObject({ kind: 'options' });
     expect(slashAction('codex', ' /compact   ')).toMatchObject({ kind: 'compact' });
-    for (const s of ['/compact extra', '/goal', '/plan ']) expect(slashAction('codex', s).kind).toBe('error');
-    expect(slashAction('codex', '/plan do this', []).kind).toBe('error');
+    expect(slashAction('codex', '/plan ').kind).toBe('error');
+    // Not checked: anything else goes to Codex's model as typed.
+    for (const s of ['/compact extra', '/goal ship it', '/review', '/unknown'])
+        expect(slashAction('codex', s)).toEqual({ kind: 'passthrough' });
+    expect(slashAction('codex', '/plan do this', [])).toEqual({ kind: 'passthrough' });
     expect(slashAction('codex', '/plan  do this\nnext', ['plan'])).toEqual({
         kind: 'plan',
         text: 'do this\nnext',
