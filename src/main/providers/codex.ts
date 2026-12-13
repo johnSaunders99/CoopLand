@@ -15,8 +15,10 @@ const policies = {
     full: ['danger-full-access', 'never'],
 } as const satisfies Record<string, readonly [SandboxMode, string]>;
 
-// The recorded Windows launcher is outside the workspace even for Get-Content. Only unwrap an
-// exact, single action corroborated by the full command. Preserve unknown wrappers and subexpressions.
+// The recorded Windows launcher is outside the workspace even for Get-Content, so without this every Codex command
+// would count as "outside the folder" and no grant (worker or assignment) could ever allow one. Only unwrap an exact,
+// single action corroborated by the full command. Preserve unknown wrappers and subexpressions. Used only to classify
+// the command; the card still shows the original.
 export function codexWorkerCommand(raw: string, actions: unknown) {
     const inner =
         /^"C:\\{1,2}Windows\\{1,2}System32\\{1,2}WindowsPowerShell\\{1,2}v1\.0\\{1,2}powershell\.exe" -Command '([^'\r\n]+)'$/i.exec(
@@ -632,9 +634,7 @@ export class Codex implements ProviderAdapter {
                     },
                     m.method === 'item/commandExecution/requestApproval' && raw
                         ? {
-                              command: r.thread.allowCommands
-                                  ? codexWorkerCommand(raw, p.commandActions)
-                                  : raw,
+                              command: codexWorkerCommand(raw, p.commandActions),
                               ...(typeof p.cwd === 'string' ? { cwd: p.cwd } : {}),
                           }
                         : undefined,
