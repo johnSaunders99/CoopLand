@@ -534,13 +534,15 @@ function App() {
     const local = (action: 'options' | 'clear' | 'handoff') => {
         if (!isl || !s) return;
         if (action === 'handoff') {
-            const why = !t
-                ? 'slash.handoffNeedsThread'
-                : v.busy
-                  ? 'thread.turnHasNotEnded'
-                  : !canHandoff(t, false)
-                    ? 'slash.handoffUnavailable'
-                    : undefined;
+            // A new conversation already has a thread before its first turn; there is nothing to hand off yet.
+            const why =
+                !t || !rows.length
+                    ? 'slash.handoffNeedsThread'
+                    : v.busy
+                      ? 'thread.turnHasNotEnded'
+                      : !canHandoff(t, false)
+                        ? 'slash.handoffUnavailable'
+                        : undefined;
             if (why) return setFeedback({ key: draftKey, message: tr(why), error: true });
             changeDraft('');
             void act(() => handoff(s, t!, id => N({ type: 'thread', id })));
