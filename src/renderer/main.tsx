@@ -1,4 +1,7 @@
 import { ModelFields, ModeField } from './model-fields';
+import { SlashInput } from './slash-input';
+import { CompactionLine, ContextAdvice, percentage } from './compaction';
+import { canHandoff, commandsFor, contextHint, slashAction } from '../shared/slash';
 import { islandOptions, modeOptions } from '../shared/agents';
 import { Collaborate } from './collaboration';
 import { DshWeb } from './dsh-web';
@@ -196,6 +199,8 @@ function App() {
     const [room, enterRoom] = useState(''),
         [workLink, linkWork] = useState<{ thread: string; anchor: string }>();
     const [expandedOptions, setExpandedOptions] = useState<Record<string, boolean>>({});
+    const [feedback, setFeedback] = useState<{ key: string; message: string; error?: boolean }>();
+    const [dismissals, setDismissals] = useState<Record<string, number>>({});
     const [scan, showScan] = useState(false),
         [switching, switchBusy] = useState(false);
     const panel = useRef<HTMLElement>(null);
@@ -394,6 +399,10 @@ function App() {
     }, [s, tid, t]);
     const draftKey = tid || 'new:' + pid + ':' + (isl?.id ?? island);
     const draft = drafts[draftKey] || '';
+    const dismissed = useMemo(() => {
+        const saved = stored('context-dismissed:' + tid);
+        return dismissals[tid] ?? (saved == null ? undefined : Number(saved));
+    }, [tid, dismissals]);
     // Typing can arrive after a created thread's id is queued but before React re-renders; write to the newest key.
     const keyRef = useRef(draftKey);
     keyRef.current = draftKey;
@@ -512,43 +521,78 @@ function App() {
         creating.current = { key: provisional, result };
         return result;
     };
-    const send = () =>
+    const changeDraft = (value: string) => {
+        const key = keyRef.current;
+        setFeedback(undefined);
+        setDrafts(prev => ({ ...prev, [key]: value }));
+    };
+    const local = (action: 'options' | 'clear') => {
+        if (!isl) return;
+        changeDraft('');
+        if (action === 'options') setExpandedOptions(prev => ({ ...prev, [isl.id]: true }));
+        else
+            setFeedback({
+                key: draftKey,
+                message: tr('slash.clearHint', { newThread: tr('chat.newThread') }),
+            });
+    };
+    const submit = (value: string, keepDraft = false) =>
         act(async () => {
-            if (editing.current || !project || !draft.trim() || (v.busy && isl?.provider === 'acp')) return;
+            if (!s || !isl || editing.current || !value.trim()) return;
+            const action = slashAction(isl.provider, value, s.codexModes?.[isl.id]);
+            if (action.kind === 'clear' || action.kind === 'options') return local(action.kind);
+            if (
+                action.kind === 'error' ||
+                (v.busy && (action.kind === 'plan' || action.kind === 'compact'))
+            ) {
+                setFeedback({
+                    key: draftKey,
+                    message: action.kind === 'error' ? action.message : tr('thread.turnHasNotEnded'),
+                    error: true,
+                });
+                return;
+            }
+            if (!project || (v.busy && isl.provider === 'acp')) return;
+            const next = action.kind === 'plan' ? { ...opts, mode: 'plan' } : opts;
             editing.current = true;
             try {
                 const pending = creating.current?.key === draftKey ? creating.current.result : undefined;
                 if (
-                    !s ||
-                    !isl ||
-                    (!v.busy &&
-                        !(await permit(
-                            s,
-                            isl.id,
-                            opts.effort,
-                            t?.role ?? (t?.assignment ? 'assignment' : 'chat'),
-                        )))
+                    !v.busy &&
+                    !(await permit(
+                        s,
+                        isl.id,
+                        opts.effort,
+                        t?.role ?? (t?.assignment ? 'assignment' : 'chat'),
+                    ))
                 )
                     return;
                 const id =
                     tid ||
                     (await (pending ??
-                        start(isl.id, project, s.settings.mode === 'island' ? opts : undefined)));
+                        start(
+                            isl.id,
+                            project,
+                            s.settings.mode === 'island' || action.kind === 'plan' ? next : undefined,
+                        )));
                 if (id) {
-                    if (v.busy && !v.auto) await api.steer(id, v.turn, draft);
-                    else await api.send(id, draft, opts);
-                    setDrafts(prev => {
-                        if (prev[id] !== draft) return prev;
-                        const next = { ...prev };
-                        delete next[id];
-                        return next;
-                    });
+                    if (v.busy && !v.auto) await api.steer(id, v.turn, value);
+                    else await api.send(id, value, next);
+                    if (action.kind === 'plan' && keyRef.current === id) O(next);
+                    if (!keepDraft)
+                        setDrafts(prev => {
+                            if (prev[id] !== draft) return prev;
+                            const next = { ...prev };
+                            delete next[id];
+                            return next;
+                        });
                     follow.current = true;
                 }
             } finally {
                 editing.current = false;
             }
         });
+    const send = () => submit(draft);
     if (!s || !isl) return <main className="loading">{error}</main>;
     const turnRows = tid ? history(s).filter(r => r.thread === tid) : [],
         costNotReported = new Set(turnRows.filter(r => r.cliCostUsd == null && !r.counts).map(r => r.turn)),
@@ -794,7 +838,13 @@ function App() {
                     s.acp?.[isl.id]?.modes?.find(m => m.value === opts.mode)?.name || opts.mode,
                 )
               : tr('chat.useDefaultMode')
-          : tr({ ask: 'chat.askEachTime', read: 'chat.readOnly', full: 'chat.fullAccess' }[opts.permission]);
+          : opts.mode === 'plan'
+            ? tr('plan.mode')
+            : tr(
+                  { ask: 'chat.askEachTime', read: 'chat.readOnly', full: 'chat.fullAccess' }[
+                      opts.permission
+                  ],
+              );
     const optionSummary = [
         tr('chat.model') +
             tr('punct.colon') +
@@ -883,6 +933,8 @@ function App() {
         },
     };
     const L = ledger(rows),
+        commands = commandsFor(s, isl),
+        context = contextHint(L.context, v.busy, dismissed),
         usageTotal = keys.reduce((a, k) => a + (L.total[k] || 0), 0),
         money = aggregate(turnRows, s.settings.prices ?? []),
         usd = money.cli ?? money.priced;
@@ -1413,6 +1465,7 @@ function App() {
                         ) : (
                             v.cards.map(c => {
                                 const d = c.d;
+                                if (c.kind === 'compaction') return <CompactionLine key={c.key} data={d} />;
                                 if (c.kind === 'turbo')
                                     return (
                                         <details className="tool turbo-record" key={c.key}>
@@ -1668,6 +1721,29 @@ function App() {
                                     {tr('modes.folder')}
                                 </button>
                             )}
+                            {t && context.suggest && context.percent != null && (
+                                <ContextAdvice
+                                    thread={t}
+                                    percent={context.percent}
+                                    commands={
+                                        commands.pending && isl.provider === 'acp' ? [] : commands.items
+                                    }
+                                    compact={() => void submit('/compact', true)}
+                                    handoff={() =>
+                                        void act(() => handoff(s, t, id => N({ type: 'thread', id })))
+                                    }
+                                    dismiss={() => {
+                                        const { boundary } = L.context;
+                                        setDismissals(prev => ({ ...prev, [tid]: boundary }));
+                                        try {
+                                            localStorage.setItem(
+                                                'context-dismissed:' + tid,
+                                                String(boundary),
+                                            );
+                                        } catch {}
+                                    }}
+                                />
+                            )}
                             <div className="compose">
                                 {turbo && (
                                     <p className="turbo-warning" role="status">
@@ -1699,29 +1775,22 @@ function App() {
                                     </span>
                                     {isl && <CliNewer s={s} island={isl} />}
                                     {islandMode && dsh && t && <small>{L.ctx}</small>}
+                                    {context.percent != null && (
+                                        <span className="context-used" data-testid="context-used">
+                                            {tr('compact.used', { pct: percentage(context.percent) })}
+                                        </span>
+                                    )}
                                 </div>
-                                <textarea
-                                    aria-label={tr('chat.message')}
-                                    placeholder={tr('chat.enterAMessage')}
+                                <SlashInput
                                     value={draft}
-                                    onChange={e => {
-                                        const value = e.target.value,
-                                            key = keyRef.current;
-                                        setDrafts(prev => ({ ...prev, [key]: value }));
-                                    }}
-                                    onKeyDown={e => {
-                                        if (project && e.key === 'Enter' && (e.ctrlKey || e.metaKey))
-                                            void send();
-                                    }}
+                                    change={changeDraft}
+                                    commands={commands}
+                                    send={send}
+                                    local={local}
+                                    feedback={feedback?.key === draftKey ? feedback : undefined}
                                 />
                                 <div className="controls">
-                                    <Collaborate
-                                        s={s.settings}
-                                        source={isl.id}
-                                        insert={value =>
-                                            setDrafts(prev => ({ ...prev, [keyRef.current]: value }))
-                                        }
-                                    />
+                                    <Collaborate s={s.settings} source={isl.id} insert={changeDraft} />
                                     {!islandMode && (
                                         <select
                                             aria-label={tr('chat.island')}
@@ -2453,10 +2522,7 @@ function App() {
                             })
                         }
                         relay={
-                            !subject.role &&
-                            !subject.relayTo &&
-                            !subject.task &&
-                            !threadLedger(s.logs[subject.id] ?? []).busy
+                            canHandoff(subject, threadLedger(s.logs[subject.id] ?? []).busy)
                                 ? () => {
                                       M(null);
                                       void act(() => handoff(s, subject, id => N({ type: 'thread', id })));

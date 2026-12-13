@@ -22,6 +22,7 @@ function replay(file: string) {
         acp = new Map<string, AcpTurn>(),
         requests = new Map<number, AcpTurn>();
     let n: Normalizer | undefined,
+        manual = false,
         turn = 0;
     const start = (id: string) => {
         const tid = String(++turn),
@@ -46,7 +47,9 @@ function replay(file: string) {
                 last = sig;
             }
         }, 'island');
-        norm.start('fixture');
+        norm.previousContext(ledger(rows).context);
+        if (manual && n?.lastTotal) norm.baseline = n.lastTotal;
+        norm.start(manual ? '/compact' : 'fixture');
         return norm;
     };
     for (const line of fs.readFileSync(path.join(folder, file), 'utf8').trim().split(/\r?\n/)) {
@@ -57,14 +60,21 @@ function replay(file: string) {
                     a = new AcpTurn(start(id));
                 acp.set(id, a);
                 requests.set(m.id, a);
-            } else if (m.method === 'turn/start' || m.type === 'user') n = start('local');
+            } else if (
+                m.method === 'turn/start' ||
+                m.method === 'thread/compact/start' ||
+                m.type === 'user'
+            ) {
+                manual = m.method === 'thread/compact/start';
+                n = start('local');
+            }
             continue;
         }
         if (dir !== 'in') continue;
         if (m.method === 'session/update') acp.get(m.params.sessionId)?.update(m.params.update);
         if (m.result?.stopReason) requests.get(m.id)?.finish(m.result);
         if (n) {
-            if (file.startsWith('codex')) n.codex(m);
+            if (file.startsWith('codex')) n.codex(m, manual);
             else n.claude(m);
         }
     }

@@ -2,7 +2,7 @@ import { t } from './i18n';
 import { duration } from './i18n/format';
 import { resetAt } from './quota';
 import { plainModel } from './model-name';
-import { threadWatch } from './watch';
+import { compactDeadline, threadWatch } from './watch';
 import { categories, type Snapshot, type Thread, type Event } from './types';
 export type Anim = 'idle' | 'wave' | 'test' | 'type' | 'think' | 'sleep' | 'confused' | 'cheer';
 // 1.5.0: a cosmetic idle habit (renderer/islands/habits.ts). It never carries a sign or changes rank.
@@ -136,6 +136,7 @@ export function pose(
     if (w && th && ['running', 'quiet'].includes(w.state)) {
         const i = s.settings.islands.find(i => i.id === th.island)!;
         if (w.code === 'dsh.starting') due(info.activityAt + 120000);
+        if (w.code === 'activity.compacting') due(compactDeadline(w.since, s.minuteMs));
         due(info.activityAt + s.minuteMs);
         due(
             Math.max(

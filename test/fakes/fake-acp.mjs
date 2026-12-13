@@ -75,6 +75,11 @@ function open(id, sid, cwd, existing, mcp) {
     const s = { cwd, mcp, config: original.configOptions, turn: existing?.turn || 0, mode: existing?.mode };
     sessions.set(sid, s);
     remember('acp', sid, { turn: s.turn, mode: s.mode });
+    // Discovery may race the session/new response, before a run can be looked up by session id.
+    update(
+        sid,
+        plain.find(m => m.params?.update?.sessionUpdate === 'available_commands_update').params.update,
+    );
     result(id, original);
 }
 function end(s, value) {

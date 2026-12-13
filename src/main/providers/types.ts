@@ -1,7 +1,9 @@
 import { tr, fields, type Msg } from '../../shared/i18n';
 import { type Decision, type Island, type Options, type Thread, type Snapshot } from '../../shared/types';
 import { Normalizer } from './normalize';
+import type { SlashCommand } from '../../shared/slash';
 export interface Run {
+    compact?: boolean;
     getMcp?: () => Promise<import('../collab-mcp').Endpoint> | undefined;
     collab?: import('../collab-mcp').Endpoint;
     dispatching?: boolean;
@@ -35,6 +37,7 @@ export interface Run {
     approvals: Map<string, (d: Decision) => void>;
 }
 export interface Hooks {
+    commands?: (id: string, commands: SlashCommand[]) => void;
     prices?: () => import('../../shared/quota').Price[];
     auto?: (previous: Run) => Run;
     workIssue?: (r: Run, id: string) => void;
@@ -46,6 +49,27 @@ export interface Hooks {
     models: (id: string, list: Snapshot['models'][string], modes?: string[]) => void;
     // 24c: the CLI version a handshake reported.
     version?: (id: string, version: string) => void;
+}
+// Keep only insertable names and display metadata, not arbitrary provider objects.
+export function commandList(items: unknown[], skills: unknown = []): SlashCommand[] {
+    const known = new Set(Array.isArray(skills) ? skills : []),
+        seen = new Set<string>(),
+        list: SlashCommand[] = [];
+    for (const item of items) {
+        const c = typeof item === 'string' ? { name: item } : (item as Partial<SlashCommand>);
+        if (typeof c?.name !== 'string') continue;
+        const name = c.name.replace(/^\//, '');
+        if (!name || /[\s\x00-\x1f]/.test(name) || seen.has(name)) continue;
+        seen.add(name);
+        list.push({
+            name,
+            ...(typeof c.description === 'string' && c.description.trim()
+                ? { description: c.description }
+                : {}),
+            ...(known.has(name) || c.skill === true ? { skill: true } : {}),
+        });
+    }
+    return list;
 }
 export interface ProviderAdapter {
     steer?(r: Run, text: string): Promise<void>;

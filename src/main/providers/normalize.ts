@@ -1,6 +1,7 @@
 import { tr, msg, fields, concat, type Msg, isAuthored } from '../../shared/i18n';
 import { pathFor, escapes } from '../path-for';
 import { estimate, zero, plus, type Counts, type Emit } from '../../shared/types';
+import type { ContextUsage } from '../../shared/ledger';
 import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
 import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
 // Cached input and reasoning are subsets of Codex's input/output. Store disjoint buckets.
@@ -379,10 +380,63 @@ export class Normalizer {
         this.ended = true;
         this.emit('turn.ended', { status, ...(reason ? fields('reason', reason) : {}) });
     }
-    codex(m: any) {
+    // Context occupancy is a snapshot, never a delta in the turn's usage buckets.
+    private used?: number;
+    private size?: number;
+    private contextModel?: string;
+    private compacting = false;
+    private codexBoundary?: { before?: number; after?: number };
+    private awaitingAfter = false;
+    private awaitingSummary = false;
+    previousContext(c: ContextUsage) {
+        this.used = c.used;
+        this.size = c.size;
+        this.contextModel = c.model;
+    }
+    private context(used: number, source = 'cli-live') {
+        if (!Number.isFinite(used) || used < 0) return;
+        this.used = used;
+        this.emit('context', {
+            used,
+            source,
+            ...(this.size ? { size: this.size } : {}),
+            ...(this.contextModel ? { model: this.contextModel } : {}),
+        });
+    }
+    private compactStatus(active: boolean) {
+        if (this.compacting === active) return;
+        this.compacting = active;
+        this.emit(
+            'activity',
+            fields('label', msg(active ? 'activity.compacting' : 'provider.waitingForResponse')),
+        );
+    }
+    private boundary(trigger: 'manual' | 'auto', before?: number, after?: number) {
+        this.compacting = false;
+        this.used = Number.isFinite(after) ? after : undefined;
+        this.emit('compaction', {
+            trigger,
+            ...(Number.isFinite(before) ? { before } : {}),
+            ...(this.used != null ? { after: this.used } : {}),
+        });
+    }
+    codex(m: any, manual = false) {
         const p = m.params || {},
             i = p.item || {},
             k = m.method;
+        if (i.type === 'contextCompaction') {
+            if (k === 'item/started') {
+                this.awaitingAfter = false;
+                this.codexBoundary = { before: this.used };
+                this.compactStatus(true);
+            } else if (k === 'item/completed') {
+                const { before, after } = this.codexBoundary ?? { before: this.used };
+                this.codexBoundary = undefined;
+                this.boundary(manual ? 'manual' : 'auto', before, after);
+                this.awaitingAfter = after == null;
+            }
+            return;
+        }
         if (k === 'item/agentMessage/delta') this.delta(p.itemId, p.delta);
         else if (/^item\/reasoning\/.*Delta$/i.test(k)) this.delta(p.itemId, p.delta, true);
         else if (
@@ -417,12 +471,17 @@ export class Normalizer {
             this.emit('call', {});
             const { last, modelContextWindow: size } = p.tokenUsage;
             const used = last?.totalTokens ?? last?.inputTokens + last?.outputTokens;
-            if (Number.isFinite(used))
-                this.emit('context', {
-                    used,
-                    ...(Number.isFinite(size) ? { size } : {}),
-                    source: 'cli-live',
-                });
+            if (Number.isFinite(size) && size > 0) this.size = size;
+            // The recorded app-server reports last *inside* the item. Some send it just after completion.
+            if (Number.isFinite(last?.totalTokens)) {
+                if (this.codexBoundary) this.codexBoundary.after ??= last.totalTokens;
+                else if (this.awaitingAfter) {
+                    this.emit('compaction.detail', { after: last.totalTokens });
+                    this.awaitingAfter = false;
+                }
+            }
+            this.context(used);
+            if (!p.tokenUsage.total) return;
             this.track(p.tokenUsage.total, true, true);
             this.lastTotal = codexCounts(p.tokenUsage.total);
             const increment = plus(this.lastTotal, this.baseline, -1);
@@ -439,11 +498,55 @@ export class Normalizer {
             this.end(err?.codexErrorInfo === 'usageLimitExceeded' ? 'limit' : p.turn.status, err, c);
         }
     }
+    private claudeModel(model: unknown) {
+        if (typeof model === 'string' && model && model !== this.contextModel) {
+            this.contextModel = model;
+            this.size = undefined;
+        }
+    }
+    private claudeContext(message: any) {
+        this.claudeModel(message?.model);
+        const u = message?.usage;
+        if (Number.isFinite(u?.input_tokens))
+            this.context(
+                u.input_tokens + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
+            );
+    }
     claude(m: any, endpointAuth = false) {
         const e = m.event || {},
             d = e.delta || {};
         const parent = typeof m.parent_tool_use_id === 'string' ? m.parent_tool_use_id : undefined;
         const owner = parent ? { parent } : {};
+        if (!parent && m.type === 'system') {
+            if (m.subtype === 'init') this.claudeModel(m.model);
+            if (m.subtype === 'status') {
+                if (m.status === 'compacting') this.compactStatus(true);
+                else if (m.compact_result || m.status === null) this.compactStatus(false);
+            }
+            if (m.subtype === 'compact_boundary') {
+                const meta = m.compact_metadata ?? {};
+                this.boundary(
+                    meta.trigger === 'manual' ? 'manual' : 'auto',
+                    meta.pre_tokens,
+                    meta.post_tokens,
+                );
+                this.awaitingSummary = true;
+                if (this.used != null) this.context(this.used);
+            }
+            return;
+        }
+        if (!parent && m.type === 'user' && typeof m.message?.content === 'string') {
+            const text = m.message.content;
+            if (
+                this.awaitingSummary &&
+                text.startsWith('This session is being continued from a previous conversation')
+            ) {
+                this.emit('compaction.detail', { summary: text });
+                this.awaitingSummary = false;
+            }
+            // Replayed CLI summaries and local-command-stdout are not prompts.
+            return;
+        }
         if (m.type === 'stream_event') {
             if (parent) {
                 if (e.type === 'message_start') this.childStreams.set(parent, e.message.id);
@@ -458,15 +561,7 @@ export class Normalizer {
                 this.claudePrevious = this.official ? this.counts : zero();
                 this.claudeMessage = e.message.usage;
                 this.track(this.claudeMessage);
-                const u = this.claudeMessage;
-                if (u?.input_tokens != null)
-                    this.emit('context', {
-                        used:
-                            u.input_tokens +
-                            (u.cache_read_input_tokens || 0) +
-                            (u.cache_creation_input_tokens || 0),
-                        source: 'cli-live',
-                    });
+                this.claudeContext(e.message);
                 this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)));
             } else if (d.type === 'text_delta') this.delta(this.messageId, d.text);
             else if (d.type === 'thinking_delta') this.delta(this.messageId, d.thinking, true);
@@ -476,6 +571,9 @@ export class Normalizer {
                 this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)), d.stop_reason === null);
             }
         } else if (m.type === 'assistant') {
+            // Without partial messages Claude supplies occupancy only on the complete assistant frame.
+            if (!parent && (!this.messageId || m.message.id !== this.messageId))
+                this.claudeContext(m.message);
             const blocks = m.message.content || [],
                 txt = blocks
                     .filter((b: any) => b.type === 'text')
@@ -535,6 +633,16 @@ export class Normalizer {
                 })),
             });
         } else if (m.type === 'result') {
+            const models = m.modelUsage ?? {},
+                names = Object.keys(models);
+            const main =
+                (this.contextModel && models[this.contextModel]) ||
+                (names.length === 1 ? models[names[0]] : undefined);
+            const size = main?.contextWindow;
+            if (Number.isFinite(size) && size > 0 && size !== this.size) {
+                this.size = size;
+                if (this.used != null) this.context(this.used, 'cli-final');
+            }
             const stopped =
                 m.terminal_reason === 'aborted_streaming' || m.terminal_reason?.type === 'aborted_streaming';
             if (!stopped && m.usage) {

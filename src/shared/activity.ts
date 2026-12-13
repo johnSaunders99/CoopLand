@@ -5,6 +5,9 @@ export class Activity {
     questions = new Map<string, string>();
     tools = new Map<string, any>();
     signal: Msg | string = msg('activity.idle');
+    private get compacting() {
+        return typeof this.signal !== 'string' && this.signal.code === 'activity.compacting';
+    }
     category = 'other';
     apply(kind: Event['kind'], d: Event['data']) {
         switch (kind) {
@@ -17,6 +20,9 @@ export class Activity {
                 break;
             case 'activity':
                 this.signal = d.labelMsg ?? d.label;
+                break;
+            case 'compaction':
+                this.signal = msg('provider.waitingForResponse');
                 break;
             case 'input.requested':
                 this.questions.set(d.id, d.questions[0].header || d.questions[0].question);
@@ -37,10 +43,10 @@ export class Activity {
                 this.tools.delete(d.id);
                 break;
             case 'message.delta':
-                this.signal = msg('activity.replying');
+                if (!this.compacting) this.signal = msg('activity.replying');
                 break;
             case 'reasoning.delta':
-                this.signal = msg('activity.thinking');
+                if (!this.compacting) this.signal = msg('activity.thinking');
                 break;
             case 'error':
                 this.category = d.category;
@@ -67,6 +73,7 @@ export class Activity {
             return concat(msg('activity.awaitingYourApproval'), [...this.pending.values()][0]);
         if (this.questions.size)
             return concat(msg('activity.awaitingYourAnswer'), [...this.questions.values()][0]);
+        if (this.compacting) return this.signal;
         const t = [...this.tools.values()].at(-1);
         if (!t) return this.signal;
         const s = String(t.target || t.title);

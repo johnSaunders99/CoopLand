@@ -16,6 +16,7 @@ export function view(events: Event[], now = Date.now()) {
         usages = new Map<string, Counts>(),
         before = new Map<string, Counts>();
     let auto = false;
+    let boundary: Card | undefined;
     let turn = '',
         busy = false,
         activity = tr('activity.idle'),
@@ -36,6 +37,7 @@ export function view(events: Event[], now = Date.now()) {
             k = e.turnId + ':' + d.id;
         switch (e.kind) {
             case 'turn.started':
+                boundary = undefined;
                 turn = e.turnId!;
                 auto = d.kind === 'auto';
                 if (auto) add('auto:' + turn, 'auto', {});
@@ -94,6 +96,13 @@ export function view(events: Event[], now = Date.now()) {
                 break;
             case 'input.resolved':
                 add(k + ':input', 'input', { resolved: d });
+                break;
+            case 'compaction':
+                boundary = add('compaction:' + e.seq, 'compaction', d);
+                break;
+            case 'compaction.detail':
+                // Details arrive in a later protocol frame; never mutate the stored boundary event.
+                if (boundary && e.turnId === turn) Object.assign(boundary.d, d);
                 break;
             case 'plan':
                 add(k + ':plan', 'plan', { ...d, turn: e.turnId });

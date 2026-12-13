@@ -554,6 +554,11 @@ export class Codex implements ProviderAdapter {
         }
         if (m.method === 'turn/started') {
             r.remoteTurn = p.turn.id;
+            // A compact RPC acknowledges with {}. This notification is the first opportunity to interrupt it.
+            if (r.compact && r.cancel && !r.n.ended)
+                void this.stop(r).catch(e =>
+                    r.n.emit('error', { message: e.message, category: 'protocol', willRetry: false }),
+                );
             return;
         }
         if (m.id != null && m.method) {
@@ -626,7 +631,7 @@ export class Codex implements ProviderAdapter {
                 r.n.emit('approval.resolved', { id: k, decision: 'closed', by: 'provider' });
             else if (r.inputs.delete(k)) r.n.emit('input.resolved', { id: k, skipped: true, by: 'provider' });
         }
-        r.n.codex(m);
+        r.n.codex(m, r.compact);
         if (m.method === 'thread/tokenUsage/updated' && r.n.lastTotal) {
             r.thread.baseline = r.n.lastTotal;
             this.h.save();
@@ -680,6 +685,13 @@ export class Codex implements ProviderAdapter {
             r.n.emit('rateLimit', codexRate(r.island.id, this.rates));
             const model = r.options.model || this.models.get(id);
             if (model) r.n.emit('model', { name: model });
+            if (r.compact) {
+                await w.rpc(id, 'thread/compact/start', { threadId: r.thread.remote }, success => {
+                    if (success) r.accepted?.();
+                });
+                // Stay in live until the server's own turn/completed, just like a normal turn.
+                return;
+            }
             // Plan mode, or the default mode named once to leave it; it overrides model and effort, so they go inside.
             const mode =
                 this.modes.includes('plan') && model && (plan || r.thread.codexPlan)

@@ -241,8 +241,10 @@
 .island-chat .compose > .turbo-warning {
     grid-row: 1;
 }
-.island-chat .compose > textarea {
+.island-chat .compose > .command-input {
     grid-row: 2;
+}
+.island-chat .command-input textarea {
     min-height: 2.4em;
 }
 .island-chat .compose > .status {

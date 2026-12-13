@@ -4,6 +4,7 @@ import { tr, text as localText } from '../shared/i18n';
 import type { Event, Snapshot, Thread } from '../shared/types';
 import { view, type Card } from './view';
 import { Avatar, turnCharacter } from './chat-chrome';
+import { CompactionLine } from './compaction';
 
 const plain = {
     a: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
@@ -75,6 +76,7 @@ export function RelaySegment({
                     );
                 }
                 if (c.kind === 'tool') return <React.Fragment key={c.key}>{tool(c, t.id)}</React.Fragment>;
+                if (c.kind === 'compaction') return <CompactionLine key={c.key} data={d} />;
                 if (c.kind === 'plan')
                     return (
                         <section key={c.key} className="approval plan-card">

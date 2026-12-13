@@ -6,6 +6,7 @@ import { describe, test, expect } from 'vitest';
 import { AcpTurn } from '../../src/main/providers/acp-turn';
 import { Normalizer, codexCounts, mergeRate, codexRate } from '../../src/main/providers/normalize';
 import { Activity } from '../../src/shared/activity';
+import { ledger } from '../../src/shared/ledger';
 import { estimate, zero, type Event } from '../../src/shared/types';
 import { view } from '../../src/renderer/view';
 import { Store, defaults, uuid, atomic, validSettings, validOptions } from '../../src/main/store';
@@ -76,16 +77,21 @@ for (const file of fs.readdirSync(dir)) {
             previous = zero(),
             turn = 0;
         const events: Event[] = [];
-        let mainThread = '';
+        let mainThread = '',
+            manual = false;
         for (const { dir, msg: m } of items) {
             if (m.method === 'turn/start') mainThread = m.params.threadId;
             // This test isolates a single main Normalizer; cross-thread routing is replayed in visible-work.test.
             if (codex && m.params?.threadId && mainThread && m.params.threadId !== mainThread) continue;
             if (
-                (dir === 'out' && (m.method === 'turn/start' || (m.type === 'user' && (!n || n.ended)))) ||
+                (dir === 'out' &&
+                    (m.method === 'turn/start' ||
+                        m.method === 'thread/compact/start' ||
+                        (m.type === 'user' && (!n || n.ended)))) ||
                 (dir === 'in' && m.type === 'system' && m.subtype === 'init' && n?.ended)
             ) {
                 turn++;
+                manual = m.method === 'thread/compact/start';
                 n = new Normalizer(
                     (kind, data) =>
                         events.push({
@@ -100,10 +106,11 @@ for (const file of fs.readdirSync(dir)) {
                     previous,
                     cost,
                 );
-                n.start('測試');
+                n.previousContext(ledger(events).context);
+                n.start(manual ? '/compact' : '測試');
             }
             if (!n || dir !== 'in') continue;
-            if (codex) n.codex(m);
+            if (codex) n.codex(m, manual);
             else n.claude(m);
             if (m.method === 'turn/completed' || m.type === 'result') {
                 const batch = events.filter(e => e.turnId === String(turn));
@@ -115,7 +122,16 @@ for (const file of fs.readdirSync(dir)) {
                 const u = batch.at(-2)!;
                 expect(u.kind).toBe('usage');
                 expect(u.data.scope).toBe('final');
-                if (codex) {
+                if (manual) {
+                    // The fixture repeats the first turn's lifetime total. The context is not a new charge.
+                    expect(u.data.unreported).toBe(true);
+                    expect(n.lastTotal).toEqual(previous);
+                    expect(batch.find(e => e.kind === 'compaction')?.data).toEqual({
+                        trigger: 'manual',
+                        before: 14372,
+                        after: 17500,
+                    });
+                } else if (codex) {
                     const total = items
                         .filter(
                             x =>
@@ -175,6 +191,8 @@ for (const file of fs.readdirSync(dir)) {
                 ? 0
                 : [
                         'claude-stream-plain.jsonl',
+                        'claude-stream-compact.jsonl',
+                        'codex-appserver-compact.jsonl',
                         'claude-stream-bgagent.jsonl',
                         'claude-stream-background.jsonl',
                     ].includes(file)

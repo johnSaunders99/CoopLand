@@ -91,7 +91,12 @@ export class Monitor {
     event(t: Thread, turn: string, kind: Event['kind'], d: Event['data']) {
         // A quota update reaches every conversation on the island, so it neither closes a stuck card nor ends
         // "keep waiting" (see watch()).
-        if (kind === 'activity' || kind === 'call' || kind === 'rateLimit') return false;
+        if (
+            (kind === 'activity' && d.labelMsg?.code !== 'activity.compacting') ||
+            kind === 'call' ||
+            kind === 'rateLimit'
+        )
+            return false;
         const thread = t.id,
             base = { thread, turn, ...this.titleFields(t) };
         let dirty = this.box.close(i => i.thread === thread && i.kind === 'stuck');

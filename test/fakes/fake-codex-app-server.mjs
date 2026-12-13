@@ -275,16 +275,23 @@ function play(f) {
     const scenario = f.opt.mode;
     if (['subagent', 'bg', 'bgleave', 'bghold', 'bgint', 'steer', 'longfg'].includes(scenario))
         return workTurn(f, scenario);
-    const mode = ['preview', 'preview-external'].includes(scenario)
-        ? 'edit'
-        : scenario === 'approval'
-          ? 'approval'
-          : scenario === 'interrupt'
-            ? 'interrupt'
-            : 'plain';
+    const mode =
+        scenario === 'compact' || scenario === 'auto-compact'
+            ? scenario
+            : ['preview', 'preview-external'].includes(scenario)
+              ? 'edit'
+              : scenario === 'approval'
+                ? 'approval'
+                : scenario === 'interrupt'
+                  ? 'interrupt'
+                  : 'plain';
     const source = rows('codex-appserver-' + mode);
+    const boundary = source.findIndex(x => x.msg?.method === 'thread/compact/start');
     const slice = source
-        .slice(source.findIndex(x => x.msg?.method === 'turn/started'))
+        .slice(
+            f.compact ? boundary + 1 : source.findIndex(x => x.msg?.method === 'turn/started'),
+            !f.compact && boundary >= 0 ? boundary : undefined,
+        )
         .filter(x => x.dir === 'in' && x.msg.method);
     const start = { ...(sums.get(f.threadId) || {}) };
     if (scenario === 'slow') {
@@ -330,10 +337,14 @@ function play(f) {
             return false;
         }
         if (m.method === 'thread/tokenUsage/updated') {
+            if (scenario === 'context-high')
+                p.tokenUsage.last.totalTokens = Math.ceil(p.tokenUsage.modelContextWindow * 0.82);
             const u = p.tokenUsage.total;
-            for (const k in u) u[k] += start[k] || 0;
-            sums.set(f.threadId, u);
-            remember('codex', f.threadId, u);
+            // The compact recording repeats the previous total, not a second model charge.
+            if (f.compact) p.tokenUsage.total = start;
+            else for (const k in u) u[k] += start[k] || 0;
+            sums.set(f.threadId, p.tokenUsage.total);
+            remember('codex', f.threadId, p.tokenUsage.total);
         }
         send(m);
         if (m.method === 'turn/started') {
@@ -528,6 +539,20 @@ listen(m => {
             endpoints.set(id, p.config?.['mcp_servers.coopland']);
             dirs.set(id, p.cwd);
             ok({ ...r, thread: { ...r.thread, id }, instructionSources: [p.cwd + '\\AGENTS.md'] });
+            break;
+        }
+        case 'thread/compact/start': {
+            if (!dirs.has(p.threadId) || frames.has(p.threadId)) return bad();
+            const f = {
+                threadId: p.threadId,
+                turnId: uid(),
+                prompt: '',
+                opt: options('', 'compact'),
+                compact: true,
+            };
+            frames.set(f.threadId, f);
+            ok({});
+            play(f);
             break;
         }
         case 'turn/start': {

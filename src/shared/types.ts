@@ -126,6 +126,8 @@ export type Kind =
     | 'approval.resolved'
     | 'usage'
     | 'context'
+    | 'compaction'
+    | 'compaction.detail'
     | 'rateLimit'
     | 'activity'
     | 'model'
@@ -151,6 +153,8 @@ export interface AcpInfo {
     models: Snapshot['models'][string];
 }
 export interface Snapshot {
+    // Absent until discovery. An empty list is a real reply, not a reason to offer fallback commands.
+    slashCommands?: Record<string, import('./slash').SlashCommand[]>;
     // Always present in Service snapshots; optional for older snapshots and offline projections.
     work?: Record<string, import('./work').WorkItem[]>;
     removedUsage?: import('./history').TurnRow[];

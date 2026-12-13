@@ -5,7 +5,7 @@ import { version } from '../../../package.json';
 import { tr, msg, fields, concat, errorValue, MessageError } from '../../shared/i18n';
 import fs from 'node:fs';
 import { Wire, fake } from './wire';
-import { approval, type Run, type Hooks, type ProviderAdapter } from './types';
+import { approval, commandList, type Run, type Hooks, type ProviderAdapter } from './types';
 import { AcpTurn } from './acp-turn';
 import { plainModel } from '../../shared/model-name';
 import type { AcpInfo, Decision } from '../../shared/types';
@@ -57,6 +57,8 @@ export class Acp implements ProviderAdapter {
     private version?: string;
     private sessions = new Map<string, Session>();
     private owners = new Map<string, string>();
+    // A new session can announce commands before its id is bound to a local thread.
+    private earlyCommands = new Map<string, any[]>();
     private blocked = new Set<string>();
     private runs = new Map<string, Run>();
     private turns = new Map<Run, AcpTurn>();
@@ -77,15 +79,35 @@ export class Acp implements ProviderAdapter {
     }
     private connect(r: Run) {
         if (!this.ready) {
-            const id = r.thread.id;
+            const id = r.thread.id,
+                island = r.island.id;
             this.wire = new Wire(
                 r.island,
                 r.island.args,
                 r.cwd,
                 id,
-                this.h.raw,
+                (owner, dir, m) => {
+                    const sid = m?.params?.sessionId;
+                    if (
+                        dir === 'in' &&
+                        m?.method === 'session/update' &&
+                        m.params?.update?.sessionUpdate === 'available_commands_update' &&
+                        typeof sid === 'string' &&
+                        !this.owners.has(sid)
+                    ) {
+                        // Wire falls back to its first thread for unbound notifications. Never put
+                        // discovery from another session there; wait for the session/new reply.
+                        const pending = this.earlyCommands.get(sid) ?? [];
+                        if (pending.length || this.earlyCommands.size < this.runs.size) {
+                            pending.push(m);
+                            this.earlyCommands.set(sid, pending);
+                        }
+                        return;
+                    }
+                    this.h.raw(owner, dir, m);
+                },
                 m => this.owners.get(m.params?.sessionId),
-                m => this.message(m),
+                m => this.message(m, island),
                 why => {
                     for (const run of this.runs.values()) run.n.end('failed', why, 'crash');
                     this.h.serverChanged?.();
@@ -176,7 +198,7 @@ export class Acp implements ProviderAdapter {
         };
         this.publish(this.info);
     }
-    private message(m: any) {
+    private message(m: any, island: string) {
         const p = m.params || {},
             sid = p.sessionId,
             owner = this.owners.get(sid),
@@ -239,6 +261,12 @@ export class Acp implements ProviderAdapter {
             return;
         }
         if (m.method !== 'session/update' || this.blocked.has(sid)) return;
+        // Discovery can precede the response to session/new. The wire already belongs to one island.
+        if (p.update?.sessionUpdate === 'available_commands_update') {
+            if (!this.retiring && Array.isArray(p.update.availableCommands))
+                this.h.commands?.(island, commandList(p.update.availableCommands));
+            return;
+        }
         const s = this.sessions.get(sid);
         if (s && p.update?.sessionUpdate === 'config_option_update') this.config(s, p.update);
         if (r && this.turns.has(r)) {
@@ -292,6 +320,8 @@ export class Acp implements ProviderAdapter {
                     this.h.save();
                 }
                 this.owners.set(sid, id);
+                for (const m of this.earlyCommands.get(sid) ?? []) this.h.raw(id, 'in', m);
+                this.earlyCommands.delete(sid);
                 const s: Session = { dsh: r.island.preset === 'dsh', mcpToken: r.collab?.token, options: [] };
                 this.sessions.set(sid, s);
                 this.config(s, v);
@@ -413,6 +443,7 @@ export class Acp implements ProviderAdapter {
         this.turns.delete(r);
         this.pending.delete(r);
         if (this.runs.get(r.thread.id) === r) this.runs.delete(r.thread.id);
+        if (!this.runs.size) this.earlyCommands.clear();
         if (this.blocked.size && !this.runs.size && !this.retiring) this.close();
     }
     async stop(r: Run) {

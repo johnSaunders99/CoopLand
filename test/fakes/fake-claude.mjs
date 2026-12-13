@@ -185,7 +185,8 @@ function play(prompt) {
     }
     if (interject) return interject(prompt);
     const opt = options(prompt, fallback);
-    scenario = opt.mode;
+    const compact = /^\/compact(?:\s|$)/.test(prompt);
+    scenario = compact ? 'compact' : opt.mode;
     if (['bg', 'bgagent', 'steer', 'bgapprove', 'bgquestion'].includes(scenario)) return fakeWork(scenario);
     if (scenario === 'endpoint-auth') {
         send({
@@ -199,22 +200,25 @@ function play(prompt) {
         return;
     }
     const name =
-            scenario === 'preview'
-                ? 'edit'
-                : scenario === 'subagent'
-                  ? 'subagent'
-                  : scenario === 'ask'
-                    ? 'ask'
-                    : scenario === 'approval'
-                      ? 'approvalWrite'
-                      : scenario === 'tool'
-                        ? 'approval'
-                        : 'plain',
+            scenario === 'compact' || scenario === 'auto-compact'
+                ? scenario
+                : scenario === 'preview'
+                  ? 'edit'
+                  : scenario === 'subagent'
+                    ? 'subagent'
+                    : scenario === 'ask'
+                      ? 'ask'
+                      : scenario === 'approval'
+                        ? 'approvalWrite'
+                        : scenario === 'tool'
+                          ? 'approval'
+                          : 'plain',
         src = rows(scenario === 'interrupt' ? 'claude-app-interrupt-late' : 'claude-stream-' + name);
     interruptId = undefined;
     waitingForInterrupt = false;
     const starts = src.map((x, i) => (x.dir === 'out' && x.msg.type === 'user' ? i : -1)).filter(i => i >= 0),
-        idx = calls++ % starts.length;
+        idx = compact ? 1 : scenario === 'compact' ? 0 : calls % starts.length;
+    calls++;
     const batch = src
         .slice(starts[idx] + 1, starts[idx + 1])
         .filter(x => scenario === 'interrupt' || (x.dir === 'in' && x.msg.type !== 'control_response'));

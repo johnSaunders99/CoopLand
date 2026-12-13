@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { safeClaudeRate, pathLabel } from './normalize';
 import { preview } from '../preview';
 import { Wire, fake } from './wire';
-import { approval, type Hooks, type Run, type ProviderAdapter } from './types';
+import { approval, commandList, type Hooks, type Run, type ProviderAdapter } from './types';
 function instructions(r: Run) {
     if (fake()) return [];
     const paths = [];
@@ -741,6 +741,8 @@ export class Claude implements ProviderAdapter {
                     this.calls.delete(id);
                 }
             for (const [id, j] of this.jobs) if (!keep.has(j.r)) this.jobs.delete(id);
+            if (Array.isArray(m.slash_commands))
+                this.h.commands?.(r.island.id, commandList(m.slash_commands, m.skills));
             if (m.model) r.n.emit('model', { name: m.model });
             if (typeof m.claude_code_version === 'string')
                 this.h.version?.(r.island.id, m.claude_code_version);

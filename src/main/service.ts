@@ -22,6 +22,8 @@ import type { InboxItem } from '../shared/types';
 import path from 'node:path';
 import type { Update, Snapshot, Thread, Island, Settings, Decision, Options } from '../shared/types';
 import { Activity } from '../shared/activity';
+import { ledger } from '../shared/ledger';
+import { slashAction, type SlashCommand } from '../shared/slash';
 import {
     Store,
     uuid,
@@ -36,7 +38,7 @@ import {
 import { Codex } from './providers/codex';
 import { Claude } from './providers/claude';
 import { Normalizer, category } from './providers/normalize';
-import type { Run, ProviderAdapter, Hooks } from './providers/types';
+import { commandList, type Run, type ProviderAdapter, type Hooks } from './providers/types';
 import { detect, fake } from './providers/wire';
 import { TaskEngine } from './task-engine';
 import { Deliveries, settle } from './receipts';
@@ -76,6 +78,22 @@ export class Service {
     private probes = new Map<string, { ctl: AbortController; done: Promise<void> }>();
     private modelFile(id: string) {
         return path.join(this.db.root, 'models', id + '.json');
+    }
+    private slashCommands: Record<string, SlashCommand[]> = {};
+    private commandFile(id: string) {
+        return path.join(this.db.root, 'models', id + '.commands.json');
+    }
+    private storeCommands(id: string, list: SlashCommand[]) {
+        if (this.closing || JSON.stringify(this.slashCommands[id]) === JSON.stringify(list)) return;
+        this.slashCommands[id] = list;
+        try {
+            const file = this.commandFile(id);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            atomic(file, list);
+        } catch {
+            // Discovery is a cache. Never end a live turn just because its menu could not be saved.
+        }
+        this.pushIndex();
     }
     private storeModels(id: string, list: Models, modes?: string[]) {
         if (this.closing || !list.length) return;
@@ -205,11 +223,20 @@ export class Service {
             check(!this.afterAuto.has(key) && !this.reservedClaude.has(key), tr('work.queued'));
             await new Promise<void>(resolve => this.afterAuto.set(key, resolve));
         }
-        this.send(key, prompt, o);
+        this.send(key, prompt, o, 'composer');
     }
     async steer(key: string, turn: string, value: string) {
         const thread = this.thread(key);
         check(id(turn) && text(value, 200000) && value.trim());
+        const action = slashAction(
+            this.island(thread.island).provider,
+            value,
+            this.codexModes[thread.island],
+        );
+        check(
+            action.kind === 'message' || action.kind === 'passthrough',
+            action.kind === 'error' ? action.message : tr('thread.turnHasNotEnded'),
+        );
         const r = this.active.get(key),
             a = this.pool.get(this.key(thread));
         check(
@@ -395,6 +422,14 @@ export class Service {
     ) {
         this.rememberIslands();
         for (const island of db.settings.islands) {
+            if (island.provider !== 'codex') {
+                try {
+                    const list = JSON.parse(fs.readFileSync(this.commandFile(island.id), 'utf8'));
+                    if (Array.isArray(list)) this.slashCommands[island.id] = commandList(list);
+                } catch {
+                    /* Not discovered yet. */
+                }
+            }
             if (island.provider !== 'acp') continue;
             try {
                 const c: AcpInfo = JSON.parse(fs.readFileSync(this.acpFile(island.id), 'utf8'));
@@ -456,6 +491,7 @@ export class Service {
         this.monitor.tasks();
         this.deliveries.syncInbox();
         this.hooks = {
+            commands: (id, list) => this.storeCommands(id, list),
             prices: () => db.settings.prices ?? [],
             auto: prev => this.beginAuto(prev),
             workIssue: (r, id) => this.workIssue(r.thread, { id, turnId: r.localTurn!, title: id }, true),
@@ -528,6 +564,7 @@ export class Service {
             placements: lifePlacements(this.db.root),
             cliVersions: this.cliVersions,
             codexModes: this.codexModes,
+            slashCommands: this.slashCommands,
             verifying: [...this.verifier.live.keys()],
             modelStatus: this.modelStatus,
             islandFirstSeen: this.islandFirstSeen,
@@ -734,11 +771,29 @@ export class Service {
         key: string,
         prompt: string,
         o: Options,
-        auto?: 'resume' | 'relay' | 'background' | 'worker',
+        origin?: 'resume' | 'relay' | 'background' | 'worker' | 'composer',
         receipt?: Receipt,
         previous?: Run,
     ) {
-        const t = this.thread(key);
+        const t = this.thread(key),
+            i = this.island(t.island);
+        validOptions(o, i.provider, i.preset);
+        const auto = origin === 'composer' ? undefined : origin;
+        let compact = false,
+            passthrough = false;
+        if (origin === 'composer') {
+            check(text(prompt, 200000), tr('thread.messageIsEmptyOrTooLong'));
+            const action = slashAction(i.provider, prompt, this.codexModes[i.id]);
+            if (action.kind === 'error') throw Error(action.message);
+            check(action.kind !== 'options' && action.kind !== 'clear');
+            compact = action.kind === 'compact';
+            passthrough = action.kind === 'passthrough';
+            if (compact) prompt = '/compact';
+            if (action.kind === 'plan') {
+                o = { ...o, mode: 'plan' };
+                prompt = action.text;
+            }
+        }
         check(
             !this.checkpoints.exclusive.has(place(this, t).key),
             tr('thread.aRestoreOrCleanupIsInProgress'),
@@ -755,7 +810,8 @@ export class Service {
                 );
         }
         const reports: WorkerReport[] = [];
-        if (auto !== 'background' && !receipt) {
+        // Reports must wait for an actual prompt, not become CLI command arguments or vanish on compact.
+        if (auto !== 'background' && !receipt && !compact && !passthrough) {
             for (const report of t.workerReports ?? []) {
                 if (typeof report !== 'string' && report.receipt) continue;
                 const note = typeof report === 'string' ? report : report.text;
@@ -775,8 +831,6 @@ export class Service {
             auto === 'background' || (text(prompt, 200000) && prompt.trim()),
             tr('thread.messageIsEmptyOrTooLong'),
         );
-        const i = this.island(t.island);
-        validOptions(o, i.provider, i.preset);
         if (auto !== 'background' && t.task) {
             const task = this.tasks.task(t.task);
             this.limits.preflight(
@@ -913,7 +967,9 @@ export class Service {
             0,
             cwd,
         );
+        if (i.provider !== 'acp') n.previousContext(ledger(this.db.logs[key]).context);
         const r: Run = {
+            compact,
             autoAllow: c => this.autoAllow(t, c),
             sharedModules: c => this.sharedModules(t, c),
             backgroundAuto: auto === 'background',
@@ -1203,6 +1259,9 @@ export class Service {
                 this.probes.get(prev.id)?.ctl.abort();
                 this.probes.delete(prev.id);
                 delete this.models[prev.id];
+                delete this.codexModes[prev.id];
+                delete this.slashCommands[prev.id];
+                fs.rmSync(this.commandFile(prev.id), { force: true });
                 delete this.modelStatus[prev.id];
                 fs.rmSync(this.modelFile(prev.id), { force: true });
                 if (prev.provider === 'acp') {

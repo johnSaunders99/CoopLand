@@ -598,6 +598,165 @@ span.chip {
     align-items: center;
     flex-wrap: wrap;
 }
+.command-input {
+    position: relative;
+    min-width: 0;
+}
+.command-input textarea {
+    display: block;
+}
+.slash-menu {
+    position: absolute;
+    z-index: 8;
+    inset-inline: 0;
+    bottom: calc(100% + 6px);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow:
+        var(--shadow),
+        0 8px 28px #0001;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 4px;
+    font-size: 0.94rem;
+}
+.slash-list {
+    --row-height: 2.3rem;
+    max-height: calc(8 * var(--row-height));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.slash-list button {
+    display: grid;
+    grid-template-columns: minmax(0, min(40%, 16rem)) minmax(0, 1fr);
+    gap: 12px;
+    width: 100%;
+    height: var(--row-height);
+    align-items: center;
+    border: 0;
+    padding: 0 10px;
+    text-align: start;
+}
+.slash-list button[aria-selected='true'] {
+    background: var(--active);
+    box-shadow: inset 3px 0 var(--accent);
+}
+.slash-list span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.slash-list span:first-child {
+    font-family: ui-monospace, Consolas, monospace;
+}
+.slash-list strong {
+    color: var(--accent);
+    font-weight: 800;
+}
+.slash-list span + span,
+.slash-guide,
+.slash-feedback,
+.context-used {
+    color: var(--muted);
+}
+.slash-guide {
+    flex: none;
+    border-top: 1px solid var(--line);
+    padding: 6px 10px 3px;
+    margin-top: 4px;
+    font-size: 0.82rem;
+    line-height: 1.55;
+}
+.slash-feedback {
+    font-size: 0.9rem;
+    padding: 2px 4px 6px;
+    overflow-wrap: anywhere;
+    max-height: 5em;
+    overflow: auto;
+}
+.slash-feedback[role='alert'] {
+    color: var(--alert);
+}
+.status .context-used {
+    margin-inline-start: auto;
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+.status:has(.context-used) > small,
+.status:has(.context-used) .cli-newer {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.context-advice {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 8px 34px 8px 12px;
+    margin-bottom: 6px;
+    color: var(--warn);
+    background: var(--warnbg);
+    border-radius: 9px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+}
+.context-advice span {
+    flex: 1 1 25em;
+}
+.context-advice > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.context-advice button {
+    padding: 3px 9px;
+    color: var(--ink);
+}
+.context-advice .context-close {
+    position: absolute;
+    top: 4px;
+    inset-inline-end: 4px;
+    background: transparent;
+    border: 0;
+    padding: 0 7px;
+    font-size: 1.2rem;
+}
+.compaction {
+    margin: 18px 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+.compaction-line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.compaction-line::before,
+.compaction-line::after {
+    content: '';
+    flex: 1;
+    min-width: 16px;
+    border-top: 1px solid var(--line);
+}
+.compaction summary {
+    width: fit-content;
+    cursor: pointer;
+    margin: 5px auto;
+}
+.compaction details > div {
+    color: var(--ink);
+    line-height: 1.65;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--side);
+}
 .compose .controls .chip {
     margin-left: 0;
 }

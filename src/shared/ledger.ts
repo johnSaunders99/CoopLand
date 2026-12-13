@@ -7,6 +7,13 @@ import { keys, type Event, type Snapshot } from './types';
 import { current, type Assignment, type Task } from './tasks';
 export const fields = [...keys, 'costUsd'] as const;
 export type Values = Partial<Record<(typeof fields)[number], number>>;
+export interface ContextUsage {
+    model?: string;
+    used?: number;
+    size?: number;
+    // Sequence of the last successful boundary, independently of turn number.
+    boundary: number;
+}
 export function combine(xs: Values[]): Values {
     const out: Values = {};
     for (const x of xs) for (const k of fields) if (x[k] != null) out[k] = (out[k] ?? 0) + x[k]!;
@@ -22,8 +29,8 @@ function read(rows: Event[]) {
             at: number;
             delta: number;
         }[] = [];
+    const context: ContextUsage = { boundary: 0 };
     let latestTurn: string | undefined,
-        ctx = '',
         live: Values = {},
         estimated = false,
         activity = tr('activity.idle'),
@@ -46,13 +53,15 @@ function read(rows: Event[]) {
         if (e.kind === 'turn.started' || e.kind === 'turn.ended') busy = e.kind === 'turn.started';
         if (d.type === 'fileChange' && Array.isArray(d.fullPaths))
             for (const p of d.relativePaths ?? d.fullPaths) writes.add(p);
-        if (e.kind === 'context')
-            ctx =
-                tr('usage.context') +
-                Number(d.used).toLocaleString(locale(activeLang())) +
-                (d.size == null
-                    ? ''
-                    : tr('engine.separator226') + Number(d.size).toLocaleString(locale(activeLang())));
+        if (e.kind === 'context') {
+            context.model = d.model;
+            context.used = d.used;
+            context.size = d.size;
+        }
+        if (e.kind === 'compaction') {
+            context.boundary = e.seq;
+            context.used = d.after;
+        }
         if (e.kind === 'activity')
             activity = say(activeLang(), activityMessage({ label: d.label, labelMsg: d.labelMsg }));
         if (e.kind === 'turn.started') {
@@ -102,7 +111,15 @@ function read(rows: Event[]) {
         missing: missing.size,
         estimatedInput: [...estimates.values()].reduce((n, v) => n + v, 0),
         points,
-        ctx,
+        context,
+        ctx:
+            context.used == null
+                ? ''
+                : tr('usage.context') +
+                  context.used.toLocaleString(locale(activeLang())) +
+                  (context.size == null
+                      ? ''
+                      : tr('engine.separator226') + context.size.toLocaleString(locale(activeLang()))),
         live,
         estimated,
         activity,

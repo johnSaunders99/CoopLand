@@ -11,6 +11,7 @@ export interface WatchOptions {
     waitUntil?: number;
 }
 export const normalizeTarget = (s: string) => s.replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+export const compactDeadline = (since: number, minute: number) => since + 15 * minute + 1;
 export function watch(rows: Event[], now: number, minute: number, alive: boolean, o: WatchOptions = {}) {
     const activityCode = (value: string | Msg): string | undefined =>
         typeof value === 'string'
@@ -45,6 +46,7 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
         >(),
         counts = new Map<string, number>();
     let last = first.at,
+        compactingSince: number | undefined,
         signal: Msg | string = msg('provider.waitingForResponse'),
         runningSince = first.at,
         category = 'other',
@@ -69,6 +71,16 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
         switch (e.kind) {
             case 'activity':
                 signal = d.labelMsg ?? d.label;
+                if (activityCode(signal) === 'activity.compacting') {
+                    if (compactingSince == null) last = compactingSince = e.at;
+                } else if (compactingSince != null) {
+                    compactingSince = undefined;
+                    last = e.at;
+                }
+                break;
+            case 'compaction':
+                compactingSince = undefined;
+                signal = msg('provider.waitingForResponse');
                 break;
             case 'error':
                 category = d.category;
@@ -161,6 +173,8 @@ export function watch(rows: Event[], now: number, minute: number, alive: boolean
     if (typeof signal !== 'string' && signal.code === 'activity.checkpoint')
         return state('running', signal, last);
     if (!alive) return state('failed', msg('watch.unexpectedExitProviderProcessEnded'), last);
+    if (compactingSince != null && now < compactDeadline(compactingSince, minute))
+        return state('running', signal, compactingSince);
     if (loop) return { ...loop, since: Math.max(loop.since, runningSince) };
     const minutes = Math.floor((now - last) / minute),
         threshold =
@@ -229,6 +243,7 @@ export function threadWatch(s: Snapshot, t: Thread, now: number) {
         };
     return {
         ...w,
+        ...(w.code === 'activity.compacting' ? { short: tr('compact.short') } : {}),
         label: brief(
             w.state === 'limit' ? pauseLabel(s.quota?.[t.island], now) : say(s.settings.language, w.label),
         ),
