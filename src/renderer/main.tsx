@@ -2600,8 +2600,11 @@ function App() {
                             act={act}
                             leave={() => Q('')}
                             open={(id, turn) => {
+                                // A failed start has no conversation (an empty id): nothing to open, nothing changes.
+                                const th = s.state.threads.find(x => x.id === id);
+                                if (!th) return;
                                 T(id);
-                                I(s.state.threads.find(th => th.id === id)!.island);
+                                I(th.island);
                                 Q('');
                                 J(turn || '');
                             }}

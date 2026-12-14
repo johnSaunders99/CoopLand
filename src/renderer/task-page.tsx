@@ -420,7 +420,7 @@ function Actions({
     };
     return (
         <div className="actions">
-            {r && <button onClick={() => open(r.thread)}>{tr('inbox.openThread')}</button>}
+            {r?.thread && <button onClick={() => open(r.thread)}>{tr('inbox.openThread')}</button>}
             {options.map(k => (
                 <button
                     key={k}
@@ -614,7 +614,11 @@ function Details({
                                   })
                                 : tr('task.now')}
                         </small>
-                        <button onClick={() => open(r.thread, r.startTurn)}>{tr('inbox.openThread')}</button>
+                        {r.thread && (
+                            <button onClick={() => open(r.thread, r.startTurn)}>
+                                {tr('inbox.openThread')}
+                            </button>
+                        )}
                     </div>
                 );
             })}
@@ -963,7 +967,7 @@ export function TaskPage({
                 style={!row && column(a) === 1 ? { borderTop: '4px solid ' + color(s, a.island) } : {}}
                 onClick={e => {
                     if (
-                        r &&
+                        r?.thread &&
                         !(e.target as HTMLElement).closest(
                             'button,input,textarea,select,label,summary,details,form,.confirm',
                         )
