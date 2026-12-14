@@ -904,6 +904,19 @@ span.chip {
     line-height: 1;
     padding: 3px 6px;
 }
+/* The way back to a hidden sidebar on pages without the conversation header. */
+.sidebar-show {
+    position: fixed;
+    top: 12px;
+    left: 8px;
+    z-index: 30;
+    font-size: 16px;
+    line-height: 1;
+    padding: 5px 8px;
+}
+main.beside-sidebar-show {
+    padding-left: 36px;
+}
 .app.no-sidebar,
 .app.agent-mode.focus-mode {
     grid-template-columns: minmax(0, 1fr);

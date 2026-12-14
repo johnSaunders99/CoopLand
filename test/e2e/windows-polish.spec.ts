@@ -351,3 +351,52 @@ test('project row: + offers a conversation or a task; ⋯ removes the project fr
         .toBe(0);
     expect(fs.readFileSync(path.join(folder, 'keep.txt'), 'utf8')).toBe('mine');
 });
+
+test('a hidden sidebar comes back from every page: task, inbox, stats, settings and the conversation', async ({
+    desktop,
+}) => {
+    const p = await desktop.open(root(), 'plain', true);
+    await p.locator('.addProject').click();
+    await p.evaluate(async () => {
+        const api = window.coop,
+            project = (await api.snapshot()).state.projects[0].id;
+        await api.task({ op: 'create', project, title: '側欄測試', goal: 'g' });
+    });
+    const aside = p.locator('.app > aside'),
+        show = p.getByTestId('sidebar-show');
+    const pages: [string, () => Promise<unknown>][] = [
+        [
+            'task',
+            () =>
+                p
+                    .getByRole('button', { name: /側欄測試/ })
+                    .first()
+                    .click(),
+        ],
+        ['inbox', () => p.locator('.inboxlink').click()],
+        ['stats', () => p.getByRole('button', { name: t('zh-TW', 'stats.title'), exact: true }).click()],
+        ['settings', () => p.locator('.prefs').click()],
+    ];
+    for (const [name, open] of pages) {
+        await open();
+        await p.locator('.sidebar-hide').click();
+        await expect(aside, name).toBeHidden();
+        await expect(show, name).toBeVisible();
+        if (name === 'task')
+            await p.screenshot({ path: path.join(screens, '17-sidebar-hidden-task-zh-TW.png') });
+        await show.click();
+        await expect(aside, name).toBeVisible();
+    }
+    await p.getByRole('button', { name: t('zh-TW', 'tray.cancel') }).click();
+    // The conversation keeps its own button in the header, and Ctrl+B works anywhere.
+    await p.getByTestId('sidebar-add').click();
+    await p.getByTestId('sidebar-new-chat').click();
+    await p.locator('.sidebar-hide').click();
+    await expect(show).toHaveCount(1);
+    await show.click();
+    await expect(aside).toBeVisible();
+    await p.keyboard.press('Control+b');
+    await expect(aside).toBeHidden();
+    await p.keyboard.press('Control+b');
+    await expect(aside).toBeVisible();
+});

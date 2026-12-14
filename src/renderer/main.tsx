@@ -1519,7 +1519,8 @@ function App() {
                             <button
                                 className="subtle"
                                 aria-label={tr('chat.showSidebar')}
-                                title="Ctrl+B"
+                                title={tr('chat.showSidebar') + ' (Ctrl+B)'}
+                                data-testid="sidebar-show"
                                 onClick={() => setSidebar(true)}
                             >
                                 ☰
@@ -2511,7 +2512,19 @@ function App() {
                         </button>
                     </aside>
                 )}
-                <main>
+                {/* Every page but the conversation (whose header has its own) needs a way back to a hidden sidebar. */}
+                {!islandMode && !sidebar && !chatPage && (
+                    <button
+                        className="subtle sidebar-show"
+                        aria-label={tr('chat.showSidebar')}
+                        title={tr('chat.showSidebar') + ' (Ctrl+B)'}
+                        data-testid="sidebar-show"
+                        onClick={() => setSidebar(true)}
+                    >
+                        ☰
+                    </button>
+                )}
+                <main className={!islandMode && !sidebar && !chatPage ? 'beside-sidebar-show' : undefined}>
                     {error && (
                         <div role="alert" className="alert">
                             {error}
