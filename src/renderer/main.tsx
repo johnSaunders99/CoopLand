@@ -34,7 +34,7 @@ import { locale, date, compact } from '../shared/i18n/format';
 import { threadTitle } from '../shared/i18n/legacy';
 import { tr, setLanguage, htmlLanguage, language, text as localText } from '../shared/i18n';
 import { Changes } from './checkpoints';
-import { Cap, QuotaNav, UsagePage, permit, Pause, handoff, Meter } from './quota';
+import { Cap, QuotaNav, UsagePage, permit, Pause, handoff, Meter, dialog } from './quota';
 import { budgetLabel } from '../shared/quota';
 import { forecast, aggregate, history, costText, turnCost } from '../shared/history';
 import { tokenSum as officialTokens, ledger as threadLedger } from '../shared/ledger';
@@ -225,7 +225,7 @@ function App() {
             if (e.key !== 'Escape') return;
             setProjectMenu('');
             document
-                .querySelector<HTMLButtonElement>('.project-row .row-more[aria-expanded="true"]')
+                .querySelector<HTMLButtonElement>('.project-row [aria-haspopup="menu"][aria-expanded="true"]')
                 ?.focus();
         };
         document.addEventListener('mousedown', out);
@@ -443,6 +443,35 @@ function App() {
         } catch (e) {
             err(String(e).replace(/^Error: Error invoking remote method '[^']+': Error: /, ''));
         }
+    };
+    const toggleProjectMenu = (menu: string) => setProjectMenu(m => (m === menu ? '' : menu));
+    // Removes the project from CoopLand only; the dialog says what goes and that the folder's files stay.
+    const removeProject = async (p: { id: string; name: string }) => {
+        if (!s) return;
+        const threads = s.state.threads.filter(
+                x => x.project === p.id && !removalPending(s.state, x.id),
+            ).length,
+            tasks = s.state.tasks.filter(q => q.project === p.id).length;
+        const yes = await dialog<boolean>(tr('project.removeTitle', { name: p.name }), done => (
+            <>
+                <p>{tr('project.removeFiles')}</p>
+                <p>{tr('project.removeErase')}</p>
+                <p>{tr('project.removeCount', { threads: String(threads), tasks: String(tasks) })}</p>
+                <p>{tr('polish.keep')}</p>
+                <button onClick={() => done(null)}>{tr('tray.cancel')}</button>{' '}
+                <button className="danger" data-testid="project-remove-confirm" onClick={() => done(true)}>
+                    {tr('project.removeConfirm')}
+                </button>
+            </>
+        ));
+        if (yes !== true) return;
+        await act(async () => {
+            await api.removeProject(p.id);
+            if (pid === p.id) {
+                P('');
+                T('');
+            }
+        });
     };
     useEffect(() => {
         if (!workLink || workLink.thread !== tid || taskId || settings) return;
@@ -2268,10 +2297,12 @@ function App() {
                                             </button>
                                             <button
                                                 className="row-act"
-                                                aria-label={tr('chat.newThread') + tr('punct.dot') + p.name}
-                                                title={tr('chat.newThread')}
-                                                data-testid="sidebar-new-chat"
-                                                onClick={() => act(() => start(isl.id, p))}
+                                                aria-label={tr('chat.projectAdd', { name: p.name })}
+                                                title={tr('chat.projectAdd', { name: p.name })}
+                                                data-testid="sidebar-add"
+                                                aria-haspopup="menu"
+                                                aria-expanded={projectMenu === p.id + ':add'}
+                                                onClick={() => toggleProjectMenu(p.id + ':add')}
                                             >
                                                 +
                                             </button>
@@ -2280,16 +2311,32 @@ function App() {
                                                 aria-label={tr('chat.projectMore', { name: p.name })}
                                                 title={tr('chat.projectMore', { name: p.name })}
                                                 aria-haspopup="menu"
-                                                aria-expanded={projectMenu === p.id}
-                                                onClick={() => setProjectMenu(m => (m === p.id ? '' : p.id))}
+                                                aria-expanded={projectMenu === p.id + ':more'}
+                                                onClick={() => toggleProjectMenu(p.id + ':more')}
                                             >
                                                 ⋯
                                             </button>
-                                            {projectMenu === p.id && (
+                                            {projectMenu === p.id + ':more' && (
                                                 <div className="project-menu" role="menu">
                                                     <button
                                                         role="menuitem"
                                                         autoFocus
+                                                        data-testid="project-remove"
+                                                        onClick={() => {
+                                                            setProjectMenu('');
+                                                            void removeProject(p);
+                                                        }}
+                                                    >
+                                                        {tr('project.remove')}
+                                                    </button>
+                                                </div>
+                                            )}
+                                            {projectMenu === p.id + ':add' && (
+                                                <div className="project-menu" role="menu">
+                                                    <button
+                                                        role="menuitem"
+                                                        autoFocus
+                                                        data-testid="sidebar-new-chat"
                                                         onClick={() => {
                                                             setProjectMenu('');
                                                             act(() => start(isl.id, p));
@@ -2299,6 +2346,7 @@ function App() {
                                                     </button>
                                                     <button
                                                         role="menuitem"
+                                                        data-testid="sidebar-new-task"
                                                         onClick={() => {
                                                             setProjectMenu('');
                                                             P(p.id);

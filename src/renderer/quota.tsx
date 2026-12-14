@@ -23,7 +23,7 @@ import {
 import { book, forecast, history, money, type TurnRow } from '../shared/history';
 import { tokenSum } from '../shared/ledger';
 const age = (q: Quota) => observedAge(q.observedAt);
-function dialog<T>(title: string, body: (finish: (v: T | null) => void) => React.ReactNode) {
+export function dialog<T>(title: string, body: (finish: (v: T | null) => void) => React.ReactNode) {
     return new Promise<T | null>(resolve => {
         const el = document.createElement('dialog');
         el.className = 'm4dialog';

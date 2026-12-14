@@ -111,6 +111,25 @@ export class Checkpoints {
     pending() {
         return [...this.queue.keys()];
     }
+    // A project, or one of its assignments' worktrees, with a turn, running work or a checkpoint in progress.
+    projectBusy(project: string) {
+        const mine = (k: string) => k === project || k.startsWith(project + '-wt-');
+        return (
+            [...this.queue.keys()].some(mine) ||
+            [...this.s.active.values()].some(r => mine(this.key(r.thread))) ||
+            this.s.db.state.threads.some(
+                t => mine(this.key(t)) && this.s.work(t.id).some(w => w.status === 'running'),
+            )
+        );
+    }
+    // Deletes a removed project's shadow repositories: its own and its worktrees'. Never touches the project folder.
+    async dropProject(project: string) {
+        check(id(project));
+        const base = path.join(this.s.db.root, 'shadow');
+        for (const name of await fs.readdir(base).catch(() => [] as string[]))
+            if (name === project + '.git' || (name.startsWith(project + '-wt-') && name.endsWith('.git')))
+                await fs.rm(path.join(base, name), { recursive: true, force: true });
+    }
     // Which folder a thread's turns change: the project folder, or its assignment's worktree. Queues, restores and
     // the "other conversations changed files meanwhile" notes go by this key, so two worktrees never hold each other up.
     private key(t: Thread) {

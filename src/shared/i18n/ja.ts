@@ -610,6 +610,18 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '＋ プロジェクトを追加',
     'chat.newTask': '＋ 新しいタスク',
     'chat.projectMore': '{name} のその他の操作',
+    'chat.projectAdd': '{name} に会話またはタスクを追加',
+    'project.remove': 'CoopLand から外す…',
+    'project.removeTitle': '「{name}」を CoopLand から外しますか？',
+    'project.removeFiles': 'フォルダー内のファイルは削除されません。',
+    'project.removeErase':
+        'このプロジェクトの会話（アーカイブ済みを含む）、タスク、チェックポイントの記録は完全に削除され、元に戻せません。',
+    'project.removeCount': '会話 {threads} 件 · タスク {tasks} 件',
+    'project.removeConfirm': '外す',
+    'project.removeBusy':
+        'このプロジェクトでは会話、タスク、またはチェックポイントがまだ実行中です。終わってから外してください。',
+    'project.removeWorktree':
+        'このプロジェクトにはまだ専用ワークツリーがあります。先にタスクから削除してください。',
     'chat.done': '完了',
     'chat.taskThreads': 'タスクの会話',
     'chat.waitingForYou': 'あなたを待っています',

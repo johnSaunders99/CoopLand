@@ -627,6 +627,33 @@ export class Service {
         this.changed();
         return key;
     }
+    // Removes a project from CoopLand: its conversations, tasks and checkpoint records. The folder's files stay.
+    async removeProject(key: string) {
+        check(id(key));
+        const state = this.db.state,
+            p = state.projects.find(x => x.id === key);
+        check(p, tr('restore.projectNotFound'));
+        const threads = state.threads.filter(t => t.project === key),
+            tasks = state.tasks.filter(t => t.project === key),
+            running = new Set([...this.active.values()].map(r => r.thread.id));
+        check(
+            !threads.some(t => running.has(t.id) || this.work(t.id).some(w => w.status === 'running')) &&
+                tasks.every(t => t.phase === 'draft' || this.tasks.finished(t)) &&
+                !this.checkpoints.projectBusy(key),
+            tr('project.removeBusy'),
+        );
+        // An unmerged or merged worktree still has a branch and folder in the user's repository: remove it first.
+        check(
+            !tasks.some(t => t.assignments.some(a => a.worktree && a.worktree.state !== 'removed')),
+            tr('project.removeWorktree'),
+        );
+        for (const t of tasks) this.tasks.command({ op: 'delete', task: t.id });
+        for (const t of threads) this.remove(t.id);
+        state.projects = state.projects.filter(x => x.id !== key);
+        this.db.save();
+        this.changed();
+        await this.checkpoints.dropProject(key);
+    }
     create(project: string, island: string, options?: Options) {
         return this.createThread(project, island, options);
     }

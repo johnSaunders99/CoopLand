@@ -501,6 +501,7 @@ if (start.missing) {
                 create: [3, svc.create.bind(svc)],
                 archive: [2, svc.archive.bind(svc)],
                 remove: [1, svc.remove.bind(svc)],
+                removeProject: [1, svc.removeProject.bind(svc)],
                 rename: [2, svc.rename.bind(svc)],
                 send: [3, svc.interactive.bind(svc)],
                 stop: [1, svc.stop.bind(svc)],

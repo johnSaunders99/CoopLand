@@ -630,6 +630,18 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Ajouter un projet',
     'chat.newTask': '+ Nouvelle tâche',
     'chat.projectMore': 'Plus pour {name}',
+    'chat.projectAdd': 'Nouvelle discussion ou tâche dans {name}',
+    'project.remove': 'Retirer de CoopLand…',
+    'project.removeTitle': 'Retirer « {name} » de CoopLand ?',
+    'project.removeFiles': 'Les fichiers du dossier ne sont pas supprimés.',
+    'project.removeErase':
+        'CoopLand supprime définitivement les discussions (archivées comprises), les tâches et les points de contrôle de ce projet. Cette action est irréversible.',
+    'project.removeCount': 'Discussions : {threads} · Tâches : {tasks}',
+    'project.removeConfirm': 'Retirer',
+    'project.removeBusy':
+        'Une discussion, une tâche ou un point de contrôle est encore en cours dans ce projet. Retirez-le une fois terminé.',
+    'project.removeWorktree':
+        'Ce projet a encore des espaces de travail séparés. Supprimez-les d’abord dans ses tâches.',
     'chat.done': 'Terminé',
     'chat.taskThreads': 'Fils de tâche',
     'chat.waitingForYou': 'Vous êtes attendu',

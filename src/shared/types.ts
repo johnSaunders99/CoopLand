@@ -284,6 +284,8 @@ export interface Api {
     create(project: string, island: string, options?: Options): Promise<string>;
     archive(thread: string, archived: boolean): Promise<void>;
     remove(thread: string): Promise<void>;
+    // Removes the project, its conversations, tasks and checkpoint records from CoopLand; the folder's files stay.
+    removeProject(project: string): Promise<void>;
     rename(thread: string, title: string): Promise<void>;
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;

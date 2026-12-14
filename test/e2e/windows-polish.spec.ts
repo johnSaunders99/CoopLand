@@ -46,6 +46,7 @@ for (const lang of ['zh-TW', 'de'] as const)
             s.checkpoints.enabled = false;
             await window.coop.settings(s);
         });
+        await p.getByTestId('sidebar-add').click();
         await p.getByTestId('sidebar-new-chat').click();
         const id = await p.evaluate(async () => (await window.coop.snapshot()).state.threads[0].id);
         await p.evaluate(async id => {
@@ -71,7 +72,7 @@ for (const lang of ['zh-TW', 'de'] as const)
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await toggle.click();
         await expect(p.locator('nav .thread')).toHaveCount(0);
-        await expect(p.getByTestId('sidebar-new-chat')).toBeVisible();
+        await expect(p.getByTestId('sidebar-add')).toBeVisible();
         await toggle.click();
         const row = p.locator('nav .thread').filter({ hasText: 'Navigation fixture' });
         await row.click({ button: 'right' });
@@ -144,6 +145,7 @@ test('Antigravity reports the usage subcommand error', async ({ desktop }) => {
 test('protected running and task rows explain disabled deletion', async ({ desktop }) => {
     const p = await desktop.open(root(), 'approval');
     await p.locator('.addProject').click();
+    await p.getByTestId('sidebar-add').click();
     await p.getByTestId('sidebar-new-chat').click();
     const id = await p.evaluate(async () => {
         const s = await window.coop.snapshot(),
@@ -281,6 +283,7 @@ test('startup isolates an unfinished deletion and allows a retry from its menu',
     const dir = root();
     let p = await desktop.open(dir, 'plain', true);
     await p.locator('.addProject').click();
+    await p.getByTestId('sidebar-add').click();
     await p.getByTestId('sidebar-new-chat').click();
     const th = await p.evaluate(async () => (await window.coop.snapshot()).state.threads[0]);
     await desktop.close();
@@ -309,4 +312,42 @@ test('startup isolates an unfinished deletion and allows a retry from its menu',
         .click();
     await expect(row).toHaveCount(0);
     await expect(p.locator('[data-kind=removal]')).toHaveCount(0);
+});
+
+test('project row: + offers a conversation or a task; ⋯ removes the project from CoopLand and keeps its files', async ({
+    desktop,
+}) => {
+    const p = await desktop.open(root(), 'plain', true);
+    await p.locator('.addProject').click();
+    const add = p.getByTestId('sidebar-add');
+    await add.click();
+    await expect(p.getByRole('menuitem')).toHaveText([
+        t('zh-TW', 'chat.newThread'),
+        t('zh-TW', 'chat.newTask'),
+    ]);
+    await p.keyboard.press('Escape');
+    await expect(p.getByRole('menuitem')).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await add.click();
+    await p.getByTestId('sidebar-new-chat').click();
+    const folder = await p.evaluate(async () => {
+        const s = await window.coop.snapshot();
+        return s.state.threads.length === 1 ? s.state.projects[0].path : '';
+    });
+    expect(folder).not.toBe('');
+    fs.writeFileSync(path.join(folder, 'keep.txt'), 'mine');
+    await p
+        .getByRole('button', { name: t('zh-TW', 'chat.projectMore', { name: path.basename(folder) }) })
+        .click();
+    await p.getByTestId('project-remove').click();
+    const dialog = p.getByRole('dialog');
+    await expect(dialog).toContainText(t('zh-TW', 'project.removeFiles'));
+    await expect(dialog).toContainText(t('zh-TW', 'project.removeCount', { threads: '1', tasks: '0' }));
+    await p.screenshot({ path: path.join(screens, '17-project-remove-zh-TW.png') });
+    await dialog.getByTestId('project-remove-confirm').click();
+    await expect(p.locator('.project-row')).toHaveCount(0);
+    await expect
+        .poll(() => p.evaluate(async () => (await window.coop.snapshot()).state.projects.length))
+        .toBe(0);
+    expect(fs.readFileSync(path.join(folder, 'keep.txt'), 'utf8')).toBe('mine');
 });

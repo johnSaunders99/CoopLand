@@ -601,6 +601,17 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Add project',
     'chat.newTask': '+ New task',
     'chat.projectMore': 'More for {name}',
+    'chat.projectAdd': 'New conversation or task in {name}',
+    'project.remove': 'Remove from CoopLand…',
+    'project.removeTitle': 'Remove “{name}” from CoopLand?',
+    'project.removeFiles': 'The files in its folder are not deleted.',
+    'project.removeErase':
+        'CoopLand permanently deletes this project’s conversations (archived ones too), tasks and checkpoint records. This can’t be undone.',
+    'project.removeCount': 'Conversations: {threads} · Tasks: {tasks}',
+    'project.removeConfirm': 'Remove',
+    'project.removeBusy':
+        'This project still has a conversation, task or checkpoint running. Remove it once they finish.',
+    'project.removeWorktree': 'This project still has separate worktrees. Remove them from its tasks first.',
     'chat.done': 'Done',
     'chat.taskThreads': 'Task threads',
     'chat.waitingForYou': 'Waiting for you',

@@ -599,6 +599,17 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ 프로젝트 추가',
     'chat.newTask': '+ 새 작업',
     'chat.projectMore': '{name} 더보기',
+    'chat.projectAdd': '{name}에 대화 또는 작업 추가',
+    'project.remove': 'CoopLand에서 제거…',
+    'project.removeTitle': '‘{name}’을(를) CoopLand에서 제거할까요?',
+    'project.removeFiles': '폴더 안의 파일은 삭제되지 않습니다.',
+    'project.removeErase':
+        '이 프로젝트의 대화(보관된 것 포함), 작업, 체크포인트 기록이 영구 삭제되며 되돌릴 수 없습니다.',
+    'project.removeCount': '대화 {threads}개 · 작업 {tasks}개',
+    'project.removeConfirm': '제거',
+    'project.removeBusy':
+        '이 프로젝트에 아직 실행 중인 대화, 작업 또는 체크포인트가 있습니다. 끝난 뒤 제거하세요.',
+    'project.removeWorktree': '이 프로젝트에 아직 별도 작업 공간이 있습니다. 먼저 작업에서 제거하세요.',
     'chat.done': '완료',
     'chat.taskThreads': '작업 대화',
     'chat.waitingForYou': '사용자를 기다리는 중',

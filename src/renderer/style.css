@@ -964,7 +964,8 @@ select {
 .thread-confirm > div {
     text-align: right;
 }
-.thread-confirm .danger {
+.thread-confirm .danger,
+.m4dialog .danger {
     color: #912e26;
 }
 .thread-menu :focus-visible,

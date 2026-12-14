@@ -99,6 +99,7 @@ const api: Api = {
     create: (p, i, options) => call('create', p, i, options),
     archive: (t, b) => call('archive', t, b),
     remove: t => call('remove', t),
+    removeProject: p => call('removeProject', p),
     rename: (t, s) => call('rename', t, s),
     send: (t, s, o) => call('send', t, s, o),
     stop: t => call('stop', t),
