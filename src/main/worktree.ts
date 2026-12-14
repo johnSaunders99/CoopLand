@@ -32,6 +32,21 @@ export function place(
 }
 
 const slash = (p: string) => p.split(path.sep).join('/');
+// git's stderr as a short message: line-ending notices dropped; the error and fatal lines, which come last, kept.
+export function gitError(err: string, fallback = '') {
+    const text = (
+        err
+            .split(/\r?\n/)
+            .filter(
+                l =>
+                    l.trim() &&
+                    !/^warning: (LF|CRLF) will be replaced by (CRLF|LF)/.test(l) &&
+                    !/^The file will have its original line endings/.test(l),
+            )
+            .join('\n') || fallback
+    ).trim();
+    return text.length > 600 ? '…' + text.slice(-600) : text;
+}
 const fields = (s: string) => (s ? s.split('\0').slice(0, s.endsWith('\0') ? -1 : undefined) : []);
 /** Files git apply refused, from its error lines. */
 export function conflicts(err: string) {
@@ -53,6 +68,18 @@ type Out = { out: string; err: string; code: number };
 export class Worktrees {
     private running = new Set<string>();
     private preparing = new Map<string, Promise<void>>();
+    // One worktree is made at a time per repository (its shared object store). Several git add runs writing the same new
+    // objects at once fail on Windows with "Permission denied": three isolated assignments dispatched together did.
+    private serial = new Map<string, Promise<unknown>>();
+    private one<T>(key: string, fn: () => Promise<T>) {
+        const run = (this.serial.get(key) ?? Promise.resolve()).catch(() => {}).then(fn),
+            tail = run.catch(() => {});
+        this.serial.set(key, tail);
+        void tail.then(() => {
+            if (this.serial.get(key) === tail) this.serial.delete(key);
+        });
+        return run;
+    }
     constructor(private s: Service) {}
     private get base() {
         return path.join(this.s.db.root, 'worktrees');
@@ -78,6 +105,9 @@ export class Worktrees {
             'core.longpaths=true',
             '-c',
             'core.quotepath=false',
+            // Only the line-ending notices: they would bury the real error, and conversion itself is unchanged.
+            '-c',
+            'core.safecrlf=false',
             '-c',
             'advice.detachedHead=false',
             ...args,
@@ -99,14 +129,9 @@ export class Worktrees {
                     const code = e ? (typeof e.code === 'number' ? e.code : -1) : 0;
                     if (code && !(o.ok ?? []).includes(code))
                         reject(
-                            Object.assign(
-                                Error(
-                                    String(err || e?.message)
-                                        .trim()
-                                        .slice(0, 600),
-                                ),
-                                { code },
-                            ),
+                            Object.assign(Error(gitError(String(err ?? ''), String(e?.message ?? ''))), {
+                                code,
+                            }),
                         );
                     else resolve({ out, err, code });
                 },
@@ -201,24 +226,37 @@ export class Worktrees {
             })
         ).out.trim();
         fs.mkdirSync(this.base, { recursive: true });
-        let root = '';
-        for (let n = 0; !root || fs.existsSync(root); n++)
-            root = path.join(this.base, t.project.slice(0, 8) + '-' + a.id.slice(0, 8) + (n ? '-' + n : ''));
-        let branch = '';
-        for (let n = 0; n < 50; n++) {
-            const name = branchName(a.key, a.id, n);
-            if (
-                (await this.git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + name], top, { ok: [1] }))
-                    .code
-            ) {
-                branch = name;
-                break;
-            }
-        }
-        check(branch, tr('worktree.noBranch'));
-        // Starts from the project folder as it is now, so an earlier assignment's merge and your uncommitted work are there.
-        const base = await this.snapshot(top, prefix, head);
-        await this.git(['worktree', 'add', '-b', branch, root, base], top);
+        const common = path.resolve(top, (await this.git(['rev-parse', '--git-common-dir'], top)).out.trim());
+        const { root, branch, base } = await this.one(
+            process.platform === 'win32' ? common.toLowerCase() : common,
+            async () => {
+                let root = '';
+                for (let n = 0; !root || fs.existsSync(root); n++)
+                    root = path.join(
+                        this.base,
+                        t.project.slice(0, 8) + '-' + a.id.slice(0, 8) + (n ? '-' + n : ''),
+                    );
+                let branch = '';
+                for (let n = 0; n < 50; n++) {
+                    const name = branchName(a.key, a.id, n);
+                    if (
+                        (
+                            await this.git(['rev-parse', '--verify', '--quiet', 'refs/heads/' + name], top, {
+                                ok: [1],
+                            })
+                        ).code
+                    ) {
+                        branch = name;
+                        break;
+                    }
+                }
+                check(branch, tr('worktree.noBranch'));
+                // Starts from the project folder as it is now, so an earlier assignment's merge and your uncommitted work are there.
+                const base = await this.snapshot(top, prefix, head);
+                await this.git(['worktree', 'add', '-b', branch, root, base], top);
+                return { root, branch, base };
+            },
+        );
         const folder = path.join(root, prefix),
             linked: string[] = [];
         if (!fs.existsSync(folder)) {
@@ -266,17 +304,26 @@ export class Worktrees {
             folder = slash(prefix);
         try {
             await this.git(['read-tree', head], top, { env });
-            await this.git(
-                [
-                    'add',
-                    '-A',
-                    '--',
-                    folder ? ':(top)' + folder : '.',
-                    ':(top,exclude)' + (folder ? folder + '/' : '') + 'node_modules',
-                ],
-                top,
-                { env },
-            );
+            // Another program writing the same objects at that moment can make one add fail; it is tried twice more.
+            for (let k = 0; ; k++)
+                try {
+                    await this.git(
+                        [
+                            'add',
+                            '-A',
+                            '--',
+                            folder ? ':(top)' + folder : '.',
+                            ':(top,exclude)' + (folder ? folder + '/' : '') + 'node_modules',
+                        ],
+                        top,
+                        { env },
+                    );
+                    break;
+                } catch (e) {
+                    if (k >= 2 || !/failed to insert into database|unable to write file/i.test(String(e)))
+                        throw e;
+                    await new Promise(r => setTimeout(r, 300 * (k + 1)));
+                }
             const tree = (await this.git(['write-tree'], top, { env })).out.trim();
             if (tree === (await this.git(['rev-parse', head + '^{tree}'], top)).out.trim()) return head;
             const who = { GIT_AUTHOR_NAME: 'CoopLand', GIT_AUTHOR_EMAIL: 'coopland@localhost' };

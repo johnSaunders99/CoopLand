@@ -6,7 +6,7 @@ import { fixtureGit, seed } from '../fixtures/shadow';
 import { Store } from '../../src/main/store';
 import { Service } from '../../src/main/service';
 import { ProjectView } from '../../src/main/project-view';
-import { branchName, conflicts, place } from '../../src/main/worktree';
+import { branchName, conflicts, gitError, place } from '../../src/main/worktree';
 import { blockers, current, fresh, status, workspaceKey } from '../../src/shared/tasks';
 import { approval, type Run } from '../../src/main/providers/types';
 import { tr } from '../../src/shared/i18n';
@@ -208,6 +208,64 @@ test('worktree: a dependent isolated assignment starts from what its prerequisit
     // B changed nothing, so it has nothing to merge, and A's work is not offered twice.
     expect((await s.worktrees.diff(t.id, b.id)).rows).toEqual([]);
     expect(fixtureGit(cwd, 'rev-parse', 'HEAD').toString().trim()).toBe(head);
+}, 120000);
+
+test('git errors keep the error and fatal lines, not the line-ending notices in front of them', () => {
+    const notices = Array.from(
+        { length: 12 },
+        (_, i) =>
+            `warning: LF will be replaced by CRLF in src/file${i}.ts.\nThe file will have its original line endings in your working directory`,
+    ).join('\n');
+    const message = gitError(
+        notices +
+            "\nerror: unable to write file .git/objects/a9/ed05: Permission denied\nerror: unable to index file 'src/a.ts'\nfatal: updating files failed\n",
+    );
+    expect(message).not.toMatch(/LF will be replaced|original line endings/);
+    expect(message).toContain('Permission denied');
+    expect(message).toContain('fatal: updating files failed');
+    expect(gitError('', 'exit 1')).toBe('exit 1');
+    expect(gitError('x'.repeat(900))).toHaveLength(601);
+});
+
+test('worktree: three isolated assignments dispatched together each get their worktree', async () => {
+    const { cwd, s, t, db } = setup();
+    const island = db.settings.islands[0].id,
+        staged = fixtureGit(cwd, 'diff', '--cached', '--name-only').toString();
+    // Many new files: each worktree's snapshot writes them all to the shared object store.
+    fs.mkdirSync(path.join(cwd, 'gen'));
+    for (let i = 0; i < 300; i++)
+        fs.writeFileSync(path.join(cwd, 'gen', `f${i}.txt`), `new ${i} ${Math.random()}\n`);
+    s.tasks.command({
+        op: 'draft',
+        task: t.id,
+        assignments: ['A', 'B', 'C'].map(key => ({
+            ...fresh(island, key),
+            title: key,
+            brief: '[[fake:plain]]',
+            permission: 'full' as const,
+            isolate: true,
+        })),
+    });
+    t.autoDispatch = false;
+    s.tasks.command({ op: 'approve', task: t.id });
+    await Promise.all(t.assignments.map(a => s.worktrees.prepare(t, a)));
+    for (const a of t.assignments) {
+        expect(a.worktree?.state).toBe('active');
+        expect(read(path.join(a.worktree!.folder, 'gen', 'f150.txt'))).toBe(
+            read(path.join(cwd, 'gen', 'f150.txt')),
+        );
+    }
+    // Each snapshot is its own commit (they differ by time), with the same files.
+    expect(
+        new Set(
+            t.assignments.map(a =>
+                fixtureGit(cwd, 'rev-parse', a.worktree!.base + '^{tree}')
+                    .toString()
+                    .trim(),
+            ),
+        ).size,
+    ).toBe(1);
+    expect(fixtureGit(cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
 }, 120000);
 
 async function mergedWorktree() {
