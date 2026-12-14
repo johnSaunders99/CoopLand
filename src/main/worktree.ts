@@ -216,7 +216,9 @@ export class Worktrees {
             }
         }
         check(branch, tr('worktree.noBranch'));
-        await this.git(['worktree', 'add', '-b', branch, root, head], top);
+        // Starts from the project folder as it is now, so an earlier assignment's merge and your uncommitted work are there.
+        const base = await this.snapshot(top, prefix, head);
+        await this.git(['worktree', 'add', '-b', branch, root, base], top);
         const folder = path.join(root, prefix),
             linked: string[] = [];
         if (!fs.existsSync(folder)) {
@@ -247,13 +249,62 @@ export class Worktrees {
             folder,
             top,
             branch,
-            base: head,
+            base,
             createdAt: Date.now(),
             state: 'active',
             ...(linked.length ? { linked } : {}),
         };
         this.s.db.save();
         this.s.changed();
+    }
+    // The project folder as it is now (staged, unstaged and new files, not ignored ones or node_modules) as a commit
+    // on top of HEAD. It is written with a temporary index and only CoopLand's new branch points to it, so your index,
+    // branches and files stay as they are. Outside the project folder the worktree matches HEAD.
+    private async snapshot(top: string, prefix: string, head: string) {
+        const index = path.join(this.base, '.index-' + randomUUID()),
+            env = { GIT_INDEX_FILE: index },
+            folder = slash(prefix);
+        try {
+            await this.git(['read-tree', head], top, { env });
+            await this.git(
+                [
+                    'add',
+                    '-A',
+                    '--',
+                    folder ? ':(top)' + folder : '.',
+                    ':(top,exclude)' + (folder ? folder + '/' : '') + 'node_modules',
+                ],
+                top,
+                { env },
+            );
+            const tree = (await this.git(['write-tree'], top, { env })).out.trim();
+            if (tree === (await this.git(['rev-parse', head + '^{tree}'], top)).out.trim()) return head;
+            const who = { GIT_AUTHOR_NAME: 'CoopLand', GIT_AUTHOR_EMAIL: 'coopland@localhost' };
+            return (
+                await this.git(
+                    [
+                        '-c',
+                        'commit.gpgSign=false',
+                        'commit-tree',
+                        tree,
+                        '-p',
+                        head,
+                        '-m',
+                        'CoopLand: project folder',
+                    ],
+                    top,
+                    {
+                        env: {
+                            ...who,
+                            GIT_COMMITTER_NAME: who.GIT_AUTHOR_NAME,
+                            GIT_COMMITTER_EMAIL: who.GIT_AUTHOR_EMAIL,
+                        },
+                    },
+                )
+            ).out.trim();
+        } finally {
+            fs.rmSync(index, { force: true });
+        }
     }
     // Everything the worktree holds against its base, committed or not, new files included, inside the project folder.
     private async patch(w: Worktree): Promise<{ text: string; rows: Row[] }> {
@@ -375,6 +426,9 @@ export class Worktrees {
                 ...(backup?.commit ? { backup: backup.commit } : {}),
             });
             this.s.db.save();
+            this.s.changed();
+            // Assignments that waited for this merge can start now.
+            this.s.tasks.advance(t);
             return { applied: rows.length };
         });
     }
@@ -459,6 +513,9 @@ export class Worktrees {
             Object.assign(w, { state: 'removed', removedAt: Date.now() });
             delete w.patch;
             this.s.db.save();
+            this.s.changed();
+            // A removed worktree no longer holds up the assignments that depend on it.
+            this.s.tasks.advance(t);
             return { removed: true };
         });
     }

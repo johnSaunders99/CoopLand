@@ -78,7 +78,8 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(await s.worktrees.available(project)).toBe(true);
     const head = fixtureGit(cwd, 'rev-parse', 'HEAD').toString().trim(),
         readme = read(path.join(cwd, 'README.md')),
-        staged = fixtureGit(cwd, 'diff', '--cached', '--name-only').toString();
+        staged = fixtureGit(cwd, 'diff', '--cached', '--name-only').toString(),
+        porcelain = fixtureGit(cwd, 'status', '--porcelain').toString();
     s.tasks.command({ op: 'approve', task: t.id });
     const [a, b] = t.assignments;
     await until(() => status(t, a) === 'done');
@@ -89,9 +90,24 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(w).toMatchObject({
         state: 'active',
         branch: 'coopland/A-' + a.id.slice(0, 8),
-        base: head,
         linked: ['node_modules'],
     });
+    // It starts from the project folder as it was, uncommitted work included, on top of HEAD; ignored files stay out.
+    expect(w.base).not.toBe(head);
+    expect(
+        fixtureGit(cwd, 'rev-parse', w.base + '^')
+            .toString()
+            .trim(),
+    ).toBe(head);
+    expect([read(path.join(w.folder, 'stage')), read(path.join(w.folder, 'dirty'))]).toEqual([
+        'staged',
+        'changed',
+    ]);
+    expect(read(path.join(w.folder, 'untracked'))).toBe('new');
+    expect(fs.existsSync(path.join(w.folder, 'ignored.txt'))).toBe(false);
+    // Your index, HEAD and folder are as they were.
+    expect(fixtureGit(cwd, 'status', '--porcelain').toString()).toBe(porcelain);
+    expect(fixtureGit(cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
     expect(place(s, thread).cwd).toBe(w.folder);
     expect(read(path.join(w.folder, 'README.md'))).toContain('fake edit');
     expect(read(path.join(cwd, 'README.md'))).toBe(readme);
@@ -152,6 +168,46 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(a.worktree!.state).toBe('removed');
     expect(place(s, thread).cwd).toBe(cwd);
     expect(s.monitor.box.items.some(i => i.kind === 'merge' && i.state === 'open')).toBe(false);
+}, 120000);
+
+test('worktree: a dependent isolated assignment starts from what its prerequisite merged', async () => {
+    const { cwd, s, t, db } = setup();
+    const island = db.settings.islands[0].id,
+        head = fixtureGit(cwd, 'rev-parse', 'HEAD').toString().trim();
+    s.tasks.command({
+        op: 'draft',
+        task: t.id,
+        assignments: [
+            { ...fresh(island, 'A'), title: 'A', brief: '[[fake:edit]]', permission: 'full', isolate: true },
+            {
+                ...fresh(island, 'B'),
+                title: 'B',
+                brief: '[[fake:plain]]',
+                permission: 'full',
+                isolate: true,
+                dependsOn: ['A'],
+            },
+        ],
+    });
+    s.tasks.command({ op: 'approve', task: t.id });
+    const [a, b] = t.assignments;
+    await until(() => status(t, a) === 'done');
+    expect(b.worktree).toBeUndefined();
+    // Merged into your folder without a commit; B then starts from that.
+    expect(await s.worktrees.apply(t.id, a.id)).toEqual({ applied: 4 });
+    await until(() => b.worktree?.state === 'active' && status(t, b) === 'done');
+    const w = b.worktree!;
+    expect(read(path.join(w.folder, 'README.md'))).toContain('fake edit');
+    expect(fs.existsSync(path.join(w.folder, 'src', 'fake-new.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(w.folder, 'old.txt'))).toBe(false);
+    expect(
+        fixtureGit(cwd, 'rev-parse', w.base + '^')
+            .toString()
+            .trim(),
+    ).toBe(head);
+    // B changed nothing, so it has nothing to merge, and A's work is not offered twice.
+    expect((await s.worktrees.diff(t.id, b.id)).rows).toEqual([]);
+    expect(fixtureGit(cwd, 'rev-parse', 'HEAD').toString().trim()).toBe(head);
 }, 120000);
 
 async function mergedWorktree() {
