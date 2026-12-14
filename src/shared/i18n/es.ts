@@ -629,6 +629,15 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Añadir proyecto',
     'chat.newTask': '+ Nueva tarea',
     'chat.projectMore': 'Más para {name}',
+    'extra.title': 'Carpetas adicionales',
+    'extra.hint':
+        'La IA puede leer y escribir estas carpetas como parte del proyecto, sin que tengas que darle sus rutas cada vez. Claude Code y Codex las añaden a las carpetas permitidas; Antigravity y DeepSeek solo reciben el aviso y mantienen sus propias reglas de permisos. Los cambios en carpetas adicionales no tienen puntos de control y no se pueden restaurar.',
+    'extra.add': '+ Añadir carpeta',
+    'extra.remove': 'Quitar',
+    'extra.none': 'Todavía no hay carpetas adicionales.',
+    'extra.invalid': 'No es una carpeta existente.',
+    'extra.same': 'Esa es la propia carpeta del proyecto.',
+    'extra.pick': 'Elegir una carpeta adicional',
     'shell.title': 'Línea de comandos (Windows)',
     'shell.pwsh': 'PowerShell {version} está instalado. Codex y Claude Code lo usan automáticamente.',
     'shell.builtIn':

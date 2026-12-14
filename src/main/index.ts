@@ -503,6 +503,26 @@ if (start.missing) {
                 archive: [2, svc.archive.bind(svc)],
                 remove: [1, svc.remove.bind(svc)],
                 removeProject: [1, svc.removeProject.bind(svc)],
+                projectExtra: [
+                    2,
+                    (project: string, folders: unknown) => svc.setExtraFolders(project, folders),
+                ],
+                pickFolder: [
+                    0,
+                    async () => {
+                        // Tests choose a folder inside their own data folder instead of opening the system dialog.
+                        if (fake() && process.env.COOPLAND_TEST_EXTRA) {
+                            const dir = fs.realpathSync.native(process.env.COOPLAND_TEST_EXTRA);
+                            check(dir.startsWith(fs.realpathSync.native(root) + path.sep));
+                            return dir;
+                        }
+                        const result = await dialog.showOpenDialog(win!, {
+                            title: tr('extra.pick'),
+                            properties: ['openDirectory'],
+                        });
+                        return result.canceled ? null : fs.realpathSync.native(result.filePaths[0]);
+                    },
+                ],
                 shellInfo: [0, () => shellInfo()],
                 rename: [2, svc.rename.bind(svc)],
                 send: [3, svc.interactive.bind(svc)],

@@ -7,6 +7,7 @@ import { agents, effortChoices, isAgy } from '../shared/agents';
 import { AgentCatalog } from './agent-catalog';
 import { isEndpoint, agentFor, nodeDocs } from '../shared/agents';
 import { ShellNote } from './shell-note';
+import { ProjectExtras } from './project-extra';
 import { Appearance, ArtCredits } from './islands/Appearance';
 import { useT } from './language';
 import { tr, resumeMessage, languages, languageNames, type Lang } from '../shared/i18n';
@@ -535,6 +536,7 @@ export function SettingsPane({
                         <h1>{tr('verify.settingsTitle')}</h1>
                         <p>{tr('verify.settingsHint')}</p>
                         <ProjectVerify api={api} projects={snapshot.state.projects} />
+                        <ProjectExtras api={api} projects={snapshot.state.projects} />
                     </section>
                 )}
                 {tab === 'quota' && (

@@ -630,6 +630,15 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Ajouter un projet',
     'chat.newTask': '+ Nouvelle tâche',
     'chat.projectMore': 'Plus pour {name}',
+    'extra.title': 'Dossiers supplémentaires',
+    'extra.hint':
+        'L’IA peut lire et écrire ces dossiers comme faisant partie du projet, sans que vous donniez leur chemin à chaque fois. Claude Code et Codex les ajoutent aux dossiers autorisés ; Antigravity et DeepSeek sont seulement informés et gardent leurs propres règles de permission. Les modifications dans ces dossiers n’ont pas de points de contrôle et ne peuvent pas être restaurées.',
+    'extra.add': '+ Ajouter un dossier',
+    'extra.remove': 'Retirer',
+    'extra.none': 'Aucun dossier supplémentaire pour l’instant.',
+    'extra.invalid': 'Ce n’est pas un dossier existant.',
+    'extra.same': 'C’est le dossier du projet lui-même.',
+    'extra.pick': 'Choisir un dossier supplémentaire',
     'shell.title': 'Ligne de commande (Windows)',
     'shell.pwsh': 'PowerShell {version} est installé. Codex et Claude Code l’utilisent automatiquement.',
     'shell.builtIn':

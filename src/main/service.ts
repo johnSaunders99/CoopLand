@@ -46,6 +46,7 @@ import { Verifier } from './verify';
 import { Worktrees, place } from './worktree';
 import { changesNodeModules, classify } from '../shared/approval-class';
 import { findVersion, parseVersion, type SeenVersion } from '../shared/cli-versions';
+import { extraLimit } from '../shared/extra';
 import type { Receipt } from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
 function turnOptions(i: Island, o: Options, models: Models = []): Options {
@@ -306,7 +307,53 @@ export class Service {
     autoAllow(t: Thread, c: { command: string; cwd?: string }) {
         if (!commandTarget(this.db.state, t)?.on) return false;
         const root = place(this, t).cwd;
-        return !!root && classify(c.command, c.cwd || root, root) === 'other';
+        // The project's extra folders count as inside the project, like its own folder.
+        return !!root && classify(c.command, c.cwd || root, [root, ...this.extraDirs(t)]) === 'other';
+    }
+    // The project's extra folders that exist now; a folder that went missing is skipped, not an error.
+    extraDirs(t: Pick<Thread, 'project'>) {
+        const p = this.db.state.projects.find(x => x.id === t.project);
+        return (p?.extra ?? []).filter(d => {
+            try {
+                return fs.statSync(d).isDirectory();
+            } catch {
+                return false;
+            }
+        });
+    }
+    // Settings › Projects only (IPC projectExtra); no agent tool reaches this.
+    setExtraFolders(key: string, folders: unknown) {
+        check(
+            id(key) &&
+                Array.isArray(folders) &&
+                folders.length <= extraLimit &&
+                folders.every(f => typeof f === 'string' && f.length <= 1000),
+            tr('extra.invalid'),
+        );
+        const p = this.db.state.projects.find(x => x.id === key);
+        check(p, tr('restore.projectNotFound'));
+        const fold = (s: string) => (process.platform === 'win32' ? s.toLowerCase() : s),
+            own = fold(fs.realpathSync.native(p.path)),
+            seen = new Set<string>(),
+            out: string[] = [];
+        for (const f of folders as string[]) {
+            check(path.isAbsolute(f), tr('extra.invalid'));
+            let real: string;
+            try {
+                real = fs.realpathSync.native(f);
+                check(fs.statSync(real).isDirectory(), tr('extra.invalid'));
+            } catch {
+                throw new MessageError(msg('extra.invalid'));
+            }
+            check(fold(real) !== own, tr('extra.same'));
+            if (seen.has(fold(real))) continue;
+            seen.add(fold(real));
+            out.push(real);
+        }
+        if (out.length) p.extra = out;
+        else delete p.extra;
+        this.db.save();
+        this.changed();
     }
     // A worktree links the project's node_modules instead of copying it: installing there changes the project's own.
     sharedModules(t: Thread, c: { command: string; cwd?: string }) {
@@ -1005,6 +1052,7 @@ export class Service {
             backgroundAuto: auto === 'background',
             thread: t,
             cwd,
+            extraDirs: this.extraDirs(t),
             text: prompt,
             localTurn: turn,
             handoff: () => {

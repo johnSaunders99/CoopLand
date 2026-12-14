@@ -58,10 +58,14 @@ export interface Project {
     name: string;
     // 24b: set only from Settings › Projects (IPC projectVerify), never by an agent tool.
     verify?: import('./verify').VerifyConfig;
+    // Extra folders the AI may read and write as part of the project (Settings › Projects, IPC projectExtra only).
+    extra?: string[];
 }
 export const firstThreadTitle = (prompt: string) => Array.from(prompt.trim()).slice(0, 40).join('');
 export interface Thread {
     delegatedFrom?: { thread: string; turn: string; depth: number };
+    // The extra-folder list this conversation was last told (Codex and ACP), so it is told again only on a change.
+    extraTold?: string;
     workerEndedTurn?: string;
     workerAccess?: Permission;
     // Ordinary commands for this delegated thread only, until stopped or archived.
@@ -292,6 +296,9 @@ export interface Api {
     removeProject(project: string): Promise<void>;
     // null on macOS and Linux, where the CLIs' shells need nothing from CoopLand.
     shellInfo(): Promise<ShellInfo | null>;
+    projectExtra(project: string, folders: string[]): Promise<void>;
+    // A folder chosen in the system dialog, or null when cancelled.
+    pickFolder(): Promise<string | null>;
     rename(thread: string, title: string): Promise<void>;
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;

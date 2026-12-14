@@ -15,6 +15,8 @@ export interface Run {
     thread: Thread;
     island: Island;
     cwd: string;
+    // The project's extra folders that exist now (see shared/extra.ts).
+    extraDirs?: string[];
     // Only ordinary commands covered by a live assignment or worker grant.
     autoAllow?: (c: { command: string; cwd?: string }) => boolean;
     // True when this command would change the project's own node_modules through a worktree's shared link.

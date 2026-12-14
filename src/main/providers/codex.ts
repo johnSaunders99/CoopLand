@@ -9,6 +9,7 @@ import { plus, zero, type Counts, type Question } from '../../shared/types';
 import { Normalizer, codexCounts, codexRate, mergeRate } from './normalize';
 import type { SandboxMode } from './codex/protocol/SandboxMode';
 import { codexAgentVersion } from '../../shared/cli-versions';
+import { extraNotice } from '../../shared/extra';
 const policies = {
     read: ['read-only', 'on-request'],
     ask: ['workspace-write', 'untrusted'],
@@ -727,6 +728,13 @@ export class Codex implements ProviderAdapter {
                           },
                       }
                     : {};
+            // Told once per conversation, and again when the project's extra-folder list changes.
+            const extra = extraNotice(r.extraDirs ?? [], r.thread.extraTold);
+            if (extra) {
+                if (extra.signature) r.thread.extraTold = extra.signature;
+                else delete r.thread.extraTold;
+                this.h.save();
+            }
             const res = await w.rpc(
                 id,
                 'turn/start',
@@ -741,12 +749,15 @@ export class Codex implements ProviderAdapter {
                               ? { type: 'readOnly', networkAccess: false }
                               : {
                                     type: 'workspaceWrite',
-                                    writableRoots: [r.cwd],
+                                    writableRoots: [r.cwd, ...(r.extraDirs ?? [])],
                                     networkAccess: false,
                                     excludeTmpdirEnvVar: true,
                                     excludeSlashTmp: true,
                                 },
-                    input: [{ type: 'text', text: r.text, text_elements: [] }],
+                    input: [
+                        ...(extra ? [{ type: 'text', text: extra.text, text_elements: [] }] : []),
+                        { type: 'text', text: r.text, text_elements: [] },
+                    ],
                     ...(r.options.effort ? { effort: r.options.effort } : {}),
                     ...(r.options.model ? { model: r.options.model } : {}),
                 },

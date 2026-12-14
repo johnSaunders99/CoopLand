@@ -610,6 +610,15 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '＋ プロジェクトを追加',
     'chat.newTask': '＋ 新しいタスク',
     'chat.projectMore': '{name} のその他の操作',
+    'extra.title': '追加フォルダー',
+    'extra.hint':
+        'AI はこれらのフォルダーをプロジェクトの一部として読み書きでき、毎回パスを伝える必要はありません。Claude Code と Codex は使えるフォルダーに加えます。Antigravity と DeepSeek には知らせるだけで、権限はそれぞれのルールのままです。追加フォルダーの変更にはチェックポイントがなく、元に戻せません。',
+    'extra.add': '＋ フォルダーを追加',
+    'extra.remove': '外す',
+    'extra.none': '追加フォルダーはまだありません。',
+    'extra.invalid': '存在するフォルダーではありません。',
+    'extra.same': 'それはプロジェクトフォルダーそのものです。',
+    'extra.pick': '追加フォルダーを選択',
     'shell.title': 'コマンドライン（Windows）',
     'shell.pwsh':
         'PowerShell {version} がインストールされています。Codex と Claude Code は自動的にこれを使います。',

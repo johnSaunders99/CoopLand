@@ -146,7 +146,14 @@ function join(base: string, rel: string) {
     return out.join('/');
 }
 /** A path in the command that leaves the folder: absolute elsewhere, home or environment folders, or ../ climbing out. */
-export function outsidePath(command: string, cwd: string, root: string): string | undefined {
+export function outsidePath(
+    command: string,
+    cwd: string,
+    roots: string | readonly string[],
+): string | undefined {
+    const all = typeof roots === 'string' ? [roots] : roots,
+        root = all[0] ?? '',
+        within = (p: string) => all.some(r => inside(r, p));
     const base = lower(cwd || root);
     for (const raw of tokens(command)) {
         // --out=C:/x and PowerShell's -Path:C:\x carry the path after the switch.
@@ -161,17 +168,17 @@ export function outsidePath(command: string, cwd: string, root: string): string 
             continue;
         if (home.test(t)) return raw;
         if (drive.test(t) || unc.test(t)) {
-            if (!inside(root, t)) return raw;
+            if (!within(t)) return raw;
             continue;
         }
         // A lone /x or /xy is a Windows switch (dir /s, cmd /c), not a path.
         if (posixAbs.test(t) && !/^\/[a-z?]{1,2}$/i.test(t) && !/^\/[a-z]+:/i.test(t)) {
-            if (!inside(root, t)) return raw;
+            if (!within(t)) return raw;
             continue;
         }
         if (/(^|[\\/])\.\.([\\/]|$)/.test(t)) {
             const full = join(base, t);
-            if (!full || !inside(root, full)) return raw;
+            if (!full || !within(full)) return raw;
         }
     }
     return undefined;
@@ -187,12 +194,16 @@ export function changesNodeModules(command: string) {
         ) || /\byarn(\s+(add|install|remove|upgrade|up|link|unlink)\b|\s*$|\s*[;&|])/i.test(command)
     );
 }
-/** The class of a command for 2a. cwd is where it runs; root is the folder the assignment may write (project or its worktree). */
-export function classify(command: string, cwd: string, root: string): CommandClass {
-    const text = command.trim();
+/**
+ * The class of a command for 2a. cwd is where it runs; roots are the folders it may write: the project or its worktree
+ * first, then the project's extra folders.
+ */
+export function classify(command: string, cwd: string, roots: string | readonly string[]): CommandClass {
+    const text = command.trim(),
+        all = typeof roots === 'string' ? [roots] : roots;
     if (!text) return 'other';
     for (const [k, xs] of rules) if (xs.some(x => x.test(text))) return k;
-    if (cwd && !inside(root, cwd)) return 'outside';
-    if (outsidePath(text, cwd, root)) return 'outside';
+    if (cwd && !all.some(r => inside(r, cwd))) return 'outside';
+    if (outsidePath(text, cwd, all)) return 'outside';
     return 'other';
 }

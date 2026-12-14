@@ -583,6 +583,15 @@ export const zhTW = {
     'chat.addProject': '＋ 新增專案',
     'chat.newTask': '＋ 新任務',
     'chat.projectMore': '{name} 的更多動作',
+    'extra.title': '附加資料夾',
+    'extra.hint':
+        'AI 可以把這些資料夾當成專案的一部分讀寫，你不用每次都告訴它路徑。Claude Code 和 Codex 會把它們加進可以讀寫的範圍；Antigravity 和 DeepSeek 只會被告知，權限照它們自己的規則。附加資料夾裡的改動不建檢查點，不能還原。',
+    'extra.add': '＋ 加資料夾',
+    'extra.remove': '移除',
+    'extra.none': '還沒有附加資料夾。',
+    'extra.invalid': '這不是一個存在的資料夾。',
+    'extra.same': '這就是專案資料夾本身。',
+    'extra.pick': '選擇附加資料夾',
     'shell.title': '命令列（Windows）',
     'shell.pwsh': '已安裝 PowerShell {version}。Codex 和 Claude Code 會自動使用它。',
     'shell.builtIn':

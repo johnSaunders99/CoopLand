@@ -30,9 +30,13 @@ if (trace && fs.existsSync(trace) && !process.argv.includes('--no-session-persis
         JSON.stringify({
             pid: process.pid,
             alive,
-            args: process.argv.includes('--resume')
-                ? ['--resume', process.argv[process.argv.indexOf('--resume') + 1]]
-                : [],
+            args: [
+                ...(process.argv.includes('--resume')
+                    ? ['--resume', process.argv[process.argv.indexOf('--resume') + 1]]
+                    : []),
+                // Extra project folders, in order.
+                ...process.argv.flatMap((v, i, all) => (v === '--add-dir' ? ['--add-dir', all[i + 1]] : [])),
+            ],
         }) + '\n',
     );
 }

@@ -586,6 +586,15 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '＋ 新增项目',
     'chat.newTask': '＋ 新任务',
     'chat.projectMore': '{name} 的更多操作',
+    'extra.title': '附加文件夹',
+    'extra.hint':
+        'AI 可以把这些文件夹当成项目的一部分读写，你不用每次都告诉它路径。Claude Code 和 Codex 会把它们加进可以读写的范围；Antigravity 和 DeepSeek 只会被告知，权限按它们自己的规则。附加文件夹里的改动不建检查点，不能还原。',
+    'extra.add': '＋ 添加文件夹',
+    'extra.remove': '移除',
+    'extra.none': '还没有附加文件夹。',
+    'extra.invalid': '这不是一个存在的文件夹。',
+    'extra.same': '这就是项目文件夹本身。',
+    'extra.pick': '选择附加文件夹',
     'shell.title': '命令行（Windows）',
     'shell.pwsh': '已安装 PowerShell {version}。Codex 和 Claude Code 会自动使用它。',
     'shell.builtIn':

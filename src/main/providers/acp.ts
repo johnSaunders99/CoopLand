@@ -8,6 +8,7 @@ import { Wire, fake } from './wire';
 import { approval, commandList, type Run, type Hooks, type ProviderAdapter } from './types';
 import { AcpTurn } from './acp-turn';
 import { plainModel } from '../../shared/model-name';
+import { extraNotice } from '../../shared/extra';
 import type { AcpInfo, Decision } from '../../shared/types';
 type Option = {
     id: string;
@@ -383,10 +384,23 @@ export class Acp implements ProviderAdapter {
                     field(s, 'model')?.currentValue || r.options.model || r.island.model || undefined,
             });
             this.turns.set(r, turn);
+            // Told once per conversation, and again when the project's extra-folder list changes.
+            const extra = extraNotice(r.extraDirs ?? [], r.thread.extraTold);
+            if (extra) {
+                if (extra.signature) r.thread.extraTold = extra.signature;
+                else delete r.thread.extraTold;
+                this.h.save();
+            }
             const result = await this.wire!.rpc(
                 id,
                 'session/prompt',
-                { sessionId: sid, prompt: [{ type: 'text', text: r.text }] },
+                {
+                    sessionId: sid,
+                    prompt: [
+                        ...(extra ? [{ type: 'text', text: extra.text }] : []),
+                        { type: 'text', text: r.text },
+                    ],
+                },
                 () => r.accepted?.(),
             );
             turn.finish(result);

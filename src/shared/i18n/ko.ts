@@ -599,6 +599,15 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ 프로젝트 추가',
     'chat.newTask': '+ 새 작업',
     'chat.projectMore': '{name} 더보기',
+    'extra.title': '추가 폴더',
+    'extra.hint':
+        'AI가 이 폴더들을 프로젝트의 일부로 읽고 쓸 수 있어, 매번 경로를 알려 줄 필요가 없습니다. Claude Code와 Codex는 사용할 수 있는 폴더에 추가합니다. Antigravity와 DeepSeek에는 알리기만 하며 권한은 각자의 규칙을 따릅니다. 추가 폴더의 변경에는 체크포인트가 없어 되돌릴 수 없습니다.',
+    'extra.add': '+ 폴더 추가',
+    'extra.remove': '제거',
+    'extra.none': '아직 추가 폴더가 없습니다.',
+    'extra.invalid': '존재하는 폴더가 아닙니다.',
+    'extra.same': '그것은 프로젝트 폴더 자체입니다.',
+    'extra.pick': '추가 폴더 선택',
     'shell.title': '명령줄(Windows)',
     'shell.pwsh': 'PowerShell {version}이(가) 설치되어 있습니다. Codex와 Claude Code가 자동으로 사용합니다.',
     'shell.builtIn':

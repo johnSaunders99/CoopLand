@@ -343,6 +343,8 @@ export class Claude implements ProviderAdapter {
                 r.island.home,
                 ...(r.collab ? [r.collab.token] : []),
                 ...(env ? [env] : []),
+                // A changed extra-folder list restarts Claude Code (resuming the session) so --add-dir takes effect.
+                ...(r.extraDirs?.length ? [r.extraDirs] : []),
             ]);
         if (this.busy && this.config !== config) throw Error(tr('work.wait'));
         if (this.config !== config) {
@@ -392,6 +394,8 @@ export class Claude implements ProviderAdapter {
                 ...(opts.model ? ['--model', opts.model] : []),
                 ...(opts.effort ? ['--effort', opts.effort] : []),
                 ...(r.thread.remote ? ['--resume', r.thread.remote] : []),
+                // The project's extra folders: Claude Code treats them as working directories and names them itself.
+                ...(r.extraDirs ?? []).flatMap(d => ['--add-dir', d]),
             ];
             const w: Wire = new Wire(
                 r.island,

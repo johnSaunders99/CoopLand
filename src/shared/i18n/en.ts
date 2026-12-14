@@ -601,6 +601,15 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Add project',
     'chat.newTask': '+ New task',
     'chat.projectMore': 'More for {name}',
+    'extra.title': 'Extra folders',
+    'extra.hint':
+        'The AI may read and write these folders as part of the project, without you giving their paths each time. Claude Code and Codex add them to the folders they may use; Antigravity and DeepSeek are only told about them and keep their own permission rules. Changes in extra folders get no checkpoints and cannot be restored.',
+    'extra.add': '+ Add folder',
+    'extra.remove': 'Remove',
+    'extra.none': 'No extra folders yet.',
+    'extra.invalid': 'That is not an existing folder.',
+    'extra.same': 'That is the project folder itself.',
+    'extra.pick': 'Choose an extra folder',
     'shell.title': 'Command line (Windows)',
     'shell.pwsh': 'PowerShell {version} is installed. Codex and Claude Code use it automatically.',
     'shell.builtIn':

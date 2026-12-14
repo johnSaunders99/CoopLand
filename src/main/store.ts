@@ -16,6 +16,7 @@ import { budgets, validCap, quotaDefaults } from '../shared/quota';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { extraLimit } from '../shared/extra';
 import {
     quietDefaults,
     notifyDefaults,
@@ -414,8 +415,19 @@ export class Store {
             ]),
         );
         // 24b: a damaged verification command is dropped rather than run.
-        for (const p of this.state.projects)
+        for (const p of this.state.projects) {
             if (p.verify !== undefined && !validVerify(p.verify)) delete p.verify;
+            // A damaged extra-folder list is dropped too: those folders are only ever chosen in Settings.
+            if (
+                p.extra !== undefined &&
+                !(
+                    Array.isArray(p.extra) &&
+                    p.extra.length <= extraLimit &&
+                    p.extra.every(d => typeof d === 'string' && d.length <= 1000 && path.isAbsolute(d))
+                )
+            )
+                delete p.extra;
+        }
         check(
             this.state.morePendingRemovals === undefined ||
                 (this.state.pendingRemoval && Array.isArray(this.state.morePendingRemovals)),

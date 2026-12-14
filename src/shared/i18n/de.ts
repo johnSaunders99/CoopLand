@@ -618,6 +618,15 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Projekt hinzufügen',
     'chat.newTask': '+ Neue Aufgabe',
     'chat.projectMore': 'Mehr für {name}',
+    'extra.title': 'Zusätzliche Ordner',
+    'extra.hint':
+        'Die KI darf diese Ordner als Teil des Projekts lesen und schreiben, ohne dass du jedes Mal ihre Pfade nennst. Claude Code und Codex nehmen sie in die erlaubten Ordner auf; Antigravity und DeepSeek werden nur informiert und behalten ihre eigenen Berechtigungsregeln. Änderungen in zusätzlichen Ordnern haben keine Prüfpunkte und lassen sich nicht wiederherstellen.',
+    'extra.add': '+ Ordner hinzufügen',
+    'extra.remove': 'Entfernen',
+    'extra.none': 'Noch keine zusätzlichen Ordner.',
+    'extra.invalid': 'Das ist kein vorhandener Ordner.',
+    'extra.same': 'Das ist der Projektordner selbst.',
+    'extra.pick': 'Zusätzlichen Ordner wählen',
     'shell.title': 'Befehlszeile (Windows)',
     'shell.pwsh': 'PowerShell {version} ist installiert. Codex und Claude Code verwenden sie automatisch.',
     'shell.builtIn':
