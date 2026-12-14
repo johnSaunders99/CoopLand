@@ -982,6 +982,8 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': 'Aufgabentitel',
     'task.taskGoal': 'Aufgabenziel',
     'task.coordinatorIsland': 'Koordinatorinsel',
+    'task.coordinatorAccess': 'Rechte des Koordinators',
+    'engine.coordinatorAccess': 'Diese Insel kann mit diesen Rechten nicht koordinieren.',
     'task.noCoordinator': 'Ohne Koordinator',
     'task.createTask': 'Aufgabe erstellen',
     'task.assignment': 'Teilauftrag',

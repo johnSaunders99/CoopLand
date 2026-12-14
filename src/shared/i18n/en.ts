@@ -957,6 +957,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': 'Task title',
     'task.taskGoal': 'Task goal',
     'task.coordinatorIsland': 'Coordinator island',
+    'task.coordinatorAccess': 'Coordinator access',
+    'engine.coordinatorAccess': 'This island cannot coordinate with that access.',
     'task.noCoordinator': 'No coordinator',
     'task.createTask': 'Create task',
     'task.assignment': 'Assignment',

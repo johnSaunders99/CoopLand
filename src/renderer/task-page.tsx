@@ -8,7 +8,7 @@ import { Cap, Meter, permit } from './quota';
 import { amount, groupedUsage } from '../shared/quota';
 import { forecast, history, prediction, aggregate, costText } from '../shared/history';
 import React, { useState, useEffect } from 'react';
-import type { Snapshot } from '../shared/types';
+import type { Island, Permission, Snapshot } from '../shared/types';
 import { effortChoices, isAgy } from '../shared/agents';
 import {
     allDone,
@@ -56,7 +56,9 @@ export function NewTask({
 } & Pick<Props, 's' | 'act'>) {
     const [title, T] = useState(''),
         [goal, G] = useState(''),
-        [island, I] = useState('');
+        [island, I] = useState(''),
+        [access, A] = useState<Permission>('ask');
+    const coordinator = s.settings.islands.find(i => i.id === island);
     return (
         <form
             className="taskpage"
@@ -69,6 +71,7 @@ export function NewTask({
                         title,
                         goal,
                         island: island || undefined,
+                        ...(island ? { permission: access } : {}),
                     });
                     if (id) select(id);
                 });
@@ -88,7 +91,13 @@ export function NewTask({
                 </label>
                 <label>
                     {tr('task.coordinatorIsland')}
-                    <select value={island} onChange={e => I(e.target.value)}>
+                    <select
+                        value={island}
+                        onChange={e => {
+                            I(e.target.value);
+                            A('ask');
+                        }}
+                    >
                         <option value="">{tr('task.noCoordinator')}</option>
                         {s.settings.islands.map(i => (
                             <option key={i.id} value={i.id}>
@@ -97,9 +106,45 @@ export function NewTask({
                         ))}
                     </select>
                 </label>
+                {coordinator && (
+                    <label>
+                        {tr('task.coordinatorAccess')}
+                        <AccessSelect
+                            island={coordinator}
+                            value={access}
+                            onChange={A}
+                            testid="coordinator-access-new"
+                        />
+                    </label>
+                )}
                 <button className="primary">{tr('task.createTask')}</button>
             </section>
         </form>
+    );
+}
+// A coordinator's access. ACP islands cannot promise read-only; their full access is Turbo (CoopLand answers them).
+function AccessSelect({
+    island,
+    value,
+    onChange,
+    testid,
+}: {
+    island: Island;
+    value: Permission;
+    onChange: (p: Permission) => void;
+    testid?: string;
+}) {
+    const acp = island.provider === 'acp';
+    return (
+        <select
+            data-testid={testid}
+            value={acp && value === 'read' ? 'ask' : value}
+            onChange={e => onChange(e.target.value as Permission)}
+        >
+            {!acp && <option value="read">{tr('chat.readOnly')}</option>}
+            <option value="ask">{tr('chat.askEachTime')}</option>
+            <option value="full">{tr(acp ? 'models.turboOption' : 'chat.fullAccess')}</option>
+        </select>
     );
 }
 function Editor({
@@ -628,7 +673,7 @@ export function TaskPage({
             prediction(rows, a.island, a.effort, 'assignment'),
         ),
         sum = pending.reduce((n, x) => n + (x?.median ?? 0), 0);
-    const prefs = (p: Partial<Task>) =>
+    const prefs = (p: Partial<Task> & { coordinatorPermission?: Permission }) =>
         run({
             op: 'settings',
             task: t.id,
@@ -677,7 +722,8 @@ export function TaskPage({
     };
 
     const lang = s.settings.language;
-    const coordName = s.settings.islands.find(i => i.id === t.coordinator?.island)?.name ?? '';
+    const coordIsland = s.settings.islands.find(i => i.id === t.coordinator?.island),
+        coordName = coordIsland?.name ?? '';
     // Draft: assignments you unchecked are left out when you approve. Checking one also checks what it depends on;
     // unchecking one also unchecks what depends on it, so the approved set never waits on a missing key.
     const [skip, Skip] = useState<Set<string>>(new Set());
@@ -834,6 +880,17 @@ export function TaskPage({
                 {tr('task.coordinator')}
                 {coordName || tr('task.none')}
             </span>
+            {t.coordinator && coordIsland && (
+                <label>
+                    {tr('task.coordinatorAccess')}{' '}
+                    <AccessSelect
+                        island={coordIsland}
+                        value={t.coordinator.options.permission}
+                        onChange={p => prefs({ coordinatorPermission: p })}
+                        testid="coordinator-access"
+                    />
+                </label>
+            )}
             {(['autoDispatch', 'reportToCoordinator'] as const).map((k, i) => (
                 <label key={k}>
                     <input type="checkbox" checked={t[k]} onChange={e => prefs({ [k]: e.target.checked })} />

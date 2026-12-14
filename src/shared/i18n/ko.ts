@@ -949,6 +949,8 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': '작업 제목',
     'task.taskGoal': '작업 목표',
     'task.coordinatorIsland': '코디네이터 섬',
+    'task.coordinatorAccess': '코디네이터 권한',
+    'engine.coordinatorAccess': '이 섬은 그 권한으로 코디네이터를 맡을 수 없습니다.',
     'task.noCoordinator': '코디네이터 없음',
     'task.createTask': '작업 만들기',
     'task.assignment': '분담',

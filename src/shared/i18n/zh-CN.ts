@@ -920,6 +920,8 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': '任务标题',
     'task.taskGoal': '任务目标',
     'task.coordinatorIsland': '协调者岛',
+    'task.coordinatorAccess': '协调者权限',
+    'engine.coordinatorAccess': '这座岛不能用这个权限当协调者。',
     'task.noCoordinator': '不用协调者',
     'task.createTask': '创建任务',
     'task.assignment': '分工',

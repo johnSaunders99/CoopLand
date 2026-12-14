@@ -917,6 +917,8 @@ export const zhTW = {
     'task.taskTitle': '任務標題',
     'task.taskGoal': '任務目標',
     'task.coordinatorIsland': '協調者島',
+    'task.coordinatorAccess': '協調者權限',
+    'engine.coordinatorAccess': '這座島不能用這個權限當協調者。',
     'task.noCoordinator': '不用協調者',
     'task.createTask': '建立任務',
     'task.assignment': '分工',

@@ -965,6 +965,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': 'タスクの名前',
     'task.taskGoal': 'タスクの目標',
     'task.coordinatorIsland': 'コーディネーターの島',
+    'task.coordinatorAccess': 'コーディネーターの権限',
+    'engine.coordinatorAccess': 'この島はその権限ではコーディネーターになれません。',
     'task.noCoordinator': 'コーディネーターなし',
     'task.createTask': 'タスクを作成',
     'task.assignment': '分担',

@@ -52,6 +52,8 @@ test('蜂群主流程與逐串對帳', async ({ desktop }) => {
         await p.getByLabel('任務標題').fill('並行交付');
         await p.getByLabel('任務目標').fill('[[fake:plan]] 驗證分工');
         await p.getByLabel('協調者島').selectOption({ label: 'Claude 島' });
+        // The coordinator's access appears once a coordinator is chosen; asking stays the default.
+        await expect(p.getByTestId('coordinator-access-new')).toHaveValue('ask');
         await p.getByRole('button', { name: '建立任務' }).click();
         await p.getByRole('button', { name: '請協調者拆分' }).click();
         const cards = p.locator('fieldset');

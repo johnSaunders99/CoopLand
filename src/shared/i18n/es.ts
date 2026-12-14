@@ -992,6 +992,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'task.taskTitle': 'Título de la tarea',
     'task.taskGoal': 'Objetivo de la tarea',
     'task.coordinatorIsland': 'Isla coordinadora',
+    'task.coordinatorAccess': 'Acceso del coordinador',
+    'engine.coordinatorAccess': 'Esta isla no puede coordinar con ese acceso.',
     'task.noCoordinator': 'Sin coordinador',
     'task.createTask': 'Crear la tarea',
     'task.assignment': 'Asignación',

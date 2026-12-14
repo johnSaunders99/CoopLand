@@ -153,6 +153,8 @@ export type Command =
           title: string;
           goal: string;
           island?: string;
+          // The coordinator's access; ACP islands take ask or full (Turbo: CoopLand answers their requests).
+          permission?: import('./types').Permission;
       }
     | {
           op: 'settings';
@@ -162,6 +164,7 @@ export type Command =
           autoDispatch: boolean;
           reportToCoordinator: boolean;
           maxParallel: number;
+          coordinatorPermission?: import('./types').Permission;
       }
     | {
           op: 'draft' | 'edit';

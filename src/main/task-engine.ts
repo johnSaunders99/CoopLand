@@ -37,6 +37,10 @@ import {
     type Input,
     type Task,
 } from '../shared/tasks';
+// A coordinator only plans and reads, but its island decides what each access means: ACP islands cannot promise
+// read-only, and their full access is Turbo (CoopLand answers their permission requests).
+export const coordinatorAccess = (i: { provider: string }, p: unknown) =>
+    (p === 'ask' || p === 'full' || p === 'read') && !(i.provider === 'acp' && p === 'read');
 function fileStat(root: string, p: string) {
     try {
         const safe = cleanPath(p, true),
@@ -570,6 +574,8 @@ export class TaskEngine {
                     c.goal.trim(),
             );
             const i = c.island === undefined ? undefined : this.s.island(c.island);
+            const permission = c.permission ?? 'ask';
+            if (i) check(coordinatorAccess(i, permission), tr('engine.coordinatorAccess'));
             const t: Task = {
                 id: uuid(),
                 project: c.project,
@@ -586,7 +592,7 @@ export class TaskEngine {
                     ? {
                           coordinator: {
                               island: i.id,
-                              options: { model: i.model, effort: i.effort, permission: 'ask' },
+                              options: { model: i.model, effort: i.effort, permission },
                           },
                       }
                     : {}),
@@ -614,6 +620,17 @@ export class TaskEngine {
                     c.maxParallel >= 1 &&
                     c.maxParallel <= 128,
             );
+            if (c.coordinatorPermission !== undefined) {
+                const co = t.coordinator;
+                check(
+                    co && coordinatorAccess(this.s.island(co.island), c.coordinatorPermission),
+                    tr('engine.coordinatorAccess'),
+                );
+                // Takes effect from the coordinator's next turn; a running turn keeps the access it started with.
+                co.options = { ...co.options, permission: c.coordinatorPermission };
+                const th = co.thread && this.s.db.state.threads.find(x => x.id === co.thread);
+                if (th) th.options = { ...th.options, permission: c.coordinatorPermission };
+            }
             Object.assign(t, {
                 ...(c.budget === undefined ? {} : { budget: c.budget }),
                 title: c.title,
