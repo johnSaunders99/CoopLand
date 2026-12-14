@@ -679,7 +679,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': '「専用ワークツリー」の値が正しくありません',
     'worktree.isolate': '専用ワークツリー',
     'worktree.isolateHint':
-        'この分担は専用の git worktree で作業し、変更はあなたがマージを承認したときだけプロジェクトフォルダに入ります。現在のコミットから始まるため、未コミットの変更や無視されたファイル（.env など）は持ち込まれません。これに依存する分担はマージ後に始まります。',
+        'この分担は専用の git worktree で作業し、変更はあなたがマージを承認したときだけプロジェクトフォルダに入ります。プロジェクトフォルダの今の状態から始まり、未コミットの変更や前の分担がマージした変更も持ち込まれます。無視されたファイル（.env など）は持ち込まれません。これに依存する分担はマージ後に始まります。',
     'worktree.awaitingMerge': 'マージの承認待ち',
     'worktree.title': '専用ワークツリー',
     'worktree.linked': 'プロジェクトの node_modules を共有',

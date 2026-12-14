@@ -701,7 +701,7 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': "Valeur d'espace de travail séparé invalide",
     'worktree.isolate': 'Espace de travail séparé',
     'worktree.isolateHint':
-        "Cette tâche travaille dans son propre worktree git ; ses modifications n'arrivent dans le dossier du projet que lorsque vous approuvez la fusion. Elle part du commit actuel : les modifications non validées et les fichiers ignorés (comme .env) ne sont pas repris. Les tâches qui en dépendent attendent la fusion.",
+        "Cette tâche travaille dans son propre worktree git ; ses modifications n'arrivent dans le dossier du projet que lorsque vous approuvez la fusion. Elle part du dossier du projet tel qu'il est : les modifications non validées et ce qu'une tâche précédente a fusionné sont repris ; les fichiers ignorés (comme .env) ne le sont pas. Les tâches qui en dépendent attendent la fusion.",
     'worktree.awaitingMerge': 'En attente de votre accord pour la fusion',
     'worktree.title': 'Espace de travail séparé',
     'worktree.linked': 'Partage le node_modules du projet',

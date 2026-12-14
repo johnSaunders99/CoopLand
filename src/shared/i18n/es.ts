@@ -700,7 +700,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': 'Valor de espacio de trabajo separado no válido',
     'worktree.isolate': 'Espacio de trabajo separado',
     'worktree.isolateHint':
-        'Esta tarea trabaja en su propio worktree de git; sus cambios llegan a la carpeta del proyecto solo cuando apruebas la fusión. Parte del commit actual: los cambios sin confirmar y los archivos ignorados (como .env) no se copian. Las tareas que dependen de ella esperan a la fusión.',
+        'Esta tarea trabaja en su propio worktree de git; sus cambios llegan a la carpeta del proyecto solo cuando apruebas la fusión. Parte de la carpeta del proyecto tal como está: los cambios sin confirmar y lo que una tarea anterior fusionó se copian; los archivos ignorados (como .env) no. Las tareas que dependen de ella esperan a la fusión.',
     'worktree.awaitingMerge': 'Esperando que apruebes la fusión',
     'worktree.title': 'Espacio de trabajo separado',
     'worktree.linked': 'Comparte el node_modules del proyecto',

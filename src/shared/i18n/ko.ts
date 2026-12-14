@@ -667,7 +667,7 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': "'별도 작업 공간' 값이 올바르지 않습니다",
     'worktree.isolate': '별도 작업 공간',
     'worktree.isolateHint':
-        '이 분담은 자체 git worktree에서 작업하며, 변경은 병합을 승인할 때만 프로젝트 폴더에 들어갑니다. 현재 커밋에서 시작하므로 커밋하지 않은 변경과 무시된 파일(.env 등)은 넘어가지 않습니다. 이것에 의존하는 분담은 병합 후에 시작합니다.',
+        '이 분담은 자체 git worktree에서 작업하며, 변경은 병합을 승인할 때만 프로젝트 폴더에 들어갑니다. 프로젝트 폴더의 지금 상태에서 시작하므로 커밋하지 않은 변경과 앞선 분담이 병합한 변경도 넘어갑니다. 무시된 파일(.env 등)은 넘어가지 않습니다. 이것에 의존하는 분담은 병합 후에 시작합니다.',
     'worktree.awaitingMerge': '병합 승인 대기',
     'worktree.title': '별도 작업 공간',
     'worktree.linked': '프로젝트의 node_modules 공유',

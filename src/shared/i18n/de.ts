@@ -689,7 +689,7 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': 'Ungültiger Wert für den eigenen Arbeitsbaum',
     'worktree.isolate': 'Eigener Arbeitsbaum',
     'worktree.isolateHint':
-        'Dieser Auftrag arbeitet in einem eigenen Git-Worktree; seine Änderungen kommen erst in den Projektordner, wenn Sie die Zusammenführung genehmigen. Er beginnt beim aktuellen Commit: nicht committete Änderungen und ignorierte Dateien (etwa .env) werden nicht übernommen. Davon abhängige Aufträge warten auf die Zusammenführung.',
+        'Dieser Auftrag arbeitet in einem eigenen Git-Worktree; seine Änderungen kommen erst in den Projektordner, wenn Sie die Zusammenführung genehmigen. Er beginnt beim aktuellen Stand des Projektordners: nicht committete Änderungen und was ein früherer Auftrag zusammengeführt hat, kommen mit; ignorierte Dateien (etwa .env) nicht. Davon abhängige Aufträge warten auf die Zusammenführung.',
     'worktree.awaitingMerge': 'Wartet auf Ihre Freigabe der Zusammenführung',
     'worktree.title': 'Eigener Arbeitsbaum',
     'worktree.linked': 'Teilt node_modules des Projekts',
