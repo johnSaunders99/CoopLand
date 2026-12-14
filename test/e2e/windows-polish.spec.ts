@@ -383,7 +383,7 @@ test('a hidden sidebar comes back from every page: task, inbox, stats, settings 
         await expect(aside, name).toBeHidden();
         await expect(show, name).toBeVisible();
         if (name === 'task')
-            await p.screenshot({ path: path.join(screens, '17-sidebar-hidden-task-zh-TW.png') });
+            await p.screenshot({ path: path.join(screens, '17-sidebar-hidden-taskpage-zh-TW.png') });
         await show.click();
         await expect(aside, name).toBeVisible();
     }
