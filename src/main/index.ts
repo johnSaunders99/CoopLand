@@ -39,6 +39,7 @@ import {
 import { buyLife, lifeState } from './life';
 import { exportJournal, readJournal, writeJournal } from './journal';
 import { GroupChat, pngBytes, pngName } from './group-chat';
+import { shellInfo } from './shell-info';
 import appIcon from '../../build/icon.png?asset';
 // COOPLAND_DATA fixes the data folder (tests, trials). Otherwise the default folder's location.json may point
 // elsewhere; a pointed folder that is gone is reported and never recreated empty.
@@ -502,6 +503,7 @@ if (start.missing) {
                 archive: [2, svc.archive.bind(svc)],
                 remove: [1, svc.remove.bind(svc)],
                 removeProject: [1, svc.removeProject.bind(svc)],
+                shellInfo: [0, () => shellInfo()],
                 rename: [2, svc.rename.bind(svc)],
                 send: [3, svc.interactive.bind(svc)],
                 stop: [1, svc.stop.bind(svc)],

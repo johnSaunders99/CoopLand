@@ -629,6 +629,11 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ Añadir proyecto',
     'chat.newTask': '+ Nueva tarea',
     'chat.projectMore': 'Más para {name}',
+    'shell.title': 'Línea de comandos (Windows)',
+    'shell.pwsh': 'PowerShell {version} está instalado. Codex y Claude Code lo usan automáticamente.',
+    'shell.builtIn':
+        'Aquí solo está Windows PowerShell 5.1 integrado. La IA suele escribir sintaxis que no admite (como &&), y cada error cuesta otra ida y vuelta. Con PowerShell 7 instalado, Codex y Claude Code lo usan por sí solos; no hay nada más que configurar.',
+    'shell.install': 'Cómo instalar PowerShell 7 (Microsoft)',
     'chat.projectAdd': 'Nueva conversación o tarea en {name}',
     'project.remove': 'Quitar de CoopLand…',
     'project.removeTitle': '¿Quitar «{name}» de CoopLand?',

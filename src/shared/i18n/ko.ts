@@ -599,6 +599,11 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '+ 프로젝트 추가',
     'chat.newTask': '+ 새 작업',
     'chat.projectMore': '{name} 더보기',
+    'shell.title': '명령줄(Windows)',
+    'shell.pwsh': 'PowerShell {version}이(가) 설치되어 있습니다. Codex와 Claude Code가 자동으로 사용합니다.',
+    'shell.builtIn':
+        '이 PC에는 기본 Windows PowerShell 5.1만 있습니다. AI가 이것이 지원하지 않는 문법(예: &&)을 자주 써서, 틀릴 때마다 한 번 더 주고받게 됩니다. PowerShell 7을 설치하면 Codex와 Claude Code가 알아서 그것을 사용합니다. 따로 설정할 것은 없습니다.',
+    'shell.install': 'PowerShell 7 설치 방법(Microsoft)',
     'chat.projectAdd': '{name}에 대화 또는 작업 추가',
     'project.remove': 'CoopLand에서 제거…',
     'project.removeTitle': '‘{name}’을(를) CoopLand에서 제거할까요?',

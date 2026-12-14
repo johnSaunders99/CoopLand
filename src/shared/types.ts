@@ -242,6 +242,10 @@ export interface StorageAPI {
     clearCache(): Promise<StorageInfo>;
     reveal(): Promise<void>;
 }
+// Windows only: the PowerShell 7 that Codex and Claude Code will pick up, or null when only Windows PowerShell 5.1 is there.
+export interface ShellInfo {
+    pwsh: { path: string; version?: string } | null;
+}
 export interface Api {
     /** The operating system of the main process, e.g. 'win32' or 'darwin'. */
     platform: string;
@@ -286,6 +290,8 @@ export interface Api {
     remove(thread: string): Promise<void>;
     // Removes the project, its conversations, tasks and checkpoint records from CoopLand; the folder's files stay.
     removeProject(project: string): Promise<void>;
+    // null on macOS and Linux, where the CLIs' shells need nothing from CoopLand.
+    shellInfo(): Promise<ShellInfo | null>;
     rename(thread: string, title: string): Promise<void>;
     send(thread: string, text: string, options: Options): Promise<void>;
     stop(thread: string): Promise<void>;

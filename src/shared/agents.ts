@@ -242,8 +242,11 @@ export const agentFor = (id?: string) => agents.find(a => a.id === id);
 export const isEndpoint = (i?: Pick<Island, 'preset' | 'provider'>) =>
     i?.provider === 'claude' && agentFor(i.preset)?.kind === 'claude-endpoint';
 export const nodeDocs = 'https://nodejs.org/en/download';
+export const pwshDocs =
+    'https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows';
 const official = new Set([
     nodeDocs,
+    pwshDocs,
     'https://github.com/chen-006/meow-ai-arena',
     ...agents.flatMap(a => [a.source, a.install, ...(a.keys ? [a.keys] : [])]),
 ]);

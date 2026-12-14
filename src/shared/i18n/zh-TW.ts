@@ -583,6 +583,11 @@ export const zhTW = {
     'chat.addProject': '＋ 新增專案',
     'chat.newTask': '＋ 新任務',
     'chat.projectMore': '{name} 的更多動作',
+    'shell.title': '命令列（Windows）',
+    'shell.pwsh': '已安裝 PowerShell {version}。Codex 和 Claude Code 會自動使用它。',
+    'shell.builtIn':
+        '這台只有內建的 Windows PowerShell 5.1。AI 常寫出它不支援的語法（例如 &&），每錯一次就多一輪來回。裝了 PowerShell 7 後，Codex 和 Claude Code 會自動改用它，不用另外設定。',
+    'shell.install': 'PowerShell 7 安裝說明（微軟）',
     'chat.projectAdd': '在 {name} 新增對話或任務',
     'project.remove': '從碼嶼移除…',
     'project.removeTitle': '從碼嶼移除「{name}」？',

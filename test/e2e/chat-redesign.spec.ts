@@ -120,6 +120,12 @@ test('usage waits behind a chip; themes and text size apply at once; agent messa
     expect(await avatar.evaluate(el => getComputedStyle(el).backgroundImage)).toMatch(/\.png/);
     await p.locator('.prefs').click();
     await p.getByTestId('settings-tab-general').click();
+    // Windows only: which PowerShell Codex and Claude Code will use; this machine may or may not have PowerShell 7.
+    const shell = p.getByTestId('shell-note');
+    if (process.platform === 'win32') {
+        await expect(shell).toContainText(zh('shell.title'));
+        await expect(shell.locator('p').first()).toContainText('PowerShell');
+    } else await expect(shell).toHaveCount(0);
     for (const [theme, paper] of [
         ['light', 'rgb(255, 255, 255)'],
         ['dark', 'rgb(18, 18, 18)'],

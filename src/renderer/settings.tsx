@@ -6,6 +6,7 @@ import { agentName, islandPreset } from '../shared/modes';
 import { agents, effortChoices, isAgy } from '../shared/agents';
 import { AgentCatalog } from './agent-catalog';
 import { isEndpoint, agentFor, nodeDocs } from '../shared/agents';
+import { ShellNote } from './shell-note';
 import { Appearance, ArtCredits } from './islands/Appearance';
 import { useT } from './language';
 import { tr, resumeMessage, languages, languageNames, type Lang } from '../shared/i18n';
@@ -245,6 +246,7 @@ export function SettingsPane({
                             </label>
                         </div>
                         <p>{tr('settings.themeHint')}</p>
+                        <ShellNote />
                         <ArtCredits lang={s.language} />
                     </>
                 )}

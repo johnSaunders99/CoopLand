@@ -610,6 +610,12 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.addProject': '＋ プロジェクトを追加',
     'chat.newTask': '＋ 新しいタスク',
     'chat.projectMore': '{name} のその他の操作',
+    'shell.title': 'コマンドライン（Windows）',
+    'shell.pwsh':
+        'PowerShell {version} がインストールされています。Codex と Claude Code は自動的にこれを使います。',
+    'shell.builtIn':
+        'この PC には標準の Windows PowerShell 5.1 しかありません。AI はこれが対応していない構文（&& など）をよく書き、間違えるたびにやり取りが 1 回増えます。PowerShell 7 を入れると、Codex と Claude Code は自動的にそちらを使います。ほかに設定することはありません。',
+    'shell.install': 'PowerShell 7 のインストール方法（Microsoft）',
     'chat.projectAdd': '{name} に会話またはタスクを追加',
     'project.remove': 'CoopLand から外す…',
     'project.removeTitle': '「{name}」を CoopLand から外しますか？',
