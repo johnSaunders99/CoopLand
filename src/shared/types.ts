@@ -297,6 +297,10 @@ export interface Api {
     // null on macOS and Linux, where the CLIs' shells need nothing from CoopLand.
     shellInfo(): Promise<ShellInfo | null>;
     projectExtra(project: string, folders: string[]): Promise<void>;
+    // A plan the coordinator gave after the first round, renamed to fit the task; nothing is stored until you approve.
+    taskNextPlan(
+        task: string,
+    ): Promise<{ turn: string; assignments: import('./tasks').Input[]; problems: string[] }>;
     // A folder chosen in the system dialog, or null when cancelled.
     pickFolder(): Promise<string | null>;
     rename(thread: string, title: string): Promise<void>;

@@ -26,6 +26,8 @@ import {
     fresh,
     overlaps,
     parsePlan,
+    planTurn,
+    renameRound,
     signature,
     status,
     terminal,
@@ -683,6 +685,12 @@ export class TaskEngine {
             this.save();
             return;
         }
+        if (c.op === 'skipPlan') {
+            check(t.phase === 'active' && text(c.turn, 200));
+            t.nextFrom = c.turn;
+            this.save();
+            return;
+        }
         if (c.op === 'plan' || c.op === 'repair') {
             const co = t.coordinator;
             check(t.phase === 'draft' && co && !co.planning);
@@ -869,10 +877,33 @@ export class TaskEngine {
             th.task = t.id;
             t.coordinator.thread = th.id;
         }
+        if (c.op === 'edit' && 'from' in c && c.from !== undefined) {
+            check(text(c.from, 200));
+            t.nextFrom = c.from;
+        }
         t.phase = 'active';
         t.approvedAt ??= Date.now();
         this.save();
         this.advance(t);
+    }
+    // The next round from a plan the coordinator gave in its conversation after the first round. Nothing is stored here:
+    // the task page shows these with the task's assignments for review, and they are added only when you approve
+    // (an edit that names this turn). Keys that collide are renamed; problems are listed, never fixed silently.
+    nextPlan(task: string) {
+        const t = this.task(task);
+        check(t.phase === 'active' && !!t.coordinator?.thread, tr('engine.noNewPlan'));
+        const found = planTurn(this.s.db.logs[t.coordinator!.thread!] ?? []);
+        check(found && found.turn !== t.draftTurn && found.turn !== t.nextFrom, tr('engine.noNewPlan'));
+        const parsed = parsePlan(found!.text, this.s.db.settings.islands),
+            assignments = renameRound(
+                parsed.assignments,
+                t.assignments.map(a => a.key),
+            );
+        return {
+            turn: found!.turn,
+            assignments,
+            problems: parsed.problems.map(m => say(this.s.db.settings.language, m)),
+        };
     }
 }
 import type { Event } from '../shared/types';

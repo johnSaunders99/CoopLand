@@ -552,6 +552,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'engine.running': 'En curso',
     'engine.actionNotAvailableInThisState': 'Acción no disponible en este estado',
     'engine.fixTheDraftIssuesFirst': 'Corrige primero los problemas del borrador',
+    'engine.noNewPlan': 'El coordinador no tiene un nuevo plan de asignaciones.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         ': las asignaciones ACP no pueden ser de solo lectura y requieren un esfuerzo de low a xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Las asignaciones iniciadas no se pueden cambiar',
@@ -1054,6 +1055,13 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': 'El coordinador está planificando…',
     'task.askCoordinatorToPlan': 'Pedir al coordinador que planifique',
     'task.askCoordinatorToRevise': 'Pedir al coordinador que lo revise',
+    'task.nextPlanFound':
+        'El coordinador propuso un nuevo plan de asignaciones en su conversación. Todavía no forma parte de la tarea.',
+    'task.nextPlanOpen': 'Iniciar una nueva ronda con este plan',
+    'task.nextPlanSkip': 'No hace falta',
+    'task.nextRoundTitle': 'Siguiente ronda',
+    'task.nextRoundHint':
+        'El nuevo plan del coordinador va después de la ronda anterior; las claves repetidas se renombraron. No se añade nada a la tarea hasta que lo apruebes.',
     'task.coordinatorResponse': 'Respuesta del coordinador',
     'task.draft': 'Borrador',
     'task.changes': 'Cambios',

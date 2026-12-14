@@ -541,6 +541,7 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'engine.running': 'Läuft',
     'engine.actionNotAvailableInThisState': 'Aktion in diesem Zustand nicht verfügbar',
     'engine.fixTheDraftIssuesFirst': 'Korrigieren Sie zuerst den Entwurf',
+    'engine.noNewPlan': 'Der Koordinator hat keinen neuen Aufgabenplan.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         ': ACP-Teilaufträge können nicht schreibgeschützt sein und brauchen eine Stufe von low bis xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Begonnene Teilaufträge können nicht geändert werden',
@@ -1044,6 +1045,13 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': 'Koordinator plant…',
     'task.askCoordinatorToPlan': 'Plan anfordern',
     'task.askCoordinatorToRevise': 'Korrektur anfordern',
+    'task.nextPlanFound':
+        'Der Koordinator hat im Gespräch einen neuen Aufgabenplan vorgeschlagen. Er gehört noch nicht zur Aufgabe.',
+    'task.nextPlanOpen': 'Neue Runde aus diesem Plan',
+    'task.nextPlanSkip': 'Nicht nötig',
+    'task.nextRoundTitle': 'Nächste Runde',
+    'task.nextRoundHint':
+        'Der neue Plan des Koordinators folgt auf die vorige Runde; doppelte Kürzel wurden umbenannt. Erst nach Ihrer Freigabe kommt er zur Aufgabe hinzu.',
     'task.coordinatorResponse': 'Koordinatorantwort',
     'task.draft': 'Entwurf',
     'task.changes': 'Änderungen',

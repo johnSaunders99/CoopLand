@@ -782,3 +782,15 @@
     font-size: 11px;
     padding: 1px 8px;
 }
+
+/* A plan the coordinator gave after the first round, offered as the next round. */
+.next-plan {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 10px 0;
+    border-left: 3px solid var(--warn);
+}
+.next-plan p {
+    margin: 0;
+}

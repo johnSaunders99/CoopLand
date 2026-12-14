@@ -522,6 +522,7 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'engine.running': '실행 중',
     'engine.actionNotAvailableInThisState': '이 상태에서는 할 수 없는 작업입니다',
     'engine.fixTheDraftIssuesFirst': '먼저 초안의 문제를 고치세요',
+    'engine.noNewPlan': '코디네이터의 새 분담 계획이 없습니다.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         ': ACP 분담은 읽기 전용으로 할 수 없고 effort는 low~xhigh만 됩니다',
     'engine.startedAssignmentsCannotBeChanged': '시작한 분담은 바꿀 수 없습니다',
@@ -1011,6 +1012,12 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': '코디네이터가 계획하는 중…',
     'task.askCoordinatorToPlan': '코디네이터에게 계획 요청',
     'task.askCoordinatorToRevise': '코디네이터에게 수정 요청',
+    'task.nextPlanFound': '코디네이터가 대화에서 새 분담 계획을 냈습니다. 아직 작업에 추가되지 않았습니다.',
+    'task.nextPlanOpen': '이 계획으로 새 라운드 시작',
+    'task.nextPlanSkip': '사용 안 함',
+    'task.nextRoundTitle': '다음 라운드 분담',
+    'task.nextRoundHint':
+        '코디네이터의 새 계획을 이전 라운드 뒤에 붙였고, 겹치는 키는 자동으로 이름을 바꿨습니다. 승인해야 작업에 추가됩니다.',
     'task.coordinatorResponse': '코디네이터 응답',
     'task.draft': '초안',
     'task.changes': '변경 사항',

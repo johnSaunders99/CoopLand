@@ -507,6 +507,7 @@ if (start.missing) {
                     2,
                     (project: string, folders: unknown) => svc.setExtraFolders(project, folders),
                 ],
+                taskNextPlan: [1, (task: string) => svc.tasks.nextPlan(task)],
                 pickFolder: [
                     0,
                     async () => {

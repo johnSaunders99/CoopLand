@@ -553,6 +553,7 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'engine.running': 'En cours',
     'engine.actionNotAvailableInThisState': 'Action indisponible dans cet état',
     'engine.fixTheDraftIssuesFirst': 'Corrigez d’abord le brouillon',
+    'engine.noNewPlan': 'Le coordinateur n’a pas de nouveau plan de répartition.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         ' : les missions ACP ne peuvent pas être en lecture seule et demandent un effort de low à xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Les missions commencées ne peuvent pas être modifiées',
@@ -1053,6 +1054,13 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': 'Planification par le coordinateur…',
     'task.askCoordinatorToPlan': 'Demander un plan',
     'task.askCoordinatorToRevise': 'Demander une correction',
+    'task.nextPlanFound':
+        'Le coordinateur a proposé un nouveau plan de répartition dans sa conversation. Il ne fait pas encore partie de la tâche.',
+    'task.nextPlanOpen': 'Lancer une nouvelle série avec ce plan',
+    'task.nextPlanSkip': 'Pas besoin',
+    'task.nextRoundTitle': 'Série suivante',
+    'task.nextRoundHint':
+        'Le nouveau plan du coordinateur suit la série précédente ; les clés en double ont été renommées. Rien n’est ajouté à la tâche avant votre approbation.',
     'task.coordinatorResponse': 'Réponse du coordinateur',
     'task.draft': 'Brouillon',
     'task.changes': 'Modifications',

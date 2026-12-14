@@ -3,7 +3,7 @@ import { counted } from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
 import { validCap } from './quota';
 import { finalVerify, verifyOk, type Verification } from './verify';
-import { efforts, type Island, type Options, type Permission, type Thread } from './types';
+import { efforts, type Event, type Island, type Options, type Permission, type Thread } from './types';
 export interface Input {
     budget?: number | null;
     key: string;
@@ -134,6 +134,8 @@ export interface Task {
     };
     assignments: Assignment[];
     draftTurn?: string;
+    // The coordinator turn whose later plan was last taken into a next round or set aside, so it is offered once.
+    nextFrom?: string;
     reportTurn?: string;
     finishedReport?: string;
     reportedSignature?: string;
@@ -170,6 +172,14 @@ export type Command =
           op: 'draft' | 'edit';
           task: string;
           assignments: Input[];
+          // edit only: the coordinator turn whose plan this next round came from (see planTurn).
+          from?: string;
+      }
+    | {
+          // The coordinator's later plan is not wanted: it is not offered again.
+          op: 'skipPlan';
+          task: string;
+          turn: string;
       }
     | {
           op: 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
@@ -200,6 +210,48 @@ export const fresh = (island: string, key = 'A'): Input => ({
     permission: 'ask',
     gate: 'auto',
 });
+// The coordinator's latest finished turn whose reply holds a plan (a json block with assignments): after the first
+// round, a plan given in its conversation can open the task's next round.
+export function planTurn(events: readonly Event[]): { turn: string; text: string } | undefined {
+    const text = new Map<string, string>(),
+        done = new Set<string>();
+    for (const e of events) {
+        if (!e.turnId) continue;
+        if (e.kind === 'turn.ended' && e.data.status === 'completed') done.add(e.turnId);
+        if (e.kind === 'message.done' && e.data.role === 'assistant' && !e.data.parent)
+            text.set(
+                e.turnId,
+                (text.has(e.turnId) ? text.get(e.turnId)! + '\n\n' : '') + String(e.data.text ?? ''),
+            );
+    }
+    let found: { turn: string; text: string } | undefined;
+    for (const [turn, body] of text)
+        if (done.has(turn) && /```json[\s\S]*?"assignments"[\s\S]*?```/i.test(body))
+            found = { turn, text: body };
+    return found;
+}
+// A next round's keys: one the task already uses gets the first free number after it (A becomes A2), and the round's
+// own dependencies follow the rename; a dependency on a key the round does not define stays on the existing assignment.
+export function renameRound(xs: Input[], taken: Iterable<string>): Input[] {
+    const used = new Set(taken),
+        own = new Set(xs.map(x => x.key)),
+        names = new Map<string, string>();
+    for (const x of xs) {
+        if (!used.has(x.key)) {
+            used.add(x.key);
+            continue;
+        }
+        let n = 2;
+        while (used.has(x.key + n) || own.has(x.key + n)) n++;
+        names.set(x.key, x.key + n);
+        used.add(x.key + n);
+    }
+    return xs.map(x => ({
+        ...x,
+        key: names.get(x.key) ?? x.key,
+        dependsOn: x.dependsOn.map(k => (own.has(k) ? (names.get(k) ?? k) : k)),
+    }));
+}
 export function cleanPath(s: string, file = false): string {
     if (typeof s !== 'string' || !s.trim() || s !== s.trim())
         throw new MessageError(msg('plan.pathCannotBeEmptyOrHaveSurrounding'));

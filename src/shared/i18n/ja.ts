@@ -533,6 +533,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'engine.running': '実行中',
     'engine.actionNotAvailableInThisState': 'この状態ではこの操作はできません',
     'engine.fixTheDraftIssuesFirst': '先に草案の問題を直してください',
+    'engine.noNewPlan': 'コーディネーターの新しい分担計画はありません。',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         '：ACP の分担は読み取り専用にできず、effort は low〜xhigh のみです',
     'engine.startedAssignmentsCannotBeChanged': '開始した分担は変更できません',
@@ -1027,6 +1028,13 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': 'コーディネーターが計画中…',
     'task.askCoordinatorToPlan': 'コーディネーターに計画を依頼',
     'task.askCoordinatorToRevise': 'コーディネーターに修正を依頼',
+    'task.nextPlanFound':
+        'コーディネーターが会話で新しい分担計画を出しました。まだタスクには入っていません。',
+    'task.nextPlanOpen': 'この計画で次のラウンドを始める',
+    'task.nextPlanSkip': '使わない',
+    'task.nextRoundTitle': '次のラウンドの分担',
+    'task.nextRoundHint':
+        'コーディネーターの新しい計画を前のラウンドの後に追加しました。重複した記号は自動で名前を変えています。承認するまでタスクには加わりません。',
     'task.coordinatorResponse': 'コーディネーターの返信',
     'task.draft': '草案',
     'task.changes': '変更',

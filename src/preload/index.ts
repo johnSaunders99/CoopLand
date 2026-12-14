@@ -102,6 +102,7 @@ const api: Api = {
     removeProject: p => call('removeProject', p),
     shellInfo: () => call('shellInfo'),
     projectExtra: (p, f) => call('projectExtra', p, f),
+    taskNextPlan: t => call('taskNextPlan', t),
     pickFolder: () => call('pickFolder'),
     rename: (t, s) => call('rename', t, s),
     send: (t, s, o) => call('send', t, s, o),

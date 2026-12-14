@@ -524,6 +524,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'engine.running': 'Running',
     'engine.actionNotAvailableInThisState': 'Action not available in this state',
     'engine.fixTheDraftIssuesFirst': 'Fix the draft issues first',
+    'engine.noNewPlan': 'The coordinator has no new assignment plan.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
         ': ACP assignments cannot be read-only and need effort low through xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Started assignments cannot be changed',
@@ -1019,6 +1020,13 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'task.coordinatorPlanning': 'Coordinator planning…',
     'task.askCoordinatorToPlan': 'Ask coordinator to plan',
     'task.askCoordinatorToRevise': 'Ask coordinator to revise',
+    'task.nextPlanFound':
+        'The coordinator gave a new assignment plan in its conversation. It is not part of the task yet.',
+    'task.nextPlanOpen': 'Start a new round from this plan',
+    'task.nextPlanSkip': 'Not needed',
+    'task.nextRoundTitle': 'Next round',
+    'task.nextRoundHint':
+        'The coordinator’s new plan follows the previous round, and keys that clashed with it were renamed. Nothing is added to the task until you approve.',
     'task.coordinatorResponse': 'Coordinator response',
     'task.draft': 'Draft',
     'task.changes': 'Changes',

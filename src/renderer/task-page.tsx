@@ -23,6 +23,7 @@ import {
     warnings,
     covers,
     overlaps,
+    planTurn,
     type Task,
     type Input,
     type Assignment,
@@ -654,6 +655,25 @@ export function TaskPage({
     }, [t.draft?.raw, t.coordinator?.planning]);
     const [dirty, Dirty] = useState(false);
     useEffect(() => Dirty(false), [t.draft?.raw, t.coordinator?.planning]);
+    // A plan the coordinator gave in its conversation after the first round: offered once, as the next round.
+    const coordLog = t.coordinator?.thread ? s.logs[t.coordinator.thread] : undefined;
+    const offered = React.useMemo(() => (coordLog ? planTurn(coordLog) : undefined), [coordLog]);
+    const nextTurn =
+        t.phase === 'active' && offered && offered.turn !== t.draftTurn && offered.turn !== t.nextFrom
+            ? offered.turn
+            : undefined;
+    // The turn the round being edited came from; saving names it so the plan is not offered again.
+    const [from, From] = useState<string>();
+    const [nextProblems, NextProblems] = useState<string[]>([]);
+    const openNext = () =>
+        void act(async () => {
+            const r = await window.coop.taskNextPlan(t.id);
+            NextProblems(r.assignments.length ? [] : r.problems);
+            if (!r.assignments.length) return;
+            X([...t.assignments, ...r.assignments]);
+            From(r.turn);
+            E(true);
+        });
     const cleaned = xs.map(a => ({
         ...a,
         writeScope: a.writeScope.filter(Boolean),
@@ -723,9 +743,11 @@ export function TaskPage({
             op: isDraft ? 'draft' : 'edit',
             task: t.id,
             assignments: approve && isDraft ? chosen : cleaned,
+            ...(!isDraft && from ? { from } : {}),
         });
         if (approve) await window.coop.task({ op: 'approve', task: t.id });
         E(false);
+        From(undefined);
     };
 
     const lang = s.settings.language;
@@ -1191,7 +1213,18 @@ export function TaskPage({
             {(isDraft || edit) && prefsRow}
             {isDraft || edit ? (
                 <>
-                    <h2>{isDraft ? tr('task.assignmentDraft') : tr('task.editAssignments')}</h2>
+                    <h2>
+                        {isDraft
+                            ? tr('task.assignmentDraft')
+                            : from
+                              ? tr('task.nextRoundTitle')
+                              : tr('task.editAssignments')}
+                    </h2>
+                    {from && (
+                        <small className="draft-pick-hint" data-testid="next-round-hint">
+                            {tr('task.nextRoundHint')}
+                        </small>
+                    )}
                     {isDraft && t.coordinator && (
                         <div className="actions">
                             <button
@@ -1252,11 +1285,13 @@ export function TaskPage({
                     ))}
                     <div className="actions">
                         <button
+                            className={from ? 'primary' : undefined}
                             disabled={t.coordinator?.planning || (!isDraft && !!issues.length)}
                             onClick={() => act(() => save())}
                         >
-                            {tr('chat.save')}
-                            {isDraft ? tr('task.draft') : tr('task.changes')}
+                            {from
+                                ? tr('task.approveAndDispatch')
+                                : tr('chat.save') + (isDraft ? tr('task.draft') : tr('task.changes'))}
                         </button>
                         {isDraft ? (
                             <button
@@ -1270,7 +1305,14 @@ export function TaskPage({
                                     : ''}
                             </button>
                         ) : (
-                            <button onClick={() => E(false)}>{tr('tray.cancel')}</button>
+                            <button
+                                onClick={() => {
+                                    E(false);
+                                    From(undefined);
+                                }}
+                            >
+                                {tr('tray.cancel')}
+                            </button>
                         )}
                     </div>
                 </>
@@ -1358,6 +1400,24 @@ export function TaskPage({
                                 </section>
                             )}
                         </div>
+                    )}
+                    {nextTurn && (
+                        <section className="panel next-plan" role="status" data-testid="next-plan">
+                            <p>{tr('task.nextPlanFound')}</p>
+                            {nextProblems.map(m => (
+                                <p role="alert" key={m}>
+                                    {m}
+                                </p>
+                            ))}
+                            <div className="actions">
+                                <button className="primary" onClick={openNext}>
+                                    {tr('task.nextPlanOpen')}
+                                </button>
+                                <button onClick={() => run({ op: 'skipPlan', task: t.id, turn: nextTurn })}>
+                                    {tr('task.nextPlanSkip')}
+                                </button>
+                            </div>
+                        </section>
                     )}
                     <div className="heading">
                         <h2>
