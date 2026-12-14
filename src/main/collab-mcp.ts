@@ -113,7 +113,7 @@ export const tools = [
             access: {
                 ...opt('readonly', 'ask', 'full'),
                 description:
-                    'Omit or use ask to inherit your access. With a full-access parent, both give the worker full access (dsh stays on ask). Use readonly for review: the worker cannot edit files or ask the user to approve changes. ACP cannot guarantee readonly. Explicit full requires a full-access parent and a compatible target.',
+                    'Omit or use ask to inherit your access. With a full-access parent, both give the worker full access. Use readonly for review: the worker cannot edit files or ask the user to approve changes. ACP cannot guarantee readonly. Explicit full requires a full-access parent and a compatible target.',
             },
             wait: bool,
         },

@@ -525,7 +525,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': 'Action not available in this state',
     'engine.fixTheDraftIssuesFirst': 'Fix the draft issues first',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': ACP assignments require default permissions and effort low through xhigh',
+        ': ACP assignments cannot be read-only and need effort low through xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Started assignments cannot be changed',
     'checkpoint.lineDiff': 'Line diff',
     'checkpoint.loading': 'Loading…',

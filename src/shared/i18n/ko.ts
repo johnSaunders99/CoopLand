@@ -523,7 +523,7 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': '이 상태에서는 할 수 없는 작업입니다',
     'engine.fixTheDraftIssuesFirst': '먼저 초안의 문제를 고치세요',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': ACP 분담에는 기본 권한과 low~xhigh effort가 필요합니다',
+        ': ACP 분담은 읽기 전용으로 할 수 없고 effort는 low~xhigh만 됩니다',
     'engine.startedAssignmentsCannotBeChanged': '시작한 분담은 바꿀 수 없습니다',
     'checkpoint.lineDiff': '줄 단위 차이',
     'checkpoint.loading': '불러오는 중…',

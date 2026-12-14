@@ -64,7 +64,10 @@ export function validIsland(i: Island) {
                 (typeof i.workerMemory === 'boolean' &&
                     (i.provider === 'codex' || i.provider === 'claude'))) &&
             (i.defaultMode === undefined ||
-                (i.provider === 'acp' && i.preset !== 'dsh' && text(i.defaultMode, 200))) &&
+                // DeepSeek Harness has no ACP modes: its only default is Turbo.
+                (i.provider === 'acp' &&
+                    text(i.defaultMode, 200) &&
+                    (i.preset !== 'dsh' || i.defaultMode === 'turbo'))) &&
             (i.purpose === undefined || text(i.purpose, 300)) &&
             (i.preset === undefined ||
                 agentFor(i.preset)?.kind === (isEndpoint(i) ? 'claude-endpoint' : i.provider)) &&
@@ -231,7 +234,8 @@ export function validOptions(o: Options, provider?: Island['provider'], preset?:
     check(
         only(o, ['permission', 'effort', 'model', 'budget', 'mode']) &&
             (provider === 'acp'
-                ? (o.permission === 'ask' || (preset !== 'dsh' && o.permission === 'full')) &&
+                ? // Full on an ACP island is Turbo: CoopLand answers its permission requests (no ACP mode is full access).
+                  (o.permission === 'ask' || o.permission === 'full') &&
                   (o.mode === undefined || (text(o.mode, 200) && o.mode !== 'turbo'))
                 : o.mode === undefined || (provider === 'codex' && o.mode === 'plan')) &&
             (o.budget === undefined || validCap(o.budget)) &&

@@ -1,4 +1,4 @@
-import { ModelFields, ModeField } from './model-fields';
+import { ModelFields, ModeField, TurboField } from './model-fields';
 import { CliVersion } from './cli-version';
 import { CollaborationSettings } from './collaboration';
 import { islandPurpose } from '../shared/collab';
@@ -418,6 +418,16 @@ export function SettingsPane({
                                 probe={!!sameCommand && persisted?.home === i.home}
                                 onChange={(model, effort) => edit({ model, effort })}
                             />
+                            {i.preset === 'dsh' && (
+                                <label>
+                                    {tr('models.defaultMode')}
+                                    <TurboField
+                                        settings
+                                        value={i.defaultMode === 'turbo' ? 'turbo' : ''}
+                                        onChange={value => edit({ defaultMode: value || undefined })}
+                                    />
+                                </label>
+                            )}
                             {i.provider === 'acp' && i.preset !== 'dsh' && (
                                 <label>
                                     {tr('models.defaultMode')}

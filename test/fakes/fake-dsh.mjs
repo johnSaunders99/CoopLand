@@ -3,9 +3,17 @@ import { marker, toolReply } from './collab.mjs';
 import { rows, listen, send, uid, scenario } from './tape.mjs';
 const plain = rows('dsh-acp-plain').map(r => r.msg),
     nokey = rows('dsh-acp-nokey').map(r => r.msg),
-    sessions = new Map();
+    sessions = new Map(),
+    asked = new Map();
+let next = 0;
 const answer = (id, result) => send({ jsonrpc: '2.0', id, result });
 listen(({ id, method, params: p }) => {
+    // The client's answer to one of our permission requests.
+    if (!method && asked.has(String(id))) {
+        const go = asked.get(String(id));
+        asked.delete(String(id));
+        return go();
+    }
     if (method === 'initialize') return answer(id, plain[1].result);
     if (method === 'session/new' || method === 'session/resume') {
         const sessionId = p.sessionId || uid(),
@@ -45,6 +53,47 @@ listen(({ id, method, params: p }) => {
                 ?.options.some(o => o.value === s.configOptions[0].currentValue)
         )
             return send({ jsonrpc: '2.0', id, error: nokey.find(m => m.error).error });
+        // dsh-acp's own request shape: the tool call id only, and one-shot choices (allow-once, reject-once).
+        const requests = text?.includes('[[fake:twice]]') ? 2 : text?.includes('[[fake:approval]]') ? 1 : 0;
+        if (requests) {
+            let count = 0;
+            const ask = () => {
+                if (count++ === requests) return answer(id, { stopReason: 'end_turn' });
+                const call = 'call-' + count,
+                    key = 'permission-' + ++next;
+                send({
+                    jsonrpc: '2.0',
+                    method: 'session/update',
+                    params: {
+                        sessionId: p.sessionId,
+                        update: {
+                            sessionUpdate: 'tool_call',
+                            toolCallId: call,
+                            title: 'Fixture ' + count,
+                            kind: 'execute',
+                            status: 'pending',
+                            rawInput: { command: 'fixture ' + count },
+                        },
+                    },
+                });
+                asked.set(key, ask);
+                send({
+                    jsonrpc: '2.0',
+                    id: key,
+                    method: 'session/request_permission',
+                    params: {
+                        sessionId: p.sessionId,
+                        toolCall: { toolCallId: call },
+                        options: [
+                            { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
+                            { optionId: 'reject-once', name: 'Reject', kind: 'reject_once' },
+                        ],
+                    },
+                });
+            };
+            ask();
+            return;
+        }
         const call = plain.filter(m => m.method === 'session/prompt')[Math.min(s.n++, 1)],
             start = plain.indexOf(call);
         for (const m of plain.slice(start + 1)) {

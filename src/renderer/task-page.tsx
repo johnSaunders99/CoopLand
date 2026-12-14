@@ -203,7 +203,21 @@ function Editor({
                                 change={budget => change(i, { budget })}
                             />
                             <small>{forecast(s, a.island, a.effort, 'assignment')}</small>
-                            {s.settings.islands.find(j => j.id === a.island)?.provider !== 'acp' && (
+                            {s.settings.islands.find(j => j.id === a.island)?.provider === 'acp' ? (
+                                // ACP islands cannot promise read-only; Turbo is CoopLand answering their requests.
+                                <label>
+                                    {tr('chat.permissions')}
+                                    <select
+                                        value={a.permission === 'full' ? 'full' : 'ask'}
+                                        onChange={e =>
+                                            change(i, { permission: e.target.value as Input['permission'] })
+                                        }
+                                    >
+                                        <option value="ask">{tr('chat.askEachTime')}</option>
+                                        <option value="full">{tr('models.turboOption')}</option>
+                                    </select>
+                                </label>
+                            ) : (
                                 <label>
                                     {tr('chat.permissions')}
                                     <select

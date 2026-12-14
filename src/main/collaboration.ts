@@ -27,7 +27,7 @@ export function workerPermission(
     island: Pick<Island, 'provider' | 'preset'>,
     access?: 'readonly' | 'ask' | 'full',
 ): Permission {
-    const full = permission === 'full' && (!ceiling || ceiling === 'full') && island.preset !== 'dsh';
+    const full = permission === 'full' && (!ceiling || ceiling === 'full');
     check(
         access !== 'full' || full,
         'Full worker access requires a full-access or Turbo parent and a compatible target',

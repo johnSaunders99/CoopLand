@@ -511,7 +511,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'engine.running': '进行中',
     'engine.actionNotAvailableInThisState': '当前状态下不能执行此操作',
     'engine.fixTheDraftIssuesFirst': '请先修正草案问题',
-    'engine.acpAssignmentsRequireDefaultPermissionsAndEffort': '：ACP 分工只支持默认权限及 low 至 xhigh 等级',
+    'engine.acpAssignmentsRequireDefaultPermissionsAndEffort': '：ACP 分工不能只读，等级只支持 low 至 xhigh',
     'engine.startedAssignmentsCannotBeChanged': '已开始的分工不能变更',
     'checkpoint.lineDiff': '逐行差异',
     'checkpoint.loading': '读取中…',

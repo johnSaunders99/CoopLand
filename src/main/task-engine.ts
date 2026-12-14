@@ -769,7 +769,7 @@ export class TaskEngine {
             const i = this.s.db.settings.islands.find(i => i.id === a.island);
             if (
                 i?.provider === 'acp' &&
-                (a.permission !== 'ask' || (a.effort === 'max' && i.preset !== 'dsh'))
+                (a.permission === 'read' || (a.effort === 'max' && i.preset !== 'dsh'))
             )
                 issues.push(
                     concat(a.key, makeMsg('engine.acpAssignmentsRequireDefaultPermissionsAndEffort')),

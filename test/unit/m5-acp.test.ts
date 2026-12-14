@@ -280,6 +280,39 @@ test('Turbo is conversation-local and only answers allow_once', async () => {
     await done(v);
     expect(records().filter(e => e.kind === 'permission.auto')).toHaveLength(2);
 });
+test('DeepSeek Turbo: CoopLand answers its requests too; its island default is Turbo or nothing', async () => {
+    const d: Island = {
+        ...i,
+        id: uuid(),
+        preset: 'dsh',
+        args: ['--profile', 'acp'],
+        name: 'DeepSeek 島',
+        defaultMode: 'turbo',
+    };
+    s.settings({ ...s.db.settings, islands: [...s.db.settings.islands, d] });
+    const th = s.thread(s.create(t.project, d.id));
+    expect(th.options.permission).toBe('full');
+    expect((await done(send('twice', {}, th), th)).status).toBe('completed');
+    expect(outgoing(th).flatMap(m => m.result?.outcome?.optionId ?? [])).toEqual([
+        'allow-once',
+        'allow-once',
+    ]);
+    expect(records(th).filter(e => e.kind === 'permission.auto')).toHaveLength(2);
+    expect(records(th).some(e => e.kind === 'approval.requested')).toBe(false);
+    const ask = s.thread(s.create(t.project, d.id));
+    const u = send('approval', { permission: 'ask', mode: undefined }, ask);
+    await wait(() => s.active.get(ask.id)?.approvals.size);
+    s.decide(ask.id, [...s.active.get(ask.id)!.approvals.keys()][0], 'deny');
+    await done(u, ask);
+    expect(records(ask).some(e => e.kind === 'permission.auto')).toBe(false);
+    expect(outgoing(ask).flatMap(m => m.result?.outcome?.optionId ?? [])).toEqual(['reject-once']);
+    const other = (defaultMode: string) =>
+        s.settings({
+            ...s.db.settings,
+            islands: s.db.settings.islands.map(x => (x.id === d.id ? { ...x, defaultMode } : x)),
+        });
+    expect(() => other('accept-edits')).toThrow();
+});
 test('Turbo without allow_once asks, never grants persistent access; new threads inherit island mode', async () => {
     s.settings({
         ...s.db.settings,
@@ -296,6 +329,6 @@ test('Turbo without allow_once asks, never grants persistent access; new threads
     expect(records(th).some(e => e.kind === 'permission.auto')).toBe(false);
     expect(outgoing(th).flatMap(m => m.result?.outcome?.optionId ?? [])).toEqual(['deny']);
     expect(() => validOptions({ ...t.options, permission: 'read' }, 'acp')).toThrow();
-    expect(() => validOptions({ ...th.options }, 'acp', 'dsh')).toThrow();
+    expect(() => validOptions({ ...th.options }, 'acp', 'dsh')).not.toThrow();
     expect(() => validOptions({ ...t.options, mode: 'turbo' }, 'acp')).toThrow();
 });

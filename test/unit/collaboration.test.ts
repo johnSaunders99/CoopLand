@@ -581,7 +581,8 @@ test('agy delegation polls only the effective family and lists default effort, i
         true,
     );
 });
-// Columns: omitted, ask, readonly, full. ACP cannot honor a read-only ceiling, including on dsh.
+// Columns: omitted, ask, readonly, full. ACP cannot honor a read-only ceiling, including on dsh; its full access
+// is Turbo, which dsh gets too.
 for (const island of [
     { provider: 'codex' },
     { provider: 'claude' },
@@ -592,7 +593,7 @@ for (const island of [
         read = island.provider === 'acp' ? /cannot guarantee read-only/ : 'read',
         denied = /full-access or Turbo parent/;
     const table = {
-        full: dsh ? ['ask', 'ask', read, denied] : ['full', 'full', read, 'full'],
+        full: ['full', 'full', read, 'full'],
         read: [read, read, read, denied],
         ask: ['ask', 'ask', read, denied],
     };

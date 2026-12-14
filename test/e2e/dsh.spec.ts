@@ -80,6 +80,13 @@ test('installed Harness is preselected, creates a reef, negotiates an account mo
         });
     }
     await model.selectOption('["deepseek-official","deepseek-v4-flash"]');
+    // No ACP modes on Harness: it asks for each request, or CoopLand answers them (Turbo).
+    const access = p.getByTestId('permission');
+    await expect(access.locator('option')).toHaveText([
+        t('zh-TW', 'chat.askEachTime'),
+        t('zh-TW', 'models.turboOption'),
+    ]);
+    await expect(access).toHaveValue('');
     await button(p, 'modes.options').click();
     await input.fill('測試另一個模型');
     await button(p, 'chat.send').click();

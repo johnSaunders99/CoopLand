@@ -554,7 +554,7 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': 'Action indisponible dans cet état',
     'engine.fixTheDraftIssuesFirst': 'Corrigez d’abord le brouillon',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ' : les missions ACP exigent les permissions par défaut et un effort de low à xhigh',
+        ' : les missions ACP ne peuvent pas être en lecture seule et demandent un effort de low à xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Les missions commencées ne peuvent pas être modifiées',
     'checkpoint.lineDiff': 'Différences ligne par ligne',
     'checkpoint.loading': 'Chargement…',

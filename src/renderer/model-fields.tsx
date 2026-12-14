@@ -223,6 +223,32 @@ export function ModelFields({
         </>
     );
 }
+// DeepSeek Harness has no ACP modes, so its only choices are asking for each request or Turbo, where CoopLand
+// answers its permission requests for you.
+export function TurboField({
+    value,
+    onChange,
+    disabled,
+    settings,
+}: {
+    value: '' | 'turbo';
+    onChange: (value: '' | 'turbo') => void;
+    disabled?: boolean;
+    settings?: boolean;
+}) {
+    return (
+        <select
+            aria-label={tr(settings ? 'models.defaultMode' : 'chat.permissions')}
+            data-testid={settings ? undefined : 'permission'}
+            value={value}
+            disabled={disabled}
+            onChange={e => onChange(e.target.value === 'turbo' ? 'turbo' : '')}
+        >
+            <option value="">{tr('chat.askEachTime')}</option>
+            <option value="turbo">{tr('models.turboOption')}</option>
+        </select>
+    );
+}
 export function ModeField({
     value,
     modes,

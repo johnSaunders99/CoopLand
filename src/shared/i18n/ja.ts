@@ -534,7 +534,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': 'この状態ではこの操作はできません',
     'engine.fixTheDraftIssuesFirst': '先に草案の問題を直してください',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        '：ACP の分担は既定の権限と low〜xhigh の effort が必要です',
+        '：ACP の分担は読み取り専用にできず、effort は low〜xhigh のみです',
     'engine.startedAssignmentsCannotBeChanged': '開始した分担は変更できません',
     'checkpoint.lineDiff': '行ごとの差分',
     'checkpoint.loading': '読み込み中…',

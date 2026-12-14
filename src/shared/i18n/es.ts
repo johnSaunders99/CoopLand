@@ -553,7 +553,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': 'Acción no disponible en este estado',
     'engine.fixTheDraftIssuesFirst': 'Corrige primero los problemas del borrador',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': las asignaciones ACP requieren permisos predeterminados y un esfuerzo de low a xhigh',
+        ': las asignaciones ACP no pueden ser de solo lectura y requieren un esfuerzo de low a xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Las asignaciones iniciadas no se pueden cambiar',
     'checkpoint.lineDiff': 'Diferencias por línea',
     'checkpoint.loading': 'Cargando…',

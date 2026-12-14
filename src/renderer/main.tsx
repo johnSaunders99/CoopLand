@@ -1,4 +1,4 @@
-import { ModelFields, ModeField } from './model-fields';
+import { ModelFields, ModeField, TurboField } from './model-fields';
 import { SlashInput } from './slash-input';
 import { CompactionLine, ContextAdvice, percentage } from './compaction';
 import { canHandoff, commandsFor, contextHint, slashAction } from '../shared/slash';
@@ -1032,7 +1032,15 @@ function App() {
                     })
                 }
             />
-            {dsh ? null : isl.provider === 'acp' ? (
+            {dsh ? (
+                <TurboField
+                    disabled={v.busy}
+                    value={turbo ? 'turbo' : ''}
+                    onChange={value =>
+                        O({ ...opts, mode: undefined, permission: value === 'turbo' ? 'full' : 'ask' })
+                    }
+                />
+            ) : isl.provider === 'acp' ? (
                 <ModeField
                     disabled={v.busy}
                     value={turbo ? 'turbo' : opts.mode || ''}

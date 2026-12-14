@@ -542,7 +542,7 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'engine.actionNotAvailableInThisState': 'Aktion in diesem Zustand nicht verfügbar',
     'engine.fixTheDraftIssuesFirst': 'Korrigieren Sie zuerst den Entwurf',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': ACP-Teilaufträge erfordern Standardrechte und eine Stufe von low bis xhigh',
+        ': ACP-Teilaufträge können nicht schreibgeschützt sein und brauchen eine Stufe von low bis xhigh',
     'engine.startedAssignmentsCannotBeChanged': 'Begonnene Teilaufträge können nicht geändert werden',
     'checkpoint.lineDiff': 'Zeilenvergleich',
     'checkpoint.loading': 'Wird geladen…',

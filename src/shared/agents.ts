@@ -265,6 +265,15 @@ export function islandOptions(i: Island, modes?: { value: string }[]): import('.
     return {
         model: i.model,
         effort: i.effort,
-        ...modeOptions(i.provider === 'acp' && i.preset !== 'dsh' ? i.defaultMode || '' : '', modes),
+        ...modeOptions(
+            i.provider !== 'acp'
+                ? ''
+                : i.preset === 'dsh'
+                  ? i.defaultMode === 'turbo'
+                      ? 'turbo'
+                      : ''
+                  : i.defaultMode || '',
+            modes,
+        ),
     };
 }

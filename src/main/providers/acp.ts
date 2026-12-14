@@ -215,7 +215,6 @@ export class Acp implements ProviderAdapter {
             const once = choices.find((o: any) => o.kind === 'allow_once' && typeof o.optionId === 'string');
             if (
                 r.options.permission === 'full' &&
-                r.island.preset !== 'dsh' &&
                 (!r.thread.workerAccess || r.thread.workerAccess === 'full') &&
                 once
             ) {

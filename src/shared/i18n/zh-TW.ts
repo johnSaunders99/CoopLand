@@ -508,7 +508,7 @@ export const zhTW = {
     'engine.running': '進行中',
     'engine.actionNotAvailableInThisState': '此狀態不能執行這個動作',
     'engine.fixTheDraftIssuesFirst': '請先修正草案問題',
-    'engine.acpAssignmentsRequireDefaultPermissionsAndEffort': '：ACP 分工只支援預設權限及 low 至 xhigh 等級',
+    'engine.acpAssignmentsRequireDefaultPermissionsAndEffort': '：ACP 分工不能唯讀，等級只支援 low 至 xhigh',
     'engine.startedAssignmentsCannotBeChanged': '已開始的分工不能變更',
     'checkpoint.lineDiff': '逐行差異',
     'checkpoint.loading': '讀取中…',
