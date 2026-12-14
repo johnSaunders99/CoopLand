@@ -718,6 +718,7 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
         "Cette tâche travaille dans son propre worktree git ; ses modifications n'arrivent dans le dossier du projet que lorsque vous approuvez la fusion. Elle part du dossier du projet tel qu'il est : les modifications non validées et ce qu'une tâche précédente a fusionné sont repris ; les fichiers ignorés (comme .env) ne le sont pas. Les tâches qui en dépendent attendent la fusion.",
     'worktree.awaitingMerge': 'En attente de votre accord pour la fusion',
     'worktree.title': 'Espace de travail séparé',
+    'worktree.prepareFailed': 'Impossible de créer l’espace de travail séparé ; aucune IA n’a été lancée : ',
     'worktree.linked': 'Partage le node_modules du projet',
     'worktree.pending': "Un espace de travail séparé est créé à l'envoi.",
     'worktree.removedNote': "L'espace de travail séparé a été supprimé.",

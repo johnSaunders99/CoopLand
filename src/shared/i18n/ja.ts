@@ -697,6 +697,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
         'この分担は専用の git worktree で作業し、変更はあなたがマージを承認したときだけプロジェクトフォルダに入ります。プロジェクトフォルダの今の状態から始まり、未コミットの変更や前の分担がマージした変更も持ち込まれます。無視されたファイル（.env など）は持ち込まれません。これに依存する分担はマージ後に始まります。',
     'worktree.awaitingMerge': 'マージの承認待ち',
     'worktree.title': '専用ワークツリー',
+    'worktree.prepareFailed': '専用ワークツリーを作れなかったため、AI は起動していません：',
     'worktree.linked': 'プロジェクトの node_modules を共有',
     'worktree.pending': '開始時に専用ワークツリーを作ります。',
     'worktree.removedNote': '専用ワークツリーは削除済みです。',

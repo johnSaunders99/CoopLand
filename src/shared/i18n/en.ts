@@ -688,6 +688,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
         'This assignment works in its own git worktree; its changes reach the project folder only when you approve the merge. It starts from the project folder as it is now: uncommitted changes and what an earlier assignment merged come along; ignored files (such as .env) do not. Assignments that depend on it wait for the merge.',
     'worktree.awaitingMerge': 'Waiting for you to approve the merge',
     'worktree.title': 'Separate worktree',
+    'worktree.prepareFailed': 'Could not make the separate worktree; no agent was started: ',
     'worktree.linked': "Shares the project's node_modules",
     'worktree.pending': 'A separate worktree is made when it is dispatched.',
     'worktree.removedNote': 'The separate worktree was removed.',

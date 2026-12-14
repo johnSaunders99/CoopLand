@@ -9,7 +9,8 @@ import { ProjectView } from '../../src/main/project-view';
 import { branchName, conflicts, gitError, place } from '../../src/main/worktree';
 import { blockers, current, fresh, status, workspaceKey } from '../../src/shared/tasks';
 import { approval, type Run } from '../../src/main/providers/types';
-import { tr } from '../../src/shared/i18n';
+import { say, t, tr } from '../../src/shared/i18n';
+import { maskHome } from '../../src/main/task-engine';
 
 // Separate worktrees with real git in a temp folder. The fake CLI edits README.md, deletes old.txt and adds
 // src/fake-new.ts and dist/out.js in whatever folder it runs in.
@@ -26,7 +27,9 @@ const until = async (f: () => unknown, ms = 60000) => {
     }
 };
 const read = (f: string) => fs.readFileSync(f, 'utf8');
-function setup() {
+// deps: the project's node_modules. 'untracked' (a plain install), 'none', or 'tracked': index.js committed and then
+// changed, plus an untracked other/x.js beside it. ignored: the project's .gitignore lists node_modules/ (committed).
+function setup(o: { ignored?: boolean; deps?: 'untracked' | 'none' | 'tracked' } = {}) {
     const root = tempDir(path.resolve('.cache/test/worktree-')),
         cwd = path.join(root, 'project'),
         config = path.join(root, 'gitconfig');
@@ -37,8 +40,22 @@ function setup() {
     vi.stubEnv('GIT_CEILING_DIRECTORIES', root);
     vi.stubEnv('COOPLAND_SCENARIO', 'plain');
     seed(cwd, true);
-    fs.mkdirSync(path.join(cwd, 'node_modules', 'pkg'), { recursive: true });
-    fs.writeFileSync(path.join(cwd, 'node_modules', 'pkg', 'index.js'), 'keep');
+    if (o.ignored) {
+        fs.appendFileSync(path.join(cwd, '.gitignore'), 'node_modules/\n');
+        // Only this file: the seed's staged change stays staged.
+        fixtureGit(cwd, 'commit', '--no-verify', '-qm', 'ignore deps', '--', '.gitignore');
+    }
+    if (o.deps !== 'none') {
+        fs.mkdirSync(path.join(cwd, 'node_modules', 'pkg'), { recursive: true });
+        fs.writeFileSync(path.join(cwd, 'node_modules', 'pkg', 'index.js'), 'keep');
+    }
+    if (o.deps === 'tracked') {
+        fixtureGit(cwd, 'add', '-f', 'node_modules/pkg/index.js');
+        fixtureGit(cwd, 'commit', '--no-verify', '-qm', 'vendored dep', '--', 'node_modules/pkg/index.js');
+        fs.writeFileSync(path.join(cwd, 'node_modules', 'pkg', 'index.js'), 'changed');
+        fs.mkdirSync(path.join(cwd, 'node_modules', 'other'));
+        fs.writeFileSync(path.join(cwd, 'node_modules', 'other', 'x.js'), 'extra');
+    }
     const db = new Store(root),
         s = new Service(db, () => {});
     services.push(s);
@@ -105,6 +122,8 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     ]);
     expect(read(path.join(w.folder, 'untracked'))).toBe('new');
     expect(fs.existsSync(path.join(w.folder, 'ignored.txt'))).toBe(false);
+    // An untracked node_modules the project does not ignore stays out of the snapshot; the worktree links it instead.
+    expect(fixtureGit(cwd, 'ls-tree', '-r', '--name-only', w.base).toString()).not.toContain('node_modules/');
     // Your index, HEAD and folder are as they were.
     expect(fixtureGit(cwd, 'status', '--porcelain').toString()).toBe(porcelain);
     expect(fixtureGit(cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
@@ -224,49 +243,55 @@ test('git errors keep the error and fatal lines, not the line-ending notices in 
     expect(message).toContain('Permission denied');
     expect(message).toContain('fatal: updating files failed');
     expect(gitError('', 'exit 1')).toBe('exit 1');
+    expect(
+        gitError(
+            'The following paths are ignored by one of your .gitignore files:\nnode_modules\nhint: Use -f if you really want to add them.\nhint: Turn this message off by running\n',
+        ),
+    ).toBe('The following paths are ignored by one of your .gitignore files:\nnode_modules');
     expect(gitError('x'.repeat(900))).toHaveLength(601);
 });
 
-test('worktree: three isolated assignments dispatched together each get their worktree', async () => {
-    const { cwd, s, t, db } = setup();
-    const island = db.settings.islands[0].id,
-        staged = fixtureGit(cwd, 'diff', '--cached', '--name-only').toString();
-    // Many new files: each worktree's snapshot writes them all to the shared object store.
-    fs.mkdirSync(path.join(cwd, 'gen'));
-    for (let i = 0; i < 300; i++)
-        fs.writeFileSync(path.join(cwd, 'gen', `f${i}.txt`), `new ${i} ${Math.random()}\n`);
-    s.tasks.command({
-        op: 'draft',
-        task: t.id,
-        assignments: ['A', 'B', 'C'].map(key => ({
-            ...fresh(island, key),
-            title: key,
-            brief: '[[fake:plain]]',
-            permission: 'full' as const,
-            isolate: true,
-        })),
-    });
-    t.autoDispatch = false;
-    s.tasks.command({ op: 'approve', task: t.id });
-    await Promise.all(t.assignments.map(a => s.worktrees.prepare(t, a)));
-    for (const a of t.assignments) {
-        expect(a.worktree?.state).toBe('active');
-        expect(read(path.join(a.worktree!.folder, 'gen', 'f150.txt'))).toBe(
-            read(path.join(cwd, 'gen', 'f150.txt')),
-        );
-    }
-    // Each snapshot is its own commit (they differ by time), with the same files.
-    expect(
-        new Set(
-            t.assignments.map(a =>
-                fixtureGit(cwd, 'rev-parse', a.worktree!.base + '^{tree}')
-                    .toString()
-                    .trim(),
-            ),
-        ).size,
-    ).toBe(1);
-    expect(fixtureGit(cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
-}, 120000);
+for (const ignored of [false, true])
+    test(`worktree: three isolated assignments dispatched together each get their worktree${ignored ? ' (node_modules ignored)' : ''}`, async () => {
+        const { cwd, s, t, db } = setup({ ignored });
+        const island = db.settings.islands[0].id,
+            staged = fixtureGit(cwd, 'diff', '--cached', '--name-only').toString();
+        // Many new files: each worktree's snapshot writes them all to the shared object store.
+        fs.mkdirSync(path.join(cwd, 'gen'));
+        for (let i = 0; i < 300; i++)
+            fs.writeFileSync(path.join(cwd, 'gen', `f${i}.txt`), `new ${i} ${Math.random()}\n`);
+        s.tasks.command({
+            op: 'draft',
+            task: t.id,
+            assignments: ['A', 'B', 'C'].map(key => ({
+                ...fresh(island, key),
+                title: key,
+                brief: '[[fake:plain]]',
+                permission: 'full' as const,
+                isolate: true,
+            })),
+        });
+        t.autoDispatch = false;
+        s.tasks.command({ op: 'approve', task: t.id });
+        await Promise.all(t.assignments.map(a => s.worktrees.prepare(t, a)));
+        for (const a of t.assignments) {
+            expect(a.worktree?.state).toBe('active');
+            expect(read(path.join(a.worktree!.folder, 'gen', 'f150.txt'))).toBe(
+                read(path.join(cwd, 'gen', 'f150.txt')),
+            );
+        }
+        // Each snapshot is its own commit (they differ by time), with the same files.
+        expect(
+            new Set(
+                t.assignments.map(a =>
+                    fixtureGit(cwd, 'rev-parse', a.worktree!.base + '^{tree}')
+                        .toString()
+                        .trim(),
+                ),
+            ).size,
+        ).toBe(1);
+        expect(fixtureGit(cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
+    }, 120000);
 
 async function mergedWorktree() {
     const { s, t } = setup();
@@ -480,3 +505,152 @@ test('a worktree goes by its own folder for restores, verification and the share
     expect(flags(thread, 'npm test')).toBeUndefined();
     expect(flags(chat, 'npm install left-pad')).toBeUndefined();
 }, 120000);
+
+// 12/14: a normal Node.js project ignores node_modules/ and has one on disk. Naming it in an exclude pathspec made
+// git 2.30 refuse the snapshot's add ("The following paths are ignored…"), so no worktree could be made at all.
+const tree = (cwd: string, commit: string) =>
+    fixtureGit(cwd, 'ls-tree', '-r', '--name-only', commit).toString();
+const show = (cwd: string, spec: string) => fixtureGit(cwd, 'show', spec).toString();
+async function prepared(o: Parameters<typeof setup>[0]) {
+    const ctx = setup(o);
+    ctx.t.autoDispatch = false;
+    ctx.s.tasks.command({ op: 'approve', task: ctx.t.id });
+    const a = ctx.t.assignments[0],
+        head = fixtureGit(ctx.cwd, 'rev-parse', 'HEAD').toString().trim(),
+        staged = fixtureGit(ctx.cwd, 'diff', '--cached', '--name-only').toString();
+    await ctx.s.worktrees.prepare(ctx.t, a);
+    // The user's own HEAD and index are as they were.
+    expect(fixtureGit(ctx.cwd, 'rev-parse', 'HEAD').toString().trim()).toBe(head);
+    expect(fixtureGit(ctx.cwd, 'diff', '--cached', '--name-only').toString()).toBe(staged);
+    return { ...ctx, a, w: a.worktree! };
+}
+
+test('dependency folders: an ignored node_modules gets a worktree; diff, merge, undo and removal work', async () => {
+    const { cwd, s, t, a, w } = await prepared({ ignored: true });
+    expect(w).toMatchObject({ state: 'active', linked: ['node_modules'] });
+    expect(fs.lstatSync(path.join(w.folder, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(tree(cwd, w.base)).not.toContain('node_modules/');
+    // The snapshot still holds the staged, unstaged and untracked work.
+    expect([read(path.join(w.folder, 'stage')), read(path.join(w.folder, 'dirty'))]).toEqual([
+        'staged',
+        'changed',
+    ]);
+    expect(read(path.join(w.folder, 'untracked'))).toBe('new');
+    fs.writeFileSync(path.join(w.folder, 'README.md'), 'worktree change\n');
+    expect((await s.worktrees.diff(t.id, a.id)).rows.map(r => r.path)).toEqual(['README.md']);
+    expect(await s.worktrees.apply(t.id, a.id)).toEqual({ applied: 1 });
+    expect(read(path.join(cwd, 'README.md'))).toBe('worktree change\n');
+    expect(await s.worktrees.undo(t.id, a.id)).toEqual({ undone: true });
+    expect(await s.worktrees.remove(t.id, a.id, true)).toEqual({ removed: true });
+    expect(fs.existsSync(w.root)).toBe(false);
+    expect(read(path.join(cwd, 'node_modules', 'pkg', 'index.js'))).toBe('keep');
+}, 120000);
+
+test('dependency folders: a project without node_modules gets a worktree and no link', async () => {
+    for (const ignored of [false, true]) {
+        const { w } = await prepared({ ignored, deps: 'none' });
+        expect(w.state).toBe('active');
+        expect(w.linked).toBeUndefined();
+        expect(fs.existsSync(path.join(w.folder, 'node_modules'))).toBe(false);
+    }
+}, 120000);
+
+test('dependency folders: tracked files inside keep their changes; untracked dependencies stay out', async () => {
+    for (const ignored of [false, true]) {
+        const { cwd, s, t, a, w } = await prepared({ ignored, deps: 'tracked' });
+        // The committed dependency file's uncommitted change is in the snapshot and the worktree, nothing else of it.
+        expect(show(cwd, w.base + ':node_modules/pkg/index.js')).toBe('changed');
+        expect(tree(cwd, w.base)).not.toContain('node_modules/other/');
+        expect(read(path.join(w.folder, 'node_modules', 'pkg', 'index.js'))).toBe('changed');
+        expect(w.linked).toBeUndefined();
+        // The project folder is untouched.
+        expect(read(path.join(cwd, 'node_modules', 'pkg', 'index.js'))).toBe('changed');
+        expect(read(path.join(cwd, 'node_modules', 'other', 'x.js'))).toBe('extra');
+        // A change the assignment makes to the tracked file is a real change; nothing else from node_modules is.
+        expect((await s.worktrees.diff(t.id, a.id)).rows).toEqual([]);
+        fs.writeFileSync(path.join(w.folder, 'node_modules', 'pkg', 'index.js'), 'patched');
+        fs.mkdirSync(path.join(w.folder, 'node_modules', 'fresh'));
+        fs.writeFileSync(path.join(w.folder, 'node_modules', 'fresh', 'y.js'), 'installed');
+        expect((await s.worktrees.diff(t.id, a.id)).rows.map(r => r.path)).toEqual([
+            'node_modules/pkg/index.js',
+        ]);
+    }
+}, 120000);
+
+test('worktree preparation failures: recorded once, kept after a restart, redispatch only, no agent started', async () => {
+    const root = tempDir(path.resolve('.cache/test/worktree-fail-')),
+        cwd = path.join(root, 'project');
+    fs.mkdirSync(cwd);
+    vi.stubEnv('COOPLAND_DATA', root);
+    vi.stubEnv('GIT_CEILING_DIRECTORIES', root);
+    vi.stubEnv('COOPLAND_SCENARIO', 'plain');
+    let s = new Service(new Store(root), () => {});
+    services.push(s);
+    const project = s.project(cwd),
+        island = s.db.settings.islands[0].id;
+    const make = (auto: boolean) => {
+        const t = s.tasks.task(
+            s.tasks.command({ op: 'create', title: 'T', goal: 'G', project, island }) as string,
+        );
+        s.tasks.command({
+            op: 'draft',
+            task: t.id,
+            assignments: [{ ...fresh(island, 'A'), title: 'A', brief: '[[fake:plain]]', isolate: true }],
+        });
+        t.autoDispatch = auto;
+        s.tasks.command({ op: 'approve', task: t.id });
+        return t;
+    };
+    const why = (a: { attempts: { errorMsg?: import('../../src/shared/i18n').Msg }[] }) =>
+        say('zh-TW', current(a as never)!.errorMsg!);
+    // Automatic dispatch: one failed attempt saying it was the worktree, with git's reason.
+    const auto = make(true),
+        a = auto.assignments[0];
+    await until(() => current(a)?.status === 'failed');
+    expect(why(a).startsWith(t('zh-TW', 'worktree.prepareFailed'))).toBe(true);
+    expect(why(a)).toContain(t('zh-TW', 'worktree.notGit'));
+    expect(current(a)!.thread).toBe('');
+    await new Promise(r => setTimeout(r, 400));
+    expect(a.attempts).toHaveLength(1);
+    // No agent ran: the task's coordinator conversation exists but has no turn, and no assignment has a conversation.
+    expect(s.db.state.threads.filter(x => x.role !== 'coordinator')).toHaveLength(0);
+    expect(s.db.state.threads.every(x => !s.db.logs[x.id]?.length)).toBe(true);
+    // Nothing to continue; redispatch is allowed and records its own failure without throwing.
+    expect(() =>
+        s.tasks.command({ op: 'action', task: auto.id, assignment: a.id, action: 'continue' }),
+    ).toThrow(t('zh-TW', 'engine.actionNotAvailableInThisState'));
+    await s.tasks.command({ op: 'action', task: auto.id, assignment: a.id, action: 'redispatch' });
+    expect(a.attempts.map(x => [x.kind, x.status])).toEqual([
+        ['dispatch', 'failed'],
+        ['redispatch', 'failed'],
+    ]);
+    // Manual dispatch, pressed twice at once: one preparation, one record.
+    const manual = make(false),
+        b = manual.assignments[0];
+    await Promise.all([
+        s.tasks.command({ op: 'action', task: manual.id, assignment: b.id, action: 'dispatch' }),
+        s.tasks.command({ op: 'action', task: manual.id, assignment: b.id, action: 'dispatch' }),
+    ]);
+    expect(b.attempts).toHaveLength(1);
+    expect(why(b).startsWith(t('zh-TW', 'worktree.prepareFailed'))).toBe(true);
+    // No agent ran: the task's coordinator conversation exists but has no turn, and no assignment has a conversation.
+    expect(s.db.state.threads.filter(x => x.role !== 'coordinator')).toHaveLength(0);
+    expect(s.db.state.threads.every(x => !s.db.logs[x.id]?.length)).toBe(true);
+    // After a restart the reason is still there.
+    s.close();
+    services.splice(services.indexOf(s), 1);
+    s = new Service(new Store(root), () => {});
+    services.push(s);
+    const again = s.tasks.task(manual.id).assignments[0];
+    expect(why(again)).toContain(t('zh-TW', 'worktree.notGit'));
+}, 60000);
+
+test('a home folder in a stored error keeps the folder, not the name', () => {
+    // Built from parts, so no account path is written out in the source.
+    const win = (name: string) => ['C:', 'Users', name, 'repo'].join('\\'),
+        posix = (name: string) => ['', 'home', name, 'x'].join('/'),
+        fwd = (name: string) => ['C:', 'Users', name, 'y'].join('/');
+    expect(maskHome(`fatal: ${win('someone')} is locked; ${posix('someone')}; '${fwd('me')}'`)).toBe(
+        `fatal: ${win('…')} is locked; ${posix('…')}; '${fwd('…')}'`,
+    );
+});

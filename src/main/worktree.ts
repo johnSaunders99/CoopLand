@@ -32,7 +32,7 @@ export function place(
 }
 
 const slash = (p: string) => p.split(path.sep).join('/');
-// git's stderr as a short message: line-ending notices dropped; the error and fatal lines, which come last, kept.
+// git's stderr as a short message: line-ending notices and hints dropped; the error and fatal lines, which come last, kept.
 export function gitError(err: string, fallback = '') {
     const text = (
         err
@@ -41,7 +41,8 @@ export function gitError(err: string, fallback = '') {
                 l =>
                     l.trim() &&
                     !/^warning: (LF|CRLF) will be replaced by (CRLF|LF)/.test(l) &&
-                    !/^The file will have its original line endings/.test(l),
+                    !/^The file will have its original line endings/.test(l) &&
+                    !/^hint: /.test(l),
             )
             .join('\n') || fallback
     ).trim();
@@ -298,6 +299,33 @@ export class Worktrees {
     // The project folder as it is now (staged, unstaged and new files, not ignored ones or node_modules) as a commit
     // on top of HEAD. It is written with a temporary index and only CoopLand's new branch points to it, so your index,
     // branches and files stay as they are. Outside the project folder the worktree matches HEAD.
+    // How a git add treats a dependency folder (dir, from the repository root), decided by git's own rules rather than by
+    // reading .gitignore here. Ignored by the project's rules: no pathspec at all. git leaves the untracked part out by
+    // itself and still records changes to files the commit tracks, while an exclude pathspec naming an ignored path makes
+    // git 2.30 refuse the whole add ("The following paths are ignored…"). Not ignored: kept out with an exclude pathspec,
+    // and files that commit tracks inside it still have their changes recorded (add -u), so none are dropped.
+    private async depsSpec(root: string, commit: string, dir: string) {
+        if (!fs.existsSync(path.join(root, dir))) return { exclude: [] as string[] };
+        const ignored =
+            (await this.git(['check-ignore', '-q', '--no-index', '--', dir], root, { ok: [1] })).code === 0;
+        if (ignored) return { exclude: [] as string[] };
+        const tracked =
+            (await this.git(['ls-tree', '--name-only', commit, '--', dir], root)).out.trim() !== '';
+        return { exclude: [':(top,exclude)' + dir], ...(tracked ? { update: ':(top,literal)' + dir } : {}) };
+    }
+    // git add -A of scope into the temporary index, dependency folders handled by depsSpec.
+    private async addAll(
+        root: string,
+        commit: string,
+        scope: string[],
+        deps: string[],
+        env: Record<string, string>,
+    ) {
+        const specs = await Promise.all(deps.map(d => this.depsSpec(root, commit, d)));
+        await this.git(['add', '-A', '--', ...scope, ...specs.flatMap(s => s.exclude)], root, { env });
+        const update = specs.flatMap(s => (s.update ? [s.update] : []));
+        if (update.length) await this.git(['add', '-u', '--', ...update], root, { env });
+    }
     private async snapshot(top: string, prefix: string, head: string) {
         const index = path.join(this.base, '.index-' + randomUUID()),
             env = { GIT_INDEX_FILE: index },
@@ -307,16 +335,12 @@ export class Worktrees {
             // Another program writing the same objects at that moment can make one add fail; it is tried twice more.
             for (let k = 0; ; k++)
                 try {
-                    await this.git(
-                        [
-                            'add',
-                            '-A',
-                            '--',
-                            folder ? ':(top)' + folder : '.',
-                            ':(top,exclude)' + (folder ? folder + '/' : '') + 'node_modules',
-                        ],
+                    await this.addAll(
                         top,
-                        { env },
+                        head,
+                        [folder ? ':(top)' + folder : '.'],
+                        [(folder ? folder + '/' : '') + 'node_modules'],
+                        env,
                     );
                     break;
                 } catch (e) {
@@ -359,10 +383,13 @@ export class Worktrees {
             env = { GIT_INDEX_FILE: index },
             prefix = slash(path.relative(w.root, w.folder));
         const scope = prefix ? [':(top)' + prefix] : ['.'],
-            skip = (w.linked ?? []).map(l => ':(top,exclude)' + (prefix ? prefix + '/' : '') + l);
+            // node_modules always (linked from the project, or installed in the worktree), plus anything else linked.
+            deps = [...new Set(['node_modules', ...(w.linked ?? [])])].map(
+                l => (prefix ? prefix + '/' : '') + l,
+            );
         try {
             await this.git(['read-tree', w.base], w.root, { env });
-            await this.git(['add', '-A', '--', ...scope, ...skip], w.root, { env });
+            await this.addAll(w.root, w.base, scope, deps, env);
             const range = [
                 'diff',
                 '--cached',

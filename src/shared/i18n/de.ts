@@ -706,6 +706,7 @@ export const de: { [K in keyof typeof zhTW]: string } = {
         'Dieser Auftrag arbeitet in einem eigenen Git-Worktree; seine Änderungen kommen erst in den Projektordner, wenn Sie die Zusammenführung genehmigen. Er beginnt beim aktuellen Stand des Projektordners: nicht committete Änderungen und was ein früherer Auftrag zusammengeführt hat, kommen mit; ignorierte Dateien (etwa .env) nicht. Davon abhängige Aufträge warten auf die Zusammenführung.',
     'worktree.awaitingMerge': 'Wartet auf Ihre Freigabe der Zusammenführung',
     'worktree.title': 'Eigener Arbeitsbaum',
+    'worktree.prepareFailed': 'Der eigene Arbeitsbaum ließ sich nicht anlegen; es wurde keine KI gestartet: ',
     'worktree.linked': 'Teilt node_modules des Projekts',
     'worktree.pending': 'Beim Starten wird ein eigener Arbeitsbaum angelegt.',
     'worktree.removedNote': 'Der eigene Arbeitsbaum wurde entfernt.',

@@ -663,6 +663,7 @@ export const zhTW = {
         '這個分工在自己的 git worktree 裡做，改動要你批准合併才會進到專案資料夾。從專案資料夾目前的樣子開始：還沒提交的改動和前一份分工合併進來的改動都會帶過去，被忽略的檔案（例如 .env）不會。依賴它的分工要等合併後才開始。',
     'worktree.awaitingMerge': '等你批准合併',
     'worktree.title': '獨立工作區',
+    'worktree.prepareFailed': '建立獨立工作區失敗，沒有啟動 AI：',
     'worktree.linked': '共用專案的 node_modules',
     'worktree.pending': '派工時會先建立獨立工作區。',
     'worktree.removedNote': '獨立工作區已移除。',

@@ -412,7 +412,10 @@ function Actions({
                   : st === 'review'
                     ? ['pass', 'revise']
                     : ['missing', 'failed', 'stopped'].includes(st)
-                      ? ['continue', 'redispatch', 'override']
+                      ? // A failed worktree start never opened a conversation to continue.
+                        r?.thread
+                          ? ['continue', 'redispatch', 'override']
+                          : ['redispatch', 'override']
                       : [];
     const go = (action: Action) => {
         run({ op: 'action', task: t.id, assignment: a.id, action, message: msg });

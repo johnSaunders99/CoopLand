@@ -41,6 +41,8 @@ import {
 // read-only, and their full access is Turbo (CoopLand answers their permission requests).
 export const coordinatorAccess = (i: { provider: string }, p: unknown) =>
     (p === 'ask' || p === 'full' || p === 'read') && !(i.provider === 'acp' && p === 'read');
+// Home folders in an error shown or stored (Users or home, then an account name) keep the folder, not the name.
+export const maskHome = (s: string) => s.replace(/([\\/](?:Users|home)[\\/])[^\\/\s'"]+/gi, '$1…');
 function fileStat(root: string, p: string) {
     try {
         const safe = cleanPath(p, true),
@@ -462,24 +464,48 @@ export class TaskEngine {
             void this.report(t, true).catch(() => {}); // Report errors are persisted for manual retry.
     }
     private isolate(t: Task, a: Assignment) {
-        this.s.worktrees.prepare(t, a).then(
-            () => this.advance(t),
-            e => {
-                // Recorded as a failed attempt, so the task page shows why and the assignment is not retried in a loop.
-                a.attempts.push({
-                    id: uuid(),
-                    n: a.attempts.length + 1,
-                    thread: '',
-                    startedAt: Date.now(),
-                    endedAt: Date.now(),
-                    status: 'failed',
-                    turns: [],
-                    kind: 'dispatch',
-                    ...fields('error', errorValue(e)),
-                });
-                this.save();
-            },
-        );
+        void this.prepareWorktree(t, a, 'dispatch').then(ok => {
+            if (ok) this.advance(t);
+        });
+    }
+    // An isolated assignment's worktree, made once even when the automatic and the manual dispatch ask at the same time.
+    // A failure is one failed attempt that started no agent (no conversation, no tokens). It says the worktree failed,
+    // carries git's own reason with home folders masked, survives a restart, and is not retried automatically: a failed
+    // attempt is not `ready`, and without a conversation it offers only redispatch.
+    private worktreeRuns = new Map<string, Promise<boolean>>();
+    private prepareWorktree(t: Task, a: Assignment, kind: Attempt['kind']) {
+        const pending = this.worktreeRuns.get(a.id);
+        if (pending) return pending;
+        const run = this.s.worktrees
+            .prepare(t, a)
+            .then(
+                () => true,
+                (e: unknown) => {
+                    const reason = errorValue(e);
+                    a.attempts.push({
+                        id: uuid(),
+                        n: a.attempts.length + 1,
+                        thread: '',
+                        startedAt: Date.now(),
+                        endedAt: Date.now(),
+                        status: 'failed',
+                        turns: [],
+                        kind,
+                        ...fields(
+                            'error',
+                            concat(
+                                makeMsg('worktree.prepareFailed'),
+                                typeof reason === 'string' ? maskHome(reason) : reason,
+                            ),
+                        ),
+                    });
+                    this.save();
+                    return false;
+                },
+            )
+            .finally(() => this.worktreeRuns.delete(a.id));
+        this.worktreeRuns.set(a.id, run);
+        return run;
     }
     finished(t: Task) {
         return t.assignments.length > 0 && t.assignments.every(a => terminal(status(t, a)));
@@ -765,12 +791,15 @@ export class TaskEngine {
                     ? s === 'ready'
                     : c.action === 'revise'
                       ? s === 'review' && c.message?.trim()
-                      : ['continue', 'redispatch'].includes(c.action) && retry,
+                      : // Continue needs the conversation a previous attempt started; a failed worktree start has none.
+                        ['continue', 'redispatch'].includes(c.action) &&
+                        retry &&
+                        (c.action !== 'continue' || !!r?.thread),
                 tr('engine.actionNotAvailableInThisState'),
             );
             if (!this.s.worktrees.ready(t, a))
-                return this.s.worktrees.prepare(t, a).then(() => {
-                    this.launch(t, a, c.action as Attempt['kind'], c.message);
+                return this.prepareWorktree(t, a, c.action as Attempt['kind']).then(ok => {
+                    if (ok) this.launch(t, a, c.action as Attempt['kind'], c.message);
                 });
             this.launch(t, a, c.action, c.message);
             return;

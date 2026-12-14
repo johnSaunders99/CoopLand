@@ -666,6 +666,7 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
         '这个分工在自己的 git worktree 里做，改动要你批准合并才会进到项目文件夹。从项目文件夹现在的样子开始：还没提交的改动和前一份分工合并进来的改动都会带过去，被忽略的文件（例如 .env）不会。依赖它的分工要等合并后才开始。',
     'worktree.awaitingMerge': '等你批准合并',
     'worktree.title': '独立工作区',
+    'worktree.prepareFailed': '建立独立工作区失败，没有启动 AI：',
     'worktree.linked': '共用项目的 node_modules',
     'worktree.pending': '派工时会先建立独立工作区。',
     'worktree.removedNote': '独立工作区已移除。',
