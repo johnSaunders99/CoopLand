@@ -172,13 +172,14 @@ for (const reduce of [false, true])
         );
         const b = p.getByTestId('island-' + th.island);
         await expect(b).toHaveAttribute('data-sign', '!');
-        await p.evaluate(async task => {
+        const assignment = await p.evaluate(async task => {
             const api = window.coop,
                 s = await api.snapshot(),
                 a = s.state.tasks.find(t => t.id === task)!.assignments[0];
             const thread = a.attempts.at(-1)!.thread,
                 req = s.logs[thread].find(e => e.kind === 'approval.requested')!;
             await api.decide(thread, req.data.id, 'allow');
+            return thread;
         }, id);
         await expect(p.getByTestId('archipelago')).toHaveAttribute('data-reports', '1');
         if (reduce) await expect(p.locator('.arch-bubble strong')).toHaveText(t('zh-TW', 'arch.sent'));
@@ -188,6 +189,31 @@ for (const reduce of [false, true])
         await p.getByTestId('island-dock').click();
         await p.getByTestId('open-islands').click();
         await expect(p.getByTestId('archipelago')).toHaveAttribute('data-reports', '0');
+
+        await test.step('visit the delivered assignment and its board without leaving island mode', async () => {
+            await p.getByTestId('mode-island').click();
+            await expect(p.getByTestId('mode-island')).toHaveAttribute('aria-pressed', 'true');
+            await enterIsland(p, b);
+            await p.getByTestId('local-thread').selectOption(assignment);
+            const button = (key: string) =>
+                p.getByRole('button', { name: t(s.settings.language, key), exact: true });
+            await button('chat.backToTaskBoard').click();
+            await expect(p.locator('.taskgoal')).toBeVisible();
+            await expect(p.locator('.taskgoal')).toHaveText('Check delivery');
+            await expect(p.getByTestId('island-chat')).toHaveCount(0);
+            await expect(p.getByTestId('mode-island')).toHaveAttribute('aria-pressed', 'true');
+            await p
+                .locator('.workcard[data-key="A"]')
+                .getByRole('button', {
+                    name: t(s.settings.language, 'inbox.openThread'),
+                    exact: true,
+                })
+                .click();
+            await expect(p.getByTestId('local-thread')).toHaveValue(assignment);
+            await button('chat.backToTaskBoard').click();
+            await button('room.back').click();
+            await expect(p.getByTestId('archipelago')).toBeVisible();
+        });
     });
 
 // 12/11: an island made from the catalog before 12/11 kept the catalog character as if picked by hand. Its model now
@@ -225,4 +251,20 @@ test('an old catalog character is offered automatic and then follows the model',
         (await p.evaluate(() => window.coop.snapshot())).settings.islands.find(i => i.name === 'Old Claude')
             ?.character,
     ).toBe('');
+});
+
+test('island appearance separates default stand-in character from island family residents', async ({ desktop }) => {
+    const root = fs.mkdtempSync(path.join(base, 'islands-residents-')),
+        p = await desktop.open(root, 'plain', true);
+    const { settings } = await p.evaluate(() => window.coop.snapshot()),
+        claude = settings.islands.find(i => i.provider === 'claude')!;
+    await p.locator('button.prefs').click();
+    await p.locator('.settings .tabs').getByRole('button', { name: claude.name, exact: true }).click();
+    await expect(p.getByTestId('appearance-stand-hint')).toContainText(t('zh-TW', 'arch.defaultStandHint'));
+    const residents = p.getByTestId('appearance-residents');
+    await expect(residents).toBeVisible();
+    for (const k of ['fable', 'opus', 'sonnet', 'haiku']) {
+        await expect(residents.getByTestId('appearance-resident-' + k)).toBeVisible();
+    }
+    await shot(p, 'appearance-residents-zh-TW');
 });

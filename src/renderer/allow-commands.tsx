@@ -1,3 +1,5 @@
+import { ModeTag } from './status-badge';
+import { Tip } from './tip';
 import React from 'react';
 import { tr } from '../shared/i18n';
 import { commandTarget } from '../shared/tasks';
@@ -30,19 +32,22 @@ export function AllowCommands({
     const worker = target.kind === 'worker',
         inWorktree = !worker && target.a.worktree && target.a.worktree.state !== 'removed';
     return (
-        <button
-            className="allow-commands"
-            data-testid={worker ? 'allow-worker-commands' : 'allow-commands'}
-            disabled={disabled}
-            title={
+        <Tip
+            text={
                 worker
                     ? tr('allow.workerHint')
                     : tr('allow.hint') + (inWorktree ? ' ' + tr('allow.worktreeNote') : '')
             }
-            onClick={() => void run(() => window.coop.allowCommands(thread, request))}
         >
-            {worker ? tr('allow.workerButton') : tr('allow.button', { key: target.a.key })}
-        </button>
+            <button
+                className="allow-commands"
+                data-testid={worker ? 'allow-worker-commands' : 'allow-commands'}
+                disabled={disabled}
+                onClick={() => void run(() => window.coop.allowCommands(thread, request))}
+            >
+                {worker ? tr('allow.workerButton') : tr('allow.button', { key: target.a.key })}
+            </button>
+        </Tip>
     );
 }
 
@@ -96,6 +101,7 @@ export function WorkerCommandStatus({ thread, run }: { thread: Thread; run: Run 
     if (!thread.delegatedFrom || !thread.allowCommands || thread.archivedAt) return null;
     return (
         <span className="worker-grant" data-testid="worker-grant">
+            <ModeTag mode="allow" />
             {tr('allow.workerOn')}
             <button onClick={() => void run(() => window.coop.stopWorkerCommands(thread.id))}>
                 {tr('inbox.stop')}

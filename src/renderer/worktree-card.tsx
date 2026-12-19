@@ -1,3 +1,5 @@
+import { Hint, HintBox, StatusBadge, ModeTag } from './status-badge';
+import { Tip } from './tip';
 import React, { useEffect, useRef, useState } from 'react';
 import { tr } from '../shared/i18n';
 import { date } from '../shared/i18n/format';
@@ -62,14 +64,18 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
     };
     const lang = s.settings.language;
     return (
-        <div className={'wt-card' + (w.state === 'merged' ? ' merged' : '')} data-testid="worktree-card">
+        <div
+            className={'wt-card' + (w.state === 'merged' ? ' merged hint-box done' : '')}
+            data-testid="worktree-card"
+        >
             <div className="wt-head">
-                <b>{tr('worktree.title')}</b>
+                <ModeTag mode="worktree" />
                 <code title={w.folder}>{w.branch}</code>
                 {w.linked?.length ? <small>{tr('worktree.linked')}</small> : null}
             </div>
             {w.state === 'merged' && (
                 <p className="wt-note">
+                    <StatusBadge small tone="done" label={tr('chat.done')} />{' '}
                     {tr('worktree.merged', {
                         n: w.files?.length ?? 0,
                         time: date(lang, w.mergedAt ?? 0, {
@@ -82,9 +88,9 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
                 </p>
             )}
             {w.state === 'merged' && after > 0 && (
-                <p className="warning" role="status">
+                <Hint icon="caution" role="status">
                     {tr('worktree.changedAfterMerge', { n: after })}
-                </p>
+                </Hint>
             )}
             {w.state === 'active' && (
                 <details open={open} onToggle={e => setOpen((e.target as HTMLDetailsElement).open)}>
@@ -110,8 +116,11 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
                 </details>
             )}
             {result?.conflicts && (
-                <div className="wt-conflict" role="alert">
-                    <b>{tr('worktree.conflicts')}</b>
+                <HintBox className="wt-conflict" tone="error" role="alert">
+                    <div className="hint-head">
+                        <StatusBadge tone="error" label={tr('inbox.failed')} />
+                        {tr('worktree.conflicts')}
+                    </div>
                     <ul>
                         {result.conflicts.map(f => (
                             <li key={f}>
@@ -120,7 +129,7 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
                         ))}
                     </ul>
                     {!result.conflicts.length && result.detail && <pre>{result.detail}</pre>}
-                </div>
+                </HintBox>
             )}
             {result?.applied !== undefined && (
                 <p className="wt-note" role="status">
@@ -133,21 +142,22 @@ export function WorktreeCard({ t, a, s }: { t: Task; a: Assignment; s: Snapshot 
                 </p>
             )}
             {error && (
-                <p className="warning" role="alert">
+                <Hint tone="error" role="alert">
                     {error}
-                </p>
+                </Hint>
             )}
             <div className="wt-actions">
                 {w.state === 'active' && (
-                    <button
-                        className="primary"
-                        data-testid="worktree-merge"
-                        disabled={busy || running}
-                        title={tr('worktree.mergeHint')}
-                        onClick={() => step(() => window.coop.worktree.apply(t.id, a.id))}
-                    >
-                        {tr('worktree.merge')}
-                    </button>
+                    <Tip text={tr('worktree.mergeHint')}>
+                        <button
+                            className="primary"
+                            data-testid="worktree-merge"
+                            disabled={busy || running}
+                            onClick={() => step(() => window.coop.worktree.apply(t.id, a.id))}
+                        >
+                            {tr('worktree.merge')}
+                        </button>
+                    </Tip>
                 )}
                 {w.state === 'merged' && (
                     <button

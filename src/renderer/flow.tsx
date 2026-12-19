@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿import { StatusBadge, toneOfReceipt } from './status-badge';
+import React, { useEffect, useRef, useState } from 'react';
 import { actionable, type Preview, type Receipt } from '../shared/flow';
 import { tr } from '../shared/i18n';
 import './flow.css';
@@ -42,7 +43,12 @@ export function ChangesPreview({ value, thread }: { value?: Preview; thread?: st
                     {!!f.lines.length && (
                         <pre>
                             {f.lines.map((l, j) => (
-                                <span key={j} className={l.t === '+' ? 'add' : l.t === '-' ? 'del' : ''}>
+                                <span
+                                    key={j}
+                                    className={
+                                        l.t === '+' ? 'add diff-add' : l.t === '-' ? 'del diff-del' : ''
+                                    }
+                                >
                                     {l.t + l.s + '\n'}
                                 </span>
                             ))}
@@ -58,7 +64,12 @@ export function ChangesPreview({ value, thread }: { value?: Preview; thread?: st
 
 export function ReceiptLabel({ value }: { value?: Receipt }) {
     return value ? (
-        <small className={'delivery-label ' + value.state}>{tr('flow.' + value.state)}</small>
+        <StatusBadge
+            small
+            className={'delivery-label ' + value.state}
+            {...toneOfReceipt(value.state)}
+            label={tr('flow.' + value.state)}
+        />
     ) : null;
 }
 

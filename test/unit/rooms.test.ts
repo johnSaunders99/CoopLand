@@ -1,11 +1,22 @@
 ﻿import { expect, test } from 'vitest';
 import { defaults } from '../../src/main/store';
-import { roomScene, newRoom } from '../../src/renderer/islands/room-scene';
+import { roomScene, newRoom, sampleFigure } from '../../src/renderer/islands/room-scene';
+import {
+    FLOOR_POLYGONS,
+    findWalkPath,
+    floorPolygon,
+    pointInPolygon,
+    restSpots,
+    roomCapacity,
+    samplePath,
+} from '../../src/renderer/islands/wander';
 import {
     artKind,
     providerKind,
     outfits,
+    residentsOf,
     roomFor,
+    rooms,
     subCharacter,
     characters,
     modelCharacter,
@@ -15,6 +26,8 @@ import {
 import type { WorkItem } from '../../src/shared/work';
 import type { Task } from '../../src/shared/tasks';
 import type { Snapshot } from '../../src/shared/types';
+import { lifeIsland } from '../../src/shared/group-chat';
+
 function fixture() {
     const settings = defaults('en'),
         id = settings.islands[1].id,
@@ -59,6 +72,7 @@ const job = (n: number, type: WorkItem['type'] = 'subagent'): WorkItem => ({
     title: 'Task ' + n,
     activity: 'Edit',
 });
+
 test('one island shares six stable desks across threads, including colliding provider IDs', () => {
     const { s, t, rows, paint } = fixture();
     rows.push(...Array.from({ length: 6 }, (_, n) => job(n)));
@@ -89,20 +103,22 @@ test('one island shares six stable desks across threads, including colliding pro
     expect(r.figures.filter(f => f.id === 'job2').map(f => f.seat)).toEqual([2, 1]);
     expect(r.figures.find(f => f.id === 'job1')).toBeUndefined();
 });
+
 test.each(['lost', 'failed', 'stopped'])('%s pauses sad for 1500 ms, then leaves, never replays', status => {
     const { rows, paint } = fixture();
     rows.push(job(0));
     paint(0);
     paint(4000);
     Object.assign(rows[0], { endedAt: 4000, status });
-    expect(paint(5499).figures[0].anim).toBe('sad');
-    expect(paint(5500).figures[0].anim).toBe('walk');
-    expect(paint(14001).figures).toHaveLength(1);
+    expect(paint(5499).figures.find(f => f.kind === 'sub')?.anim).toBe('sad');
+    expect(paint(5500).figures.find(f => f.kind === 'sub')?.anim).toBe('walk');
+    expect(paint(14001).figures.filter(f => f.kind === 'sub')).toHaveLength(0);
 });
+
 test('no replay beyond cutoff; do not interrupt an approval to celebrate', () => {
     const { s, rows, paint } = fixture();
     rows.push({ ...job(0), endedAt: 5, status: 'completed' });
-    expect(paint(10006).figures).toHaveLength(1);
+    expect(paint(10006).figures.filter(f => f.kind === 'sub')).toHaveLength(0);
     s.logs.thread = ['turn.started', 'approval.requested'].map((kind, n) => ({
         kind,
         threadId: 'thread',
@@ -115,6 +131,7 @@ test('no replay beyond cutoff; do not interrupt an approval to celebrate', () =>
     const main = paint(20003).figures.find(f => f.kind === 'main');
     expect(main).toMatchObject({ anim: 'wave', sign: '!' });
 });
+
 test('machine capacity, chronological rotation, failed exit and two-second cooling period', () => {
     const { rows, paint } = fixture();
     rows.push(...Array.from({ length: 5 }, (_, n) => job(n, 'command')), {
@@ -136,43 +153,31 @@ test('machine capacity, chronological rotation, failed exit and two-second cooli
     expect(r.figures.find(f => f.id === 'job4')).toMatchObject({ skin: 'computer', seat: 1 });
     expect(r.figures.find(f => f.id === 'job6')).toBeUndefined();
 });
+
 test('reduced motion teleports on arrival, removes on departure, freezes frames and loop', () => {
     const { paint, rows } = fixture();
     rows.push(job(1));
     const r = paint(100, true);
     expect(r.loop).toBe(false);
-    expect(r.figures[0]).toMatchObject({ phase: 'work', frame: 0, x: r.room.subs[0][0] });
+    expect(r.figures.find(f => f.kind === 'sub')).toMatchObject({ phase: 'work', frame: 0, x: r.room.subs[0][0] });
     Object.assign(rows[0], { status: 'completed', endedAt: 150 });
-    expect(paint(151, true).figures).toHaveLength(1);
+    expect(paint(151, true).figures.filter(f => f.kind === 'sub')).toHaveLength(0);
 });
-test('seeded leisure deadlines and greetings only when idle; sleep survives visiting', () => {
+
+test('greetings only when idle; sleep survives visiting; busy clears leisure', () => {
     const { s, id } = fixture();
-    const schedule = () => {
-        let m = newRoom(id, 0),
-            now = 0,
-            lastStart = 0;
-        return Array.from({ length: 5 }, () => {
-            const first = roomScene(s, id, now, m),
-                l = first.memory.leisure!;
-            if (!now) expect(first.figures[0].anim).toBe('wave');
-            expect(l.at - lastStart).toBeGreaterThanOrEqual(20000);
-            expect(l.at - lastStart).toBeLessThanOrEqual(40000);
-            expect(l.end - l.at).toBeGreaterThanOrEqual(4000);
-            expect(l.end - l.at).toBeLessThanOrEqual(6000);
-            lastStart = l.at;
-            const rest = roomScene(s, id, l.at, first.memory);
-            expect(rest.figures[0]).toMatchObject({ anim: l.anim, period: 900 });
-            m = rest.memory;
-            now = l.end;
-            return l;
-        });
-    };
-    expect(schedule()).toEqual(schedule());
+    const first = roomScene(s, id, 0, newRoom(id, 0));
+    expect(first.figures.find(f => f.kind === 'main')?.anim).toBe('wave');
+    expect(first.figures.find(f => f.kind === 'main')?.next).toBe(1500);
+
     s.islandFirstSeen = { [id]: 0 };
-    expect(roomScene(s, id, 600001, newRoom(id, 600001)).figures[0].anim).toBe('sleep');
+    const sleeping = roomScene(s, id, 600001, newRoom(id, 600001));
+    expect(sleeping.figures.find(f => f.kind === 'main')?.anim).toBe('sleep');
+
     s.logs.thread = [{ kind: 'turn.started', at: 42, seq: 1, threadId: 'thread', turnId: 'one', data: {} }];
     expect(roomScene(s, id, 44, newRoom(id, 40)).memory.leisure).toBeUndefined();
 });
+
 test('dock hosts idle islands; a busy reporter enters, delivers and leaves', () => {
     const { s, id } = fixture();
     s.logs.thread = [{ kind: 'turn.started', at: 1, seq: 1, threadId: 'thread', turnId: 'one', data: {} }];
@@ -200,6 +205,7 @@ test('dock hosts idle islands; a busy reporter enters, delivers and leaves', () 
     expect(guest.phase).toBe('leave');
     expect(roomScene(s, 'dock', guest.next, r.memory).figures.find(f => f.id === id)).toBeUndefined();
 });
+
 test('room precedence, saved overrides and all nineteen subagent identities', () => {
     const { s } = fixture(),
         i = s.settings.islands[1];
@@ -238,31 +244,172 @@ test('room precedence, saved overrides and all nineteen subagent identities', ()
     }
 });
 
-test('a full lounge keeps its seated guests while a report reaches the table', () => {
+test('lounge scales beyond 6 seats and still keeps guests while a report reaches the delivery table', () => {
     const { s, id } = fixture();
+    // 12 idle islands total (+ 1 busy Claude island reporting).
     s.settings.islands.push(
-        ...Array.from({ length: 5 }, (_, n) => ({ ...s.settings.islands[0], id: 'guest' + n })),
+        ...Array.from({ length: 11 }, (_, n) => ({ ...s.settings.islands[0], id: 'guest' + n })),
     );
     s.logs.thread = [{ kind: 'turn.started', at: 1, seq: 1, threadId: 'thread', turnId: 'one', data: {} }];
     const m = newRoom('dock', 0),
         waiting = roomScene(s, 'dock', 20, m);
-    expect(waiting.figures).toHaveLength(6);
+    expect(waiting.figures).toHaveLength(12);
+    expect(waiting.overflow).toBe(0);
     const visit = roomScene(s, 'dock', 100, { ...waiting.memory, reports: { [id]: 100 } });
-    expect(visit.figures).toHaveLength(7);
+    expect(visit.figures).toHaveLength(13);
     expect(visit.figures.find(f => f.id === id)).toMatchObject({ phase: 'enter', seat: -1 });
     expect(visit.figures.filter(f => f.seat >= 0).map(f => f.seat)).toEqual(waiting.figures.map(f => f.seat));
 });
-test('static idle schedules a timer, poke lasts 800 ms and input memory is not changed', () => {
+
+test('life island lounge scales beyond 6 members and idle members wander while typing/sleeping stay still', () => {
+    const { s } = fixture();
+    const claude = s.settings.islands[1];
+    const seats = Array.from({ length: 12 }, (_, n) => ({
+        island: claude.id,
+        id: `${claude.id}/m${n}`,
+        character: ['fable', 'opus', 'sonnet', 'haiku'][n % 4],
+        name: `Member ${n}`,
+        anim: n === 0 ? 'think' : n === 1 ? 'sleep' : 'tea',
+    }));
+    let r = roomScene(s, lifeIsland, 10, { ...newRoom(lifeIsland, 0), life: seats });
+    expect(r.figures).toHaveLength(12);
+    expect(r.overflow).toBe(0);
+
+    const startPositions = new Map(r.figures.map(f => [f.key, [f.x, f.y]]));
+    let sawWalk = false,
+        now = 10;
+    for (let step = 0; step < 30; step++) {
+        now = Number.isFinite(r.next) ? r.next : now + 2000;
+        r = roomScene(s, lifeIsland, now, r.memory);
+        // Typing (seat 0) and sleeping (seat 1) never wander.
+        expect(r.figures.find(f => f.id === `${claude.id}/m0`)?.walk).toBeUndefined();
+        expect(r.figures.find(f => f.id === `${claude.id}/m1`)?.walk).toBeUndefined();
+        if (r.figures.some(f => !!f.walk && f.anim === 'walk')) sawWalk = true;
+    }
+    expect(sawWalk).toBe(true);
+    // At least one idle member actually moved to a different coordinate.
+    expect(
+        r.figures.some(f => {
+            const p = startPositions.get(f.key);
+            return p && (p[0] !== f.x || p[1] !== f.y);
+        }),
+    ).toBe(true);
+});
+
+test('island rooms host the whole family as wandering residents; working subagents are not duplicated', () => {
+    const { s, id, rows } = fixture();
+    const claude = s.settings.islands[1],
+        codex = s.settings.islands[0];
+    expect(residentsOf(claude).map(c => c.key)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+    expect(residentsOf(codex).map(c => c.key)).toEqual(['astra', 'sol', 'terra', 'luna']);
+
+    let r = roomScene(s, id, 0, newRoom(id, 0));
+    expect(r.figures.find(f => f.kind === 'main')?.skin).toBe('fable');
+    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual(['opus', 'sonnet', 'haiku']);
+
+    // When Opus starts working as a subagent, she moves to the sub desk rather than being cloned as a resident.
+    rows.push({ ...job(0), model: 'claude-opus-5-5' });
+    r = roomScene(s, id, 100, r.memory);
+    expect(r.figures.filter(f => f.kind === 'sub').map(f => f.skin)).toEqual(['opus']);
+    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual(['sonnet', 'haiku']);
+
+    // Once the subagent finishes and leaves, Opus returns to live and wander as a resident.
+    Object.assign(rows[0], { status: 'completed', endedAt: 4000 });
+    r = roomScene(s, id, 15000, r.memory);
+    expect(r.figures.filter(f => f.kind === 'sub')).toHaveLength(0);
+    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual(['opus', 'sonnet', 'haiku']);
+});
+
+test('idle residents wander, pause, and recover cleanly after a hidden window resumes', () => {
+    const { s, id } = fixture();
+    let r = roomScene(s, id, 0, newRoom(id, 0));
+    let sawWalk = false,
+        sawRestAfterWalk = false,
+        now = 0;
+    const walkedKeys = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+        now = Number.isFinite(r.next) ? r.next : now + 2000;
+        r = roomScene(s, id, now, r.memory);
+        for (const f of r.figures) {
+            if (f.walk && f.anim === 'walk') {
+                sawWalk = true;
+                walkedKeys.add(f.key);
+                // Mid-walk sampling interpolates cleanly along the path.
+                const mid = sampleFigure(f, Math.floor((f.walk.start + f.walk.end) / 2));
+                expect(pointInPolygon([mid.x, mid.y], floorPolygon(r.room))).toBe(true);
+            } else if (walkedKeys.has(f.key) && f.anim !== 'walk') {
+                sawRestAfterWalk = true;
+            }
+        }
+        if (sawWalk && sawRestAfterWalk) break;
+    }
+    expect(sawWalk).toBe(true);
+    expect(sawRestAfterWalk).toBe(true);
+
+    // Suspended window (10 minutes later): lands cleanly without replaying missed walks.
+    const resumed = roomScene(s, id, now + 600_000, r.memory);
+    expect(resumed.next).toBeGreaterThan(now + 600_000);
+});
+
+test('all nine rooms expand capacity, keep every walk path clear of furniture, and avoid target overlap', () => {
+    expect(Object.keys(FLOOR_POLYGONS).sort()).toEqual(rooms.map(r => r.key).sort());
+    for (const room of rooms) {
+        const poly = floorPolygon(room);
+        const cap = roomCapacity(room);
+        expect(cap, room.key).toBeGreaterThan(6);
+        const spots = restSpots(room, 16);
+        expect(spots.length, room.key).toBeGreaterThanOrEqual(12);
+        for (const p of spots) expect(pointInPolygon(p, poly), `${room.key} spot ${p}`).toBe(true);
+        // Every pairwise furniture-avoiding path stays strictly inside the walkable floor polygon.
+        for (let i = 0; i < spots.length; i++) {
+            for (let j = i + 1; j < spots.length; j++) {
+                const path = findWalkPath(spots[i], spots[j], room);
+                for (let k = 0; k <= 16; k++) {
+                    const pt = samplePath(path, 0, 16, k);
+                    expect(
+                        pointInPolygon([pt.x, pt.y], poly),
+                        `${room.key} path ${spots[i]}->${spots[j]} at ${k}: ${pt.x},${pt.y}`,
+                    ).toBe(true);
+                }
+            }
+        }
+    }
+
+    // 14 guests in the shared lounge never stack onto identical target coordinates or deadlock.
+    const { s } = fixture();
+    const claude = s.settings.islands[1];
+    const seats = Array.from({ length: 14 }, (_, n) => ({
+        island: claude.id,
+        id: `g${n}`,
+        character: ['fable', 'opus', 'sonnet', 'haiku'][n % 4],
+        name: `G${n}`,
+        anim: 'tea',
+    }));
+    let r = roomScene(s, lifeIsland, 0, { ...newRoom(lifeIsland, 0), life: seats });
+    let now = 0;
+    for (let step = 0; step < 25; step++) {
+        now = Number.isFinite(r.next) ? r.next : now + 1500;
+        r = roomScene(s, lifeIsland, now, r.memory);
+        const targets = Object.values(r.memory.wander ?? {}).map(w => w.pos);
+        for (let i = 0; i < targets.length; i++) {
+            for (let j = i + 1; j < targets.length; j++) {
+                const d = Math.hypot(targets[i][0] - targets[j][0], targets[i][1] - targets[j][1]);
+                expect(d).toBeGreaterThanOrEqual(11);
+            }
+        }
+    }
+});
+
+test('poke lasts 800 ms and input memory is not mutated', () => {
     const { s, id } = fixture(),
         entry = roomScene(s, id, 0, newRoom(id, 0));
     const before = structuredClone(entry.memory);
     const quiet = roomScene(s, id, 1600, entry.memory);
     expect(entry.memory).toEqual(before);
-    expect(quiet.loop).toBe(false);
-    expect(quiet.next).toBe(quiet.memory.leisure!.at);
+    expect(quiet.next).toBeGreaterThan(1600);
     const poke = roomScene(s, id, 1800, { ...quiet.memory, poke: { key: 'main', at: 1800 } });
-    expect(poke.figures[0]).toMatchObject({ anim: 'poke', sign: '♥', next: 2600 });
-    expect(roomScene(s, id, 2600, poke.memory).figures[0].anim).toBe('idle');
+    expect(poke.figures.find(f => f.kind === 'main')).toMatchObject({ anim: 'poke', sign: '♥', next: 2600 });
+    expect(roomScene(s, id, 2600, poke.memory).figures.find(f => f.kind === 'main')?.anim).not.toBe('poke');
 });
 
 // 12/11: a subagent is drawn as the character its model names; for the parent's own model a pure helper figure (little

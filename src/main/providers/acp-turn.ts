@@ -2,6 +2,7 @@ import { tr, msg, concat, fields } from '../../shared/i18n';
 import fs from 'node:fs';
 import { win32 } from 'node:path';
 import { pathFor } from '../path-for';
+import { preview } from '../preview';
 import { type Counts, zero } from '../../shared/types';
 import { Normalizer, pathLabel } from './normalize';
 import { acpSubagent } from './acp-subagent';
@@ -50,7 +51,20 @@ export function acpPath(
         }
     }
 }
-import { preview } from '../preview';
+// ACP wraps text in a content block; some harnesses send the text block directly.
+// A terminal reference alone is not output, and diffs belong to the file preview.
+function acpToolOutput(u: any): string {
+    const raw = String(u.rawOutput?.output ?? '');
+    if (raw) return raw.slice(0, 64000);
+    const lines: string[] = [];
+    for (const item of u.content ?? []) {
+        const block = item?.type === 'content' ? item.content : item;
+        if (block?.type !== 'text' && block?.type !== 'terminal') continue;
+        if (typeof block.text === 'string' && block.text) lines.push(block.text);
+    }
+    return lines.join('\n').slice(0, 64000);
+}
+
 export function acpTool(cwd: string, u: any) {
     const change = preview('acp', u, cwd);
     const type =
@@ -174,21 +188,19 @@ export class AcpTurn {
                     merged = { ...old, ...u };
                 this.tools.set(u.toolCallId, merged);
                 const tool = acpTool(this.n.cwd, merged);
+                const done = ['completed', 'failed'].includes(merged.status);
                 if (!old) this.n.emit('tool.started', tool);
-                else if (tool.preview && u.content) this.n.emit('tool.updated', tool);
+                // Content updates are snapshots, not deltas to append to the card.
+                const output = done || u.content || u.rawOutput ? acpToolOutput(merged) : '';
+                if (!done && output) this.n.emit('tool.updated', { ...tool, output });
+                else if (old && tool.preview && u.content) this.n.emit('tool.updated', tool);
                 this.subagent(merged);
-                if (['completed', 'failed'].includes(merged.status))
+                if (done)
                     this.n.emit('tool.done', {
                         ...tool,
                         status: merged.status,
                         exitCode: merged.rawOutput?.exit_code,
-                        output: String(
-                            merged.rawOutput?.output ??
-                                (merged.content || [])
-                                    .filter((c: any) => c.type === 'text')
-                                    .map((c: any) => c.text)
-                                    .join('\n'),
-                        ).slice(0, 64000),
+                        output,
                     });
                 break;
             }

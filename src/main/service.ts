@@ -1,6 +1,6 @@
 import { probeModels, mergeAgy, type Models } from './model-probe';
 import { Collaboration } from './collaboration';
-import { isAgy, islandOptions } from '../shared/agents';
+import { effectiveEffort, isAgy, islandOptions } from '../shared/agents';
 import { workCounts, type WorkItem } from '../shared/work';
 import { isEndpoint } from '../shared/agents';
 import { concat } from '../shared/i18n';
@@ -31,6 +31,7 @@ import {
     id,
     text,
     validIsland,
+    sameCatalog,
     prepareSettings,
     canonicalIsland,
     validOptions,
@@ -50,9 +51,8 @@ import { extraLimit } from '../shared/extra';
 import type { Receipt } from '../shared/flow';
 // A missing cap inherits the island setting; an explicit null means no cap.
 function turnOptions(i: Island, o: Options, models: Models = []): Options {
-    const model = o.model || i.model,
-        row = models.find(m => (model ? m.model === model : m.default));
-    const effort = o.effort || (!row || row.efforts.includes(i.effort) ? i.effort : '');
+    const model = o.model || i.model;
+    const effort = effectiveEffort(i, models, model, o.effort);
     return {
         ...o,
         model,
@@ -526,6 +526,7 @@ export class Service {
         } catch {
             /* No versions seen yet. */
         }
+        db.restoreEfforts(this.models);
         this.limits = new Limits(this);
         this.tasks = new TaskEngine(this);
         const ms = Number(process.env.COOPLAND_MINUTE_MS);
@@ -719,7 +720,7 @@ export class Service {
     ) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
-        if (options !== undefined) validOptions(options, i.provider, i.preset);
+        if (options !== undefined) validOptions(options, i.provider, i.preset, this.models[i.id], i.model);
         const t: Thread = {
             id: uuid(),
             project,
@@ -727,7 +728,7 @@ export class Service {
             title: '',
             options: options
                 ? turnOptions(i, options, this.models[i.id])
-                : islandOptions(i, this.acp[i.id]?.modes),
+                : islandOptions(i, this.acp[i.id]?.modes, this.models[i.id]),
         };
         if (worker) Object.assign(t, worker);
         this.db.state.threads.push(t);
@@ -854,7 +855,10 @@ export class Service {
     ) {
         const t = this.thread(key),
             i = this.island(t.island);
-        validOptions(o, i.provider, i.preset);
+        // A provider-initiated follow-up is already running with the previous validated options.
+        // New requests, including retries, must use the current model catalog.
+        if (origin !== 'background' || o !== previous?.options)
+            validOptions(o, i.provider, i.preset, this.models[i.id], i.model);
         const auto = origin === 'composer' ? undefined : origin;
         let compact = false,
             passthrough = false;
@@ -915,10 +919,7 @@ export class Service {
                 task.assignments.find(a => a.id === t.assignment),
             );
         }
-        o = turnOptions(i, o, this.models[i.id]);
-        const model = this.models[i.id]?.find(m => (o.model ? m.model === o.model : m.default));
-        if (auto !== 'background' && model?.efforts.length && o.effort)
-            check(model.efforts.includes(o.effort), tr('relay.selectedModelDoesNotSupportThisEffort'));
+        if (auto !== 'background') o = turnOptions(i, o, this.models[i.id]);
         const turn = receipt?.turn ?? uuid(),
             act = new Activity(),
             carried = this.deliveries.carry(t, turn, reports);
@@ -1284,7 +1285,7 @@ export class Service {
         return config(prev) !== config(next);
     }
     settings(s: Settings, confirmed: string[] = []) {
-        s = prepareSettings(this.db.root, s);
+        s = prepareSettings(this.db.root, s, this.models, this.db.settings);
         check(
             this.affectedWork(s).every(id => confirmed.includes(id)),
             tr('work.wait'),
@@ -1320,20 +1321,13 @@ export class Service {
             }
         }
         const previous = this.db.settings;
-        this.db.configure(s);
+        this.db.configure(s, this.models);
         if (s.collab?.enabled === false && previous.collab?.enabled !== false)
             for (const t of this.db.state.threads) this.collab.forget(t.id);
         this.rememberIslands();
         for (const prev of previous.islands) {
             const next = s.islands.find(i => i.id === prev.id);
-            if (
-                !next ||
-                next.provider !== prev.provider ||
-                next.preset !== prev.preset ||
-                next.home !== prev.home ||
-                next.exe !== prev.exe ||
-                JSON.stringify(next.args) !== JSON.stringify(prev.args)
-            ) {
+            if (!sameCatalog(prev, next)) {
                 this.probes.get(prev.id)?.ctl.abort();
                 this.probes.delete(prev.id);
                 delete this.models[prev.id];
@@ -1468,7 +1462,7 @@ export class Service {
         }
     }
     detect(i: Island) {
-        validIsland(i);
+        validIsland(i, this.models[i.id]);
         return detect(canonicalIsland(this.db.root, i)).then(out => {
             // Only the saved command's version belongs to the island; an unsaved edit may point at another file.
             const saved = this.db.settings.islands.find(x => x.id === i.id),

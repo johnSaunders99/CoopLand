@@ -209,6 +209,11 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'agents.guide': 'Installation guide',
     'agents.reference': 'Connection guide',
     'agents.keys': 'Get an API key',
+    'markdown.plain': 'Plain text',
+    'markdown.copy': 'Copy code',
+    'markdown.copied': 'Copied',
+    'markdown.copyFailed': 'Copy failed',
+    'markdown.footnotes': 'Footnotes',
     'flow.delivery': 'Delivery notice',
     'flow.queued': 'Queued',
     'flow.sending': 'Sending',
@@ -254,7 +259,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'flow.kind.write': 'Write',
     'flow.reveal': 'Show in File Explorer: {path}',
     'flow.parent': 'File no longer exists; showing its containing folder.',
-    'flow.outside': 'Only files inside the project folder can be shown.',
+    'flow.outside': 'Only files in the workspace or this project’s registered extra folders can be shown.',
     'float.title': 'Desktop islands',
     'float.when': 'Show desktop islands',
     'float.hidden': 'When the main window is hidden or minimized',
@@ -284,6 +289,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'arch.reset': 'Quota paused · resets in {remaining}',
     'arch.sent': 'Report delivered',
     'arch.handed': 'Handed over to {island}',
+    'arch.more': 'Show {n} more',
+    'arch.ackAll': 'Dismiss all',
     'arch.long': 'Long turn complete · {time}',
     'arch.assetError': 'Island artwork could not load. Reopen Islands to try again.',
     'restore.restoreOriginalContents': 'Restore original contents',
@@ -526,7 +533,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'engine.fixTheDraftIssuesFirst': 'Fix the draft issues first',
     'engine.noNewPlan': 'The coordinator has no new assignment plan.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': ACP assignments cannot be read-only and need effort low through xhigh',
+        ': on ACP, use ask or full and an effort listed for the island. Only DeepSeek Harness supports max on ACP.',
     'engine.startedAssignmentsCannotBeChanged': 'Started assignments cannot be changed',
     'checkpoint.lineDiff': 'Line diff',
     'checkpoint.loading': 'Loading…',
@@ -686,7 +693,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': 'Invalid separate worktree value',
     'worktree.isolate': 'Separate worktree',
     'worktree.isolateHint':
-        'This assignment works in its own git worktree; its changes reach the project folder only when you approve the merge. It starts from the project folder as it is now: uncommitted changes and what an earlier assignment merged come along; ignored files (such as .env) do not. Assignments that depend on it wait for the merge.',
+        'This assignment works in its own git worktree; its changes reach the project folder only when you approve the merge. It starts from the project folder as it is now: uncommitted changes and what an earlier assignment merged come along; ignored files (such as .env) do not. Assignments that depend on it wait for the merge. Extra folders are not copied into the worktree. Edits change the originals immediately.',
     'worktree.awaitingMerge': 'Waiting for you to approve the merge',
     'worktree.title': 'Separate worktree',
     'worktree.prepareFailed': 'Could not make the separate worktree; no agent was started: ',
@@ -727,6 +734,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'worktree.removeFailed':
         'Could not remove the separate worktree (another program may have its files open): {detail}',
     'allow.button': "Allow assignment {key}'s commands from now on",
+    'allow.tag': 'Allow commands',
     'allow.hint':
         'This one is allowed; after it, CoopLand presses "Allow once" for this attempt\'s commands until it ends, and you can turn it off on the task page. Delete, push, credential, install, download and outside-the-project commands still ask you. CoopLand sees only the command text, not what a script does, so npm run or a python script runs as usual.',
     'allow.worktreeNote': 'This assignment is in its own worktree, which keeps the risk lowest.',
@@ -832,6 +840,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.model': 'Model',
     'chat.defaultModel': 'Default model',
     'chat.defaultEffort': 'Default effort',
+    'effort.persistent': 'Persistent',
     'chat.mode': 'Mode',
     'chat.useDefaultMode': 'Use default mode',
     'chat.defaultAgyPermissions': 'Default (agy permissions)',
@@ -841,6 +850,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'chat.permissions': 'Permissions',
     'chat.askEachTime': 'Ask each time',
     'chat.readOnly': 'Read only',
+    'chat.fullAccessWarning':
+        'Full access automatically allows all file edits and commands in this conversation.',
     'chat.fullAccess': 'Full access',
     'chat.stop': '■ Stop',
     'chat.send': 'Send ↑',
@@ -864,7 +875,12 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'quota.allIslands': 'All islands ({n})',
     'quota.quotaExhausted': 'Quota exhausted · ',
     'quota.destinationIsland': 'Destination island',
-    'quota.handoffSummary': 'Handoff summary',
+    'quota.handoffSummary': 'Handoff summary (original paths are attached automatically for assignments)',
+    'relay.assignmentPaths': 'Original assignment paths (handoff does not expand write access)',
+    'relay.reportPaths': 'Report paths',
+    'relay.fallbackAsk':
+        'This island doesn’t support “{permission}”, so “Ask each time” is selected. Choose another island to keep the original permission.',
+    'relay.readOnlyRequired': 'Only islands that support read-only access can take over a read-only handoff.',
     'quota.sendRelay': 'Send relay',
     'quota.raiseLimitAndContinue': 'Raise limit and continue',
     'quota.newLimitTokens': 'New limit (tokens)',
@@ -960,6 +976,17 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'task.taskGoal': 'Task goal',
     'task.coordinatorIsland': 'Coordinator island',
     'task.coordinatorAccess': 'Coordinator access',
+    'task.batchAccess': 'Assignment access this round',
+    'task.batchKeep': 'Keep current settings',
+    'task.batchHint':
+        'Applies to checked, unstarted assignments only. Read-only access is preserved. You can still adjust individual rows.',
+    'task.batchEditHint':
+        'These checkboxes affect access only, not dispatch. Read-only assignments and those already started won’t change.',
+    'task.batchPick': 'Include {key} in access changes',
+    'task.batchConfirm.one': 'Change access for {n} assignment?',
+    'task.batchConfirm.other': 'Change access for {n} assignments?',
+    'task.batchWarning':
+        'File changes and commands will be approved automatically. Only continue if you trust these assignments.',
     'engine.coordinatorAccess': 'This island cannot coordinate with that access.',
     'task.noCoordinator': 'No coordinator',
     'task.createTask': 'Create task',
@@ -1025,6 +1052,11 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'task.nextPlanOpen': 'Start a new round from this plan',
     'task.nextPlanSkip': 'Not needed',
     'task.nextRoundTitle': 'Next round',
+    'task.startedAssignments': 'Assignments already started',
+    'task.completedDependencies': 'Completed assignments ({n}/{total} selected)',
+    'task.jumpToError': 'Go to first error',
+    'board.round': 'Round {n}',
+    'board.estimatedRound': 'Round {n} (estimated)',
     'task.nextRoundHint':
         'The coordinator’s new plan follows the previous round, and keys that clashed with it were renamed. Nothing is added to the task until you approve.',
     'task.coordinatorResponse': 'Coordinator response',
@@ -1111,8 +1143,11 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'quota.stoppedValue1LimitExceededValue2Value3': 'Stopped: {value1} limit exceeded ({value2}/{value3})',
     'plan.pathCannotBeEmptyOrHaveSurrounding': 'Path cannot be empty or have surrounding spaces',
     'plan.wildcardsNotSupported': 'Wildcards not supported',
-    'plan.useAProjectRelativePath': 'Use a project-relative path',
-    'plan.pathCannotEscapeTheProject': 'Path cannot escape the project',
+    'plan.useAProjectRelativePath':
+        'Use a project-relative path or an absolute path in an extra folder listed in Settings > Projects',
+    'plan.pathCannotEscapeTheProject':
+        'Paths and links must stay inside their project, worktree or extra folder',
+    'plan.unverifiedPath': 'Cannot verify the path. Check that its folders and links are still accessible',
     'plan.unsupportedPathName': 'Unsupported path name',
     'plan.pathMustPointInsideTheProjectTo': 'Path must point inside the project to a ',
     'plan.file': 'file',
@@ -1218,6 +1253,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'format.compact': '{value}',
     'format.duration': '{value}',
     'budget.over': '{scope} limit exceeded ({used}/{cap})',
+    'warning.extraOriginal':
+        'Worktrees do not copy extra folders. Changes take effect immediately at the original location: {path}',
     'warning.overlap': 'May write {path} at the same time as {other}',
     'tool.command': 'Run {target}',
     'tool.fileChange': 'Edit {target}',
@@ -1310,7 +1347,7 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'prompt.summary':
         'Task “{task}”: all assignments ended. Summarize completed work, deliverable locations, problems and recommended next steps. Do not change any files. The deliverable paths are listed below; read those files directly. Prefer your file-reading tool over shell commands, since each command may need the user’s approval, and do not list or scan whole folders.\n\n{results}',
     'prompt.plan':
-        'You coordinate the CoopLand task “{task}”. Read the project ({root}), then split the goal below into assignments that can run in parallel. Plan only; do not change files. Prefer your file-reading tool over shell commands; each command may need the user’s approval.\n\nGoal:\n{goal}\n\nAvailable islands:\n{islands}\n\nAllowed effort values: low, medium, high, xhigh, max. Permissions: read, ask, full; ACP islands must use ask. Make each assignment independent. Specify the work, writable paths and deliverable files. Order overlapping writes with dependsOn. Do not assign the same work to two islands. Return exactly one ```json block and no other JSON:\n{schema}',
+        'You coordinate the CoopLand task “{task}”. Read the project ({root}), then split the goal below into assignments that can run in parallel. Plan only; do not change files. Prefer your file-reading tool over shell commands; each command may need the user’s approval.\n\nGoal:\n{goal}\n\nAvailable islands:\n{islands}\n\nChoose permission from the island’s list. ACP islands accept ask or full, not read. On ACP, full means Turbo: CoopLand automatically approves permission requests. Use full only with explicit user authorization; otherwise use ask on ACP. Among ACP islands, only DeepSeek Harness (dsh) supports max.\nTo specify model, copy its JSON string from that island’s list. Choose effort only from the values next to that model. If you omit model or set it to "", use the default model’s effort list next to permission. Set effort to "" to use the default.\nFor writeScope and deliverables, use relative paths inside the project. Use absolute paths (with /) only in these registered extra folders: {extra}. Even in a worktree, extra folders refer to the originals, not copies. Never escape a root via .. or links. No wildcards. List only files in deliverables. If a report is required, include its path in both fields.\n\nMake each assignment independent. Specify the work, writable paths and deliverable files. Order overlapping writes with dependsOn. Do not assign the same work to two islands. Return exactly one ```json block and no other JSON:\n{schema}',
     'prompt.island': '- id `{id}`: {name} ({provider})',
     'prompt.result': '### {key} {title} ({status}{attempt}, {island})\n',
     'prompt.file': '{path} ({status})',
@@ -1332,8 +1369,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'relay.next.files':
         'Check the current contents of the listed files, then finish the goal without repeating completed work.',
     'relay.next.state': 'Check the current state, then finish the goal without repeating completed work.',
-    'plan.expected.file': 'Path must point to a file inside the project',
-    'plan.expected.item': 'Path must point to an item inside the project',
+    'plan.expected.file': 'A deliverable must be a file, not a folder',
+    'plan.expected.item': 'Specify a file or folder',
     'plan.row.one': 'Assignment {n}',
     'plan.row.other': 'Assignment {n}',
     'plan.missingDependency': '{assignment}: missing prerequisite {key}',
@@ -1554,8 +1591,8 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'settings.workerMemoryClaude': 'Workers use Claude Code auto memory',
     'settings.workerMemoryClaudeHint':
         'Assignment and collaboration workers read and update Claude Code auto memory (MEMORY.md). When off, CoopLand only adds CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 to the worker process and changes no settings file; CLAUDE.md still loads, and your own conversations are unaffected.',
-    'prompt.islandAsksEveryCommand':
-        '. Every command on this island needs the user’s approval one by one; give read-only scans to an island without this note when you can',
+    'prompt.islandAsksEveryCommand': 'ask may require individual approvals; full = Turbo',
+    'prompt.noModels': 'No list available; omit model',
     'usage.estimatedInput': 'about {n} input tokens (estimate)',
     'usage.estimatedHint':
         'DeepSeek (dsh) reports no tokens, only the context size at each model call. Their sum is shown as an input estimate; it is not counted as reported usage or priced. Most of the earlier context is usually a cache hit, so the real cost is often much lower.',
@@ -1699,4 +1736,18 @@ export const en: { [K in keyof typeof zhTW]: string } = {
         'Gifts and achievements are kept as announcements for the group chat island to come.',
     'life.announce.gift': '{name} received a gift: {item}.',
     'life.announce.achievement': 'Achievement reached: {name}.',
+    'group.addMembers': 'Add members',
+    'group.removeMember': 'Remove {name}',
+    'group.emptyMembers': 'No members in this group yet. Pick an island and character to add.',
+    'group.loungeEmpty': 'The lounge is empty. Add characters to the group chat to see them here.',
+    'group.pickerHint':
+        'Choose which islands and characters join this group; you can remove anyone at any time.',
+    'group.pickerEmpty': 'No islands available for group chat yet.',
+    'arch.defaultStandHint': 'Shown on the island map and floating bar when this island is idle.',
+    'arch.residents': 'Island residents',
+    'arch.residentsHint': 'These characters relax and stroll around inside this island’s room.',
+    'room.resident': 'Resident',
+    'room.wander': 'Strolling',
+    'float.compact': 'Compact mode',
+    'float.expand': 'Full mode',
 };

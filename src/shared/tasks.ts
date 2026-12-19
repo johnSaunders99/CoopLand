@@ -1,9 +1,9 @@
-import { effortChoices } from './agents';
-import { counted } from './i18n';
+import { effortName, effortChoices } from './agents';
+import { counted, languages, say } from './i18n';
 import { tr, t as translate, type Msg, type Lang, msg, concat, MessageError, errorValue } from './i18n';
 import { validCap } from './quota';
 import { finalVerify, verifyOk, type Verification } from './verify';
-import { efforts, type Event, type Island, type Options, type Permission, type Thread } from './types';
+import { type ModelList, type Event, type Island, type Options, type Permission, type Thread } from './types';
 export interface Input {
     budget?: number | null;
     key: string;
@@ -60,6 +60,8 @@ export interface Attempt {
 export interface Assignment extends Input {
     id: string;
     task: string;
+    // Approval batch, not the attempt number. Older tasks predate this field.
+    round?: number;
     attempts: Attempt[];
     doneBy?: 'user' | 'auto';
     warnings?: string[];
@@ -130,7 +132,7 @@ export interface Task {
         assignments: Input[];
         raw?: string;
         problems?: string[];
-        problemsMsg?: Msg[];
+        problemsMsg?: PlanIssue[];
     };
     assignments: Assignment[];
     draftTurn?: string;
@@ -252,60 +254,182 @@ export function renameRound(xs: Input[], taken: Iterable<string>): Input[] {
         dependsOn: x.dependsOn.map(k => (own.has(k) ? (names.get(k) ?? k) : k)),
     }));
 }
-export function cleanPath(s: string, file = false): string {
+export interface TaskPath {
+    path: string;
+    extra?: string;
+}
+// Match the longest registered root on a component boundary. Keep POSIX paths case sensitive.
+const slashes = (p: string) => p.replace(/\\/g, '/');
+const absolute = /^(?:[a-z]:)?\//i;
+function extraRoot(p: string, dirs: readonly string[]) {
+    const fold = (s: string) => (p.startsWith('/') ? s : s.toLowerCase());
+    let best: string | undefined;
+    for (const dir of dirs) {
+        const folder = slashes(dir);
+        if (!absolute.test(folder) || folder.startsWith('//')) continue;
+        const root = folder.replace(/\/+$/, '');
+        if (
+            (best === undefined || root.length > best.length) &&
+            fold(p.slice(0, root.length)) === fold(root) &&
+            (p.length === root.length || p[root.length] === '/')
+        )
+            best = root;
+    }
+    if (best === undefined) throw new MessageError(msg('plan.useAProjectRelativePath'));
+    return best;
+}
+function parsePath(s: string, file: boolean, dirs: readonly string[] | null): TaskPath {
     if (typeof s !== 'string' || !s.trim() || s !== s.trim())
         throw new MessageError(msg('plan.pathCannotBeEmptyOrHaveSurrounding'));
-    const p = s.replace(/\\/g, '/');
+    const p = slashes(s);
     if (/[?*\[\]]/.test(p)) throw new MessageError(msg('plan.wildcardsNotSupported'));
-    if (p.startsWith('/') || /[:<>"|\x00-\x1f]/.test(p))
+    const prefix = p.match(absolute)?.[0] ?? '';
+    if (p.startsWith('//') || /[:<>"|\x00-\x1f]/.test(p.slice(prefix.length)))
         throw new MessageError(msg('plan.useAProjectRelativePath'));
+    const bits = p
+        .slice(prefix.length)
+        .split('/')
+        .filter(b => b && b !== '.');
+    const extra = prefix && dirs ? extraRoot(prefix + bits.join('/'), dirs) : undefined;
+    const floor = extra === undefined ? 0 : extra.slice(prefix.length).split('/').filter(Boolean).length;
     const parts: string[] = [];
-    for (const bit of p.split('/')) {
-        if (!bit || bit === '.') continue;
+    for (const bit of bits) {
         if (bit === '..') {
-            if (!parts.pop()) throw new MessageError(msg('plan.pathCannotEscapeTheProject'));
+            if (parts.length <= floor) throw new MessageError(msg('plan.pathCannotEscapeTheProject'));
+            parts.pop();
             continue;
         }
-        if (/[. ]$/.test(bit) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(bit))
+        if (
+            /[. ]$/.test(bit) ||
+            /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(?:\.|$)/i.test(bit)
+        )
             throw new MessageError(msg('plan.unsupportedPathName'));
         parts.push(bit);
     }
-    if (!parts.length || (file && p.endsWith('/')))
+    if ((!parts.length && !prefix) || (file && (parts.length === floor || /\/(?:\.|\.\.)?$/.test(p))))
         throw new MessageError(msg(file ? 'plan.expected.file' : 'plan.expected.item'));
-    return parts.join('/') + (p.endsWith('/') ? '/' : '');
+    const path = prefix + parts.join('/') + (parts.length && p.endsWith('/') ? '/' : '');
+    if (extra === undefined) return { path };
+    return { path: extra + path.slice(extra.length), extra: floor ? extra : prefix };
 }
-type PlanIsland = string | Pick<Island, 'id' | 'provider' | 'preset'>;
-export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
-    const errors: Msg[] = [];
+export function taskPath(s: string, file: boolean, extra: readonly string[] = []) {
+    return parsePath(s, file, extra);
+}
+export function cleanPath(s: string, file = false, extra: readonly string[] = []) {
+    return taskPath(s, file, extra).path;
+}
+type PlanIsland = string | (Pick<Island, 'id' | 'provider' | 'preset'> & { model?: string });
+export function planChoices(
+    island?: PlanIsland,
+    list?: ModelList,
+    model?: string,
+): { permissions: Permission[]; efforts: string[] } {
+    const target = typeof island === 'object' ? island : undefined;
+    return {
+        permissions: target?.provider === 'acp' ? ['ask', 'full'] : ['read', 'ask', 'full'],
+        efforts: effortChoices(target, list, model),
+    };
+}
+export function startedAssignments(t: Task) {
+    return new Map(t.assignments.filter(a => a.attempts.length).map(a => [a.key, a]));
+}
+// Old saves retain the approved draft but only one task-level approval time. Beyond
+// that first batch, a long break between first starts is a hint, not a new attempt.
+export function assignmentRounds(t: Pick<Task, 'draft' | 'assignments'>) {
+    const first = new Set(t.draft?.assignments.map(a => a.key));
+    const groups = new Map<number, Assignment[]>();
+    let inferred = 1,
+        lastStart: number | undefined;
+    for (const a of t.assignments) {
+        const start = a.attempts[0]?.startedAt;
+        if (!a.round && !first.has(a.key)) {
+            if (first.size && inferred === 1) inferred++;
+            else if (start != null && lastStart != null && start - lastStart >= 30 * 60_000) inferred++;
+        }
+        const round = a.round ?? (first.has(a.key) ? 1 : inferred);
+        if (!a.round && start != null) lastStart = start;
+        if (!groups.has(round)) groups.set(round, []);
+        groups.get(round)!.push(a);
+    }
+    return [...groups].sort(([a], [b]) => b - a).map(([round, assignments]) => ({ round, assignments }));
+}
+export function batchAccess(
+    xs: Input[],
+    islands: Island[],
+    started: ReadonlyMap<string, Assignment>,
+    skip: ReadonlySet<string>,
+    permission: 'ask' | 'full',
+) {
+    let changed = 0,
+        acp = 0;
+    const assignments = xs.map(a => {
+        if (skip.has(a.key) || started.has(a.key) || a.permission === 'read' || a.permission === permission)
+            return a;
+        const island = islands.find(i => i.id === a.island);
+        if (!island) return a;
+        const { permissions } = planChoices(island);
+        if (!permissions.includes(a.permission) || !permissions.includes(permission)) return a;
+        changed++;
+        if (island.provider === 'acp') acp++;
+        return { ...a, permission };
+    });
+    return { assignments, changed, acp };
+}
+// Immutable history does not need current model declarations or a new folder grant.
+export function validationRows(xs: Input[], started: ReadonlyMap<string, Assignment>) {
+    return xs.map(x => (started.has(x.key) ? { ...x, effort: '', writeScope: [], deliverables: [] } : x));
+}
+export const validPlanModel = (id: unknown): id is string =>
+    typeof id === 'string' && id.length <= 150 && !id.includes('\0');
+export function catalogIssue(m: Msg) {
+    const cause = m.args?.second;
+    return (
+        m.code === 'message.concat' &&
+        typeof cause === 'object' &&
+        cause.code === 'relay.selectedModelDoesNotSupportThisEffort'
+    );
+}
+type CheckPath = (target: TaskPath, file: boolean) => void;
+// Keep the zero-based input position even for blank and duplicate keys. Whole-plan
+// errors and messages from older saves may not have a row.
+export type PlanIssue = Msg & { row?: number };
+export function validate(
+    xs: Input[],
+    islands: PlanIsland[],
+    extra: readonly string[] = [],
+    checkPath?: CheckPath,
+    models?: Record<string, ModelList>,
+): PlanIssue[] {
+    const errors: PlanIssue[] = [];
     if (!Array.isArray(xs) || xs.length > 128) return [msg('plan.invalidListOrMoreThan128Assignments')];
-    const graph = new Map<string, string[]>();
+    const graph = new Map<string, { row: number; deps: string[] }>();
+    const add = (row: number, issue: Msg) => errors.push(Object.assign(issue, { row }));
+    const validText = (s: string, max: number) =>
+        typeof s === 'string' && !!s.trim() && !s.includes('\0') && s.length <= max;
     for (const [ix, a] of xs.entries()) {
         const k = a?.key || counted('plan.row', ix + 1);
-        const err = (s: Msg) => errors.push(concat(k, msg('punct.colon'), s));
+        const err = (s: Msg) => add(ix, concat(k, msg('punct.colon'), s));
         if (!a || typeof a !== 'object') {
             err(msg('plan.invalidFormat'));
             continue;
         }
-        if (![a.key, a.title, a.brief].every(s => typeof s === 'string' && !!s.trim() && s.length <= 32000))
+        if (!validText(a.key, 150) || !validText(a.title, 512) || !validText(a.brief, 32000))
             err(msg('plan.keyTitleAndBriefMustBeNonempty'));
         if (graph.has(a.key)) err(msg('plan.duplicateKey'));
         const target = islands.find(i => (typeof i === 'string' ? i : i.id) === a.island);
         if (!target) err(msg('plan.specifiedIslandNotFound'));
-        if (
-            (a.effort !== '' &&
-                !(
-                    target && typeof target !== 'string' && target.provider === 'acp'
-                        ? effortChoices(target)
-                        : [...efforts, 'minimal', 'none']
-                ).includes(a.effort)) ||
-            !['read', 'ask', 'full'].includes(a.permission) ||
-            !['auto', 'review'].includes(a.gate)
-        )
+        const choices = planChoices(target, target ? models?.[a.island] : undefined, a.model);
+        const badOptions =
+            (a.effort !== '' && !effortName(a.effort)) || !choices.permissions.includes(a.permission);
+        if (badOptions && typeof target === 'object' && target.provider === 'acp')
+            add(ix, concat(k, msg('engine.acpAssignmentsRequireDefaultPermissionsAndEffort')));
+        else if (badOptions || !['auto', 'review'].includes(a.gate))
             err(msg('plan.invalidEffortPermissionsOrReviewMethod'));
+        else if (a.effort && !choices.efforts.includes(a.effort))
+            err(msg('relay.selectedModelDoesNotSupportThisEffort'));
         if (a.budget !== undefined && !validCap(a.budget)) err(msg('plan.invalidAssignmentLimit'));
         if (a.isolate !== undefined && typeof a.isolate !== 'boolean') err(msg('worktree.invalid'));
-        if (a.model !== undefined && (typeof a.model !== 'string' || a.model.length > 150))
-            err(msg('plan.invalidModel'));
+        if (a.model !== undefined && !validPlanModel(a.model)) err(msg('plan.invalidModel'));
         for (const f of ['writeScope', 'deliverables', 'dependsOn'] as const) {
             if (
                 !Array.isArray(a[f]) ||
@@ -318,38 +442,49 @@ export function validate(xs: Input[], islands: PlanIsland[]): Msg[] {
             if (f !== 'dependsOn')
                 for (const p of a[f])
                     try {
-                        cleanPath(p, f === 'deliverables');
+                        const file = f === 'deliverables';
+                        const target = taskPath(p, file, extra);
+                        checkPath?.(target, file);
                     } catch (e) {
                         err(concat(p, msg('punct.colon'), errorValue(e)));
                     }
         }
-        graph.set(a.key, Array.isArray(a.dependsOn) ? a.dependsOn : []);
+        graph.set(a.key, { row: ix, deps: Array.isArray(a.dependsOn) ? a.dependsOn : [] });
     }
     const seen = new Set<string>(),
         stack = new Set<string>();
     function visit(k: string) {
+        const { row, deps } = graph.get(k)!;
         if (stack.has(k)) {
-            errors.push(concat(msg('plan.dependencyCycle'), k));
+            add(row, concat(msg('plan.dependencyCycle'), k));
             return;
         }
         if (seen.has(k)) return;
         seen.add(k);
         stack.add(k);
-        for (const d of graph.get(k) || [])
-            if (!graph.has(d)) errors.push(msg('plan.missingDependency', { assignment: k, key: d }));
+        for (const d of deps)
+            if (!graph.has(d)) add(row, msg('plan.missingDependency', { assignment: k, key: d }));
             else visit(d);
         stack.delete(k);
     }
     for (const k of graph.keys()) visit(k);
     return errors;
 }
-export function parsePlan(raw: string, islands: PlanIsland[]) {
+export function parsePlan(
+    raw: string,
+    islands: PlanIsland[],
+    extra: readonly string[] = [],
+    checkPath?: CheckPath,
+    models?: Record<string, ModelList>,
+) {
     try {
         const m = [...raw.matchAll(/```json\s*([\s\S]*?)```/gi)].at(-1);
         if (!m) return { assignments: [], raw, problems: [msg('plan.jsonBlockNotFound')] };
         const xs = JSON.parse(m[1]).assignments;
         if (!Array.isArray(xs) || !xs.every(x => x && typeof x === 'object')) throw Error();
-        const problems = xs.length ? validate(xs, islands) : [msg('plan.draftHasNoAssignments')];
+        const problems = xs.length
+            ? validate(xs, islands, extra, checkPath, models)
+            : [msg('plan.draftHasNoAssignments')];
         // Keep valid fields editable even when the model returns malformed values.
         const assignments = xs.slice(0, 128).map(
             x =>
@@ -374,7 +509,11 @@ export function parsePlan(raw: string, islands: PlanIsland[]) {
         return { assignments: [], raw, problems: [msg('plan.invalidJsonOrAssignmentList')] };
     }
 }
-const norm = (p: string) => cleanPath(p).replace(/\/$/, '').toLowerCase();
+// Normalization here is only for comparison, not authorization.
+function norm(p: string) {
+    const value = parsePath(p, false, null).path.replace(/\/$/, '');
+    return value.startsWith('/') ? value : value.toLowerCase();
+}
 export function covers(a: string, b: string) {
     try {
         const x = norm(a),
@@ -389,15 +528,63 @@ export function overlaps(a: Input, b: Input) {
         b.writeScope.filter(y => covers(x, y) || covers(y, x)).map(y => (covers(x, y) ? x : y)),
     );
 }
-export function warnings(xs: Input[], a: Input) {
+export function extraWarnings(a: Input) {
+    const path = [...a.writeScope, ...a.deliverables].find(p => absolute.test(slashes(p)));
+    return path ? [msg('warning.extraOriginal', { path })] : [];
+}
+// A paused attempt may resume automatically. Failed, stopped, missing and
+// review-only attempts cannot write again without a new action.
+type Writer = Input & Partial<Pick<Assignment, 'attempts' | 'doneBy'>>;
+function mayWrite(a: Writer) {
+    const r = a.attempts?.at(-1);
+    return a.permission !== 'read' && !a.doneBy && (!r || r.status === 'running' || r.status === 'paused');
+}
+export function warnings(xs: Writer[], a: Writer, task?: Task, tasks: Task[] = []) {
+    const notices = extraWarnings(a);
+    if (!mayWrite(a) || !a.writeScope.length) return notices;
+    const byKey = new Map(xs.map(x => [x.key, x]));
     const before = (x: Input, k: string, seen = new Set<Input>()): boolean => {
         if (seen.has(x)) return false;
         seen.add(x);
-        return x.dependsOn.some(d => d === k || xs.some(y => y.key === d && before(y, k, seen)));
+        return x.dependsOn.some(d => d === k || (byKey.has(d) && before(byKey.get(d)!, k, seen)));
     };
-    return xs
-        .filter(b => b !== a && !before(a, b.key) && !before(b, a.key))
-        .flatMap(b => overlaps(a, b).map(p => msg('warning.overlap', { other: b.key, path: p })));
+    const compare = (b: Input, other: string | Msg) => {
+        for (const path of new Set(overlaps(a, b))) notices.push(msg('warning.overlap', { other, path }));
+    };
+    for (const b of xs) {
+        if (b === a || !mayWrite(b) || !b.writeScope.length) continue;
+        // Lowering the limit does not interrupt work already running in parallel.
+        const running = a.attempts?.at(-1)?.status === 'running' && b.attempts?.at(-1)?.status === 'running';
+        if (!running && (task?.maxParallel === 1 || before(a, b.key) || before(b, a.key))) continue;
+        compare(b, b.key);
+    }
+    if (task)
+        for (const q of tasks) {
+            if (q.id === task.id || q.project !== task.project) continue;
+            for (const b of q.assignments)
+                if (current(b)?.status === 'running' && mayWrite(b))
+                    compare(b, concat(q.title, msg('engine.separator226'), b.key));
+        }
+    return notices;
+}
+// Pre-message saves only have strings. Recognize the old overlap template without
+// interpreting assignment names (which can contain slashes) as identifiers.
+const legacyOverlap = languages.map(lang => translate(lang, 'warning.overlap').split(/\{other\}|\{path\}/));
+export function cardWarnings(lang: Lang, t: Task, a: Assignment, tasks: Task[]) {
+    const saved =
+        a.warningsMsg?.filter(m => m.code !== 'warning.overlap').map(m => say(lang, m)) ??
+        (a.warnings ?? []).filter(
+            s =>
+                !legacyOverlap.some(
+                    ([start, mid, end]) => s.startsWith(start) && s.includes(mid) && s.endsWith(end),
+                ),
+        );
+    // Re-evaluate rather than replaying launch-time conflicts. This also handles
+    // changed scopes, renamed tasks, new attempts and deleted peers.
+    if (mayWrite(a) && (current(a) || saved.length < (a.warningsMsg ?? a.warnings ?? []).length))
+        for (const m of warnings(t.assignments, a, t, tasks))
+            if (m.code === 'warning.overlap') saved.push(say(lang, m));
+    return saved;
 }
 export const current = (a: Assignment) => a.attempts.at(-1);
 

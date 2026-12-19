@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+﻿import { Hint, StatusBadge } from './status-badge';
+import React, { useEffect, useRef, useState } from 'react';
 import { agents, nodeDocs, installCommand, type Agent } from '../shared/agents';
 import { choices, featuredFor, agentName, catalogIsland, mergeSelection, type Scan } from '../shared/modes';
 import { language, tr } from '../shared/i18n';
@@ -134,6 +135,7 @@ export function AgentCatalog({ api, add, close, welcome }: Props) {
         const c = top && characters.find(c => c.defaultFor === (a.id === 'dsh' ? 'deepseek' : a.id)),
             frame = c ? frames(c.meta, 'idle')[0] : 0,
             name = top && a.id === 'dsh' ? tr('dsh.name') : agentName(a, language());
+        const status = tr(p ? 'agents.' + p.state : 'task.checking');
         const choose = () =>
             action(async () => {
                 if (!welcome && add) add(await catalogIsland(a, language(), p, api.endpoint));
@@ -161,7 +163,15 @@ export function AgentCatalog({ api, add, close, welcome }: Props) {
                     <summary>
                         <strong>{name}</strong>
                         <small>
-                            {tr(p ? 'agents.' + p.state : 'task.checking')}
+                            {p?.state === 'installed' ? (
+                                <StatusBadge tone="done" small label={status} />
+                            ) : p?.state === 'old' ? (
+                                <Hint inline tone="soft" icon="caution">
+                                    {status}
+                                </Hint>
+                            ) : (
+                                status
+                            )}
                             {p?.version ? ' · ' + p.version : ''}
                         </small>
                     </summary>

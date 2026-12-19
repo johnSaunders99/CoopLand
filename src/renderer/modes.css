@@ -74,7 +74,7 @@
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    overflow: hidden;
+    overflow: auto;
     border-inline-start: 1px solid var(--line);
 }
 .island-chat:focus {
@@ -127,9 +127,6 @@
 .island-chat .controls input {
     max-width: 9em;
 }
-.island-chat .compose textarea {
-    resize: none;
-}
 .island-split .room-header {
     padding: 10px 16px;
 }
@@ -140,7 +137,8 @@
 @media (max-width: 1279px) {
     .island-split {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: min(28vh, 200px) minmax(0, 1fr);
+        /* On short screens give chat the space before enlarging the room. */
+        grid-template-rows: clamp(96px, 100% - 450px, min(28vh, 200px)) minmax(0, 1fr);
     }
     .island-chat {
         border-inline-start: 0;
@@ -173,10 +171,6 @@
     }
     .island-tools button {
         font-size: 0.77rem;
-    }
-    .island-chat .controls {
-        max-height: 68px;
-        overflow: auto;
     }
     .island-split .room-header {
         padding: 5px;
@@ -229,44 +223,34 @@
 
 .island-chat .compose {
     padding: 7px 9px 5px;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+}
+/* Short states can share the button row. With permission tags, use the normal full-width status instead. */
+.island-chat .compose:not(:has(.status > .tag)) {
+    grid-template:
+        'warning warning' auto
+        'note note' auto
+        'message message' 1fr
+        'status actions' auto
+        'options options' auto / fit-content(32%) minmax(0, 1fr);
     column-gap: 10px;
-    align-items: center;
 }
-/* Island mode is short on height: the status shares the button row. */
-.island-chat .compose > * {
-    grid-column: 1/-1;
-}
-.island-chat .compose > .turbo-warning {
-    grid-row: 1;
-}
-.island-chat .compose > .command-input {
-    grid-row: 2;
-}
-.island-chat .command-input textarea {
+.island-chat .command-input {
     min-height: 2.4em;
 }
-.island-chat .compose > .status {
-    grid-column: 1;
-    grid-row: 3;
+.island-chat .compose > .status:not(:has(.tag)) {
+    align-self: center;
     margin: 0;
     max-width: min(36vw, 22em);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-.island-chat .compose > .controls:not(.option-fields) {
-    grid-column: 2;
-    grid-row: 3;
-}
-.island-chat .compose > .option-fields {
-    grid-row: 4;
-}
 .island-chat .controls button {
     margin: 0;
 }
 .island-chat .options-toggle {
+    /* Leave room for collaboration and send even in the narrow pane next to Work. */
+    max-width: min(55%, clamp(5em, 100% - 10em, 32em));
     background: transparent;
 }
 .island-chat .options-toggle[aria-expanded='true'] {
@@ -292,7 +276,7 @@
     display: none;
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1279px), (max-height: 720px) {
     .island-chat-head label {
         display: flex;
         align-items: center;

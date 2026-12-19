@@ -1,4 +1,6 @@
+import { Count, inboxTone, PoseIcon, toneOfPose } from '../status-badge';
 import { DshWeb } from '../dsh-web';
+import { LongCards } from './long-cards';
 import { countLabel } from '../work';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { t } from '../../shared/i18n';
@@ -152,10 +154,20 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
         return m;
     }, [snapshot.placements]);
     const drawing = useRef({ map, flights, visit, decor });
-    const bridges: Flight[] = snapshot.state.threads.flatMap(t =>
-        (snapshot.work?.[t.id] ?? [])
-            .filter(w => w.worker && w.island && w.island !== t.island && w.status === 'running')
-            .map(w => ({ kind: 'relay', from: t.island, to: w.island!, at: w.startedAt, ongoing: true })),
+    const bridges: Flight[] = useMemo(
+        () =>
+            snapshot.state.threads.flatMap(t =>
+                (snapshot.work?.[t.id] ?? [])
+                    .filter(w => w.worker && w.island && w.island !== t.island && w.status === 'running')
+                    .map(w => ({
+                        kind: 'relay',
+                        from: t.island,
+                        to: w.island!,
+                        at: w.startedAt,
+                        ongoing: true,
+                    })),
+            ),
+        [snapshot.state.threads, snapshot.work],
     );
     drawing.current = { map, flights: [...bridges, ...flights], visit, decor };
     useLayoutEffect(() => {
@@ -246,10 +258,7 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
         };
     }, [map, ready]);
     const pending = snapshot.inbox.filter(i => i.state === 'open' && i.kind !== 'delivery').length;
-    // 1.5.0: the dock mailbox lights up while something waits for your approval or answer.
-    const asking = snapshot.inbox.some(
-        i => i.state === 'open' && (i.kind === 'approval' || i.kind === 'question'),
-    );
+    const mailTone = inboxTone(snapshot.inbox);
     const open = (id?: string) => {
         if (id) go({ type: 'thread', id });
     };
@@ -383,14 +392,15 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                         />
                                     )}
                                     <span className="arch-tag">{name}</span>
-                                    {isDock && pending > 0 && (
-                                        <span
-                                            className={'arch-mail' + (asking ? ' lit' : '')}
+                                    {isDock && (
+                                        <Count
+                                            n={pending}
+                                            tone={mailTone}
+                                            label={t(lang, 'tray.inbox', { n: pending })}
+                                            className={'arch-mail' + (mailTone === 'wait' ? ' lit' : '')}
                                             data-testid="arch-mail"
                                             style={{ left: 88 * scale, top: 8 * scale }}
-                                        >
-                                            {pending}
-                                        </span>
+                                        />
                                     )}
                                     <div
                                         className={
@@ -399,13 +409,7 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                                 ? ' pinned'
                                                 : '')
                                         }
-                                        data-tone={
-                                            a?.pose.rank === 0 || a?.pose.rank === 1
-                                                ? 'wait'
-                                                : a?.pose.rank === 2
-                                                  ? 'alert'
-                                                  : undefined
-                                        }
+                                        data-tone={a ? toneOfPose(a.pose).tone : 'quiet'}
                                         data-below={(spot.terrain.stand[1] + 3) * scale}
                                         style={{
                                             height: 'max-content',
@@ -419,33 +423,34 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                         }}
                                         title={label}
                                     >
-                                        <span>{a?.pose.hint ? label : shorten(label)}</span>
+                                        <span>
+                                            {a && <PoseIcon pose={a.pose} />}
+                                            {a?.pose.hint ? label : shorten(label)}
+                                        </span>
                                         {a?.pose.hint === 'dsh.auth' && <DshWeb />}
                                         {jobs && <strong>{jobs}</strong>}
                                         {caption && <strong role="status">{caption}</strong>}
                                     </div>
                                     {cards.length > 0 && (
-                                        <div className="arch-cards">
-                                            {cards.map(c => (
-                                                <button
-                                                    key={c.key}
-                                                    onClick={() => {
-                                                        const ack = new Set(dismissed);
-                                                        ack.add(c.key);
-                                                        dismiss(ack);
-                                                        try {
-                                                            localStorage.setItem(
-                                                                'islands.ack',
-                                                                JSON.stringify([...ack]),
-                                                            );
-                                                        } catch {}
-                                                        open(c.thread);
-                                                    }}
-                                                >
-                                                    {t(lang, 'arch.long', { time: duration(lang, c.ms) })}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <LongCards
+                                            cards={cards}
+                                            logs={snapshot.logs}
+                                            lang={lang}
+                                            acknowledge={(items, thread) => {
+                                                const ack = new Set(dismissed);
+                                                for (const item of items) ack.add(item.key);
+                                                dismiss(ack);
+                                                try {
+                                                    localStorage.setItem(
+                                                        'islands.ack',
+                                                        JSON.stringify([...ack]),
+                                                    );
+                                                } catch {
+                                                    /* session only */
+                                                }
+                                                if (thread) open(thread);
+                                            }}
+                                        />
                                     )}
                                 </div>
                             );

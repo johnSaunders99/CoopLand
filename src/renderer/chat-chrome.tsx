@@ -1,3 +1,4 @@
+import { StatusBadge, toneOfThread } from './status-badge';
 import React, { useEffect, useRef, useState } from 'react';
 import { characters, outfits, helperFigure, effectiveModel, modelCharacter } from '../shared/island-art';
 import { url, frames } from './islands/assets';
@@ -114,24 +115,15 @@ export function Popover({
     );
 }
 
-export const stateTone = (state: string) =>
-    ['failed', 'stuck', 'loop', 'limit'].includes(state)
-        ? 'bad'
-        : ['approval', 'question'].includes(state)
-          ? 'wait'
-          : ['running', 'thinking', 'quiet'].includes(state)
-            ? 'busy'
-            : 'idle';
 export function StatusChip({ s, t, now }: { s: Snapshot; t: Thread; now: number }) {
     const w = threadWatch(s, t, now);
     return (
-        <span
-            className={'chip status-chip tone-' + stateTone(w.state)}
+        <StatusBadge
+            {...toneOfThread(w)}
+            className="status-chip"
             data-testid="status-chip"
             title={w.label}
-        >
-            <i aria-hidden="true" />
-            {('short' in w && w.short) || w.label}
-        </span>
+            label={('short' in w && w.short) || w.label}
+        />
     );
 }

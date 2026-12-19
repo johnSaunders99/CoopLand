@@ -1,5 +1,6 @@
+import { StatusBadge, toneOfInbox } from './status-badge';
 import { threadTitle } from '../shared/i18n/legacy';
-import { useT } from './language';
+import { LanguageContext, useT } from './language';
 import { tr, text, language } from '../shared/i18n';
 import { ledger } from '../shared/ledger';
 import { resumeNow, handoff, budgetContinue } from './quota';
@@ -14,7 +15,7 @@ import {
 } from '../shared/types';
 import { ApprovalButtons } from './allow-commands';
 import { ChangesPreview, ReceiptControls } from './flow';
-import Markdown from 'react-markdown';
+import { Markdown } from './markdown';
 type Act = (f: () => Promise<unknown>) => Promise<void>;
 const selection = <T,>(values: Record<string, T>, key: string, fallback: T): T =>
     Object.hasOwn(values, key) ? values[key] : fallback;
@@ -60,12 +61,9 @@ export function ApprovalContent({
             {longCommand(detail) ? <pre className="request-command">{detail}</pre> : <p>{detail}</p>}
             {typeof d?.plan === 'string' && (
                 <div className="request-plan">
-                    <Markdown
-                        skipHtml
-                        components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}
-                    >
-                        {d.plan}
-                    </Markdown>
+                    <LanguageContext.Provider value={lang}>
+                        <Markdown text={d.plan} />
+                    </LanguageContext.Provider>
                 </div>
             )}
             <ChangesPreview value={d?.preview} thread={floating ? undefined : i.thread} />
@@ -259,8 +257,7 @@ export function InboxPage({
             >
                 <small>
                     {i.state === 'expired' ? tr('inbox.expired') : !live ? tr('inbox.closed') : ''}
-                    {groups()[0].includes(i.kind) ? '◇' : groups()[1].includes(i.kind) ? '△' : '✓'}{' '}
-                    {tr(kindLabels[i.kind])}
+                    <StatusBadge {...toneOfInbox(i.kind, live)} small label={tr(kindLabels[i.kind])} />
                     {tr('punct.dot')}
                     {age ? tr('inbox.ageMinAgo', { age: age }) : tr('inbox.justNow')}
                 </small>

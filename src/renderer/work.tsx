@@ -1,3 +1,4 @@
+import { StatusBadge } from './status-badge';
 import { outfits } from '../shared/island-art';
 import { url, frames } from './islands/assets';
 import React, { useEffect, useRef, useState } from 'react';
@@ -51,7 +52,7 @@ export function WorkerApprovals({ s, info }: { s: Snapshot; info: ReturnType<typ
             <WorkerCommandStatus thread={child} run={act} />
             {requests.map(i => (
                 <section className="approval waiting" key={i.id}>
-                    <small>{tr('task.awaitingApproval')}</small>
+                    <StatusBadge tone="wait" label={tr('task.awaitingApproval')} />
                     <ApprovalContent i={i} s={s} />
                     <RequestForm previewShown i={i} s={s} act={act} />
                 </section>

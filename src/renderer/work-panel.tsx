@@ -1,3 +1,5 @@
+import { Icon } from './status-badge';
+import { Tip } from './tip';
 import React, { useEffect, useState } from 'react';
 import type { WorkItem, WorkProcess } from '../shared/work';
 import type { Provider, Snapshot, Thread } from '../shared/types';
@@ -8,20 +10,16 @@ import { Avatar, islandCharacter, workerCharacter } from './chat-chrome';
 import { verifyState } from './verify';
 import { panelWork, stopWork } from './assignment-work';
 
-const mark: Record<WorkItem['status'], string> = {
-    running: '',
-    completed: '✓',
-    failed: '✕',
-    stopped: '■',
-    lost: '?',
-    unknown: '?',
-};
 export function StateMark({ w }: { w: WorkItem }) {
     return w.status === 'running' ? (
         <span className="spin" aria-hidden="true" />
     ) : (
         <span className={'work-mark mark-' + w.status} aria-hidden="true">
-            {mark[w.status]}
+            {w.status === 'completed' || w.status === 'failed' || w.status === 'stopped' ? (
+                <Icon name={w.status === 'completed' ? 'done' : w.status === 'failed' ? 'error' : 'stop'} />
+            ) : (
+                <i className="ring" />
+            )}
         </span>
     );
 }
@@ -264,16 +262,17 @@ export function WorkPanel({
                 <span className="panel-actions">
                     <Stop w={w} thread={thread.id} provider={provider} />
                     {dismissable(w) && (
-                        <button
-                            title={tr('work.dismissHint')}
-                            onClick={() =>
-                                window.coop
-                                    .workAction(thread.id, w.id, 'dismiss')
-                                    .catch(e => setError(String(e)))
-                            }
-                        >
-                            {tr('work.dismiss')}
-                        </button>
+                        <Tip text={tr('work.dismissHint')}>
+                            <button
+                                onClick={() =>
+                                    window.coop
+                                        .workAction(thread.id, w.id, 'dismiss')
+                                        .catch(e => setError(String(e)))
+                                }
+                            >
+                                {tr('work.dismiss')}
+                            </button>
+                        </Tip>
                     )}
                 </span>
             </div>

@@ -42,7 +42,7 @@ export function drawRoom(
     ctx.clearRect(0, 0, ...(room.size as [number, number]));
     ctx.drawImage(img[room.image], 0, 0);
     const sprites = scene.figures.map(f => ({ f, ...sampleFigure(f, now) })).sort((a, b) => a.y - b.y);
-    for (const { f, x, y, frame } of sprites) {
+    for (const { f, x, y, frame, flip } of sprites) {
         place?.(f, x, y);
         ctx.save();
         ctx.translate(x, y);
@@ -65,7 +65,7 @@ export function drawRoom(
                 idx = (useLife ? row : frames(c.meta, fallback[f.anim] ?? (f.anim as Anim)))[frame];
             const [w, h] = c.cell;
             ctx.save();
-            if (f.flip) ctx.scale(-1, 1);
+            if (flip) ctx.scale(-1, 1);
             ctx.drawImage(
                 img[sheet],
                 (idx % 4) * w,

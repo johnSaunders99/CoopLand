@@ -315,3 +315,98 @@ test('高額度 max 送出前取消不建立回合', async ({ desktop }) => {
         ),
     ).toBe(false);
 });
+
+test('R1：接手保留 Turbo、附錄與額外資料夾', async ({ desktop }) => {
+    const { page: p, root } = await open(desktop);
+    const extra = fs.realpathSync.native(path.join(root, 'extra'));
+    const file = path.join(extra, 'report.md');
+    fs.writeFileSync(file, 'ready');
+    const { native, target, project } = await p.evaluate(
+        async ({ extra, file }) => {
+            const api = window.coop,
+                cfg = (await api.snapshot()).settings;
+            cfg.checkpoints.enabled = false;
+            const first = cfg.islands[0];
+            const a = {
+                ...first,
+                id: crypto.randomUUID(),
+                name: 'A',
+                provider: 'acp' as const,
+                args: ['acp'],
+            };
+            const b = { ...a, id: crypto.randomUUID(), name: 'B' };
+            cfg.islands.push(a, b);
+            await api.settings(cfg);
+            const project = (await api.project())!;
+            await api.projectExtra(project, [extra]);
+            const task = (await api.task({ op: 'create', project, title: 'R1', goal: 'Check' })) as string;
+            await api.task({
+                op: 'draft',
+                task,
+                assignments: [
+                    {
+                        key: 'R',
+                        title: 'Report',
+                        island: a.id,
+                        brief: '[[fake:limit]]',
+                        effort: 'low',
+                        permission: 'full',
+                        writeScope: [file],
+                        deliverables: [file],
+                        dependsOn: [],
+                        gate: 'auto',
+                    },
+                ],
+            });
+            await api.task({ op: 'approve', task });
+            return { native: first.id, target: b.id, project };
+        },
+        { extra, file },
+    );
+    await p.locator('.inboxlink').click();
+    await row(p, 'limit').getByRole('button', { name: '接力', exact: true }).click();
+    const form = p.locator('dialog.m4dialog'),
+        island = form.getByLabel('目標島');
+    const access = form.getByLabel('權限', { exact: true });
+    await expect(island).toHaveValue(target);
+    await expect(access).toHaveValue('full');
+    await island.selectOption(native);
+    await expect(access).toHaveValue('ask');
+    await expect(form.getByRole('status')).toContainText('不支援「Turbo」');
+    await island.selectOption(target);
+    await expect(access).toHaveValue('full');
+    await access.selectOption('ask');
+    await access.selectOption('full');
+    const body = form.getByLabel('交接摘要');
+    await expect(body).toHaveValue(/report\.md（存在/);
+    const appendix = await form.locator('textarea[readonly]').inputValue();
+    expect(appendix).toMatch(/writeScope[\s\S]+deliverables[\s\S]+回報路徑/);
+    const edit = '[[fake:twice]] Check again';
+    await body.fill(edit);
+    await form.getByRole('button', { name: '送出接力' }).click();
+    await expect
+        .poll(() =>
+            p.evaluate(async () => {
+                const s = await window.coop.snapshot(),
+                    dest = s.state.threads.find(t => t.relayFrom);
+                if (!dest) return null;
+                const events = s.logs[dest.id] ?? [];
+                return {
+                    permission: dest.options.permission,
+                    sent: events.find(e => e.kind === 'message.done' && e.data.auto === 'relay')?.data.text,
+                    auto: events.filter(e => e.kind === 'permission.auto').length,
+                    asked: events.some(e => e.kind === 'approval.requested'),
+                };
+            }),
+        )
+        .toEqual({ permission: 'full', sent: edit + '\n\n' + appendix, auto: 2, asked: false });
+    const reveal = () =>
+        p.evaluate(async file => {
+            const api = window.coop,
+                dest = (await api.snapshot()).state.threads.find(t => t.relayFrom)!;
+            return api.reveal(dest.id, file);
+        }, file);
+    await expect(reveal()).resolves.toEqual({ revealed: 'file' });
+    await p.evaluate(project => window.coop.projectExtra(project, []), project);
+    await expect(reveal()).rejects.toThrow();
+});

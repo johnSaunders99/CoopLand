@@ -1,7 +1,8 @@
-﻿import React, { useEffect, useState } from 'react';
-import { tr } from '../shared/i18n';
+﻿import { Hint } from './status-badge';
+import React, { useEffect, useState } from 'react';
+import { effortLabel, tr } from '../shared/i18n';
 import { date } from '../shared/i18n/format';
-import { effortChoices, isAgy } from '../shared/agents';
+import { effortChoices, isAgy, modelEntry, modelEfforts } from '../shared/agents';
 import { listedModelsOnly } from '../shared/cli-versions';
 import type { Snapshot, Island } from '../shared/types';
 type Model = Snapshot['models'][string][number];
@@ -40,7 +41,7 @@ export function ModelFields({
 }) {
     const [manual, M] = useState(false),
         [reset, R] = useState(false),
-        list = s.models[island.id] ?? [],
+        list = settings && !probe ? [] : (s.models?.[island.id] ?? []),
         state = s.modelStatus?.[island.id];
     const refresh = (force: boolean) => {
         if (probe) void window.coop.refreshModels(island.id, force).catch(() => {});
@@ -50,24 +51,16 @@ export function ModelFields({
         R(false);
         refresh(false);
     }, [island.id, probe]);
-    const dsh = island.preset === 'dsh',
-        fallback =
-            (settings ? '' : island.model) ||
-            (dsh ? list.find(m => m.group === 'deepseek-account')?.model : '') ||
-            list.find(m => m.default)?.model ||
-            '';
-    const row = list.find(m => m.model === fallback),
-        known = [row?.name || fallback, (!settings && island.effort) || row?.defaultEffort]
+    const target = settings ? { ...island, model: '' } : island,
+        row = modelEntry(target, list),
+        defaults = modelEfforts(target, row),
+        level = [!settings && island.effort, row?.defaultEffort].find(e => e && defaults.includes(e)),
+        known = [row?.name || row?.model || target.model, level && effortLabel(level)]
             .filter(Boolean)
             .join(' · ');
-    const levels = (id: string) => {
-        const m = list.find(m => m.model === (id || fallback));
-        return m
-            ? dsh && !m.efforts.length
-                ? (list.find(row => row.efforts.length)?.efforts ?? [])
-                : m.efforts
-            : effortChoices(island);
-    };
+    const levels = (id: string) => effortChoices(target, list, id),
+        offered = levels(model),
+        stale = !!effort && !offered.includes(effort);
     const choose = (id: string) => {
         const clear = !!effort && !levels(id).includes(effort);
         R(clear);
@@ -167,9 +160,9 @@ export function ModelFields({
                     />
                 )}
                 {missing && (
-                    <small className="model-missing" role="status" data-testid="model-missing">
-                        {tr('models.notListed', { model: missing })}
-                    </small>
+                    <Hint inline tone="soft" icon="caution" className="model-missing" role="status">
+                        <span data-testid="model-missing">{tr('models.notListed', { model: missing })}</span>
+                    </Hint>
                 )}
                 <div className="model-meta">
                     {state?.at && (
@@ -214,10 +207,20 @@ export function ModelFields({
                     }}
                 >
                     <option value="">{tr('chat.defaultEffort')}</option>
-                    {levels(model).map(k => (
-                        <option key={k}>{k}</option>
+                    {stale && (
+                        <option value={effort} disabled>
+                            {effortLabel(effort)}
+                        </option>
+                    )}
+                    {offered.map(k => (
+                        <option key={k} value={k}>
+                            {effortLabel(k)}
+                        </option>
                     ))}
                 </select>
+                {stale && !disabled && (
+                    <small role="status">{tr('relay.selectedModelDoesNotSupportThisEffort')}</small>
+                )}
                 {reset && <small role="status">{tr('models.reset')}</small>}
             </div>
         </>

@@ -1,15 +1,30 @@
-import { effortChoices, isAgy, isEndpoint } from '../shared/agents';
-import { tokens, countText } from '../shared/i18n';
+import { Hint, HintBox, StatusBadge } from './status-badge';
+import { effectiveEffort, isAgy, isEndpoint } from '../shared/agents';
+import { effortLabel, tokens, countText } from '../shared/i18n';
+import { ModelFields } from './model-fields';
 import { useT } from './language';
 import { text as localText, language } from '../shared/i18n';
 import { language as activeLang } from '../shared/i18n';
 import { locale, date } from '../shared/i18n/format';
 import { tr } from '../shared/i18n';
+import { Tip } from './tip';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { keys, type Snapshot, type Options, type InboxItem, type Thread } from '../shared/types';
+import {
+    keys,
+    relayBody,
+    relayOptions,
+    type Island,
+    type RelayDraft,
+    type Snapshot,
+    type Options,
+    type InboxItem,
+    type Thread,
+} from '../shared/types';
+import { planChoices } from '../shared/tasks';
 import {
     amount,
+    level as quotaLevel,
     confirmNeeded,
     pauseLabel,
     stamp,
@@ -63,7 +78,7 @@ export async function permit(s: Snapshot, id: string, effort: string, kind: Turn
                     {q.allowed === false && !resetAt(q) && tr('chat.unknownResetTime')} · {age(q)}
                 </p>
                 <p>
-                    {effort || tr('chat.defaultEffort')} · {forecast(s, id, effort, kind)}
+                    {effortLabel(effort) || tr('chat.defaultEffort')} · {forecast(s, id, effort, kind)}
                 </p>
                 <button onClick={() => done(null)}>{tr('tray.cancel')}</button>{' '}
                 <button className="primary" onClick={() => done(true)}>
@@ -103,8 +118,10 @@ export function Cap({
     );
 }
 export function Meter({ used, cap }: { used?: number; cap?: number | null }) {
+    const level = cap && used != null ? quotaLevel((used * 100) / cap) : null;
     return cap ? (
-        <small className={'quota-line q' + (used != null && used >= cap * 0.8 ? 80 : '')}>
+        <small className={'quota-line q' + level}>
+            {level === 95 && <QuotaWarning />}
             {tr('quota.usedTokens', {
                 used: used == null ? '—' : amount(used),
                 tokens: tokens(cap, amount(cap)),
@@ -120,7 +137,11 @@ function acpQuota(s: Snapshot, id: string) {
     const tier = s.acp?.[id]?.tier;
     return (tier ? tr('quota.plan') + tier + ' · ' : '') + tr('quota.quotaUnavailableEnterUsageInAgy');
 }
-const color = (pct: number) => (pct >= 90 ? 95 : pct >= 70 ? 80 : null);
+function QuotaWarning() {
+    return (
+        <StatusBadge tone="wait" small label="" role="img" aria-label={tr('inbox.needsAttention')} title="" />
+    );
+}
 // compact (the sidebar): a reset time only for a window at 70% or more, or when the island is blocked.
 function windows(q?: Quota, compact = false) {
     return (
@@ -157,23 +178,26 @@ export function QuotaNav({ s, open }: { s: Snapshot; open: () => void }) {
                     <small>{acpQuota(s, i.id)}</small>
                 </button>
             );
-        return (
-            <button
-                key={i.id}
-                onClick={open}
-                title={windows(q)}
-                className={
-                    'q' + (q?.allowed === false ? 95 : color(Math.max(...current(q).map(w => w.usedPct))))
-                }
-            >
+        const level = q?.allowed === false ? 95 : quotaLevel(Math.max(...current(q).map(w => w.usedPct)));
+        const multi = (q?.windows.length ?? 0) > 1;
+        const button = (
+            <button onClick={open} title={multi ? undefined : windows(q)} className={'q' + level}>
                 <b>{i.name}</b>
                 <small>
+                    {level === 95 && <QuotaWarning />}
                     {isAgy(i) && s.acp?.[i.id]?.tier ? s.acp[i.id].tier + ' · ' : ''}
                     {q?.allowed === false ? tr('quota.quotaExhausted') : ''}
                     {windows(q, true)}
                     {q && Date.now() - q.observedAt > 1800000 ? ' · ' + age(q) : ''}
                 </small>
             </button>
+        );
+        return multi ? (
+            <Tip key={i.id} text={windows(q).split(tr('quota.separator')).join('\n')}>
+                {button}
+            </Tip>
+        ) : (
+            <React.Fragment key={i.id}>{button}</React.Fragment>
         );
     };
     const near = s.settings.islands.filter(
@@ -206,7 +230,19 @@ export function QuotaNav({ s, open }: { s: Snapshot; open: () => void }) {
         </div>
     );
 }
-function RelayForm({
+// Recompute from the requested access, not from a previous island's temporary fallback.
+export function relayDestination(v: RelayDraft, i: Island): RelayDraft {
+    return {
+        ...v,
+        island: i.id,
+        options: relayOptions(v.access, i, planChoices(i).permissions),
+    };
+}
+function relayEffort(s: Snapshot, v: RelayDraft) {
+    const i = s.settings.islands.find(i => i.id === v.island)!;
+    return effectiveEffort(i, s.models?.[i.id], v.options.model, v.options.effort);
+}
+export function RelayForm({
     s,
     t,
     d,
@@ -214,11 +250,16 @@ function RelayForm({
 }: {
     s: Snapshot;
     t: Thread;
-    d: Awaited<ReturnType<typeof window.coop.relayDraft>>;
+    d: RelayDraft;
     done: (v: typeof d | null) => void;
 }) {
     const [v, V] = useState(d);
     const o = (p: Partial<Options>) => V({ ...v, options: { ...v.options, ...p } });
+    const target = s.settings.islands.find(i => i.id === v.island)!,
+        acp = target.provider === 'acp',
+        permissions = planChoices(target).permissions,
+        fallback = v.options.permission === 'ask' && v.access !== 'ask',
+        blocked = (i: Island) => v.access === 'read' && !planChoices(i).permissions.includes('read');
     return (
         <form
             onSubmit={e => {
@@ -233,70 +274,91 @@ function RelayForm({
                         value={v.island}
                         onChange={e => {
                             const i = s.settings.islands.find(i => i.id === e.target.value)!;
-                            V({
-                                ...v,
-                                island: i.id,
-                                options: {
-                                    ...v.options,
-                                    mode: undefined,
-                                    permission: i.provider === 'acp' ? 'ask' : v.options.permission,
-                                    model: i.model,
-                                    effort: i.effort,
-                                    budget: i.turnBudget?.[i.effort] ?? null,
-                                },
-                            });
+                            V(relayDestination(v, i));
                         }}
                     >
                         {s.settings.islands.map(i => (
-                            <option key={i.id} value={i.id}>
+                            <option key={i.id} value={i.id} disabled={blocked(i)}>
                                 {i.name}
                             </option>
                         ))}
                     </select>
                 </label>
+                <ModelFields
+                    key={target.id}
+                    labels
+                    probe={false}
+                    s={s}
+                    island={target}
+                    model={v.options.model}
+                    effort={v.options.effort}
+                    onChange={(model, effort) => o({ model, effort })}
+                />
                 <label>
-                    effort
-                    <select value={v.options.effort} onChange={e => o({ effort: e.target.value })}>
-                        <option value="">{tr('relay.default')}</option>
-                        {effortChoices(s.settings.islands.find(i => i.id === v.island)).map(k => (
-                            <option key={k}>{k}</option>
-                        ))}
+                    {tr('chat.permissions')}
+                    <select
+                        value={v.options.permission}
+                        disabled={d.access === 'read'}
+                        onChange={e => {
+                            const permission = e.target.value as Options['permission'];
+                            V({
+                                ...v,
+                                access: acp && permission === 'full' ? 'turbo' : permission,
+                                options: { ...v.options, permission },
+                            });
+                        }}
+                    >
+                        {permissions.includes('read') && <option value="read">{tr('chat.readOnly')}</option>}
+                        {d.access !== 'read' && <option value="ask">{tr('chat.askEachTime')}</option>}
+                        {d.access !== 'read' && t.workerAccess !== 'ask' && permissions.includes('full') && (
+                            <option value="full">{tr(acp ? 'models.turboOption' : 'chat.fullAccess')}</option>
+                        )}
                     </select>
                 </label>
-                <label>
-                    {tr('chat.model')}
-                    <input value={v.options.model} onChange={e => o({ model: e.target.value })} />
-                </label>
-                {s.settings.islands.find(i => i.id === v.island)?.provider !== 'acp' && (
-                    <label>
-                        {tr('chat.permissions')}
-                        <select
-                            value={v.options.permission}
-                            onChange={e => o({ permission: e.target.value as Options['permission'] })}
-                        >
-                            <option value="read">{tr('chat.readOnly')}</option>
-                            <option value="ask">{tr('chat.askEachTime')}</option>
-                            <option value="full">{tr('chat.fullAccess')}</option>
-                        </select>
-                    </label>
-                )}
                 <Cap value={v.options.budget} change={budget => o({ budget })} />
             </div>
+            {fallback && (
+                <Hint icon="down" role="status">
+                    {tr('relay.fallbackAsk', {
+                        permission: tr(v.access === 'turbo' ? 'models.turbo' : 'chat.fullAccess'),
+                    })}
+                </Hint>
+            )}
+            {v.access === 'read' && (
+                <Hint tone="soft" role="status">
+                    {tr('relay.readOnlyRequired')}
+                </Hint>
+            )}
+            {acp && v.options.permission === 'full' && (
+                <Hint icon="bolt" className="turbo-warning" role="status">
+                    {tr('models.warning')}
+                </Hint>
+            )}
             <label>
                 {tr('quota.handoffSummary')}
                 <textarea
                     required
-                    rows={12}
-                    value={v.text}
-                    onChange={e => V({ ...v, text: e.target.value })}
+                    rows={v.appendix ? 8 : 12}
+                    value={v.text.slice(0, v.text.length - v.appendix.length)}
+                    onChange={e => V({ ...v, text: relayBody(e.target.value, v.appendix) + v.appendix })}
                 />
             </label>
-            <small>{forecast(s, v.island, v.options.effort, kind(t))}</small>
+            {v.appendix && (
+                <textarea
+                    readOnly
+                    rows={4}
+                    aria-label={tr('relay.assignmentPaths')}
+                    value={v.appendix.trimStart()}
+                />
+            )}
+            <small>{forecast(s, v.island, relayEffort(s, v), kind(t))}</small>
             <div>
                 <button type="button" onClick={() => done(null)}>
                     {tr('tray.cancel')}
                 </button>{' '}
-                <button className="primary">{tr('quota.sendRelay')}</button>
+                <button className="primary" disabled={blocked(target)}>
+                    {tr('quota.sendRelay')}
+                </button>
             </div>
         </form>
     );
@@ -306,7 +368,7 @@ export async function handoff(s: Snapshot, t: Thread, go: (id: string) => void) 
         v = await dialog<typeof d>(tr('chat.relayToAnotherIsland'), done => (
             <RelayForm {...{ s, t, d, done }} />
         ));
-    if (v && (await permit(s, v.island, v.options.effort, kind(t))))
+    if (v && (await permit(s, v.island, relayEffort(s, v), kind(t))))
         go(await window.coop.relay(t.id, v.island, v.text, v.options));
 }
 export async function budgetContinue(s: Snapshot, i: InboxItem) {
@@ -369,8 +431,8 @@ export function Pause({
         });
     };
     return (
-        <section className="pause">
-            <b>{pauseLabel(s.quota?.[t.island])}</b>
+        <HintBox className="pause" tone="hold">
+            <StatusBadge tone="hold" icon="clock" label={pauseLabel(s.quota?.[t.island])} />
             {t.resumeHold && (
                 <p>
                     {localText(
@@ -404,7 +466,7 @@ export function Pause({
                     )}{' '}
                 {!t.role && <button onClick={() => act(() => handoff(s, t, go))}>{tr('inbox.relay')}</button>}
             </div>
-        </section>
+        </HintBox>
     );
 }
 type Draft = Omit<Price, 'input' | 'output' | 'cacheRead' | 'cacheWrite'> &
@@ -585,11 +647,12 @@ export function UsagePage({ s }: { s: Snapshot }) {
                             {q?.windows.length ? (
                                 q.windows.map(w => (
                                     <div
-                                        className={'quota-line q' + color(w.inactive ? 0 : w.usedPct)}
+                                        className={'quota-line q' + quotaLevel(w.inactive ? 0 : w.usedPct)}
                                         key={w.id}
                                     >
                                         <b>
                                             {localText(language(), w, 'label')}　
+                                            {!w.inactive && quotaLevel(w.usedPct) === 95 && <QuotaWarning />}
                                             {w.inactive
                                                 ? tr('polish.inactive')
                                                 : Number(w.usedPct.toFixed(1)) + '%'}

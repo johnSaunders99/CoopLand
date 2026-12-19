@@ -6,6 +6,10 @@
     flex-direction: column;
     background: var(--paper);
 }
+/* With the member picker and first-use notice open, scroll those lists, not the send row. */
+.group-chat > :is(.group-members, .group-family, .group-notice, .group-error, .group-note) {
+    overflow: auto;
+}
 .group-head {
     display: flex;
     align-items: flex-end;
@@ -45,6 +49,8 @@
 }
 .group-members {
     display: flex;
+    flex: none;
+    max-height: 16vh;
     gap: 6px;
     flex-wrap: wrap;
     padding: 8px 16px;
@@ -58,32 +64,34 @@
     border-radius: 999px;
     font-size: 0.84rem;
 }
-.group-member small {
-    color: var(--muted);
-}
-.group-member[data-state='sleepy'] small,
-.group-member[data-state='asleep'] small {
-    color: var(--warn);
-}
 .group-member[data-state='later'] {
     opacity: 0.6;
 }
-.group-notice {
+.group-notice.hint-box {
     margin: 10px 16px 0;
-    padding: 10px 14px;
-    background: var(--card);
-    border: 1px solid color-mix(in srgb, var(--attn) 55%, var(--line));
-    box-shadow: inset 4px 0 0 var(--attn);
-    border-radius: 10px;
-    font-size: 0.88rem;
 }
 .group-notice ul {
     margin: 6px 0 8px;
     padding-inline-start: 1.2em;
 }
+/* Sending requires acknowledgement. Keep that button visible even with the picker open. */
+.group-notice:has(~ .group-compose) {
+    display: grid;
+    grid-template-columns: fit-content(20%) minmax(0, 1fr) fit-content(20%);
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0.25;
+    padding-block: 6px;
+    min-height: calc(1lh + 30px);
+}
+.group-notice:has(~ .group-compose) ul {
+    align-self: stretch;
+    margin: 0;
+    overflow: auto;
+}
 .group-log {
     flex: 1;
-    min-height: 0;
+    min-height: 3rem;
     overflow: auto;
     padding: 12px 16px;
     display: flex;
@@ -165,8 +173,12 @@
 }
 .group-line[data-notice='yawn'],
 .group-line[data-notice='asleep'] {
-    color: var(--warn);
-    background: var(--warnbg);
+    color: var(--ink);
+    background: var(--tone-soft);
+}
+.group-line .ic {
+    vertical-align: -2px;
+    margin-inline-end: 4px;
 }
 .group-typing,
 .group-error,
@@ -188,9 +200,18 @@
     padding: 8px 12px 12px;
     border-top: 1px solid var(--line);
 }
+.group-compose {
+    flex: none;
+    grid-template-columns: minmax(0, 1fr);
+}
 .group-compose textarea {
     resize: none;
+    field-sizing: content;
     min-height: 3.2em;
+    max-height: min(20vh, 9em);
+}
+.group-chat:has(> :is(.group-family, .group-notice)) .group-compose textarea {
+    max-height: 3.2em;
 }
 .group-compose .group-tools,
 .group-share-bar .group-tools {
@@ -242,7 +263,6 @@
     font-weight: 600;
 }
 .group-card textarea {
-    resize: vertical;
     font-size: 0.86rem;
 }
 .group-card button {
@@ -280,7 +300,6 @@
     font-size: 0.76rem;
 }
 .group-family [role='alert'] {
-    color: var(--warn);
     flex-basis: 100%;
 }
 .group-family-add {

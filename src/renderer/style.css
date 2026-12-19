@@ -9,9 +9,24 @@
     --accent: #28684b;
     --active: #dceade;
     --on: #fff;
-    --warn: #785622;
-    --warnbg: #f5ebd0;
-    --attn: #b7790e;
+    /* U4 tones. Declared once: every theme only sets the base variables, these follow. */
+    --tone-wait: color-mix(in srgb, var(--ink) 80%, var(--accent)); /* deepest: waiting on you */
+    --tone-done: color-mix(in srgb, var(--accent) 86%, var(--paper)); /* a step lighter than the big button */
+    --tone-solid: color-mix(
+        in srgb,
+        var(--ink) 70%,
+        var(--paper)
+    ); /* grey-black: held states, risky modes, solid hints */
+    --tone-error: var(--alert); /* red is for errors only */
+    --tone-soft: color-mix(
+        in srgb,
+        var(--ink) 9%,
+        transparent
+    ); /* tint: busy, quiet, safe modes, hint bodies */
+    --tone-done-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+    --tone-error-soft: color-mix(in srgb, var(--alert) 12%, transparent);
+    --scroll-thumb: color-mix(in srgb, var(--ink) 55%, transparent);
+    --scroll-thumb-hover: color-mix(in srgb, var(--accent) 80%, transparent);
     --alert: #913e32;
     --shadow: 0 4px 18px #23452b09;
     font:
@@ -34,10 +49,37 @@
         --accent: #94d5ad;
         --active: #304e3d;
         --on: #102b1d;
-        --warn: #e8c47a;
-        --warnbg: #3c3423;
-        --attn: #e8b04a;
         --alert: #ffb2a3;
+    }
+}
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    min-width: 32px;
+    min-height: 32px;
+    border: 2px solid transparent; /* 6px visible thumb, 2px clear on each side */
+    border-radius: 999px;
+    background: var(--scroll-thumb) padding-box;
+}
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+    background-color: var(--scroll-thumb-hover);
+}
+::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--scroll-thumb) transparent;
     }
 }
 * {
@@ -52,6 +94,18 @@ select,
 textarea {
     font: inherit;
     color: inherit;
+}
+textarea {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+/* Form fields keep their rows and resize handle. Growing message boxes size themselves separately. */
+:where(.settings, .editor, .confirm) textarea {
+    resize: vertical;
+    max-height: min(24vh, 16rem);
 }
 button,
 select,
@@ -182,7 +236,7 @@ aside {
     color: var(--accent);
     font-size: 18px;
 }
-.thread span,
+.thread > span,
 .thread small {
     display: block;
     white-space: nowrap;
@@ -352,23 +406,9 @@ article small,
     padding: 10px 14px;
     border-radius: 8px;
 }
-/* Requests read like the rest of the conversation: card background, ink text. An open one is marked by an amber
-   bar and its label, never by tinting the whole card (yellow on yellow lost the eye). */
 .approval {
     background: var(--card);
     color: var(--ink);
-}
-.approval.waiting {
-    border-color: color-mix(in srgb, var(--attn) 55%, var(--line));
-    box-shadow:
-        inset 4px 0 0 var(--attn),
-        var(--shadow);
-    padding-left: 18px;
-}
-.approval.waiting > small:first-child {
-    color: var(--warn);
-    font-size: 12px;
-    font-weight: 750;
 }
 .approval.settled > small:first-child {
     color: var(--muted);
@@ -396,9 +436,6 @@ summary {
     font-size: 11px;
 }
 .alert {
-    color: var(--alert);
-    background: var(--card);
-    padding: 10px;
     overflow-wrap: anywhere;
 }
 .alert button {
@@ -416,13 +453,6 @@ footer {
     text-overflow: ellipsis;
     margin-bottom: 5px;
 }
-.status i {
-    width: 7px;
-    height: 7px;
-    background: var(--accent);
-    border-radius: 50%;
-    flex: none;
-}
 .status-text {
     min-width: 0;
     overflow: hidden;
@@ -434,16 +464,6 @@ footer {
     border: 1px solid var(--line);
     border-radius: 12px;
     box-shadow: var(--shadow);
-    padding: 10px;
-}
-.compose textarea {
-    border: 0;
-    background: transparent;
-    width: 100%;
-    resize: vertical;
-    min-height: 43px;
-    max-height: 150px;
-    padding: 4px;
 }
 .controls {
     flex-wrap: wrap;
@@ -460,12 +480,17 @@ footer {
 .controls button {
     margin-left: auto;
 }
-.stop {
-    color: var(--alert);
-}
 .settings {
     padding: 32px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.settings-page {
     overflow: auto;
+    /* Let the focus outline fit inside the scrolling pane. */
+    margin: -4px;
+    padding: 4px;
 }
 .settings h1,
 .settings p,
@@ -520,19 +545,9 @@ footer {
     }
 }
 
-.thread small i {
-    font-style: normal;
-    color: var(--accent);
-}
-.thread small i.failed {
-    color: var(--alert);
-}
-.thread small i.waiting {
-    color: var(--warn);
-}
 .quota-nav {
     padding: 0.45rem 0.7rem;
-    border-top: 1px solid #cad7d0;
+    border-top: 1px solid var(--line);
     max-height: 27vh;
     overflow: auto;
 }
@@ -540,7 +555,7 @@ footer {
     cursor: pointer;
     padding: 0.22rem 0.35rem;
     font-size: 0.85rem;
-    color: var(--muted, #5d6b64);
+    color: var(--muted);
 }
 .quota-nav button {
     background: transparent;
@@ -561,21 +576,16 @@ footer {
 }
 .quota-line progress {
     width: 100%;
-    accent-color: #3a795e;
+    accent-color: var(--accent);
 }
-.q80,
-.quota-nav .q80 {
-    color: #875500;
+.quota-line:is(.q80, .q95),
+.quota-nav :is(.q80, .q95) small {
+    color: var(--ink);
+    font-weight: 700;
 }
-.q95,
-.quota-nav .q95 {
-    color: #ac3427;
-}
-.q80 progress {
-    accent-color: #ae790a;
-}
-.q95 progress {
-    accent-color: #b03c27;
+.quota-nav small > .badge,
+.quota-line b > .badge {
+    margin-inline-end: 4px;
 }
 .quota-cards {
     display: grid;
@@ -600,27 +610,41 @@ footer {
 .m4dialog {
     width: min(620px, 90vw);
     max-height: 85vh;
-    border: 1px solid #a9c1b4;
+    border: 1px solid var(--line);
     border-radius: 12px;
-    background: #fbfcf9;
+    background: var(--card);
     padding: 24px;
-    color: #20352d;
+    color: var(--ink);
 }
 .m4dialog::backdrop {
     background: #142a2299;
 }
+/* Relay: let the summary and optional read-only paths give space back to the action row. */
+.m4dialog[open]:has(> form textarea),
+.m4dialog form:has(textarea),
+.m4dialog label:has(> textarea) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.m4dialog[open]:has(> form textarea) {
+    max-height: 90vh;
+    padding-block: min(24px, 2.5vh);
+}
+.m4dialog form:has(textarea) > .fields {
+    overflow: auto;
+    max-height: 26vh;
+    flex: none;
+}
 .m4dialog textarea {
-    width: 100%;
-    margin: 8px 0;
+    resize: vertical;
+    margin: 6px 0;
+    min-height: calc(2lh + 6px);
+    max-height: 38vh;
 }
 .m4dialog input,
 .m4dialog select {
     max-width: 145px;
-}
-.pause {
-    padding: 12px;
-    background: #fff5df;
-    border-left: 4px solid #a66c11;
 }
 .pause label,
 .pause div {
@@ -671,10 +695,6 @@ footer input[type='number'] {
 .m4dialog :is(input, select) {
     display: block;
 }
-.m4dialog textarea {
-    resize: vertical;
-    min-height: 7rem;
-}
 .cp {
     margin: 0 0 1rem;
     padding: 0.6rem 1rem;
@@ -705,13 +725,16 @@ footer input[type='number'] {
     display: block;
     min-width: max-content;
 }
-.cp-file .added {
-    background: #174735;
-    color: #d7ffe6;
+.diff-add {
+    background: var(--tone-done-soft);
+    color: var(--ink);
 }
-.cp-file .removed {
-    background: #612c32;
-    color: #ffdee1;
+.diff-del {
+    background: var(--tone-error-soft);
+    color: var(--ink);
+}
+.diff-mod {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .cp-dialog::backdrop {
     background: #101827aa;
@@ -926,9 +949,9 @@ select {
 }
 .thread-menu,
 .thread-confirm {
-    color: var(--ink, #253b33);
-    background: var(--paper, #fffefa);
-    border: 1px solid #aab9ad;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
     border-radius: 10px;
     box-shadow: 0 8px 32px #23372a33;
     padding: 8px;
@@ -966,11 +989,11 @@ select {
 }
 .thread-confirm .danger,
 .m4dialog .danger {
-    color: #912e26;
+    color: var(--alert);
 }
 .thread-menu :focus-visible,
 .thread-confirm :focus-visible {
-    outline: 2px solid #417556;
+    outline: 2px solid var(--accent);
 }
 
 .working,
@@ -978,7 +1001,7 @@ select {
     min-width: 0;
     max-height: 22vh;
     overflow: auto;
-    border-block-end: 1px solid #65787850;
+    border-block-end: 1px solid var(--line);
     padding: 6px 12px;
 }
 .work-row {
@@ -1019,7 +1042,7 @@ select {
 }
 .work-body {
     padding: 8px 12px;
-    border-inline-start: 2px solid #7ba69c;
+    border-inline-start: 2px solid var(--line);
 }
 .work-body small {
     display: block;
@@ -1027,7 +1050,7 @@ select {
 .auto-divider {
     margin: 16px 0;
     padding: 6px;
-    border-top: 1px solid #85958c;
+    border-top: 1px solid var(--line);
     text-align: center;
     font-size: 0.85em;
 }
@@ -1108,14 +1131,10 @@ aside:has(.work-overview [aria-expanded='true']) .thread {
     width: 100%;
 }
 
+.settings-page > label:has(> textarea),
 .settings .island-purpose {
     display: grid;
     gap: 0.35em;
-}
-.island-purpose textarea {
-    width: 100%;
-    box-sizing: border-box;
-    resize: vertical;
 }
 .collab-preferences {
     display: grid;
@@ -1162,11 +1181,6 @@ aside:has(.work-overview [aria-expanded='true']) .thread {
 }
 .turbo-warning {
     grid-column: 1/-1;
-    font-weight: 600;
-    color: var(--ink);
-    border-inline-start: 3px solid #b48219;
-    padding: 0.3em 0.7em;
-    margin: 0.2em 0;
 }
 /* A turn without file changes: one quiet line instead of the checkpoint block. */
 .cp.cp-none {

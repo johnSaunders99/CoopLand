@@ -3,7 +3,7 @@ import { costText, history } from '../shared/history';
 import { tokenSum } from '../shared/ledger';
 import { stats, type Period } from '../shared/stats';
 import { keys, type Snapshot } from '../shared/types';
-import { tokens } from '../shared/i18n';
+import { effortLabel, tokens } from '../shared/i18n';
 import { locale } from '../shared/i18n/format';
 import { useT } from './language';
 import './stats.css';
@@ -65,8 +65,9 @@ function Bars({
                                         height="12"
                                     >
                                         <title>
-                                            {t(bucketLabels[i])}:{' '}
-                                            {r.counts[k] == null ? '—' : format(r.counts[k]!)}
+                                            {t(bucketLabels[i]) +
+                                                ': ' +
+                                                (r.counts[k] == null ? '—' : format(r.counts[k]!))}
                                         </title>
                                     </rect>
                                 );
@@ -375,7 +376,7 @@ export const StatsPage = React.memo(function StatsPage({
                             {a.byEffort.map(r => (
                                 <tr key={JSON.stringify([r.island, r.effort])}>
                                     <th scope="row">{name(r.island)}</th>
-                                    <td>{r.effort || t('chat.defaultEffort')}</td>
+                                    <td>{effortLabel(r.effort, lang) || t('chat.defaultEffort')}</td>
                                     <td>{fmt(r.n)}</td>
                                     <td>{fmt(r.median)}</td>
                                     <td>{fmt(r.mean)}</td>

@@ -1,17 +1,37 @@
+import {
+    Hint,
+    HintBox,
+    StatusBadge,
+    StatusDot,
+    ModeTag,
+    Icon,
+    Count,
+    accessMode,
+    toneOfTask,
+    toneOfAssignment,
+    toneOfVerification,
+    toneOfThread,
+} from './status-badge';
 import { ModelFields } from './model-fields';
 import { date } from '../shared/i18n/format';
-import { countText, tokens } from '../shared/i18n';
+import { countText, effortLabel, tokens } from '../shared/i18n';
 import { useT } from './language';
+import { Tip } from './tip';
 import { statusLabel } from '../shared/tasks';
-import { tr, listText, say, text as fieldText } from '../shared/i18n';
+import { tr, say, text as fieldText, type Msg } from '../shared/i18n';
 import { Cap, Meter, permit } from './quota';
 import { amount, groupedUsage } from '../shared/quota';
 import { forecast, history, prediction, aggregate, costText } from '../shared/history';
 import React, { useState, useEffect } from 'react';
 import type { Island, Permission, Snapshot } from '../shared/types';
-import { effortChoices, isAgy } from '../shared/agents';
+import { effectiveEffort, effortChoices, isAgy } from '../shared/agents';
 import {
     allDone,
+    assignmentRounds,
+    batchAccess,
+    cardWarnings,
+    catalogIssue,
+    planChoices,
     reported,
     done,
     fresh,
@@ -19,21 +39,24 @@ import {
     terminal,
     current,
     signature,
+    startedAssignments,
     validate,
+    validationRows,
     warnings,
     covers,
-    overlaps,
+    extraWarnings,
     planTurn,
+    type PlanIssue,
     type Task,
     type Input,
     type Assignment,
     type Action,
     type Command,
 } from '../shared/tasks';
-import { workTime, addWork, plainLine, flatTables } from '../shared/worktime';
+import { workTime, addWork, plainLine } from '../shared/worktime';
 import { duration } from '../shared/i18n/format';
 import { actionable } from '../shared/flow';
-import Markdown from 'react-markdown';
+import { Markdown } from './markdown';
 import { assignmentUsage, tokenSum, combine, ledger, display, rate, fields, overview } from './ledger';
 import { Timeline, color } from './timeline';
 import './tasks.css';
@@ -123,47 +146,268 @@ export function NewTask({
         </form>
     );
 }
-// A coordinator's access. ACP islands cannot promise read-only; their full access is Turbo (CoopLand answers them).
+// ACP islands cannot promise read-only; their full access is Turbo (CoopLand answers them).
 function AccessSelect({
     island,
     value,
     onChange,
     testid,
 }: {
-    island: Island;
+    island?: Island;
     value: Permission;
     onChange: (p: Permission) => void;
     testid?: string;
 }) {
-    const acp = island.provider === 'acp';
+    const { permissions } = planChoices(island);
+    const labels: Record<string, string> = {
+        read: tr('chat.readOnly'),
+        ask: tr('chat.askEachTime'),
+        full: tr(island?.provider === 'acp' ? 'models.turboOption' : 'chat.fullAccess'),
+    };
     return (
-        <select
-            data-testid={testid}
-            value={acp && value === 'read' ? 'ask' : value}
-            onChange={e => onChange(e.target.value as Permission)}
-        >
-            {!acp && <option value="read">{tr('chat.readOnly')}</option>}
-            <option value="ask">{tr('chat.askEachTime')}</option>
-            <option value="full">{tr(acp ? 'models.turboOption' : 'chat.fullAccess')}</option>
+        <select data-testid={testid} value={value} onChange={e => onChange(e.target.value as Permission)}>
+            {!permissions.includes(value) && (
+                <option value={value} disabled>
+                    {labels[value] ?? value}
+                </option>
+            )}
+            {permissions.map(p => (
+                <option key={p} value={p}>
+                    {labels[p]}
+                </option>
+            ))}
         </select>
     );
 }
-function Editor({
+function BatchAccess({
+    xs,
+    set,
+    islands,
+    started,
+    skip,
+    draft,
+}: {
+    xs: Input[];
+    set: (xs: Input[]) => void;
+    islands: Island[];
+    started: ReadonlyMap<string, Assignment>;
+    skip: ReadonlySet<string>;
+    draft: boolean;
+}) {
+    const dialog = React.useRef<HTMLDialogElement>(null);
+    // Show the last action only until the selection or draft changes. Saving never reapplies it.
+    const [last, setLast] = useState<{
+        rows: Input[];
+        skip: ReadonlySet<string>;
+        permission: 'ask' | 'full';
+    }>();
+    const ask = batchAccess(xs, islands, started, skip, 'ask'),
+        turbo = batchAccess(xs, islands, started, skip, 'full');
+    const apply = (permission: 'ask' | 'full') => {
+        const { assignments, changed } = permission === 'ask' ? ask : turbo;
+        if (!changed) return;
+        setLast({ rows: assignments, skip, permission });
+        set(assignments);
+    };
+    return (
+        <div className="actions draft-batch">
+            <label>
+                {tr('task.batchAccess')}
+                {tr('punct.colon')}
+                <select
+                    data-testid="batch-access"
+                    value={last?.rows === xs && last.skip === skip ? last.permission : 'keep'}
+                    disabled={!ask.changed && !turbo.changed}
+                    onChange={e => {
+                        if (e.target.value === 'full') dialog.current?.showModal();
+                        else if (e.target.value === 'ask') apply('ask');
+                        else setLast(undefined);
+                    }}
+                >
+                    <option value="keep">{tr('task.batchKeep')}</option>
+                    <option value="ask" disabled={!ask.changed}>
+                        {tr('chat.askEachTime')}
+                    </option>
+                    <option value="full" disabled={!turbo.changed}>
+                        {tr('models.turbo')}
+                    </option>
+                </select>
+            </label>
+            <Hint tone="soft" className="draft-pick-hint">
+                {tr(draft ? 'task.batchHint' : 'task.batchEditHint')}
+            </Hint>
+            <dialog className="m4dialog" ref={dialog} aria-label={tr('task.batchAccess')}>
+                <h2>{countText('task.batchConfirm', turbo.changed)}</h2>
+                {turbo.acp > 0 && (
+                    <p>
+                        ACP{tr('punct.colon')}
+                        <ModeTag mode="turbo" count={turbo.acp} />
+                    </p>
+                )}
+                {turbo.changed > turbo.acp && (
+                    <p>
+                        Codex{tr('punct.list')}Claude{tr('punct.colon')}
+                        <ModeTag mode="full" count={turbo.changed - turbo.acp} />
+                    </p>
+                )}
+                <Hint className="turbo-warning" icon="bolt">
+                    {tr('task.batchWarning')}
+                </Hint>
+                <div className="actions">
+                    <button autoFocus onClick={() => dialog.current?.close()}>
+                        {tr('tray.cancel')}
+                    </button>
+                    <button
+                        className="primary"
+                        disabled={!turbo.changed}
+                        onClick={() => {
+                            dialog.current?.close();
+                            apply('full');
+                        }}
+                    >
+                        {tr('task.confirm')}
+                    </button>
+                </div>
+            </dialog>
+        </div>
+    );
+}
+function DraftErrors({ errors }: { errors?: Set<string> }) {
+    return errors?.size ? (
+        <Hint className="draft-errors" tone="error" role="alert" tabIndex={-1}>
+            {[...errors].map(message => (
+                <div key={message}>{message}</div>
+            ))}
+        </Hint>
+    ) : null;
+}
+function Dependencies({
+    a,
+    xs,
+    completed,
+    change,
+}: {
+    a: Input;
+    xs: Input[];
+    completed: Set<string>;
+    change: (deps: string[]) => void;
+}) {
+    const [show, setShow] = useState(false);
+    const choices = new Set(xs.filter(x => x !== a).map(x => x.key));
+    // A removed or renamed prerequisite still needs an accessible way to uncheck it.
+    for (const key of a.dependsOn) choices.add(key);
+    const finished = [...choices].filter(k => completed.has(k));
+    const selected = finished.filter(k => a.dependsOn.includes(k));
+    const checkbox = (key: string) => (
+        <label className="inline" key={key}>
+            <input
+                type="checkbox"
+                checked={a.dependsOn.includes(key)}
+                onChange={e =>
+                    change(e.target.checked ? [...a.dependsOn, key] : a.dependsOn.filter(d => d !== key))
+                }
+            />
+            {key}
+        </label>
+    );
+    return (
+        <div className="draft-deps">
+            {tr('task.dependencies')} {[...choices].filter(k => !completed.has(k)).map(checkbox)}
+            {!!finished.length && (
+                <details onToggle={e => setShow(e.currentTarget.open)}>
+                    <summary title={selected.join(tr('punct.list'))}>
+                        {tr('task.completedDependencies', { n: selected.length, total: finished.length })}
+                    </summary>
+                    {show && finished.map(checkbox)}
+                </details>
+            )}
+        </div>
+    );
+}
+// History is informational. No disabled form controls, model probes or batch checkboxes.
+function StartedRow({ t, s, a }: { t: Task; s: Snapshot; a: Assignment }) {
+    const island = s.settings.islands.find(i => i.id === a.island);
+    const permission =
+        a.permission === 'read'
+            ? tr('chat.readOnly')
+            : a.permission === 'ask'
+              ? tr('chat.askEachTime')
+              : tr(island?.provider === 'acp' ? 'models.turboOption' : 'chat.fullAccess');
+    return (
+        <details className="draft-started" data-key={a.key}>
+            <summary>
+                <b title={a.key}>{a.key}</b>
+                <span title={a.title}>{a.title}</span>
+                <StatusBadge
+                    small
+                    {...toneOfAssignment(status(t, a))}
+                    label={statusLabel(s.settings.language, t, a)}
+                />
+            </summary>
+            <div className="draft-record">
+                <small>
+                    {[
+                        island?.name ?? a.island,
+                        a.model || tr('chat.defaultModel'),
+                        effortLabel(a.effort),
+                        permission,
+                        tr(a.gate === 'review' ? 'task.manualReview' : 'inbox.automatic'),
+                        a.isolate && tr('worktree.isolate'),
+                        a.budget && tokens(a.budget, amount(a.budget)),
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                </small>
+                <b>{tr('task.brief')}</b>
+                <p>{a.brief}</p>
+                <b>{tr('task.writablePaths')}</b>
+                <p>{a.writeScope.join('\n') || tr('task.unrestricted')}</p>
+                {!!a.deliverables.length && (
+                    <>
+                        <b>{tr('task.deliverables')}</b>
+                        <p>{a.deliverables.join('\n')}</p>
+                    </>
+                )}
+                {!!a.dependsOn.length && (
+                    <>
+                        <b>{tr('task.dependencies')}</b>
+                        <p>{a.dependsOn.join(tr('punct.list'))}</p>
+                    </>
+                )}
+            </div>
+        </details>
+    );
+}
+export function AssignmentEditor({
+    started,
     xs,
     set,
     t,
     s,
     skip,
     pick,
+    issues,
 }: {
+    started: ReadonlyMap<string, Assignment>;
     xs: Input[];
     set: (x: Input[]) => void;
     t: Task;
     s: Snapshot;
     skip?: Set<string>;
     pick?: (key: string, on: boolean) => void;
+    issues: Map<number, Set<string>>;
 }) {
     const change = (i: number, p: Partial<Input>) => set(xs.map((a, j) => (i === j ? { ...a, ...p } : a)));
+    // Active rounds have no dispatch checkboxes: their selection only scopes this edit.
+    const [omit, setOmit] = useState(new Set<string>());
+    const select =
+        pick ??
+        ((key: string, on: boolean) => {
+            const next = new Set(omit);
+            if (on) next.delete(key);
+            else next.add(key);
+            setOmit(next);
+        });
     // Worktrees need a git repository with a commit; elsewhere the choice is not shown.
     const [git, setGit] = useState(false);
     useEffect(() => {
@@ -178,23 +422,43 @@ function Editor({
             live = false;
         };
     }, [t.project]);
+    // A newly typed duplicate key must remain editable. Refresh actual history from
+    // the live task so peers that finish while this editor is open stop warning.
+    const history = new Map<Assignment, number>();
+    const live = xs.map((a, i) => {
+        const old = started.get(a.key);
+        if (!old || !('id' in a) || old.id !== a.id) return a;
+        history.set(old, i);
+        return old;
+    });
+    const editable = live.map((a, i) => ({ a, i })).filter(({ a }) => a !== started.get(a.key));
+    const selected = skip ? live.filter(a => !skip.has(a.key)) : live;
+    const completed = new Set([...started.values()].filter(done).map(a => a.key));
     return (
         <>
+            {editable.length > 0 && !t.coordinator?.planning && (
+                <BatchAccess
+                    xs={xs}
+                    set={set}
+                    islands={s.settings.islands}
+                    started={started}
+                    skip={skip ?? omit}
+                    draft={!!pick}
+                />
+            )}
             <div className="editcards">
-                {xs.map((a, i) => (
-                    <fieldset
-                        className={'editor panel' + (skip?.has(a.key) ? ' skipped' : '')}
-                        key={i}
-                        disabled={!!t.assignments.find(x => x.key === a.key)?.attempts.length}
-                    >
+                {editable.map(({ a, i }) => (
+                    <fieldset className={'editor panel' + (skip?.has(a.key) ? ' skipped' : '')} key={i}>
                         <legend>
-                            {pick && (
+                            {(pick || (!started.has(a.key) && a.permission !== 'read')) && (
                                 <label className="inline draft-pick">
                                     <input
                                         type="checkbox"
-                                        aria-label={tr('board.includeKey', { key: a.key || String(i + 1) })}
-                                        checked={!skip?.has(a.key)}
-                                        onChange={e => pick(a.key, e.target.checked)}
+                                        aria-label={tr(pick ? 'board.includeKey' : 'task.batchPick', {
+                                            key: a.key || String(i + 1),
+                                        })}
+                                        checked={!(skip ?? omit).has(a.key)}
+                                        onChange={e => select(a.key, e.target.checked)}
                                     />
                                 </label>
                             )}
@@ -217,17 +481,33 @@ function Editor({
                                     value={a.island}
                                     onChange={e => {
                                         const target = s.settings.islands.find(j => j.id === e.target.value)!;
+                                        const source = s.settings.islands.find(j => j.id === a.island);
+                                        // An ACP Turbo grant is not native full access on another island.
+                                        const reset =
+                                            target.provider === 'acp' ||
+                                            (a.permission === 'full' && source?.provider === 'acp');
                                         change(i, {
                                             island: target.id,
-                                            effort: effortChoices(target).includes(a.effort)
+                                            effort: effortChoices(
+                                                target,
+                                                s.models[target.id],
+                                                a.model,
+                                            ).includes(a.effort)
                                                 ? a.effort
-                                                : 'high',
-                                            ...(target.provider === 'acp' ? { permission: 'ask' } : {}),
+                                                : '',
+                                            permission: reset ? 'ask' : a.permission,
                                         });
                                     }}
                                 >
                                     {s.settings.islands.map(is => (
-                                        <option key={is.id} value={is.id}>
+                                        <option
+                                            key={is.id}
+                                            value={is.id}
+                                            disabled={
+                                                a.permission === 'read' &&
+                                                !planChoices(is).permissions.includes('read')
+                                            }
+                                        >
                                             {is.name}
                                         </option>
                                     ))}
@@ -248,36 +528,15 @@ function Editor({
                                 value={a.budget}
                                 change={budget => change(i, { budget })}
                             />
-                            <small>{forecast(s, a.island, a.effort, 'assignment')}</small>
-                            {s.settings.islands.find(j => j.id === a.island)?.provider === 'acp' ? (
-                                // ACP islands cannot promise read-only; Turbo is CoopLand answering their requests.
-                                <label>
-                                    {tr('chat.permissions')}
-                                    <select
-                                        value={a.permission === 'full' ? 'full' : 'ask'}
-                                        onChange={e =>
-                                            change(i, { permission: e.target.value as Input['permission'] })
-                                        }
-                                    >
-                                        <option value="ask">{tr('chat.askEachTime')}</option>
-                                        <option value="full">{tr('models.turboOption')}</option>
-                                    </select>
-                                </label>
-                            ) : (
-                                <label>
-                                    {tr('chat.permissions')}
-                                    <select
-                                        value={a.permission}
-                                        onChange={e =>
-                                            change(i, { permission: e.target.value as Input['permission'] })
-                                        }
-                                    >
-                                        <option value="read">{tr('chat.readOnly')}</option>
-                                        <option value="ask">{tr('chat.askEachTime')}</option>
-                                        <option value="full">{tr('chat.fullAccess')}</option>
-                                    </select>
-                                </label>
-                            )}
+                            <small>{forecast(s, a.island, assignmentEffort(s, a), 'assignment')}</small>
+                            <label>
+                                {tr('chat.permissions')}
+                                <AccessSelect
+                                    island={s.settings.islands.find(j => j.id === a.island)}
+                                    value={a.permission}
+                                    onChange={permission => change(i, { permission })}
+                                />
+                            </label>
                             <label>
                                 {tr('task.reviewMethod')}
                                 <select
@@ -289,15 +548,20 @@ function Editor({
                                 </select>
                             </label>
                             {(git || a.isolate) && (
-                                <label className="inline wt-pick" title={tr('worktree.isolateHint')}>
-                                    <input
-                                        type="checkbox"
-                                        data-testid="isolate"
-                                        checked={!!a.isolate}
-                                        onChange={e => change(i, { isolate: e.target.checked || undefined })}
-                                    />
-                                    {tr('worktree.isolate')}
-                                </label>
+                                <Tip text={tr('worktree.isolateHint')}>
+                                    <label className="inline wt-pick">
+                                        <input
+                                            type="checkbox"
+                                            data-testid="isolate"
+                                            aria-description={tr('worktree.isolateHint')}
+                                            checked={!!a.isolate}
+                                            onChange={e =>
+                                                change(i, { isolate: e.target.checked || undefined })
+                                            }
+                                        />
+                                        {tr('worktree.isolate')}
+                                    </label>
+                                </Tip>
                             )}
                         </div>
                         <label>
@@ -317,48 +581,20 @@ function Editor({
                                 </label>
                             ))}
                         </div>
-                        <div>
-                            {tr('task.dependencies')}{' '}
-                            {xs
-                                .filter(x => x !== a)
-                                .map((x, n) => (
-                                    <label className="inline" key={n}>
-                                        <input
-                                            type="checkbox"
-                                            checked={a.dependsOn.includes(x.key)}
-                                            onChange={e =>
-                                                change(i, {
-                                                    dependsOn: e.target.checked
-                                                        ? [...a.dependsOn, x.key]
-                                                        : a.dependsOn.filter(d => d !== x.key),
-                                                })
-                                            }
-                                        />
-                                        {x.key}
-                                    </label>
-                                ))}
-                        </div>
-                        {[
-                            ...warnings(xs, a).map(m => say(s.settings.language, m)),
-                            ...s.state.tasks
-                                .filter(q => q.id !== t.id && q.project === t.project)
-                                .flatMap(q =>
-                                    q.assignments
-                                        .filter(b => current(b)?.status === 'running')
-                                        .flatMap(b =>
-                                            overlaps(a, b).map(p =>
-                                                tr('warning.overlap', {
-                                                    other: q.title + tr('engine.separator226') + b.key,
-                                                    path: p,
-                                                }),
-                                            ),
-                                        ),
-                                ),
-                        ].map((m, n) => (
-                            <small className="warning" key={n}>
-                                {m}
-                            </small>
-                        ))}
+                        <Dependencies
+                            a={a}
+                            xs={live}
+                            completed={completed}
+                            change={dependsOn => change(i, { dependsOn })}
+                        />
+                        <DraftErrors errors={issues.get(i)} />
+                        {(skip?.has(a.key) ? extraWarnings(a) : warnings(selected, a, t, s.state.tasks)).map(
+                            (m, n) => (
+                                <Hint icon="caution" key={n}>
+                                    {say(s.settings.language, m)}
+                                </Hint>
+                            ),
+                        )}
                         <button onClick={() => set(xs.filter((_, j) => j !== i))}>
                             {tr('task.deleteAssignment')}
                         </button>
@@ -373,13 +609,33 @@ function Editor({
                         k = i < 26 ? String.fromCharCode(65 + i) : 'A' + i;
                         i++;
                     } while (xs.some(x => x.key === k));
-                    set([...xs, fresh(s.settings.islands[0].id, k)]);
+                    const island = s.settings.islands[0],
+                        a = fresh(island.id, k);
+                    if (!effortChoices(island, s.models[island.id]).includes(a.effort)) a.effort = '';
+                    set([...xs, a]);
                 }}
             >
                 {tr('task.addAssignment')}
             </button>
+            {!!history.size && (
+                <section className="draft-history">
+                    <h3>
+                        {tr('task.startedAssignments')} · {history.size}
+                    </h3>
+                    {[...history].map(([a, i]) => (
+                        <React.Fragment key={a.id}>
+                            <StartedRow t={t} s={s} a={a} />
+                            <DraftErrors errors={issues.get(i)} />
+                        </React.Fragment>
+                    ))}
+                </section>
+            )}
         </>
     );
+}
+function assignmentEffort(s: Snapshot, a: Input) {
+    const i = s.settings.islands.find(i => i.id === a.island);
+    return i ? effectiveEffort(i, s.models[i.id], a.model, a.effort) : a.effort;
 }
 const actionLabels = () => ({
     dispatch: tr('task.dispatch'),
@@ -631,6 +887,53 @@ function Details({
 }
 import { threadWatch } from '../shared/watch';
 import { RequestForm } from './inbox';
+// A stored “folder not registered” error can predate a grant. Recompute it from the live
+// project, but keep parser and filesystem errors that the renderer cannot reproduce.
+function folderIssue(m: Msg): boolean {
+    if (m.code === 'plan.useAProjectRelativePath') return true;
+    const cause = m.args?.second;
+    return m.code === 'message.concat' && typeof cause === 'object' && folderIssue(cause);
+}
+
+// Row IDs come from validation, never from splitting translated display text.
+function draftIssues(live: PlanIssue[], stored: Task['draft'], s: Snapshot) {
+    const lang = s.settings.language;
+    const rows = new Map<number, Set<string>>();
+    const add = (message: string, row = -1) => {
+        if (!rows.has(row)) rows.set(row, new Set());
+        rows.get(row)!.add(message);
+    };
+    for (const issue of live) add(say(lang, issue), issue.row);
+    if (stored) {
+        const known = new Set([...rows.values()].flatMap(row => [...row]));
+        if (stored.problemsMsg) {
+            for (const m of stored.problemsMsg) {
+                if (folderIssue(m) || catalogIssue(m)) continue;
+                const label = say(lang, m);
+                if (!known.has(label)) add(label, m.row);
+            }
+        } else {
+            for (const message of stored.problems ?? []) if (!known.has(message)) add(message);
+        }
+    }
+    return rows;
+}
+
+// Both halves shrink with the available space. Keep the actual characters in
+// document order for selection, and the untouched path for reveal and hover.
+function PathLabel({ path }: { path: string }) {
+    const chars = Array.from(path);
+    const middle = Math.ceil(chars.length / 2);
+    return (
+        <code className="task-path" title={path}>
+            <span>{chars.slice(0, middle).join('')}</span>
+            <span>
+                <bdi dir="ltr">{chars.slice(middle).join('')}</bdi>
+            </span>
+        </code>
+    );
+}
+
 export function TaskPage({
     t,
     s,
@@ -674,30 +977,30 @@ export function TaskPage({
             From(r.turn);
             E(true);
         });
-    const cleaned = xs.map(a => ({
+    const project = s.state.projects.find(p => p.id === t.project),
+        extra = project?.extra ?? [],
+        started = startedAssignments(t);
+    const cleaned = (edit || t.phase === 'draft' ? xs : []).map(a => ({
         ...a,
         writeScope: a.writeScope.filter(Boolean),
         deliverables: a.deliverables.filter(Boolean),
     }));
-    const issues = [
-        ...new Set([
-            ...validate(cleaned, s.settings.islands).map(m => say(s.settings.language, m)),
-            ...(!dirty && t.phase === 'draft'
-                ? listText(s.settings.language, t.draft ?? {}, 'problems')
-                : []),
-        ]),
-    ];
+    const issues = draftIssues(
+        validate(validationRows(cleaned, started), s.settings.islands, extra, undefined, s.models),
+        t.phase === 'draft' && (!dirty || !xs.length) ? t.draft : undefined,
+        s,
+    );
     const run = (c: Command) =>
         void act(async () => {
             if (c.op === 'action' && ['dispatch', 'continue', 'revise', 'redispatch'].includes(c.action)) {
                 const a = t.assignments.find(a => a.id === c.assignment)!;
-                if (!(await permit(s, a.island, a.effort, 'assignment'))) return;
+                if (!(await permit(s, a.island, assignmentEffort(s, a), 'assignment'))) return;
             }
             return window.coop.task(c);
         });
     const rows = history(s),
         pending = (t.phase === 'draft' ? xs : t.assignments.filter(a => !done(a))).map(a =>
-            prediction(rows, a.island, a.effort, 'assignment'),
+            prediction(rows, a.island, assignmentEffort(s, a), 'assignment'),
         ),
         sum = pending.reduce((n, x) => n + (x?.median ?? 0), 0);
     const prefs = (p: Partial<Task> & { coordinatorPermission?: Permission }) =>
@@ -734,7 +1037,7 @@ export function TaskPage({
                 t.assignments.filter(a => t.halted?.stopped.includes(a.id)).map(a => a.island),
             )) {
                 const a = t.assignments.find(x => x.island === island)!;
-                if (!(await permit(s, island, a.effort, 'assignment'))) return;
+                if (!(await permit(s, island, assignmentEffort(s, a), 'assignment'))) return;
             }
             await window.coop.task({ op: 'unhalt', task: t.id });
         });
@@ -745,6 +1048,7 @@ export function TaskPage({
             assignments: approve && isDraft ? chosen : cleaned,
             ...(!isDraft && from ? { from } : {}),
         });
+        Dirty(false);
         if (approve) await window.coop.task({ op: 'approve', task: t.id });
         E(false);
         From(undefined);
@@ -815,33 +1119,46 @@ export function TaskPage({
                 ? 1
                 : 0;
     };
-    const [have, Have] = useState<Record<string, boolean[]>>({});
+    // Snapshots recreate arrays. Invalidate on path changes, not on every tick, and don't show
+    // the previous folder's result while waiting for the new file checks.
+    const fileScope = JSON.stringify([project?.path, extra, t.assignments.map(a => a.deliverables)]);
+    const [have, Have] = useState<{ scope: string; files: Record<string, boolean[]> }>();
     const sig = signature(t);
     useEffect(() => {
         let alive = true;
         if (!isDraft)
             void Promise.all(
-                t.assignments.map(a =>
-                    window.coop
-                        .files(t.id, a.id)
-                        .then(v => [a.id, v] as const)
-                        .catch(() => [a.id, [] as boolean[]] as const),
-                ),
+                t.assignments
+                    .filter(a => a.deliverables.length)
+                    .map(a =>
+                        window.coop
+                            .files(t.id, a.id)
+                            .then(v => [a.id, v] as const)
+                            .catch(() => [a.id, [] as boolean[]] as const),
+                    ),
             ).then(v => {
-                if (alive) Have(Object.fromEntries(v));
+                if (alive) Have({ scope: fileScope, files: Object.fromEntries(v) });
             });
         return () => {
             alive = false;
         };
-    }, [t.id, sig, isDraft]);
-    const delivs = t.assignments.flatMap(a =>
-        a.deliverables.map((p, i) => ({
-            a,
-            p,
-            ok: have[a.id]?.[i],
-            thread: current(a)?.thread ?? t.coordinator?.thread,
-        })),
-    );
+    }, [t.id, sig, isDraft, fileScope]);
+    const rounds = assignmentRounds(t)
+        .map(({ round, assignments }) => ({
+            round,
+            estimated: assignments.some(a => a.round == null),
+            files: assignments.flatMap(a =>
+                a.deliverables.map((p, i) => ({
+                    a,
+                    p,
+                    i,
+                    ok: have?.scope === fileScope ? have.files[a.id]?.[i] : undefined,
+                    thread: current(a)?.thread ?? t.coordinator?.thread,
+                })),
+            ),
+        }))
+        .filter(group => group.files.length);
+    const delivs = rounds.flatMap(group => group.files);
     const summary =
         t.coordinator?.thread && t.reportTurn
             ? s.logs[t.coordinator.thread]
@@ -870,8 +1187,13 @@ export function TaskPage({
               : allDone(t)
                 ? tr('board.allDone')
                 : tr('board.decide');
-    const tone =
-        t.halted || needsYou.length || (ended && !allDone(t)) ? 'wait' : !ended || summarizing ? 'run' : 'ok';
+    const taskStatus = toneOfTask({
+        halted: !!t.halted,
+        summarizing,
+        ended,
+        reported: reported(t),
+        waiting: !!needsYou.length || (ended && !allDone(t)),
+    });
     const all = overview(t, s).at(-1)!,
         used = tokenSum(all.counts);
     const settingsLine = [
@@ -942,6 +1264,7 @@ export function TaskPage({
     );
     const card = (a: Assignment, row: boolean) => {
         const st = status(t, a),
+            effort = assignmentEffort(s, a),
             r = current(a),
             usage = assignmentUsage(a, s),
             { ledgers: ls, latest: l } = usage,
@@ -955,14 +1278,20 @@ export function TaskPage({
                   )
                 : undefined;
         const held = group?.blocked ?? s.quotaHolds?.includes(a.island);
+        const override =
+            st !== 'ready'
+                ? undefined
+                : s.settings.budgetAction === 'stop' && t.budget && (used ?? 0) > t.budget
+                  ? 'budget'
+                  : held
+                    ? 'quota'
+                    : undefined;
+        const mode = accessMode(island?.provider, a);
         const th = s.state.threads.find(x => x.id === r?.thread),
             watch = th ? threadWatch(s, th, now) : undefined;
         const requests = requestsOf(a);
-        const root =
-            s.state.projects
-                .find(p => p.id === t.project)!
-                .path.replace(/\\/g, '/')
-                .replace(/\/$/, '') + '/';
+        const watching = watch && toneOfThread(watch);
+        const root = project!.path.replace(/\\/g, '/').replace(/\/$/, '') + '/';
         const outside = new Set(
             ls
                 .flatMap(l => [...l.writes])
@@ -1002,18 +1331,21 @@ export function TaskPage({
             >
                 <div className="workhead">
                     <span className="keychip">{a.key}</span>
-                    <small>{island?.name}</small>
-                    <b className="work-status">
-                        {st === 'ready' &&
-                        s.settings.budgetAction === 'stop' &&
-                        t.budget &&
-                        (used ?? 0) > t.budget
-                            ? tr('task.budgetExhausted')
-                            : st === 'ready' && held
-                              ? tr('task.waitingForQuotaReset')
-                              : statusLabel(lang, t, a)}
-                    </b>
+                    <small>{[island?.name, effortLabel(effort)].filter(Boolean).join(' · ')}</small>
+                    <StatusBadge
+                        {...toneOfAssignment(st, override)}
+                        small
+                        className="work-status"
+                        label={
+                            override === 'budget'
+                                ? tr('task.budgetExhausted')
+                                : override === 'quota'
+                                  ? tr('task.waitingForQuotaReset')
+                                  : statusLabel(lang, t, a)
+                        }
+                    />
                 </div>
+                {mode && <ModeTag mode={mode} />}
                 <h3>{a.title}</h3>
                 {r?.stamp && !quietStamp && (
                     <small className="version-stamp" title={tr('flow.scope')}>
@@ -1021,18 +1353,26 @@ export function TaskPage({
                     </small>
                 )}
                 {st === 'running' && (
-                    <p className={'work-live' + (watch?.state === 'approval' ? ' warning' : '')}>
+                    <p className="work-live">
+                        {watching?.tone === 'wait' && (
+                            <>
+                                <StatusBadge {...watching} small label={tr('inbox.needsAttention')} />{' '}
+                            </>
+                        )}
                         {watch?.label ?? l.activity}
                     </p>
                 )}
                 {reply && <p className="work-reply">{reply}</p>}
                 {!row && st === 'done' && a.deliverables.length > 0 && (
                     <div className="pills">
-                        {a.deliverables.map(p => (
-                            <span className="pill" key={p}>
+                        {a.deliverables.slice(0, 3).map((p, i) => (
+                            <span className="pill" key={i} title={p}>
                                 {p.split(/[\\/]/).slice(-2).join('/')}
                             </span>
                         ))}
+                        {a.deliverables.length > 3 && (
+                            <span className="pill-more">+{a.deliverables.length - 3}</span>
+                        )}
                     </div>
                 )}
                 {requests.map(i =>
@@ -1046,35 +1386,39 @@ export function TaskPage({
                 )}
                 {time && <small className="work-time">{time}</small>}
                 {r?.verify && (
-                    <small
-                        className={
-                            'verify-line verify-' +
-                            shownStatus(r.verify, !!s.verifying?.includes(r.verify.id))
-                        }
-                        data-testid="card-verify"
-                        title={r.verify.command}
-                    >
-                        {tr('verify.line', {
-                            state: verifyState(r.verify, !!s.verifying?.includes(r.verify.id)),
-                        })}
-                    </small>
+                    <div className="verify-line" data-testid="card-verify" title={r.verify.command}>
+                        <StatusBadge
+                            small
+                            {...toneOfVerification(
+                                shownStatus(r.verify, !!s.verifying?.includes(r.verify.id)),
+                            )}
+                            label={tr('verify.line', {
+                                state: verifyState(r.verify, !!s.verifying?.includes(r.verify.id)),
+                            })}
+                            title={r.verify.command}
+                        />
+                    </div>
                 )}
-                {r?.error && <p className="warning">{fieldText(lang, r, 'error')}</p>}
+                {r?.error && <Hint tone="error">{fieldText(lang, r, 'error')}</Hint>}
                 {[
                     ...new Set([
-                        ...listText(lang, a, 'warnings'),
+                        ...cardWarnings(lang, t, a, s.state.tasks),
                         ...[...outside].map(p => tr('task.wroteOutsideScope') + p),
                     ]),
                 ].map(m => (
-                    <p className="warning" key={m}>
-                        {m}
-                    </p>
+                    <Hint key={m} icon="caution">
+                        <p className="warning">{m}</p>
+                    </Hint>
                 ))}
                 <Actions a={a} t={t} run={run} open={open} />
                 {(a.isolate || a.worktree) && <WorktreeCard t={t} a={a} s={s} />}
                 {a.allowCommands && a.allowCommands === r?.id && r.status === 'running' && (
-                    <p className="allow-on" data-testid="allow-on" title={tr('allow.hint')}>
-                        {tr('allow.on')}{' '}
+                    <p className="hint soft allow-on" data-testid="allow-on">
+                        <Tip text={tr('allow.hint')}>
+                            <span tabIndex={0}>
+                                <ModeTag mode="allow" /> {tr('allow.on')}
+                            </span>
+                        </Tip>
                         <button onClick={() => void act(() => window.coop.stopAllowing(t.id, a.id))}>
                             {tr('allow.off')}
                         </button>
@@ -1087,7 +1431,7 @@ export function TaskPage({
                             {stampLabel(lang, r.stamp)}
                         </small>
                     )}
-                    <small>{forecast(s, a.island, a.effort, 'assignment')}</small>
+                    <small>{forecast(s, a.island, effort, 'assignment')}</small>
                     <Meter used={tokenSum(usage.total)} cap={a.budget} />
                     {r && (
                         <label>
@@ -1146,19 +1490,17 @@ export function TaskPage({
                     />
                 </h1>
                 {!isDraft && !t.halted && (!ended || summarizing) && (
-                    <button
-                        data-testid="halt-task"
-                        title={tr('task.stopTaskHint')}
-                        onClick={() => run({ op: 'halt', task: t.id })}
-                    >
-                        {tr('task.stopTask')}
-                    </button>
+                    <Tip text={tr('task.stopTaskHint')}>
+                        <button data-testid="halt-task" onClick={() => run({ op: 'halt', task: t.id })}>
+                            {tr('task.stopTask')}
+                        </button>
+                    </Tip>
                 )}
             </div>
             <p className="taskgoal">{t.goal}</p>
             {!isDraft && (
                 <div className="taskline" data-testid="taskline">
-                    <span className={'dot ' + tone} />
+                    <StatusDot {...taskStatus} />
                     <b>
                         {tr('board.doneOf', { done: doneCount, total: t.assignments.length })} · {phase}
                     </b>
@@ -1179,7 +1521,11 @@ export function TaskPage({
                         </span>
                     )}
                     {!ended && needsYou.length > 0 && (
-                        <span className="waitnote">{tr('board.needsYou', { n: needsYou.length })}</span>
+                        <StatusBadge
+                            tone="wait"
+                            className="waitnote"
+                            label={tr('board.needsYou', { n: needsYou.length })}
+                        />
                     )}
                     {!ended && delivs.length > 0 && (
                         <span className="muted">
@@ -1195,20 +1541,22 @@ export function TaskPage({
                 <ReceiptControls value={receipt} island={coordName} act={act} />
             )}
             {!isDraft && t.halted && (
-                <div className="taskstate halted" role="status" data-testid="halted-task">
+                <HintBox className="taskstate halted" tone="hold" role="status" data-testid="halted-task">
+                    <StatusBadge tone="hold" label={tr('inbox.stopped')} />
                     <span>{tr('task.haltedNote')}</span>
                     <button className="primary" onClick={unhalt}>
                         {tr('task.resumeTask')}
                     </button>
-                </div>
+                </HintBox>
             )}
             {unsummarized && (
-                <div className="taskstate" role="status" data-testid="unsummarized-task">
+                <HintBox className="taskstate" tone="wait" role="status" data-testid="unsummarized-task">
+                    <StatusBadge tone="wait" label={tr('board.decide')} />
                     <span>{tr('task.notSummarizedYet', { keys: stuck })}</span>
                     <button onClick={() => run({ op: 'report', task: t.id })}>
                         {tr('task.summarizeWhatIsThere')}
                     </button>
-                </div>
+                </HintBox>
             )}
             {(isDraft || edit) && prefsRow}
             {isDraft || edit ? (
@@ -1221,9 +1569,9 @@ export function TaskPage({
                               : tr('task.editAssignments')}
                     </h2>
                     {from && (
-                        <small className="draft-pick-hint" data-testid="next-round-hint">
+                        <Hint tone="soft" className="draft-pick-hint" data-testid="next-round-hint">
                             {tr('task.nextRoundHint')}
-                        </small>
+                        </Hint>
                     )}
                     {isDraft && t.coordinator && (
                         <div className="actions">
@@ -1257,12 +1605,14 @@ export function TaskPage({
                         </details>
                     )}
                     {isDraft && (
-                        <small className="draft-pick-hint" data-testid="split-cost">
+                        <Hint tone="soft" className="draft-pick-hint" data-testid="split-cost">
                             {tr('board.splitCost')}
                             {xs.length > 1 ? ' ' + tr('board.includeHint') : ''}
-                        </small>
+                        </Hint>
                     )}
-                    <Editor
+                    <AssignmentEditor
+                        started={started}
+                        issues={issues}
                         xs={xs}
                         set={v => {
                             Dirty(true);
@@ -1273,20 +1623,11 @@ export function TaskPage({
                         skip={isDraft ? skip : undefined}
                         pick={isDraft ? pick : undefined}
                     />
-                    {[
-                        ...new Set([
-                            ...issues,
-                            ...(isDraft && !xs.length ? listText(lang, t.draft ?? {}, 'problems') : []),
-                        ]),
-                    ].map(m => (
-                        <p role="alert" key={m}>
-                            {m}
-                        </p>
-                    ))}
+                    <DraftErrors errors={issues.get(-1)} />
                     <div className="actions">
                         <button
                             className={from ? 'primary' : undefined}
-                            disabled={t.coordinator?.planning || (!isDraft && !!issues.length)}
+                            disabled={t.coordinator?.planning || (!isDraft && !!issues.size)}
                             onClick={() => act(() => save())}
                         >
                             {from
@@ -1296,7 +1637,7 @@ export function TaskPage({
                         {isDraft ? (
                             <button
                                 className="primary"
-                                disabled={!chosen.length || !!issues.length || t.coordinator?.planning}
+                                disabled={!chosen.length || !!issues.size || t.coordinator?.planning}
                                 onClick={() => act(() => save(true))}
                             >
                                 {tr('task.approveAndDispatch')}
@@ -1312,6 +1653,20 @@ export function TaskPage({
                                 }}
                             >
                                 {tr('tray.cancel')}
+                            </button>
+                        )}
+                        {!!issues.size && (
+                            <button
+                                className="jump-error"
+                                onClick={e => {
+                                    const first = e.currentTarget
+                                        .closest('.taskpage')
+                                        ?.querySelector<HTMLElement>('.draft-errors');
+                                    first?.focus({ preventScroll: true });
+                                    first?.scrollIntoView({ block: 'center' });
+                                }}
+                            >
+                                {tr('task.jumpToError')}
                             </button>
                         )}
                     </div>
@@ -1335,19 +1690,10 @@ export function TaskPage({
                                         </small>
                                     </h3>
                                     {summary ? (
-                                        <div className="summary-preview">
-                                            <Markdown
-                                                skipHtml
-                                                components={{
-                                                    a: ({ children }: { children?: React.ReactNode }) => (
-                                                        <span>{children}</span>
-                                                    ),
-                                                    img: () => null,
-                                                }}
-                                            >
-                                                {flatTables(String(summary.data.text))}
-                                            </Markdown>
-                                        </div>
+                                        <Markdown
+                                            className="summary-preview"
+                                            text={String(summary.data.text)}
+                                        />
                                     ) : (
                                         <p className="muted">
                                             {summarizing
@@ -1384,30 +1730,57 @@ export function TaskPage({
                                     <h3>
                                         {tr('board.deliverables')} <small>{tr('board.revealHint')}</small>
                                     </h3>
-                                    <ul>
-                                        {delivs.map(d => (
-                                            <li key={d.a.id + d.p} className={d.ok ? '' : 'todo'}>
-                                                <code title={d.p}>{d.p}</code>
-                                                <span className="keychip">{d.a.key}</span>
-                                                {d.ok ? (
-                                                    d.thread && <Reveal thread={d.thread} path={d.p} />
-                                                ) : (
-                                                    <small>{d.ok === false ? tr('board.notYet') : ''}</small>
-                                                )}
-                                            </li>
+                                    <div className="file-rounds">
+                                        {rounds.map(({ round, estimated, files }, index) => (
+                                            <details key={round} open={index === 0} data-round={round}>
+                                                <summary>
+                                                    {tr(estimated ? 'board.estimatedRound' : 'board.round', {
+                                                        n: round,
+                                                    })}
+                                                    <small>{files.length}</small>
+                                                </summary>
+                                                <ul>
+                                                    {files.map(d => (
+                                                        <li
+                                                            key={d.a.id + ':' + d.i + ':' + d.p}
+                                                            className={d.ok ? '' : 'todo'}
+                                                        >
+                                                            <PathLabel path={d.p} />
+                                                            <span className="keychip" title={d.a.key}>
+                                                                {d.a.key}
+                                                            </span>
+                                                            {d.ok ? (
+                                                                d.thread && (
+                                                                    <Reveal thread={d.thread} path={d.p} />
+                                                                )
+                                                            ) : (
+                                                                <small>
+                                                                    {d.ok === false ? tr('board.notYet') : ''}
+                                                                </small>
+                                                            )}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </details>
                                         ))}
-                                    </ul>
+                                    </div>
                                 </section>
                             )}
                         </div>
                     )}
                     {nextTurn && (
-                        <section className="panel next-plan" role="status" data-testid="next-plan">
+                        <HintBox
+                            className="panel next-plan"
+                            tone="wait"
+                            role="status"
+                            data-testid="next-plan"
+                        >
+                            <StatusBadge tone="wait" label={tr('board.decide')} />
                             <p>{tr('task.nextPlanFound')}</p>
                             {nextProblems.map(m => (
-                                <p role="alert" key={m}>
+                                <Hint tone="error" role="alert" key={m}>
                                     {m}
-                                </p>
+                                </Hint>
                             ))}
                             <div className="actions">
                                 <button className="primary" onClick={openNext}>
@@ -1417,7 +1790,7 @@ export function TaskPage({
                                     {tr('task.nextPlanSkip')}
                                 </button>
                             </div>
-                        </section>
+                        </HintBox>
                     )}
                     <div className="heading">
                         <h2>
@@ -1441,8 +1814,19 @@ export function TaskPage({
                                 return (
                                     <section key={j} className={j === 2 ? 'needs' : ''}>
                                         <h4>
-                                            <span>{label}</span>
-                                            <span>{xs.length}</span>
+                                            <span>
+                                                {j === 2 && <Icon name="wait" />}
+                                                {label}
+                                            </span>
+                                            {j === 2 ? (
+                                                <Count
+                                                    tone="wait"
+                                                    n={xs.length}
+                                                    label={tr('board.needsYou', { n: xs.length })}
+                                                />
+                                            ) : (
+                                                <span>{xs.length}</span>
+                                            )}
                                         </h4>
                                         {xs.map(a => card(a, false))}
                                     </section>
@@ -1555,6 +1939,7 @@ export function TaskPage({
             )}
             {detail && t.assignments.some(a => a.id === detail) && (
                 <Details
+                    key={fileScope}
                     a={t.assignments.find(a => a.id === detail)!}
                     t={t}
                     s={s}

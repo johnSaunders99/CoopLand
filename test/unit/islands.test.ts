@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { defaults, validSettings } from '../../src/main/store';
-import { outfits, quotaPercent, quotaBand, staleCharacter } from '../../src/shared/island-art';
+import { outfits, quotaPercent, quotaBand, residentsOf, staleCharacter, standCharacter } from '../../src/shared/island-art';
 import { current, type Task } from '../../src/shared/tasks';
 import type { Event, Snapshot, Island, Thread } from '../../src/shared/types';
 import { Activity } from '../../src/shared/activity';
@@ -412,4 +412,58 @@ test('bought decor has a fixed spot on every terrain', () => {
     expect(decorSpot('meadow', [62, 58], 'rocket')).toBeUndefined();
     const spots = items.map(it => decorSpot('meadow', [62, 58], it)!.join());
     expect(new Set(spots).size).toBe(items.length);
+});
+
+test('island residents and idle stand-in character are separate; working threads display the active model character', () => {
+    const [codex, claude] = s0.islands;
+    expect(standCharacter(s0.islands, claude.id)?.key).toBe('fable');
+    expect(residentsOf(claude).map(c => c.key)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+    expect(residentsOf(codex).map(c => c.key)).toEqual(['astra', 'sol', 'terra', 'luna']);
+
+    // Idle: default stand-in character (Fable) stands on the island/float bar, while all 4 sisters live in the room.
+    const idleSnap: Snapshot = {
+        ...snap([]),
+        state: { threads: [{ ...th, island: claude.id }], tasks: [], projects: [] },
+        logs: {},
+    };
+    const idleActor = projectScene(idleSnap, 200, 0).actors.find(a => a.island.id === claude.id)!;
+    expect(idleActor.character.key).toBe('fable');
+    expect(idleActor.standCharacter.key).toBe('fable');
+    expect(idleActor.residents.map(c => c.key)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+
+    // Working on another model in the family (Haiku): Haiku displays the work status, standCharacter stays Fable.
+    const workThread: Thread = {
+        ...th,
+        island: claude.id,
+        options: { ...opt, model: 'claude-haiku-5-5' },
+    };
+    const workSnap: Snapshot = {
+        ...snap([start, e('model', 101, { name: 'claude-haiku-5-5' })]),
+        state: { threads: [workThread], tasks: [], projects: [] },
+    };
+    const busyActor = projectScene(workSnap, 200, 0).actors.find(a => a.island.id === claude.id)!;
+    expect(busyActor.character.key).toBe('haiku');
+    expect(busyActor.standCharacter.key).toBe('fable');
+    expect(busyActor.residents.map(c => c.key)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+
+    // When the work finishes and returns to idle, the default stand-in character (Fable) stands again.
+    const doneSnap: Snapshot = {
+        ...workSnap,
+        logs: { t: [start, e('model', 101, { name: 'claude-haiku-5-5' }), e('turn.ended', 110, { status: 'completed' })] },
+    };
+    const afterDone = projectScene(doneSnap, 5000, 0).actors.find(a => a.island.id === claude.id)!;
+    expect(afterDone.character.key).toBe('fable');
+
+    // Hand-pinned default character stays respected during work while still keeping family sisters as residents.
+    const pinnedSnap: Snapshot = {
+        ...workSnap,
+        settings: {
+            ...s0,
+            islands: s0.islands.map(i => (i.id === claude.id ? { ...i, character: 'sonnet' } : i)),
+        },
+    };
+    const pinnedActor = projectScene(pinnedSnap, 200, 0).actors.find(a => a.island.id === claude.id)!;
+    expect(pinnedActor.character.key).toBe('sonnet');
+    expect(pinnedActor.standCharacter.key).toBe('sonnet');
+    expect(pinnedActor.residents.map(c => c.key)).toEqual(['sonnet', 'fable', 'opus', 'haiku']);
 });

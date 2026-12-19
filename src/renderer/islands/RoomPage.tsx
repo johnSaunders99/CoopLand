@@ -1,3 +1,4 @@
+import { StatusBadge, toneOfPose } from '../status-badge';
 import { DshWeb } from '../dsh-web';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../shared/i18n';
@@ -51,14 +52,19 @@ export function RoomPage({
         bubble = useRef<HTMLElement>(null),
         backButton = useRef<HTMLButtonElement>(null);
     const memory = useRef({ ...newRoom(id, Date.now()), reports: arrivals ?? {} });
-    const visible = useRef(s);
-    if (env.front) visible.current = s;
+    const visible = useRef(s),
+        visibleLife = useRef(life);
+    if (env.front) {
+        visible.current = s;
+        visibleLife.current = life;
+    }
     const snapshot = visible.current,
+        activeLife = visibleLife.current,
         lang = snapshot.settings.language,
         scale = paired
             ? Math.min(snapshot.settings.islandView.scale, window.innerWidth < 1280 ? 1 : 2)
             : snapshot.settings.islandView.scale;
-    const seats = JSON.stringify(life?.seats ?? null);
+    const seats = JSON.stringify(activeLife?.seats ?? null);
     const scene = useMemo(
         () =>
             roomScene(snapshot, id, Date.now(), {
@@ -68,13 +74,13 @@ export function RoomPage({
                 firstSeen,
                 life: JSON.parse(seats) ?? undefined,
             }),
-        [snapshot, id, tick, env, poke, firstSeen, seats],
+        [snapshot, id, tick, env.front, env.reduce, poke, firstSeen, seats],
     );
     useLayoutEffect(() => {
         memory.current = scene.memory;
     }, [scene]);
     const { actor, room } = scene,
-        name = t(lang, life ? 'group.livingRoom' : 'room.' + room.key),
+        name = t(lang, activeLife ? 'group.livingRoom' : 'room.' + room.key),
         active = scene.figures.find(f => f.key === selected),
         work = active?.job;
     useEffect(() => {
@@ -159,14 +165,32 @@ export function RoomPage({
             });
             if (sample) sample(performance.now() - start);
         };
-        let raf = 0;
-        const frame = () => {
-            stamp();
+        let raf = 0,
+            timer = 0,
+            last = 0;
+        const hasWalk = scene.figures.some(f => !!f.walk);
+        const minPeriod = scene.figures.reduce((m, f) => Math.min(m, f.period), Infinity);
+        const step = hasWalk ? 33 : Math.max(100, Math.min(450, Math.floor(minPeriod / 2)));
+        const frame = (ts: number) => {
+            if (!last || ts - last >= step) {
+                last = ts;
+                stamp();
+            }
             raf = requestAnimationFrame(frame);
         };
+        const tickSlow = () => {
+            stamp();
+            timer = window.setTimeout(tickSlow, step);
+        };
         stamp();
-        if (scene.loop) raf = requestAnimationFrame(frame);
-        return () => cancelAnimationFrame(raf);
+        if (scene.loop) {
+            if (hasWalk) raf = requestAnimationFrame(frame);
+            else timer = window.setTimeout(tickSlow, step);
+        }
+        return () => {
+            cancelAnimationFrame(raf);
+            clearTimeout(timer);
+        };
     }, [scene, scale, env, atlas, sample]);
     const open = (f: Figure) => {
         if (f.thread) go({ type: 'thread', id: f.thread.id });
@@ -202,14 +226,23 @@ export function RoomPage({
     const describe = (f: Figure) =>
         [
             f.kind === 'machine' ? t(lang, 'work.command') : characterName(lang, f.skin),
-            f.label,
+            f.kind === 'resident' ? t(lang, 'room.resident') : f.label,
             f.phase !== 'work'
                 ? t(lang, 'room.' + f.phase)
                 : f.job
                   ? t(lang, 'work.' + f.job.status)
-                  : f.kind === 'guest'
-                    ? t(lang, f.anim === 'deliver' ? 'room.deliver' : 'room.visit')
-                    : '',
+                  : f.kind === 'guest' || f.kind === 'resident'
+                    ? t(
+                          lang,
+                          f.anim === 'deliver'
+                              ? 'room.deliver'
+                              : f.anim === 'walk'
+                                ? 'room.wander'
+                                : 'room.visit',
+                      )
+                    : f.anim === 'walk'
+                      ? t(lang, 'room.wander')
+                      : '',
         ]
             .filter(Boolean)
             .join(' · ');
@@ -222,14 +255,19 @@ export function RoomPage({
         >
             <header className="room-header">
                 <div>
-                    <small>{actor?.island.name ?? t(lang, life ? 'group.island' : 'arch.dock')}</small>
+                    <small>{actor?.island.name ?? t(lang, activeLife ? 'group.island' : 'arch.dock')}</small>
                     <h1>{name}</h1>
                     <p className="room-status">
-                        {actor
-                            ? [characterName(lang, actor.character.key), actor.pose.label].join(' · ')
-                            : life
-                              ? life.status
-                              : t(lang, 'tray.inbox', { n: scene.pending })}
+                        {actor ? (
+                            <>
+                                <StatusBadge small {...toneOfPose(actor.pose)} label={actor.pose.label} />{' '}
+                                {characterName(lang, actor.character.key)}
+                            </>
+                        ) : activeLife ? (
+                            activeLife.status
+                        ) : (
+                            t(lang, 'tray.inbox', { n: scene.pending })
+                        )}
                     </p>
                     {actor?.pose.hint === 'dsh.auth' && <DshWeb />}
                 </div>
@@ -242,7 +280,7 @@ export function RoomPage({
                             {t(lang, 'inbox.openThread')}
                         </button>
                     )}
-                    {!actor && !life && (
+                    {!actor && !activeLife && (
                         <button onClick={paired ?? (() => go({ type: 'inbox' }))}>
                             {t(lang, 'tray.inbox', { n: scene.pending })}
                         </button>
@@ -324,7 +362,11 @@ export function RoomPage({
                             ? t(lang, 'work.command')
                             : characterName(lang, active.skin)}
                     </small>
-                    <strong>{active.label}</strong>
+                    <strong>
+                        {active.kind === 'resident'
+                            ? t(lang, active.anim === 'walk' ? 'room.wander' : 'room.visit')
+                            : active.label}
+                    </strong>
                     {work && active.thread ? (
                         <>
                             <p>

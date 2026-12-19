@@ -212,6 +212,11 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'agents.guide': 'インストールガイド',
     'agents.reference': '接続ガイド',
     'agents.keys': 'API キーを取得',
+    'markdown.plain': 'プレーンテキスト',
+    'markdown.copy': 'コードをコピー',
+    'markdown.copied': 'コピーしました',
+    'markdown.copyFailed': 'コピーできませんでした',
+    'markdown.footnotes': '脚注',
     'flow.delivery': '配信のお知らせ',
     'flow.queued': '待機中',
     'flow.sending': '送信中',
@@ -258,7 +263,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'flow.kind.write': '書き込み',
     'flow.reveal': 'エクスプローラーで表示：{path}',
     'flow.parent': 'ファイルはもうありません。含まれていたフォルダーを表示します。',
-    'flow.outside': '表示できるのはプロジェクトフォルダー内のファイルだけです。',
+    'flow.outside':
+        'ワークスペース内またはこのプロジェクトに登録した追加フォルダー内のファイルのみ表示できます。',
     'float.title': 'デスクトップの島',
     'float.when': 'デスクトップの島を表示',
     'float.hidden': 'メインウィンドウが非表示か最小化のとき',
@@ -288,6 +294,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'arch.reset': 'クォータで一時停止 · {remaining}後にリセット',
     'arch.sent': '報告を届けました',
     'arch.handed': '{island} に引き継ぎました',
+    'arch.more': 'ほか {n} 件',
+    'arch.ackAll': 'すべて確認済みにする',
     'arch.long': '長いターンが完了 · {time}',
     'arch.assetError': '島の画像を読み込めませんでした。「島」を開き直してください。',
     'restore.restoreOriginalContents': '元の内容に戻す',
@@ -535,7 +543,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'engine.fixTheDraftIssuesFirst': '先に草案の問題を直してください',
     'engine.noNewPlan': 'コーディネーターの新しい分担計画はありません。',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        '：ACP の分担は読み取り専用にできず、effort は low〜xhigh のみです',
+        '：ACP では ask または full と、その島で使える effort を選んでください。ACP で max を使えるのは DeepSeek Harness だけです。',
     'engine.startedAssignmentsCannotBeChanged': '開始した分担は変更できません',
     'checkpoint.lineDiff': '行ごとの差分',
     'checkpoint.loading': '読み込み中…',
@@ -695,7 +703,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': '「専用ワークツリー」の値が正しくありません',
     'worktree.isolate': '専用ワークツリー',
     'worktree.isolateHint':
-        'この分担は専用の git worktree で作業し、変更はあなたがマージを承認したときだけプロジェクトフォルダに入ります。プロジェクトフォルダの今の状態から始まり、未コミットの変更や前の分担がマージした変更も持ち込まれます。無視されたファイル（.env など）は持ち込まれません。これに依存する分担はマージ後に始まります。',
+        'この分担は専用の git worktree で作業し、変更はあなたがマージを承認したときだけプロジェクトフォルダに入ります。プロジェクトフォルダの今の状態から始まり、未コミットの変更や前の分担がマージした変更も持ち込まれます。無視されたファイル（.env など）は持ち込まれません。これに依存する分担はマージ後に始まります。追加フォルダーは作業ツリーにコピーされず、元の場所で直接変更されます。',
     'worktree.awaitingMerge': 'マージの承認待ち',
     'worktree.title': '専用ワークツリー',
     'worktree.prepareFailed': '専用ワークツリーを作れなかったため、AI は起動していません：',
@@ -737,6 +745,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'worktree.removeFailed':
         '専用ワークツリーを削除できませんでした（他のプログラムがファイルを開いている可能性があります）：{detail}',
     'allow.button': '分担 {key} の以降のコマンドをすべて許可',
+    'allow.tag': 'コマンドを許可',
     'allow.hint':
         'この1件は許可します。以降、この試行が終わるまでコマンドは CoopLand が「1回許可」を押します。タスクページでいつでも止められます。削除・プッシュ・認証情報・インストール・ダウンロード・プロジェクト外への書き込みは引き続き確認します。CoopLand が見えるのはコマンドの文字だけでスクリプトの中身は見えないため、npm run や python スクリプトはそのまま実行されます。',
     'allow.worktreeNote': 'この分担は専用ワークツリーにあるため、リスクは最小です。',
@@ -840,6 +849,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.model': 'モデル',
     'chat.defaultModel': '既定のモデル',
     'chat.defaultEffort': '既定の effort',
+    'effort.persistent': '継続推論（persistent）',
     'chat.mode': 'モード',
     'chat.useDefaultMode': '既定のモードを使う',
     'chat.defaultAgyPermissions': '既定（agy の権限）',
@@ -849,6 +859,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'chat.permissions': '権限',
     'chat.askEachTime': '毎回確認',
     'chat.readOnly': '読み取り専用',
+    'chat.fullAccessWarning':
+        'フルアクセスでは、この会話でのファイルの変更とコマンドの実行がすべて自動的に許可されます。',
     'chat.fullAccess': 'フルアクセス',
     'chat.stop': '■ 停止',
     'chat.send': '送信 ↑',
@@ -872,7 +884,12 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'quota.allIslands': 'すべての島（{n}）',
     'quota.quotaExhausted': 'クォータ切れ · ',
     'quota.destinationIsland': '送り先の島',
-    'quota.handoffSummary': '引き継ぎの要約',
+    'quota.handoffSummary': '引き継ぎの要約（分担を引き継ぐときは元のパスが自動で追加されます）',
+    'relay.assignmentPaths': '元の分担のパス（引き継ぎで書き込み範囲は広がりません）',
+    'relay.reportPaths': '報告書のパス',
+    'relay.fallbackAsk':
+        'この島は「{permission}」に対応していないため、「毎回確認」に切り替えました。元の権限を維持するには、別の島を選んでください。',
+    'relay.readOnlyRequired': '読み取り専用で引き継ぐ場合は、読み取り専用に対応した島だけを選べます。',
     'quota.sendRelay': 'リレーを送信',
     'quota.raiseLimitAndContinue': '上限を上げて続ける',
     'quota.newLimitTokens': '新しい上限（トークン）',
@@ -968,6 +985,17 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'task.taskGoal': 'タスクの目標',
     'task.coordinatorIsland': 'コーディネーターの島',
     'task.coordinatorAccess': 'コーディネーターの権限',
+    'task.batchAccess': '今回の分担の権限',
+    'task.batchKeep': '現在の設定を維持',
+    'task.batchHint':
+        'チェックした未開始の分担だけに適用します。読み取り専用の分担は変わりません。適用後も個別に変更できます。',
+    'task.batchEditHint':
+        'チェックは権限の変更にのみ使い、派遣には影響しません。読み取り専用または開始済みの分担は変わりません。',
+    'task.batchPick': '分担 {key} を権限変更の対象にする',
+    'task.batchConfirm.one': '{n} 件の分担の権限を変更しますか？',
+    'task.batchConfirm.other': '{n} 件の分担の権限を変更しますか？',
+    'task.batchWarning':
+        'ファイルの変更とコマンドの実行が自動で承認されます。個別の確認なしで実行してよいかご確認ください。',
     'engine.coordinatorAccess': 'この島はその権限ではコーディネーターになれません。',
     'task.noCoordinator': 'コーディネーターなし',
     'task.createTask': 'タスクを作成',
@@ -1033,6 +1061,11 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'task.nextPlanOpen': 'この計画で次のラウンドを始める',
     'task.nextPlanSkip': '使わない',
     'task.nextRoundTitle': '次のラウンドの分担',
+    'task.startedAssignments': '開始済みの分担',
+    'task.completedDependencies': '完了した分担（{n}/{total} 件を選択中）',
+    'task.jumpToError': '最初のエラーへ',
+    'board.round': '第{n}ラウンド',
+    'board.estimatedRound': '第{n}ラウンド（推定）',
     'task.nextRoundHint':
         'コーディネーターの新しい計画を前のラウンドの後に追加しました。重複した記号は自動で名前を変えています。承認するまでタスクには加わりません。',
     'task.coordinatorResponse': 'コーディネーターの返信',
@@ -1119,8 +1152,11 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'quota.stoppedValue1LimitExceededValue2Value3': '停止：{value1}の上限を超えました（{value2}/{value3}）',
     'plan.pathCannotBeEmptyOrHaveSurrounding': 'パスは空にできず、前後に空白も入れられません',
     'plan.wildcardsNotSupported': 'ワイルドカードには対応していません',
-    'plan.useAProjectRelativePath': 'プロジェクトからの相対パスを使ってください',
-    'plan.pathCannotEscapeTheProject': 'パスはプロジェクトの外を指せません',
+    'plan.useAProjectRelativePath':
+        'プロジェクト内の相対パスか、「設定 › プロジェクト」に登録した追加フォルダー内の絶対パスを指定してください',
+    'plan.pathCannotEscapeTheProject':
+        'パスやリンクは、対象のプロジェクト、作業ツリー、追加フォルダーの外を指すことはできません',
+    'plan.unverifiedPath': 'パスを確認できません。フォルダーやリンクにアクセスできるか確認してください',
     'plan.unsupportedPathName': '対応していないパス名です',
     'plan.pathMustPointInsideTheProjectTo': 'パスはプロジェクト内の次を指す必要があります：',
     'plan.file': 'ファイル',
@@ -1227,6 +1263,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'format.compact': '{value}',
     'format.duration': '{value}',
     'budget.over': '{scope}の上限を超えました（{used}/{cap}）',
+    'warning.extraOriginal':
+        '追加フォルダーは作業ツリー（worktree）にコピーされません。変更は元の場所にすぐ反映されます：{path}',
     'warning.overlap': '{other} と同時に {path} に書き込む可能性があります',
     'tool.command': '実行 {target}',
     'tool.fileChange': '編集 {target}',
@@ -1319,7 +1357,7 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'prompt.summary':
         'タスク「{task}」：すべての分担が終わりました。完了した作業、成果物の場所、問題点、次に勧める手順をまとめてください。ファイルは一切変更しないでください。成果物のパスは下に並んでいます。そのファイルを直接読んでください。コマンドは実行のたびに使用者の承認が必要になることがあるため、できるだけファイル読み取りツールを使い、フォルダー全体の一覧や走査はしないでください。\n\n{results}',
     'prompt.plan':
-        'あなたは CoopLand のタスク「{task}」のコーディネーターです。プロジェクト（{root}）を読んでから、下の目標を並行して進められる分担に分けてください。計画だけを立て、ファイルは変更しないでください。コマンドは実行のたびに使用者の承認が必要になることがあるため、できるだけファイル読み取りツールを使ってください。\n\n目標：\n{goal}\n\n利用できる島：\n{islands}\n\n使える effort：low、medium、high、xhigh、max。権限：read、ask、full。ACP の島は ask にしてください。各分担は独立させてください。作業内容、書き込めるパス、成果物のファイルを書いてください。書き込みが重なる場合は dependsOn で順序を決めてください。同じ作業を 2 つの島に割り当てないでください。```json ブロックを 1 つだけ返し、ほかの JSON は返さないでください：\n{schema}',
+        'あなたは CoopLand のタスク「{task}」のコーディネーターです。プロジェクト（{root}）を読んでから、下の目標を並行して進められる分担に分けてください。計画だけを立て、ファイルは変更しないでください。コマンドは実行のたびに使用者の承認が必要になることがあるため、できるだけファイル読み取りツールを使ってください。\n\n目標：\n{goal}\n\n利用できる島：\n{islands}\n\npermission は各島の一覧から選んでください。ACP の島では ask または full を選べますが、read は使えません。ACP の full は Turbo を意味し、CoopLand が権限のリクエストを自動で承認します。ユーザーが明示的に許可した場合にだけ full を選び、それ以外の場合は ACP で ask を使ってください。ACP の島で max を使えるのは DeepSeek Harness（dsh）だけです。\nmodel を指定する場合は、その島の一覧から JSON 文字列をそのままコピーし、そのモデルの横にある値だけを effort に指定してください。model を省略するか "" にした場合は、permission の横にある既定モデルの effort 一覧を使ってください。effort を "" にすると既定値になります。\nwriteScope と deliverables には、プロジェクト内では相対パスを使ってください。絶対パス（/ 区切り）を使えるのは次の登録済み追加フォルダー内だけです：{extra}。作業ツリー（worktree）を使っても、追加フォルダーはコピーされず元の場所を指します。.. やリンクで各ルートの外に出ないでください。ワイルドカードも使えません。deliverables にはファイルだけを記載し、報告書が必要な場合はそのパスを両方の項目に含めてください。\n\n各分担は独立させてください。作業内容、書き込めるパス、成果物のファイルを書いてください。書き込みが重なる場合は dependsOn で順序を決めてください。同じ作業を 2 つの島に割り当てないでください。```json ブロックを 1 つだけ返し、ほかの JSON は返さないでください：\n{schema}',
     'prompt.island': '- id `{id}`：{name}（{provider}）',
     'prompt.result': '### {key} {title}（{status}{attempt}、{island}）\n',
     'prompt.file': '{path}（{status}）',
@@ -1340,8 +1378,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'relay.next.files':
         '一覧のファイルの現在の内容を確認し、完了した作業を繰り返さずに目標を仕上げてください。',
     'relay.next.state': '現在の状態を確認し、完了した作業を繰り返さずに目標を仕上げてください。',
-    'plan.expected.file': 'パスはプロジェクト内のファイルを指す必要があります',
-    'plan.expected.item': 'パスはプロジェクト内の項目を指す必要があります',
+    'plan.expected.file': '成果物にはフォルダーではなくファイルを指定してください',
+    'plan.expected.item': 'ファイルまたはフォルダーを指定してください',
     'plan.row.one': '分担 {n}',
     'plan.row.other': '分担 {n}',
     'plan.missingDependency': '{assignment}：前提の分担 {key} がありません',
@@ -1564,8 +1602,8 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'settings.workerMemoryClaude': 'ワーカーが Claude Code の自動メモリを使う',
     'settings.workerMemoryClaudeHint':
         '分担と協作のワーカーは Claude Code の自動メモリ（MEMORY.md）を読み書きします。オフにすると、CoopLand はワーカーのプロセスに CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 を付けるだけで、設定ファイルは変更しません。CLAUDE.md はそのまま読み込まれ、あなた自身の会話には影響しません。',
-    'prompt.islandAsksEveryCommand':
-        '。この島ではコマンドごとにユーザーの承認が必要です。読み取りだけの調査は、この注記のない島に優先して割り当ててください',
+    'prompt.islandAsksEveryCommand': 'ask では個別の承認が必要な場合があります。full = Turbo',
+    'prompt.noModels': '一覧がないため model は省略してください',
     'usage.estimatedInput': '入力 約 {n} トークン（推定）',
     'usage.estimatedHint':
         'DeepSeek（dsh）はトークン数を報告せず、モデル呼び出しごとのコンテキストの大きさだけを報告します。その合計を入力の推定として表示します。正式な使用量には含めず、金額にも換算しません。前の文脈はたいていキャッシュに当たるので、実際の費用はずっと低いことが多いです。',
@@ -1709,4 +1747,20 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
         'プレゼントと実績はお知らせとして記録し、今後のグループチャットの島で使います。',
     'life.announce.gift': '{name} が{item}を受け取りました。',
     'life.announce.achievement': '実績「{name}」を達成しました。',
+    'group.addMembers': 'メンバーを追加',
+    'group.removeMember': '{name}を外す',
+    'group.emptyMembers':
+        'このグループにはまだメンバーがいません。島とキャラクターを選んで追加してください。',
+    'group.loungeEmpty':
+        'リビングにはまだ誰もいません。グループチャットにキャラクターを追加するとここに集まります。',
+    'group.pickerHint': 'このグループに参加する島とキャラクターを選びます。いつでも外せます。',
+    'group.pickerEmpty': 'グループチャットに参加できる島がまだありません。',
+    'arch.defaultStandHint':
+        'この島が作業していないとき、外の島マップとデスクトップ小島に表示される既定のキャラクターです。',
+    'arch.residents': '島の住人',
+    'arch.residentsHint': 'この島の部屋の中で一緒に休んだり歩き回ったりするキャラクターです。',
+    'room.resident': '住人',
+    'room.wander': '散歩中',
+    'float.compact': 'コンパクト表示',
+    'float.expand': '通常表示',
 };

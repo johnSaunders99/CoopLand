@@ -6,7 +6,7 @@ import { appendLog } from '../shared/log-memory';
 import type { Thread } from '../shared/types';
 import { history, type TurnRow } from '../shared/history';
 import { removalFiles } from './thread-files';
-import { agentFor, effortChoices, isEndpoint } from '../shared/agents';
+import { agentFor, effortChoices, effortName, isEndpoint } from '../shared/agents';
 import { characterKeys, themeKeys, roomKeys } from '../shared/island-art';
 import { migrateState } from '../shared/i18n/legacy';
 import { pickLanguage } from '../shared/i18n/system';
@@ -22,6 +22,8 @@ import {
     notifyDefaults,
     efforts,
     type Island,
+    type ModelList,
+    type Snapshot,
     type Settings,
     type Options,
     type Event,
@@ -39,7 +41,22 @@ export const text = (v: unknown, max: number) =>
 const only = (v: unknown, fields: string[]) =>
     v !== null && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).every(k => fields.includes(k));
 const location = (s: unknown) => typeof s === 'string' && text(s, 4096) && (!s || path.isAbsolute(s));
-export function validIsland(i: Island) {
+export function sameCatalog(prev: Island, next?: Island) {
+    return (
+        next &&
+        next.provider === prev.provider &&
+        next.preset === prev.preset &&
+        next.home === prev.home &&
+        next.exe === prev.exe &&
+        JSON.stringify(next.args) === JSON.stringify(prev.args)
+    );
+}
+export function validIsland(i: Island, models?: ModelList, saved?: Island) {
+    const same = saved && sameCatalog(saved, i);
+    // A refreshed catalog can retire a saved option. Don't block unrelated edits (language,
+    // tray, etc.) or silently erase the setting. New defaults and all requests are checked.
+    const retained = same && saved.model === i.model && saved.effort === i.effort;
+    const list = saved && !same ? undefined : models;
     check(
         only(i, [
             'id',
@@ -97,14 +114,15 @@ export function validIsland(i: Island) {
             (!i.exe || process.platform !== 'win32' || /\.(?:exe|cmd|bat)$/i.test(i.exe)) &&
             (isEndpoint(i) || location(i.home)) &&
             text(i.model, 150) &&
-            validEffort(i.effort, i.provider, i.preset) &&
+            (i.effort === '' ||
+                (effortName(i.effort) && (retained || effortChoices(i, list).includes(i.effort)))) &&
             Number.isInteger(i.idleMinutes) &&
             i.idleMinutes >= 1 &&
             i.idleMinutes <= 1440,
         tr('store.invalidIslandSettings'),
     );
 }
-export function validSettings(s: Settings) {
+export function validSettings(s: Settings, models?: Snapshot['models'], previous?: Settings) {
     check(
         languages.includes(s.language) &&
             typeof s.onboarded === 'boolean' &&
@@ -204,7 +222,12 @@ export function validSettings(s: Settings) {
             range(c.capMB, 0, 1000000),
         tr('store.invalidCheckpointSettings'),
     );
-    s.islands.forEach(validIsland);
+    for (const i of s.islands)
+        validIsland(
+            i,
+            models?.[i?.id],
+            previous?.islands.find(old => old.id === i?.id),
+        );
     check(new Set(s.islands.map(i => i.id)).size === s.islands.length, tr('store.duplicateIslandId'));
 }
 export function endpointHome(root: string, key: unknown) {
@@ -216,22 +239,18 @@ export function canonicalIsland(root: string, i: Island) {
     const home = endpointHome(root, i.id);
     return i.home === home ? i : { ...i, home };
 }
-export function prepareSettings(root: string, s: Settings) {
-    validSettings(s);
+export function prepareSettings(root: string, s: Settings, models?: Snapshot['models'], previous?: Settings) {
+    validSettings(s, models, previous);
     const islands = s.islands.map(i => canonicalIsland(root, i));
     return islands.some((i, n) => i !== s.islands[n]) ? { ...s, islands } : s;
 }
-function validEffort(value: string, provider?: Island['provider'], preset?: string) {
-    return (
-        text(value, 20) &&
-        (!value ||
-            (provider === 'acp'
-                ? effortChoices({ provider, preset })
-                : [...efforts, 'none', 'minimal']
-            ).includes(value))
-    );
-}
-export function validOptions(o: Options, provider?: Island['provider'], preset?: string) {
+export function validOptions(
+    o: Options,
+    provider?: Island['provider'],
+    preset?: string,
+    models?: ModelList,
+    defaultModel?: string,
+) {
     check(
         only(o, ['permission', 'effort', 'model', 'budget', 'mode']) &&
             (provider === 'acp'
@@ -242,8 +261,13 @@ export function validOptions(o: Options, provider?: Island['provider'], preset?:
             (o.budget === undefined || validCap(o.budget)) &&
             ['read', 'ask', 'full'].includes(o.permission) &&
             text(o.model, 150) &&
-            validEffort(o.effort, provider, preset),
+            (o.effort === '' || effortName(o.effort)),
         tr('store.invalidTurnSettings'),
+    );
+    const island = provider && { provider, preset, model: defaultModel };
+    check(
+        !o.effort || effortChoices(island, models, o.model).includes(o.effort),
+        tr('relay.selectedModelDoesNotSupportThisEffort'),
     );
 }
 export function defaults(lang: Lang = 'zh-TW'): Settings {
@@ -318,6 +342,20 @@ export function atomic(file: string, v: unknown) {
     const tmp = file + '.' + uuid() + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(v, null, 2), 'utf8');
     fs.renameSync(tmp, file);
+}
+// Older versions reject unknown island settings AND unknown effort IDs. Like float-prefs.json,
+// keep only the extension beside settings.json; an older reader sees the provider default.
+function saveSettings(root: string, s: Settings) {
+    const extra: Record<string, Pick<Island, 'provider' | 'preset' | 'model' | 'effort'>> = {};
+    const islands = s.islands.map(i => {
+        if (!i.effort || effortChoices(i).includes(i.effort)) return i;
+        const { provider, preset, model, effort } = i;
+        extra[i.id] = { provider, preset, model, effort };
+        return { ...i, effort: '' };
+    });
+    const file = path.join(root, 'effort-defaults.json');
+    if (Object.keys(extra).length || fs.existsSync(file)) atomic(file, extra);
+    atomic(path.join(root, 'settings.json'), { ...s, islands });
 }
 import { retain, settle } from './receipts';
 export class Store {
@@ -619,12 +657,33 @@ export class Store {
     saveFloatPosition(x: number, y: number) {
         check(Number.isSafeInteger(x) && Number.isSafeInteger(y));
         const s = { ...this.settings, float: { ...this.settings.float, x, y } };
-        atomic(path.join(this.root, 'settings.json'), s);
+        saveSettings(this.root, s);
         this.settings = s;
     }
-    configure(s: Settings) {
-        s = prepareSettings(this.root, s);
-        atomic(path.join(this.root, 'settings.json'), s);
+    // Discovery caches are read by the service after settings, before new turns can start.
+    restoreEfforts(models: Snapshot['models']) {
+        const file = path.join(this.root, 'effort-defaults.json');
+        if (!fs.existsSync(file)) return;
+        try {
+            const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+            for (const i of this.settings.islands) {
+                const v = saved?.[i.id];
+                if (
+                    !i.effort &&
+                    v?.provider === i.provider &&
+                    v.preset === i.preset &&
+                    v.model === i.model &&
+                    effortChoices(i, models[i.id]).includes(v.effort)
+                )
+                    i.effort = v.effort;
+            }
+        } catch {
+            // A missing or damaged optional override cannot prevent opening the workspace.
+        }
+    }
+    configure(s: Settings, models?: Snapshot['models']) {
+        s = prepareSettings(this.root, s, models, this.settings);
+        saveSettings(this.root, s);
         this.settings = s;
         setLanguage(s.language);
         this.expire();

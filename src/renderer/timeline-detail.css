@@ -74,8 +74,8 @@
     fill: #9064ae;
 }
 .approval-span {
-    fill: #e5ae44;
-    stroke: var(--warn);
+    fill: color-mix(in srgb, var(--tone-wait) 35%, transparent);
+    stroke: var(--tone-wait);
     stroke-dasharray: 3 2;
 }
 .detail-pause {

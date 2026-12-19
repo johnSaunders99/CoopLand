@@ -10,9 +10,8 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { FloatWindow } from './float';
-import { revealTarget } from './reveal';
+import { threadFiles } from './relay';
 import { ProjectView } from './project-view';
-import { place } from './worktree';
 import { allowedAction } from './float-rules';
 import type { FloatTarget } from '../shared/types';
 import { Store, check } from './store';
@@ -432,9 +431,7 @@ if (start.missing) {
                 reveal: [
                     2,
                     (thread: string, file: string) => {
-                        const th = svc.thread(thread),
-                            project = svc.db.state.projects.find(p => p.id === th.project)!;
-                        const target = revealTarget(place(svc, th).cwd || project.path, file);
+                        const target = threadFiles(svc, svc.thread(thread)).reveal(file);
                         showFile(target.path);
                         return { revealed: target.revealed };
                     },

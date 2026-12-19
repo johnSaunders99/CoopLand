@@ -10,6 +10,30 @@ export interface Options {
     effort: string;
     permission: Permission;
 }
+// Keep the requested access separate from the selected island's effective permission.
+// ACP Turbo answers approval requests; it is not consent to unrestricted native access.
+export type RelayAccess = Permission | 'turbo';
+export interface RelayDraft {
+    text: string;
+    appendix: string;
+    island: string;
+    access: RelayAccess;
+    options: Options;
+}
+export function relayOptions(access: RelayAccess, target: Island, supported: readonly string[]): Options {
+    // A destination without read-only support is ineligible, never an upgrade to ask.
+    const full = access === 'full' || (access === 'turbo' && target.provider === 'acp');
+    return {
+        permission: access === 'read' ? 'read' : full && supported.includes('full') ? 'full' : 'ask',
+        model: target.model,
+        effort: target.effort,
+        budget: target.turnBudget?.[target.effort] ?? null,
+    };
+}
+// A pasted draft or a note added after its paths must not leave a second copy in the editable body.
+export function relayBody(text: string, appendix: string) {
+    return appendix ? text.replaceAll(appendix, '').replaceAll(appendix.trimStart(), '') : text;
+}
 export interface Island {
     defaultMode?: string;
     // Codex only. false: its workers run without the user's own Codex memory. Absent means on.
@@ -274,7 +298,7 @@ export interface Api {
     group: import('./group-chat').GroupChatAPI;
     continueBudget(id: string, cap: number): Promise<void>;
     quota(island: string, action: 'refresh'): Promise<void>;
-    relayDraft(thread: string): Promise<{ text: string; island: string; options: Options }>;
+    relayDraft(thread: string): Promise<RelayDraft>;
     relay(thread: string, island: string, text: string, options: Options): Promise<string>;
     resume(thread: string, opts: { auto?: boolean; now?: true }): Promise<void>;
     answer(thread: string, request: string, answers: Record<string, string> | null): Promise<void>;
@@ -323,7 +347,9 @@ export interface Api {
     detect(island: Island): Promise<string>;
     watch(fn: (update: Update) => void): () => void;
 }
+// Fixed keys in the saved budget and quiet-time tables, not a list of allowed model capabilities.
 export const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+export type ModelList = Snapshot['models'][string];
 export const categories: Record<string, string> = {
     limit: 'kind.quota',
     auth: 'kind.signIn',

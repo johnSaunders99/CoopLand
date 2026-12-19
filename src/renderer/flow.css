@@ -18,24 +18,6 @@
     padding-inline: 0.45rem;
     white-space: pre-wrap;
 }
-.change-preview .add {
-    background: #d3ebdc;
-    color: #163c29;
-}
-.change-preview .del {
-    background: #f7dad5;
-    color: #582921;
-}
-@media (prefers-color-scheme: dark) {
-    .change-preview .add {
-        background: #244333;
-        color: #d5f0dc;
-    }
-    .change-preview .del {
-        background: #4e302e;
-        color: #ffe1d9;
-    }
-}
 .reveal-file {
     padding: 0.1rem 0.4rem;
     margin-inline-start: 0.3rem;
@@ -45,14 +27,6 @@
     gap: 0.45rem;
     align-items: center;
     flex-wrap: wrap;
-}
-.delivery-label {
-    color: var(--warn);
-    font-weight: 600;
-}
-.delivery-label.accepted {
-    color: var(--muted);
-    font-weight: 400;
 }
 .delivery-controls dialog {
     max-width: min(29rem, 90vw);

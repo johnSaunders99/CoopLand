@@ -1,11 +1,24 @@
+import {
+    accessMode,
+    Count,
+    Hint,
+    HintBox,
+    inboxTone,
+    ModeTag,
+    StatusBadge,
+    StatusDot,
+    toneOfThread,
+} from './status-badge';
 import { ModelFields, ModeField, TurboField } from './model-fields';
-import { SlashInput } from './slash-input';
+import { createDrafts, DraftInput, SendButton } from './perf/drafts';
+import { advance, initialFrame, threadCosts, type Frame } from './perf/history';
+import { threadChanges } from './perf/changes';
 import { CompactionLine, ContextAdvice, percentage } from './compaction';
 import { canHandoff, commandsFor, contextHint, slashAction } from '../shared/slash';
 import { islandOptions, modeOptions } from '../shared/agents';
 import { Collaborate } from './collaboration';
 import { DshWeb } from './dsh-web';
-import { dshEfforts, isAgy } from '../shared/agents';
+import { effectiveEffort, isAgy } from '../shared/agents';
 import { ModeSwitch, ChatPicker } from './mode-controls';
 import { AgentCatalog } from './agent-catalog';
 import { summary, pose, type Anim } from '../shared/pose';
@@ -14,6 +27,7 @@ import { WorkCard, WorkOverview, countLabel, anchor } from './work';
 import { visibleWork, type WorkItem } from '../shared/work';
 import { WorkRow, WorkPanel } from './work-panel';
 import { panelWork } from './assignment-work';
+import { Tip } from './tip';
 import { Avatar, Popover, StatusChip, islandCharacter, turnCharacter } from './chat-chrome';
 import { RelaySegment, Tear, turnModels } from './relay-view';
 import { chain, earlier, head, superseded } from '../shared/relay-chain';
@@ -23,12 +37,12 @@ import { StatsPage } from './stats';
 import { LifePage } from './life';
 import { GroupChat, GroupNav, lounge, useGroups } from './group-chat';
 import { lifeIsland } from '../shared/group-chat';
-import type { Card } from './view';
+import type { Receipt } from '../shared/flow';
 import { FloatBar } from './islands/FloatBar';
 import { apply } from './snapshot';
 import { IslandsPage } from './islands/IslandsPage';
-import { tokens, countText } from '../shared/i18n';
-import { LanguageContext } from './language';
+import { effortLabel, tokens, countText } from '../shared/i18n';
+import { LanguageContext, useT } from './language';
 import { language as activeLang } from '../shared/i18n';
 import { locale, date, compact } from '../shared/i18n/format';
 import { threadTitle } from '../shared/i18n/legacy';
@@ -36,16 +50,15 @@ import { tr, setLanguage, htmlLanguage, language, text as localText } from '../s
 import { Changes } from './checkpoints';
 import { Cap, QuotaNav, UsagePage, permit, Pause, handoff, Meter, dialog } from './quota';
 import { budgetLabel } from '../shared/quota';
-import { forecast, aggregate, history, costText, turnCost } from '../shared/history';
+import { forecast, costText, type TurnRow } from '../shared/history';
 import { tokenSum as officialTokens, ledger as threadLedger } from '../shared/ledger';
 import { agyWarning } from './settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import Markdown from 'react-markdown';
+import { Markdown as MessageText } from './markdown';
 import {
     removalPending,
-    efforts,
     keys,
     categories,
     type Api,
@@ -58,7 +71,7 @@ import {
 import { threadWatch } from '../shared/watch';
 import { RequestForm, InboxPage, longCommand } from './inbox';
 import type { Target } from '../shared/types';
-import { view } from './view';
+import { createViewSelector, rateAt, type Card } from './view';
 import { SettingsPane } from './settings';
 import { VerifyRow } from './verify';
 import type { Verification } from '../shared/verify';
@@ -68,6 +81,8 @@ import './chat.css';
 import { TaskPage, NewTask } from './task-page';
 import { done, current, status } from '../shared/tasks';
 import { ledger } from './ledger';
+import './markdown.css';
+import './status-badge.css';
 declare global {
     interface Window {
         coop: Api;
@@ -75,7 +90,7 @@ declare global {
 }
 const api = window.coop,
     fmt = (n: number) => n.toLocaleString(locale(activeLang())),
-    sum = (c: Counts) => keys.reduce((a, k) => a + (c[k] || 0), 0);
+    sum = (c: Partial<Counts>) => keys.reduce((a, k) => a + (c[k] || 0), 0);
 const labels = () => [
     tr('usage.input'),
     tr('usage.cacheRead'),
@@ -84,13 +99,115 @@ const labels = () => [
     tr('usage.reasoning'),
 ];
 const empty: never[] = [];
+const TurnChanges = React.memo(Changes);
+const TurnAvatar = React.memo(Avatar);
+const TurnTool = React.memo(ToolCard);
+const ReceiptUsage = React.memo(function ReceiptUsage({
+    usage,
+}: {
+    usage: Partial<Counts> & { unreported?: boolean; estimated?: boolean; estimatedInput?: number };
+}) {
+    const t = useT();
+    if (usage.unreported)
+        return usage.estimatedInput && usage.estimatedInput > 0 ? (
+            <Tip text={t('usage.estimatedHint')}>
+                <span tabIndex={0} data-testid="usage-estimate">
+                    {t('usage.estimatedInput', { n: fmt(usage.estimatedInput) })}
+                </span>
+            </Tip>
+        ) : (
+            t('chat.cliDidNotReportUsage')
+        );
+    const total = sum(usage);
+    return tokens(total, (usage.estimated ? '≈' : '') + fmt(total));
+});
+
+function RecentPicker({
+    island,
+    last,
+    ...props
+}: Omit<React.ComponentProps<typeof ChatPicker>, 'threads'> & {
+    island: string;
+    last: string;
+}) {
+    const { s, current } = props;
+    const threads = useMemo(() => {
+        const t = s.state.threads.find(x => x.id === current && !removalPending(s.state, current));
+        const recent = recentThreads(s, island, last);
+        return t?.archivedAt ? [t, ...recent] : recent;
+    }, [s.state, s.logs, current, island, last]);
+    return <ChatPicker {...props} threads={threads} />;
+}
+
+function SendHint({
+    frame,
+    island,
+    effort,
+    kind,
+    hints,
+}: {
+    frame: Frame;
+    island: string;
+    effort: string;
+    kind: TurnRow['kind'];
+    hints: string[];
+}) {
+    const prediction = useMemo(
+        () => forecast(frame.snapshot, island, effort, kind),
+        [frame.forecastRevision, island, effort, kind],
+    );
+    return (
+        <Tip text={[prediction, ...hints].join('\n')}>
+            <small className="send-hint" tabIndex={0}>
+                {prediction}
+            </small>
+        </Tip>
+    );
+}
+
+function cardLayout(cards: Card[]) {
+    const avatarKeys = new Set<string>();
+    let prev = '',
+        lastAgent: string | undefined,
+        lastEnd: string | undefined;
+    for (const c of cards) {
+        if (c.kind === 'end') lastEnd = c.key;
+        if (c.kind !== 'message') continue;
+        const who = c.d.role === 'user' ? 'user' : 'agent';
+        if (who === 'agent') {
+            if (prev !== 'agent') avatarKeys.add(c.key);
+            lastAgent = c.key;
+        }
+        prev = who;
+    }
+    return { avatarKeys, lastAgent, lastEnd };
+}
+
+// Only terminal/idle labels are independent of the clock. A single running
+// descendant or quota countdown keeps its whole project's watch live.
+function fixedBranch(node: ThreadNode): boolean {
+    return (
+        ['idle', 'done', 'failed', 'stopped'].includes(node.watch.state) && node.children.every(fixedBranch)
+    );
+}
+function projectTrees(s: Snapshot, selected: string) {
+    const fixed = new Map<string, ThreadNode[]>();
+    return (project: string, now: number) => {
+        const cached = fixed.get(project);
+        if (cached) return cached;
+        const nodes = threadTree(s, project, selected, now);
+        if (nodes.every(fixedBranch)) fixed.set(project, nodes);
+        return nodes;
+    };
+}
+
 function Mark({ large = false }: { large?: boolean }) {
     return (
         <svg viewBox="0 0 80 64" width={large ? 96 : 44} aria-hidden="true" fill="none">
             <path d="m5 45 18-16 13 5 13-22 25 33-36 12z" fill="#92b9a1" />
             <path d="m5 45 31-11 13-22-5 26-6 19z" fill="#37775e" />
             <path d="m5 50 33 11 36-12M17 17l8-4 7 2" stroke="#709687" strokeWidth="2" />
-            <circle cx="64" cy="13" r="5" fill="#d0a569" />
+            <circle cx="64" cy="13" r="5" fill="var(--tone-done)" />
         </svg>
     );
 }
@@ -168,13 +285,14 @@ function ToolCard({
 }
 const RoomPage = React.lazy(() => import('./islands/RoomPage').then(m => ({ default: m.RoomPage })));
 function App() {
-    const [s, set] = useState<Snapshot | null>(null),
+    const [frame, set] = useState<Frame | null>(null),
+        s = frame?.snapshot,
         [pid, P] = useState(''),
         [tid, T] = useState(''),
         [island, I] = useState(''),
         [settings, S] = useState<boolean | 'projects'>(false),
         [error, err] = useState(''),
-        [drafts, setDrafts] = useState<Record<string, string>>({}),
+        [drafts] = useState(createDrafts),
         [opts, O] = useState<Options>({ model: '', effort: '', permission: 'ask' }),
         [now, clock] = useState(Date.now),
         [rename, R] = useState('');
@@ -301,13 +419,13 @@ function App() {
             else if ('clock' in u) clock(u.clock);
             else if (ready) {
                 if ('index' in u) clock(Date.now());
-                set(s => (s ? apply(s, u) : s));
+                set(prev => (prev ? advance(prev, u) : prev));
             } else queue.push(u);
         });
         api.snapshot()
             .then(s => {
                 s = queue.reduce((s, u) => apply(s, u), s);
-                set(s);
+                set(initialFrame(s));
                 ready = true;
                 const t = s.state.threads.find(x => !x.archivedAt && !removalPending(s.state, x.id));
                 if (s.settings.mode === 'island') {
@@ -332,8 +450,48 @@ function App() {
         project = s?.state.projects.find(x => x.id === (t?.project || pid)),
         isl = s?.settings.islands.find(x => x.id === (t?.island || island)) ?? s?.settings.islands[0],
         rows = t ? s!.logs[tid] || empty : empty,
-        v = useMemo(() => view(rows, now), [rows, now, s?.settings.language]),
-        turnModel = useMemo(() => turnModels(rows), [rows]);
+        trees = useMemo(() => s && projectTrees(s, tid), [s, tid]),
+        selectView = useMemo(createViewSelector, []),
+        v = selectView(rows),
+        { avatarKeys, lastAgent, lastEnd } = useMemo(() => cardLayout(v.cards), [v.cards]),
+        turnModel = useMemo(() => turnModels(rows), [t, frame?.historyKeys[tid]]),
+        figures = useMemo(() => {
+            if (!s || !isl) return;
+            const own = islandCharacter(s, isl.id);
+            const models = new Map(
+                [...new Set(turnModel.values())].map(model => [model, turnCharacter(s, isl.id, model)]),
+            );
+            return (turn: string) => models.get(turnModel.get(turn) ?? '') ?? own;
+        }, [s?.settings.islands, s?.models, isl, turnModel]),
+        receipts = useMemo(() => {
+            const byTurn = new Map<string, Receipt>();
+            for (const r of s?.state.receipts ?? [])
+                if (r.thread === tid && r.turn != null && !byTurn.has(r.turn)) byTurn.set(r.turn, r);
+            return byTurn;
+        }, [s?.state.receipts, tid]),
+        changes = useMemo(
+            () => s && t && frame && threadChanges(s, t, frame.changes),
+            [s?.state, s?.checkpointQueue, s?.checkpointRevision, t, frame?.changes],
+        ),
+        verifying = useMemo(
+            () =>
+                !!s?.verifying?.length &&
+                rows.some(e => e.kind === 'verify' && !e.data.auto && s.verifying!.includes(e.data.id)),
+            [rows, s?.verifying],
+        ),
+        billing = useMemo(
+            () => s && threadCosts(s, t),
+            [t, frame?.historyKeys[tid], s?.settings, s?.removedUsage],
+        );
+    const openThread = (x: NonNullable<typeof t>) => {
+        creating.current = null;
+        P(x.project);
+        T(x.id);
+        I(x.island);
+        S(false);
+        Q('');
+        if (s?.settings.mode === 'island') enterRoom(x.island);
+    };
     useEffect(() => {
         if (!nav || !s) return;
         if (nav.type !== 'other') showScan(false);
@@ -345,21 +503,14 @@ function App() {
             if (s.settings.mode === 'island') enterRoom('dock');
         } else if (nav.type === 'thread') {
             const th = s.state.threads.find(x => x.id === nav.id);
-            if (th && !removalPending(s.state, th.id)) {
-                Q('');
-                P(th.project);
-                I(th.island);
-                T(th.id);
-                if (s.settings.mode === 'island') enterRoom(th.island);
-            }
+            if (th && !removalPending(s.state, th.id)) openThread(th);
         } else if (nav.type === 'task') {
             const task = s.state.tasks.find(x => x.id === nav.id);
             if (task) {
-                if (s.settings.mode === 'island')
-                    void act(() => api.settings({ ...s.settings, mode: 'agent' }));
                 Q(task.id);
                 P(task.project);
                 T('');
+                enterRoom('');
             }
         }
         N(undefined);
@@ -395,15 +546,10 @@ function App() {
     useEffect(() => {
         if (s && tid && !t) {
             T('');
-            setDrafts(prev => {
-                const next = { ...prev };
-                delete next[tid];
-                return next;
-            });
+            drafts.remove(tid);
         }
     }, [s, tid, t]);
     const draftKey = tid || 'new:' + pid + ':' + (isl?.id ?? island);
-    const draft = drafts[draftKey] || '';
     const dismissed = useMemo(() => {
         const saved = stored('context-dismissed:' + tid);
         return dismissals[tid] ?? (saved == null ? undefined : Number(saved));
@@ -416,7 +562,7 @@ function App() {
         pick('');
         follow.current = true;
         if (t) O(t.options);
-        else if (isl) O(islandOptions(isl, s?.acp?.[isl.id]?.modes));
+        else if (isl) O(islandOptions(isl, s?.acp?.[isl.id]?.modes, s?.models[isl.id]));
     }, [tid, isl?.id]);
     useEffect(() => {
         if (room && room !== 'dock' && room !== lifeIsland)
@@ -494,7 +640,7 @@ function App() {
             T(last.id);
             I(last.island);
         }
-    }, [tid, s]);
+    }, [tid, s?.state, s?.settings.mode]);
     useEffect(() => {
         if (jump && tid) {
             const el = document.querySelector('[data-turn="' + CSS.escape(jump) + '"]');
@@ -511,12 +657,7 @@ function App() {
             if (id) {
                 if (s?.settings.mode === 'island' && !tid && isl) {
                     const dest = 'new:' + id + ':' + isl.id;
-                    setDrafts(prev => {
-                        if (!prev[draftKey] || dest === draftKey) return prev;
-                        const next = { ...prev, [dest]: prev[dest] || prev[draftKey] };
-                        delete next[draftKey];
-                        return next;
-                    });
+                    if (drafts.read(draftKey)) drafts.move(draftKey, dest);
                 }
                 Q('');
                 P(id);
@@ -537,12 +678,7 @@ function App() {
         const result = api
             .create(dest.id, key, initialOptions)
             .then(id => {
-                setDrafts(prev => {
-                    if (!(provisional in prev) || prev[id]) return prev;
-                    const next = { ...prev, [id]: prev[provisional] };
-                    delete next[provisional];
-                    return next;
-                });
+                drafts.move(provisional, id, true);
                 if (creating.current?.result === result) {
                     keyRef.current = id;
                     T(id);
@@ -557,8 +693,8 @@ function App() {
     };
     const changeDraft = (value: string) => {
         const key = keyRef.current;
-        setFeedback(undefined);
-        setDrafts(prev => ({ ...prev, [key]: value }));
+        if (feedback) setFeedback(undefined);
+        drafts.write(key, value);
     };
     const local = (action: 'options' | 'clear' | 'handoff') => {
         if (!isl || !s) return;
@@ -612,7 +748,7 @@ function App() {
                     !(await permit(
                         s,
                         isl.id,
-                        opts.effort,
+                        selectedEffort,
                         t?.role ?? (t?.assignment ? 'assignment' : 'chat'),
                     ))
                 )
@@ -629,40 +765,24 @@ function App() {
                     if (v.busy && !v.auto) await api.steer(id, v.turn, value);
                     else await api.send(id, value, next);
                     if (action.kind === 'plan' && keyRef.current === id) O(next);
-                    if (!keepDraft)
-                        setDrafts(prev => {
-                            if (prev[id] !== draft) return prev;
-                            const next = { ...prev };
-                            delete next[id];
-                            return next;
-                        });
+                    if (!keepDraft) drafts.remove(id, value);
                     follow.current = true;
                 }
             } finally {
                 editing.current = false;
             }
         });
-    const send = () => submit(draft);
-    if (!s || !isl) return <main className="loading">{error}</main>;
-    const turnRows = tid ? history(s).filter(r => r.thread === tid) : [],
-        costNotReported = new Set(turnRows.filter(r => r.cliCostUsd == null && !r.counts).map(r => r.turn)),
-        costs = new Map(turnRows.map(r => [r.turn, turnCost(r, s.settings.prices ?? [])]));
+    if (!frame || !s || !isl || !billing || !trees) return <main className="loading">{error}</main>;
+    const { costs, costNotReported, money } = billing;
+    const composer = { drafts, draftKey, submit };
     const modelList = s.models[isl.id] || [],
-        allowed = modelList.find(m => (opts.model ? m.model === opts.model : m.default))?.efforts || [];
+        selectedEffort = effectiveEffort(isl, modelList, opts.model, opts.effort);
     const changeIsland = (key: string) => {
         if (t && key !== t.island) {
             void act(() => start(key));
             return;
         }
         I(key);
-    };
-    const openThread = (x: NonNullable<typeof t>) => {
-        creating.current = null;
-        P(x.project);
-        T(x.id);
-        I(x.island);
-        S(false);
-        Q('');
     };
     const requestCard = (c: Card) => {
         const d = c.d;
@@ -676,9 +796,11 @@ function App() {
                     id={'request-' + tid + '-' + c.key}
                     className={'approval ' + (i?.state === 'open' ? 'waiting' : 'settled')}
                 >
-                    <small>
-                        {i?.state === 'open' ? tr('chat.awaitingYourAnswer') : tr('chat.questionHistory')}
-                    </small>
+                    {i?.state === 'open' ? (
+                        <StatusBadge tone="wait" icon="ask" label={tr('chat.awaitingYourAnswer')} />
+                    ) : (
+                        <small>{tr('chat.questionHistory')}</small>
+                    )}
                     {i?.state === 'open' ? (
                         <RequestForm i={i} s={s} act={act} />
                     ) : (
@@ -720,43 +842,43 @@ function App() {
                         className={'approval plan-card ' + (active ? 'waiting' : 'settled')}
                         data-testid="claude-plan"
                     >
-                        <small>{tr('plan.from', { agent: isl.name })}</small>
+                        {active ? (
+                            <div className="hint-head">
+                                <StatusBadge tone="wait" label={tr('board.decide')} />
+                                {tr('plan.from', { agent: isl.name })}
+                            </div>
+                        ) : (
+                            <small>{tr('plan.from', { agent: isl.name })}</small>
+                        )}
                         <div className="plan-body">
-                            <Markdown
-                                skipHtml
-                                components={{
-                                    a: ({ children }: { children?: React.ReactNode }) => (
-                                        <span>{children}</span>
-                                    ),
-                                    img: () => null,
-                                }}
-                            >
-                                {d.plan}
-                            </Markdown>
+                            <MessageText text={d.plan} />
                         </div>
                         {active ? (
                             <div className="row">
-                                <button
-                                    className="primary"
-                                    data-testid="plan-accept"
-                                    title={tr('plan.acceptHint')}
-                                    onClick={() =>
-                                        act(async () => {
-                                            await api.decide(tid!, d.id, 'allow');
-                                            // Later turns leave plan mode too, as Codex's plan card does.
-                                            if (opts.permission === 'read') O({ ...opts, permission: 'ask' });
-                                        })
-                                    }
-                                >
-                                    {tr('plan.go')}
-                                </button>
-                                <button
-                                    data-testid="plan-keep"
-                                    title={tr('plan.keepHint')}
-                                    onClick={() => act(() => api.decide(tid!, d.id, 'deny'))}
-                                >
-                                    {tr('plan.keep')}
-                                </button>
+                                <Tip text={tr('plan.acceptHint')}>
+                                    <button
+                                        className="primary"
+                                        data-testid="plan-accept"
+                                        onClick={() =>
+                                            act(async () => {
+                                                await api.decide(tid!, d.id, 'allow');
+                                                // Later turns leave plan mode too, as Codex's plan card does.
+                                                if (opts.permission === 'read')
+                                                    O({ ...opts, permission: 'ask' });
+                                            })
+                                        }
+                                    >
+                                        {tr('plan.go')}
+                                    </button>
+                                </Tip>
+                                <Tip text={tr('plan.keepHint')}>
+                                    <button
+                                        data-testid="plan-keep"
+                                        onClick={() => act(() => api.decide(tid!, d.id, 'deny'))}
+                                    >
+                                        {tr('plan.keep')}
+                                    </button>
+                                </Tip>
                             </div>
                         ) : (
                             <small>
@@ -775,7 +897,11 @@ function App() {
                     id={'request-' + tid + '-' + c.key}
                     className={'approval ' + (active ? 'waiting' : 'settled')}
                 >
-                    <small>{tr('chat.approvalRequired')}</small>
+                    {active ? (
+                        <StatusBadge tone="wait" label={tr('chat.approvalRequired')} />
+                    ) : (
+                        <small>{tr('chat.approvalRequired')}</small>
+                    )}
                     {(title =>
                         longCommand(title) ? (
                             <pre className="approval-command">{title}</pre>
@@ -827,7 +953,7 @@ function App() {
     });
     const threadButton = ({ thread: x, watch }: ThreadNode) => {
         const i = s.settings.islands.find(i => i.id === x.island),
-            { label: activity, state } = watch;
+            { label: activity } = watch;
         if (removalPending(s.state, x.id))
             return (
                 <button
@@ -846,7 +972,9 @@ function App() {
             return (
                 <button {...actions(x.id)} onClick={() => openThread(x)}>
                     {threadTitle(s.settings.language, s.state, x)}
-                    <small> ● {activity}</small>
+                    <small>
+                        <StatusDot {...toneOfThread(watch)} /> {activity}
+                    </small>
                     <small>{countLabel(s.work?.[x.id] ?? [])}</small>
                 </button>
             );
@@ -860,18 +988,7 @@ function App() {
                 <span>
                     {threadTitle(s.settings.language, s.state, x)}
                     <small>
-                        <i
-                            className={
-                                ['failed', 'stuck', 'loop', 'limit'].includes(state)
-                                    ? 'failed'
-                                    : ['approval', 'question'].includes(state)
-                                      ? 'waiting'
-                                      : ''
-                            }
-                        >
-                            ●
-                        </i>{' '}
-                        {i?.name} · {activity}
+                        <StatusDot {...toneOfThread(watch)} /> {i?.name} · {activity}
                     </small>
                     <small>{countLabel(s.work?.[x.id] ?? [])}</small>
                 </span>
@@ -890,18 +1007,17 @@ function App() {
                                 <Avatar key={y.id} size="sm" character={islandCharacter(s, y.island)} />
                             ))}
                         </span>
-                    ))(chain(s.state, x.id))}
+                    ))(x.relayFrom || x.relayTo ? chain(s.state, x.id) : empty)}
             </button>
         );
     };
-    const islandMode = s.settings.mode === 'island';
+    const islandMode = s.settings.mode === 'island',
+        board = taskId ? s.state.tasks.find(q => q.id === taskId) : undefined;
     const dsh = isl.preset === 'dsh',
         authHint = dsh ? 'dsh.auth' : 'modes.keyNeeded';
+    const watch = t && threadWatch(s, t, now);
     const needsKey =
-        (dsh || isl.preset === 'deepseek') &&
-        summary(rows).category === 'auth' &&
-        t &&
-        threadWatch(s, t, now).state === 'failed';
+        (dsh || isl.preset === 'deepseek') && summary(rows).category === 'auth' && watch?.state === 'failed';
     const home = () => {
         creating.current = null;
         S(false);
@@ -952,7 +1068,7 @@ function App() {
                     Q('');
                 } else home();
             } else {
-                Q(room === 'dock' ? 'inbox' : taskId === 'group' ? 'group' : '');
+                if (!board) Q(room === 'dock' ? 'inbox' : taskId === 'group' ? 'group' : '');
                 enterRoom('');
             }
         });
@@ -970,7 +1086,7 @@ function App() {
     };
     const subject = s.state.threads.find(x => x.id === menu?.id);
     const optionsOpen = !!expandedOptions[isl.id];
-    const defaultCap = isl.turnBudget?.[opts.effort] ?? null,
+    const defaultCap = isl.turnBudget?.[selectedEffort] ?? null,
         cap = opts.budget === undefined ? defaultCap : opts.budget;
     const modeName = (value: string, name: string) =>
         (
@@ -986,7 +1102,8 @@ function App() {
         opts.permission !== 'ask' ||
         !!opts.mode ||
         cap !== defaultCap;
-    const turbo = isl.provider === 'acp' && opts.permission === 'full';
+    const mode = accessMode(isl.provider, opts);
+    const turbo = mode === 'turbo';
     const access = turbo
         ? tr('models.turbo')
         : isl.provider === 'acp'
@@ -1009,7 +1126,7 @@ function App() {
             ((dsh && modelList.find(m => m.model === opts.model)?.name) ||
                 opts.model ||
                 tr('chat.defaultModel')),
-        tr('stats.effort') + tr('punct.colon') + (opts.effort || tr('chat.defaultEffort')),
+        tr('stats.effort') + tr('punct.colon') + (effortLabel(selectedEffort) || tr('chat.defaultEffort')),
         tr(isl.provider === 'acp' ? 'chat.mode' : 'chat.permissions') + tr('punct.colon') + access,
         tr('chat.turnLimit') + tr('punct.colon') + (cap == null ? tr('chat.noLimit') : fmt(cap)),
     ].join('\n');
@@ -1083,12 +1200,8 @@ function App() {
     );
     const chatPage =
             !settings &&
-            (islandMode
-                ? taskId !== 'quota' &&
-                  !!room &&
-                  room !== 'dock' &&
-                  s.settings.islands.some(i => i.id === room)
-                : !taskId),
+            !taskId &&
+            (!islandMode || (!!room && room !== 'dock' && s.settings.islands.some(i => i.id === room))),
         focusOn = focusMode && chatPage;
     toggles.current = {
         focus: () => {
@@ -1102,7 +1215,6 @@ function App() {
         commands = commandsFor(s, isl),
         context = contextHint(L.context, v.busy, dismissed),
         usageTotal = keys.reduce((a, k) => a + (L.total[k] || 0), 0),
-        money = aggregate(turnRows, s.settings.prices ?? []),
         usd = money.cli ?? money.priced;
     const items = t ? panelWork(s, t) : [],
         runningItems = items.filter(w => w.status === 'running');
@@ -1116,21 +1228,7 @@ function App() {
         isAgy(isl) && tr('chat.antigravityReportsUsageOnlyAtTheEnd'),
         isl.provider === 'codex' && tr('chat.codexReportsUsageAfterToolsFinishApproval'),
     ].filter(Boolean) as string[];
-    const character = islandCharacter(s, isl.id),
-        liveAnim: Anim = t && v.busy ? pose(s, t, now, firstSeen.current.get(t.island) ?? 0).anim : 'idle';
-    const lastAgent = [...v.cards].reverse().find(c => c.kind === 'message' && c.d.role !== 'user')?.key;
-    const avatarKeys = new Set<string>();
-    {
-        let prev = '';
-        for (const c of v.cards) {
-            if (c.kind !== 'message') continue;
-            const who = c.d.role === 'user' ? 'user' : 'agent';
-            if (who === 'agent' && prev !== 'agent') avatarKeys.add(c.key);
-            prev = who;
-        }
-    }
-    // A stopped last turn offers 繼續 right under it, so nobody has to type it.
-    const lastEnd = [...v.cards].reverse().find(c => c.kind === 'end')?.key;
+    const liveAnim: Anim = t && v.busy ? pose(s, t, now, firstSeen.current.get(t.island) ?? 0).anim : 'idle';
     // Codex Plan mode: back to the chosen access, and the plan is carried out.
     const implement = () =>
         act(async () => {
@@ -1138,7 +1236,7 @@ function App() {
                 !s ||
                 !t ||
                 v.busy ||
-                !(await permit(s, isl.id, opts.effort, t.role ?? (t.assignment ? 'assignment' : 'chat')))
+                !(await permit(s, isl.id, selectedEffort, t.role ?? (t.assignment ? 'assignment' : 'chat')))
             )
                 return;
             const next = { ...opts, mode: undefined };
@@ -1152,7 +1250,7 @@ function App() {
                 !s ||
                 !t ||
                 v.busy ||
-                !(await permit(s, isl.id, opts.effort, t.role ?? (t.assignment ? 'assignment' : 'chat')))
+                !(await permit(s, isl.id, selectedEffort, t.role ?? (t.assignment ? 'assignment' : 'chat')))
             )
                 return;
             await api.send(t.id, tr('thread.resumeTheOriginalTaskWhereItStopped'), opts);
@@ -1179,7 +1277,7 @@ function App() {
                 <div className="meterHead">
                     <b>{tr('chat.usageHistory')}</b>
                     <span>
-                        {fmt(v.rate)} {tr('chat.outputTokensMin')}
+                        {fmt(rateAt(v.output, now))} {tr('chat.outputTokensMin')}
                     </span>
                 </div>
                 <div className="grid">
@@ -1222,7 +1320,7 @@ function App() {
     );
     const workChip = t && items.length > 0 && (
         <button
-            className={'chip work-chip' + (runningItems.length ? ' warn' : '')}
+            className="chip work-chip"
             data-testid="work-chip"
             aria-expanded={workOpen}
             onClick={() => {
@@ -1230,14 +1328,13 @@ function App() {
                 setWorkOpen(!workOpen);
             }}
         >
+            {runningItems.length > 0 && <StatusDot tone="busy" />}
             {runningItems.length
                 ? tr('work.overview', { n: runningItems.length })
                 : tr('work.all', { n: items.length })}
         </button>
     );
     // 24b: run the project's verification command now. Without one, the button opens Settings › Projects.
-    const verifying =
-        !!t && rows.some(e => e.kind === 'verify' && !e.data.auto && !!s.verifying?.includes(e.data.id));
     const verifyButton = t && project && (
         <button
             className="chip"
@@ -1276,19 +1373,23 @@ function App() {
         </button>
     );
     const openCount = s.inbox.filter(i => i.state === 'open').length;
+    const attentionCount = (
+        <Count n={openCount} tone={inboxTone(s.inbox)} label={tr('tray.inbox', { n: openCount })} />
+    );
     const pill = (
         <div className="focus-pill" data-testid="focus-pill">
+            <ModeTag mode="focus" />
             {t && <StatusChip s={s} t={t} now={now} />}
             {openCount > 0 && (
                 <button
-                    className="chip warn"
+                    className="chip"
                     onClick={() => {
                         setFocus(false);
                         F('');
                         N({ type: 'inbox' });
                     }}
                 >
-                    {tr('inbox.needsAttention')} {openCount}
+                    {tr('inbox.needsAttention')} {attentionCount}
                 </button>
             )}
             {workChip}
@@ -1326,6 +1427,8 @@ function App() {
           ]
         : [];
     const notices = [
+        mode && !(turbo && islandMode && !focusOn) && <ModeTag key="mode" mode={mode} />,
+        t?.allowCommands && <WorkerCommandStatus key="worker-grant" thread={t} run={act} />,
         parent && t && (
             <button
                 key="parent"
@@ -1342,15 +1445,8 @@ function App() {
                 {tr('collab.back', { title: threadTitle(s.settings.language, s.state, parent) })}
             </button>
         ),
-        t?.allowCommands && <WorkerCommandStatus key="worker-grant" thread={t} run={act} />,
-        t?.task && (
-            <button
-                key="task"
-                onClick={() => {
-                    Q(t.task!);
-                    T('');
-                }}
-            >
+        ownTask && (
+            <button key="task" onClick={() => N({ type: 'task', id: ownTask.id })}>
                 {tr('chat.backToTaskBoard')}
             </button>
         ),
@@ -1362,32 +1458,26 @@ function App() {
                 aria-label={tr('board.switchAssignment')}
                 data-testid="peer-switch"
             >
-                {peers.map(x => (
-                    <button
-                        key={x.key}
-                        aria-pressed={x.id === t!.id}
-                        title={x.title}
-                        className={
-                            s.inbox.some(
-                                i =>
-                                    i.state === 'open' &&
-                                    i.thread === x.id &&
-                                    ['approval', 'question'].includes(i.kind),
-                            )
-                                ? 'warn'
-                                : undefined
-                        }
-                        onClick={() => {
-                            const th = s.state.threads.find(y => y.id === x.id);
-                            if (th) {
-                                T(th.id);
-                                I(th.island);
-                            }
-                        }}
-                    >
-                        {x.label}
-                    </button>
-                ))}
+                {peers.map(x => {
+                    const waiting = s.inbox.some(
+                        i =>
+                            i.state === 'open' &&
+                            i.thread === x.id &&
+                            (i.kind === 'approval' || i.kind === 'question'),
+                    );
+                    return (
+                        <button
+                            key={x.key}
+                            aria-pressed={x.id === t!.id}
+                            title={x.title}
+                            aria-label={waiting ? x.label + ' · ' + tr('inbox.needsAttention') : undefined}
+                            onClick={() => N({ type: 'thread', id: x.id })}
+                        >
+                            {x.label}
+                            {waiting && <StatusDot tone="wait" />}
+                        </button>
+                    );
+                })}
             </span>
         ),
         t?.relayTo && (
@@ -1401,10 +1491,9 @@ function App() {
                 <span aria-hidden="true">→</span>
             </button>
         ),
-        t && !t.relayTo && threadWatch(s, t, now).state === 'limit' && (
+        t && !t.relayTo && watch?.state === 'limit' && (
             <Pause key={'pause' + t.id} s={s} t={t} act={act} go={id => N({ type: 'thread', id })} />
         ),
-        turbo && <strong key="turbo">{access}</strong>,
         agy && <span key="agy">{agy}</span>,
     ].filter(Boolean);
     const findWork = (cards: Card[], id: string): Card | undefined => {
@@ -1485,11 +1574,12 @@ function App() {
         <>
             {focusOn ? null : islandMode ? (
                 <>
-                    <ChatPicker
+                    <RecentPicker
                         turbo={turbo}
                         s={s}
                         current={tid}
-                        threads={t?.archivedAt ? [t, ...recent(isl.id)] : recent(isl.id)}
+                        island={isl.id}
+                        last={stored('recent:' + isl.id) ?? ''}
                         select={chooseChat}
                         workbench={() => switchMode('agent')}
                         chips={
@@ -1687,39 +1777,39 @@ function App() {
                                             <pre>{d.params || d.detail}</pre>
                                         </details>
                                     );
-                                if (c.kind === 'plan')
+                                if (c.kind === 'plan') {
+                                    const ready = !v.busy && d.turn === v.turn && opts.mode === 'plan';
                                     return (
                                         <section
                                             key={c.key}
-                                            className="approval plan-card"
+                                            className={'approval plan-card' + (ready ? ' waiting' : '')}
                                             data-testid="plan-card"
                                         >
-                                            <small>{tr('plan.title')}</small>
-                                            <Markdown
-                                                skipHtml
-                                                components={{
-                                                    a: ({ children }: { children?: React.ReactNode }) => (
-                                                        <span>{children}</span>
-                                                    ),
-                                                    img: () => null,
-                                                }}
-                                            >
-                                                {d.text || ''}
-                                            </Markdown>
-                                            {!v.busy && d.turn === v.turn && opts.mode === 'plan' && (
+                                            {ready ? (
+                                                <div className="hint-head">
+                                                    <StatusBadge tone="wait" label={tr('board.decide')} />
+                                                    {tr('plan.title')}
+                                                </div>
+                                            ) : (
+                                                <small>{tr('plan.title')}</small>
+                                            )}
+                                            <MessageText text={d.text || ''} />
+                                            {ready && (
                                                 <div className="row">
-                                                    <button
-                                                        className="primary"
-                                                        data-testid="plan-go"
-                                                        title={tr('plan.goHint')}
-                                                        onClick={implement}
-                                                    >
-                                                        {tr('plan.go')}
-                                                    </button>
+                                                    <Tip text={tr('plan.goHint')}>
+                                                        <button
+                                                            className="primary"
+                                                            data-testid="plan-go"
+                                                            onClick={implement}
+                                                        >
+                                                            {tr('plan.go')}
+                                                        </button>
+                                                    </Tip>
                                                 </div>
                                             )}
                                         </section>
                                     );
+                                }
                                 if (c.kind === 'verify')
                                     return (
                                         <VerifyRow
@@ -1746,14 +1836,8 @@ function App() {
                                         >
                                             {agent &&
                                                 (avatarKeys.has(c.key) ? (
-                                                    <Avatar
-                                                        character={
-                                                            turnCharacter(
-                                                                s,
-                                                                isl.id,
-                                                                turnModel.get(c.key.split(':')[0]),
-                                                            ) ?? character
-                                                        }
+                                                    <TurnAvatar
+                                                        character={figures?.(c.key.split(':')[0])}
                                                         anim={c.key === lastAgent ? liveAnim : 'idle'}
                                                         label={isl.name}
                                                     />
@@ -1775,25 +1859,9 @@ function App() {
                                                               ? tr('chat.you')
                                                               : isl.name}
                                                 </small>
-                                                <Markdown
-                                                    skipHtml
-                                                    components={{
-                                                        a: ({ children }: { children?: React.ReactNode }) => (
-                                                            <span>{children}</span>
-                                                        ),
-                                                        img: () => null,
-                                                    }}
-                                                >
-                                                    {d.text || ''}
-                                                </Markdown>
+                                                <MessageText text={d.text || ''} />
                                                 {d.role === 'user' && (
-                                                    <ReceiptLabel
-                                                        value={s.state.receipts?.find(
-                                                            r =>
-                                                                r.thread === tid &&
-                                                                r.turn === c.key.split(':')[0],
-                                                        )}
-                                                    />
+                                                    <ReceiptLabel value={receipts.get(c.key.split(':')[0])} />
                                                 )}
                                             </div>
                                         </article>
@@ -1801,7 +1869,7 @@ function App() {
                                 }
                                 if (c.kind === 'tool')
                                     return (
-                                        <ToolCard
+                                        <TurnTool
                                             key={c.key}
                                             card={c}
                                             lang={s.settings.language}
@@ -1810,14 +1878,15 @@ function App() {
                                     );
                                 if (c.kind === 'notice')
                                     return d.code === 'cli.fallbackModel' ? (
-                                        <p
+                                        <Hint
+                                            tone="soft"
                                             key={c.key}
                                             className="cli-notice"
                                             role="note"
                                             data-testid="cli-notice"
                                         >
                                             {tr('cli.fallbackModel', { model: d.model || '?' })}
-                                        </p>
+                                        </Hint>
                                     ) : null;
                                 if (c.kind === 'input' || c.kind === 'approval') return requestCard(c);
                                 if (c.kind === 'error' && dsh && d.category === 'auth') return null; // The corresponding turn receipt carries the actionable hint.
@@ -1832,22 +1901,26 @@ function App() {
                                     );
                                 if (c.kind === 'error')
                                     return (
-                                        <div key={c.key} className="alert">
-                                            {tr('chat.error')}
-                                            {tr(categories[d.category] ?? categories.other)} ·{' '}
-                                            {localText(s.settings.language, d, 'message')}
-                                            {d.resume && t && !t.role && !t.relayTo && !v.busy && (
-                                                <button
-                                                    onClick={() =>
-                                                        act(() =>
-                                                            handoff(s, t, id => N({ type: 'thread', id })),
-                                                        )
-                                                    }
-                                                >
-                                                    {tr('chat.openANewThreadWithTheHandoff')}
-                                                </button>
-                                            )}
-                                        </div>
+                                        <HintBox key={c.key} className="alert" tone="error">
+                                            <div>
+                                                {tr('chat.error')}
+                                                {tr(categories[d.category] ?? categories.other)} ·{' '}
+                                                {localText(s.settings.language, d, 'message')}
+                                                {d.resume && t && !t.role && !t.relayTo && !v.busy && (
+                                                    <button
+                                                        onClick={() =>
+                                                            act(() =>
+                                                                handoff(s, t, id =>
+                                                                    N({ type: 'thread', id }),
+                                                                ),
+                                                            )
+                                                        }
+                                                    >
+                                                        {tr('chat.openANewThreadWithTheHandoff')}
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </HintBox>
                                     );
                                 if (dsh && d.reasonMsg?.code === 'dsh.auth')
                                     return (
@@ -1889,34 +1962,15 @@ function App() {
                                                         </button>
                                                     </>
                                                 )}{' '}
-                                            ·{' '}
-                                            {d.usage.unreported ? (
-                                                d.usage.estimatedInput > 0 ? (
-                                                    <span
-                                                        title={tr('usage.estimatedHint')}
-                                                        data-testid="usage-estimate"
-                                                    >
-                                                        {tr('usage.estimatedInput', {
-                                                            n: fmt(d.usage.estimatedInput),
-                                                        })}
-                                                    </span>
-                                                ) : (
-                                                    tr('chat.cliDidNotReportUsage')
-                                                )
-                                            ) : (
-                                                tokens(
-                                                    sum(d.usage),
-                                                    (d.usage.estimated ? '≈' : '') + fmt(sum(d.usage)),
-                                                )
-                                            )}
+                                            · <ReceiptUsage usage={d.usage} />
                                             {costs.get(c.key.slice(4)) &&
                                                 !(
                                                     d.usage.unreported && costNotReported.has(c.key.slice(4))
                                                 ) &&
                                                 ' · ' + costs.get(c.key.slice(4))}
                                         </div>
-                                        {!islandMode && t && (
-                                            <Changes api={api.checkpoints} s={s} t={t} u={c.key.slice(4)} />
+                                        {!islandMode && changes && (
+                                            <TurnChanges api={api.checkpoints} {...changes(c.key.slice(4))} />
                                         )}
                                     </React.Fragment>
                                 );
@@ -1953,32 +2007,42 @@ function App() {
                                 />
                             )}
                             <div className="compose">
-                                {turbo && (
-                                    <p className="turbo-warning" role="status">
-                                        {tr('models.warning')}
-                                    </p>
+                                {(turbo || mode === 'full') && (
+                                    <Hint
+                                        className="turbo-warning"
+                                        icon={turbo ? 'bolt' : 'unlock'}
+                                        role="status"
+                                    >
+                                        {tr(turbo ? 'models.warning' : 'chat.fullAccessWarning')}
+                                    </Hint>
                                 )}
                                 {workDone && (
-                                    <p
+                                    <Hint
+                                        tone="soft"
                                         className="compose-note"
                                         role="note"
                                         data-testid="assignment-done-note"
                                     >
                                         {tr('chat.assignmentAlreadyDone')}
-                                    </p>
+                                    </Hint>
                                 )}
                                 <div className="status">
-                                    <i />
-                                    {turbo && <strong>{access} · </strong>}
+                                    <StatusDot
+                                        {...(needsKey
+                                            ? { tone: 'wait' as const }
+                                            : toneOfThread(watch ?? { state: 'idle' }))}
+                                    />
+                                    {mode && <ModeTag mode={mode} />}
                                     <span className="status-text">
                                         {needsKey
                                             ? tr(authHint)
-                                            : t &&
-                                                (t.relayTo ||
+                                            : watch &&
+                                                (t?.relayTo ||
                                                     v.busy ||
-                                                    threadWatch(s, t, now).state === 'limit' ||
+                                                    watch.state === 'limit' ||
+                                                    watch.state === 'done' ||
                                                     v.cards.at(-1)?.d.reason === 'budget')
-                                              ? threadWatch(s, t, now).label
+                                              ? watch.label
                                               : v.activity}
                                     </span>
                                     {isl && <CliNewer s={s} island={isl} />}
@@ -1989,11 +2053,10 @@ function App() {
                                         </span>
                                     )}
                                 </div>
-                                <SlashInput
-                                    value={draft}
+                                <DraftInput
+                                    {...composer}
                                     change={changeDraft}
                                     commands={commands}
-                                    send={send}
                                     local={local}
                                     feedback={feedback?.key === draftKey ? feedback : undefined}
                                 />
@@ -2012,77 +2075,62 @@ function App() {
                                             ))}
                                         </select>
                                     )}
-                                    <button
-                                        className="chip options-toggle"
-                                        aria-label={tr('modes.options')}
-                                        aria-expanded={optionsOpen}
-                                        aria-controls="chat-options"
-                                        title={optionSummary}
-                                        onClick={() =>
-                                            setExpandedOptions(prev => ({ ...prev, [isl.id]: !prev[isl.id] }))
-                                        }
-                                    >
-                                        <span className="options-name">{tr('modes.options')}</span>
-                                        <span className="options-summary">
-                                            {[
-                                                modelName || tr('chat.defaultModel'),
-                                                opts.effort || tr('chat.defaultEffort'),
-                                                access,
-                                            ].join(' · ')}
-                                        </span>
-                                        {!optionsOpen && changedOptions && (
-                                            <span className="option-dot" aria-hidden="true" />
-                                        )}
-                                    </button>
-                                    <small
-                                        className="send-hint"
-                                        title={[
-                                            forecast(
-                                                s,
-                                                isl.id,
-                                                opts.effort,
-                                                t?.role ?? (t?.assignment ? 'assignment' : 'chat'),
-                                            ),
-                                            ...hints,
-                                        ].join('\n')}
-                                    >
-                                        {forecast(
-                                            s,
-                                            isl.id,
-                                            opts.effort,
-                                            t?.role ?? (t?.assignment ? 'assignment' : 'chat'),
-                                        )}
-                                    </small>
-                                    <Meter
-                                        used={officialTokens(L.turns.get(v.turn) ?? {})}
-                                        cap={
-                                            opts.budget === undefined
-                                                ? isl.turnBudget?.[opts.effort]
-                                                : opts.budget
-                                        }
-                                    />
-                                    {v.busy && (
+                                    <Tip text={optionSummary}>
                                         <button
-                                            className="primary"
-                                            title={isl.provider === 'acp' ? tr('work.noSteer') : undefined}
-                                            disabled={!draft.trim() || isl.provider === 'acp'}
-                                            onClick={send}
+                                            className="chip options-toggle"
+                                            aria-label={tr('modes.options')}
+                                            aria-expanded={optionsOpen}
+                                            aria-controls="chat-options"
+                                            onClick={() =>
+                                                setExpandedOptions(prev => ({
+                                                    ...prev,
+                                                    [isl.id]: !prev[isl.id],
+                                                }))
+                                            }
                                         >
-                                            {tr(v.auto ? 'work.queued' : 'work.steer')}
+                                            <span className="options-name">{tr('modes.options')}</span>
+                                            <span className="options-summary">
+                                                {[
+                                                    modelName || tr('chat.defaultModel'),
+                                                    effortLabel(selectedEffort) || tr('chat.defaultEffort'),
+                                                    access,
+                                                ].join(' · ')}
+                                            </span>
+                                            {!optionsOpen && changedOptions && (
+                                                <span className="option-dot" aria-hidden="true" />
+                                            )}
                                         </button>
-                                    )}
+                                    </Tip>
+                                    <SendHint
+                                        frame={frame}
+                                        island={isl.id}
+                                        effort={selectedEffort}
+                                        kind={t?.role ?? (t?.assignment ? 'assignment' : 'chat')}
+                                        hints={hints}
+                                    />
+                                    <Meter used={officialTokens(L.turns.get(v.turn) ?? {})} cap={cap} />
+                                    {v.busy &&
+                                        (isl.provider === 'acp' ? (
+                                            <Tip text={tr('work.noSteer')}>
+                                                <span className="no-steer" tabIndex={0}>
+                                                    <SendButton {...composer} disabled>
+                                                        {tr(v.auto ? 'work.queued' : 'work.steer')}
+                                                    </SendButton>
+                                                </span>
+                                            </Tip>
+                                        ) : (
+                                            <SendButton {...composer} disabled={false}>
+                                                {tr(v.auto ? 'work.queued' : 'work.steer')}
+                                            </SendButton>
+                                        ))}
                                     {v.busy ? (
                                         <button className="stop" onClick={() => act(() => api.stop(tid))}>
                                             {tr('chat.stop')}
                                         </button>
                                     ) : (
-                                        <button
-                                            className="primary"
-                                            disabled={!project || !draft.trim()}
-                                            onClick={send}
-                                        >
+                                        <SendButton {...composer} disabled={!project}>
                                             {tr('chat.send')}
-                                        </button>
+                                        </SendButton>
                                     )}
                                 </div>
                                 <div
@@ -2192,6 +2240,11 @@ function App() {
                         </button>
                         {modes}
                         <div className="island-tools">
+                            {board && !settings && (
+                                <button onClick={home}>
+                                    <span aria-hidden="true">←</span> {tr('room.back')}
+                                </button>
+                            )}
                             <button onClick={() => showScan(true)}>{tr('modes.scan')}</button>
                             <button
                                 onClick={() => {
@@ -2255,10 +2308,7 @@ function App() {
                                 F('');
                             }}
                         >
-                            {tr('inbox.needsAttention')}{' '}
-                            <b className={s.inbox.some(i => i.state === 'open') ? 'has-items' : ''}>
-                                {s.inbox.filter(i => i.state === 'open').length}
-                            </b>
+                            {tr('inbox.needsAttention')} {attentionCount}
                         </button>
                         <WorkOverview s={s} now={now} open={openThread} />
                         <div className="cap">
@@ -2269,7 +2319,7 @@ function App() {
                         </button>
                         <nav>
                             {s.state.projects.map(p => {
-                                const tree = folded[p.id] ? [] : threadTree(s, p.id, tid, now);
+                                const tree = folded[p.id] ? [] : trees(p.id, now);
                                 const archived = s.state.threads.filter(
                                     x =>
                                         x.project === p.id &&
@@ -2381,12 +2431,9 @@ function App() {
                                                         return (
                                                             <div key={q.id}>
                                                                 <button
-                                                                    onClick={() => {
-                                                                        P(p.id);
-                                                                        T('');
-                                                                        S(false);
-                                                                        Q(q.id);
-                                                                    }}
+                                                                    onClick={() =>
+                                                                        N({ type: 'task', id: q.id })
+                                                                    }
                                                                 >
                                                                     {countText(
                                                                         'chat.taskProgress',
@@ -2526,10 +2573,12 @@ function App() {
                 )}
                 <main className={!islandMode && !sidebar && !chatPage ? 'beside-sidebar-show' : undefined}>
                     {error && (
-                        <div role="alert" className="alert">
-                            {error}
-                            <button onClick={() => err('')}>{tr('chat.close')}</button>
-                        </div>
+                        <HintBox role="alert" className="alert" tone="error">
+                            <div>
+                                {error}
+                                <button onClick={() => err('')}>{tr('chat.close')}</button>
+                            </div>
+                        </HintBox>
                     )}
                     {settings ? (
                         <SettingsPane
@@ -2538,6 +2587,26 @@ function App() {
                             api={api}
                             tab={settings === 'projects' ? 'projects' : undefined}
                             done={() => S(false)}
+                        />
+                    ) : board ? (
+                        <TaskPage
+                            answer={id => {
+                                F(id);
+                                N({ type: 'inbox' });
+                            }}
+                            key={board.id}
+                            t={board}
+                            s={s}
+                            now={now}
+                            act={act}
+                            leave={islandMode ? home : () => Q('')}
+                            open={(id, turn) => {
+                                // A failed start has no conversation (an empty id): nothing to open, nothing changes.
+                                const th = s.state.threads.find(x => x.id === id);
+                                if (!th || removalPending(s.state, th.id)) return;
+                                openThread(th);
+                                J(turn || '');
+                            }}
                         />
                     ) : taskId === 'group' ? (
                         <div className="island-split">
@@ -2600,28 +2669,6 @@ function App() {
                         <InboxPage s={s} act={act} go={N} focus={focus} now={now} />
                     ) : taskId === 'new' ? (
                         <NewTask project={pid} s={s} select={Q} act={act} />
-                    ) : s.state.tasks.some(q => q.id === taskId) ? (
-                        <TaskPage
-                            answer={id => {
-                                F(id);
-                                N({ type: 'inbox' });
-                            }}
-                            key={taskId}
-                            t={s.state.tasks.find(q => q.id === taskId)!}
-                            s={s}
-                            now={now}
-                            act={act}
-                            leave={() => Q('')}
-                            open={(id, turn) => {
-                                // A failed start has no conversation (an empty id): nothing to open, nothing changes.
-                                const th = s.state.threads.find(x => x.id === id);
-                                if (!th) return;
-                                T(id);
-                                I(th.island);
-                                Q('');
-                                J(turn || '');
-                            }}
-                        />
                     ) : (
                         chat()
                     )}
@@ -2664,11 +2711,7 @@ function App() {
                                 M(null);
                                 await api.remove(subject.id);
                                 if (lastChat.current === subject.id) lastChat.current = '';
-                                setDrafts(prev => {
-                                    const v = { ...prev };
-                                    delete v[subject.id];
-                                    return v;
-                                });
+                                drafts.remove(subject.id);
                                 if (tid === subject.id) {
                                     T('');
                                     P(subject.project);

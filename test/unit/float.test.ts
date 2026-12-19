@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
-import { FloatWindow } from '../../src/main/float';
+import { FloatWindow, floatPrefsFile, readFloatPrefs, saveFloatPrefs } from '../../src/main/float';
 import { floatLayout } from '../../src/renderer/islands/layout';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,8 +8,8 @@ import { expect, test, vi } from 'vitest';
 import { Service } from '../../src/main/service';
 import { projectScene } from '../../src/renderer/islands/model';
 import { defaults, Store, validSettings } from '../../src/main/store';
-import { allowedAction, floatBounds, floatVisible } from '../../src/main/float-rules';
-import { floatCard, islandX, rowWidth } from '../../src/shared/float';
+import { allowedAction, clampFloatPosition, floatBounds, floatVisible, floatWindowBounds } from '../../src/main/float-rules';
+import { cardOpensBelow, compactRowWidth, compactStrip, floatCard, islandX, rowWidth, strip } from '../../src/shared/float';
 import { outfits } from '../../src/shared/island-art';
 import type { InboxItem } from '../../src/shared/types';
 
@@ -41,9 +41,12 @@ vi.mock('electron', async () => {
             }
             loadURL = async () => {};
             pos = [0, 0];
+            size = [300, 212];
             getPosition = () => this.pos;
-            setBounds(b: { x: number; y: number }) {
+            getSize = () => this.size;
+            setBounds(b: { x: number; y: number; width?: number; height?: number }) {
                 this.pos = [b.x, b.y];
+                if (b.width != null && b.height != null) this.size = [b.width, b.height];
             }
         },
     };
@@ -241,4 +244,115 @@ test('oldest open approval wins across islands; a question has only an open acti
     });
     expect(floatCard([item('done', 0), q])).toEqual({ item: q, more: 0, action: 'open' });
     expect(floatCard([item('approval', 1, 'closed')])).toBeUndefined();
+});
+
+test('compact mode shrinks dimensions and persists in float-prefs.json without breaking legacy settings', () => {
+    const dir = fs.mkdtempSync(path.join(process.env.COOPLAND_DATA!, 'float-compact-'));
+    try {
+        expect(compactRowWidth(6)).toBeLessThan(rowWidth(6));
+        expect(compactStrip.rowHeight).toBeLessThan(strip.rowHeight);
+        expect(readFloatPrefs(dir)).toEqual({ compact: false });
+        saveFloatPrefs(dir, { compact: true });
+        expect(readFloatPrefs(dir)).toEqual({ compact: true });
+
+        // settings.json stays untouched and valid for older versions.
+        const db = new Store(dir);
+        expect(() => validSettings(db.settings)).not.toThrow();
+
+        // Corrupt float-prefs.json degrades safely to compact: false.
+        fs.writeFileSync(floatPrefsFile(dir), '{broken json');
+        expect(readFloatPrefs(dir)).toEqual({ compact: false });
+
+        // FloatWindow remembers compact mode across instances and resizes bounds accordingly.
+        const main = Object.assign(new EventEmitter(), {
+            isVisible: () => false,
+            isMinimized: () => false,
+            isDestroyed: () => false,
+            webContents: { send: vi.fn() },
+        });
+        db.settings.float.enabled = true;
+        const f1 = new FloatWindow(
+            main as unknown as BrowserWindow,
+            { db, monitor: { box: { items: [] } }, pushIndex: vi.fn() } as unknown as Service,
+            'file:///index.html',
+            '',
+        );
+        try {
+            f1.sync();
+            expect((f1.window as any).size[1]).toBe(strip.rowHeight);
+            f1.setCompact(true);
+            expect(f1.compact).toBe(true);
+            expect((f1.window as any).size[1]).toBe(compactStrip.rowHeight);
+            expect(readFloatPrefs(dir)).toEqual({ compact: true });
+        } finally {
+            f1.close();
+        }
+        const f2 = new FloatWindow(
+            main as unknown as BrowserWindow,
+            { db, monitor: { box: { items: [] } }, pushIndex: vi.fn() } as unknown as Service,
+            'file:///index.html',
+            '',
+        );
+        try {
+            expect(f2.compact).toBe(true);
+            f2.sync();
+            expect((f2.window as any).size[1]).toBe(compactStrip.rowHeight);
+        } finally {
+            f2.close();
+        }
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('top-edge docking, card-below flip, multi-monitor seam straddling, and high-DPI clamping', () => {
+    const mainMon = { x: 0, y: 0, width: 1500, height: 880 };
+    const leftMon = { x: -1280, y: 0, width: 1280, height: 930 };
+    const topMon = { x: 0, y: -900, width: 1600, height: 900 };
+
+    // Without a card, window height has no unused cardRoom so it can dock flush at the top edge (y === 0).
+    const topCompact = floatWindowBounds({ x: 100, y: 0 }, 4, false, mainMon, [mainMon], { compact: true });
+    expect(topCompact.bounds).toEqual({
+        x: 100,
+        y: 0,
+        width: compactRowWidth(4),
+        height: compactStrip.rowHeight,
+    });
+    expect(topCompact.cardAbove).toBe(false);
+
+    // When a card opens while docked near the top, cardOpensBelow is true so the window stays anchored at y === 0.
+    expect(cardOpensBelow(0, mainMon.y)).toBe(true);
+    expect(cardOpensBelow(600, mainMon.y)).toBe(false);
+    const topWithCard = floatWindowBounds({ x: 100, y: 0 }, 4, true, mainMon, [mainMon], { compact: true });
+    expect(topWithCard.bounds.y).toBe(0);
+    expect(topWithCard.bounds.height).toBe(compactStrip.rowHeight + strip.cardRoom);
+    expect(topWithCard.cardAbove).toBe(false);
+
+    // Near the bottom, a card opens above the bar so the row stays anchored at the bottom.
+    const bottomWithCard = floatWindowBounds({ x: 100, y: 700 }, 4, true, mainMon, [mainMon], { compact: true });
+    expect(bottomWithCard.bounds.y).toBe(700 - strip.cardRoom);
+    expect(bottomWithCard.cardAbove).toBe(true);
+
+    // Multi-monitor: can glide smoothly across the seam between leftMon and mainMon without jumping.
+    const straddle = clampFloatPosition(-100, 0, 300, 52, [leftMon, mainMon], mainMon);
+    expect(straddle).toEqual({ x: -100, y: 0 });
+    // Saved straddling position restores cleanly across restarts.
+    expect(floatBounds({ x: -100, y: 0 }, 4, false, mainMon, [leftMon, mainMon], { compact: true }).x).toBe(-100);
+
+    // Vertically stacked monitor: can dock flush to the top of topMon (y === -900).
+    expect(clampFloatPosition(200, -900, 300, 52, [topMon, mainMon], topMon)).toEqual({ x: 200, y: -900 });
+
+    // Dragging way off all screens is clamped back on-screen so it can never be lost.
+    const offLeft = clampFloatPosition(-9999, -9999, 300, 52, [leftMon, mainMon], leftMon);
+    expect(offLeft).toEqual({ x: -1280, y: 0 });
+    const offRight = clampFloatPosition(9999, 9999, 300, 52, [leftMon, mainMon], mainMon);
+    expect(offRight).toEqual({ x: 1500 - 300, y: 880 - 52 });
+
+    // High-DPI scaled small workArea (e.g. 200% scaling -> 800x450 DIP): clamps width & height safely.
+    const hiDpi = { x: 0, y: 0, width: 800, height: 450 };
+    const scaled = floatBounds({}, 20, true, hiDpi, [hiDpi], { compact: true });
+    expect(scaled.width).toBeLessThanOrEqual(hiDpi.width);
+    expect(scaled.height).toBeLessThanOrEqual(hiDpi.height);
+    expect(scaled.x).toBeGreaterThanOrEqual(hiDpi.x);
+    expect(scaled.y).toBeGreaterThanOrEqual(hiDpi.y);
 });

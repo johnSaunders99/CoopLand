@@ -11,9 +11,14 @@ import {
     fields,
     listText,
     errorValue,
+    MessageError,
+    type Msg,
 } from '../shared/i18n';
 import { validCap, budgetLabel } from '../shared/quota';
-import type { Options } from '../shared/types';
+import type { Island, Options } from '../shared/types';
+import { effectiveEffort, modelEfforts, modelEntry } from '../shared/agents';
+import type { Models } from './model-probe';
+import { assignmentHandoff } from './tasks-relay';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Service } from './service';
@@ -21,45 +26,117 @@ import { check, id, text, uuid } from './store';
 import type { Thread } from '../shared/types';
 import {
     allDone,
+    assignmentRounds,
+    catalogIssue,
     cleanPath,
     current,
+    extraWarnings,
     fresh,
-    overlaps,
     parsePlan,
+    planChoices,
     planTurn,
     renameRound,
     signature,
+    startedAssignments,
     status,
+    taskPath,
     terminal,
     validate,
+    validationRows,
+    validPlanModel,
     warnings,
     type Assignment,
     type Attempt,
     type Command,
     type Input,
     type Task,
+    type TaskPath,
 } from '../shared/tasks';
 // A coordinator only plans and reads, but its island decides what each access means: ACP islands cannot promise
 // read-only, and their full access is Turbo (CoopLand answers their permission requests).
 export const coordinatorAccess = (i: { provider: string }, p: unknown) =>
     (p === 'ask' || p === 'full' || p === 'read') && !(i.provider === 'acp' && p === 'read');
+// Use the same cached IDs as the model picker. In particular, a dsh ID is itself a JSON string,
+// not the display name. Never probe an island or send its executable, home or arguments to the planner.
+function planningIsland(i: Island, models: Models, budget: number) {
+    const choices = planChoices(i, models);
+    const seen = new Set<string>();
+    let list = '';
+    for (const m of models) {
+        if (!validPlanModel(m.model) || !m.model || seen.has(m.model)) continue;
+        seen.add(m.model);
+        const levels = modelEfforts(i, m);
+        const item = JSON.stringify(m.model) + ` (effort=${levels.join('|') || '""'})`;
+        if (list.length + item.length > budget) {
+            list += tr('provider.truncated');
+            break;
+        }
+        list += (list ? ', ' : '') + item;
+    }
+    const preferred = i.model || modelEntry(i, models)?.model;
+    return [
+        tr('prompt.island', {
+            id: i.id,
+            name: i.name,
+            provider: i.preset === 'dsh' ? 'acp: DeepSeek Harness (dsh)' : i.provider,
+        }),
+        'permission=' + choices.permissions.join('|'),
+        'effort=' + (choices.efforts.join('|') || '""'),
+        'model: ' + (list || tr('prompt.noModels')),
+        preferred && validPlanModel(preferred)
+            ? tr('chat.defaultModel') + ': ' + JSON.stringify(preferred)
+            : '',
+        i.provider === 'acp' ? tr('prompt.islandAsksEveryCommand') : '',
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
 // Home folders in an error shown or stored (Users or home, then an account name) keep the folder, not the name.
 export const maskHome = (s: string) => s.replace(/([\\/](?:Users|home)[\\/])[^\\/\s'"]+/gi, '$1…');
-function fileStat(root: string, p: string) {
+// Check existing components before allowing a not-yet-created output. Only a missing component
+// is OK: lstat sees dangling links, and realpath must succeed for links and the final file.
+function inspectTarget(root: string, target: TaskPath, file: boolean) {
     try {
-        const safe = cleanPath(p, true),
-            base = fs.realpathSync.native(root),
-            file = fs.realpathSync.native(path.resolve(base, safe));
-        const rel = path.relative(base, file);
-        if (!rel || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) return undefined;
-        const stat = fs.statSync(file);
-        return stat.isFile() ? stat : undefined;
+        const base = fs.realpathSync.native(target.extra ?? root);
+        // Settings stores the real directory. A junction installed in its place is not a new grant.
+        if (target.extra && path.relative(target.extra, base))
+            throw new MessageError(makeMsg('plan.pathCannotEscapeTheProject'));
+        if (!fs.statSync(base).isDirectory()) throw new MessageError(makeMsg('plan.unverifiedPath'));
+        const parts = target.path
+            .slice(target.extra?.length ?? 0)
+            .split('/')
+            .filter(Boolean);
+        const boundary = base.endsWith(path.sep) ? base : base + path.sep;
+        let cursor = base;
+        for (const [i, part] of parts.entries()) {
+            cursor = path.join(cursor, part);
+            const entry = fs.lstatSync(cursor, { throwIfNoEntry: false });
+            if (!entry) return undefined;
+            const last = i === parts.length - 1;
+            if (!last && !entry.isSymbolicLink()) continue;
+            cursor = fs.realpathSync.native(cursor);
+            if (cursor !== base && !cursor.startsWith(boundary))
+                throw new MessageError(makeMsg('plan.pathCannotEscapeTheProject'));
+            if (last) {
+                const stat = fs.statSync(cursor);
+                if (file && !stat.isFile()) throw new MessageError(makeMsg('plan.expected.file'));
+                return stat;
+            }
+        }
+    } catch (e) {
+        if (e instanceof MessageError) throw e;
+        throw new MessageError(makeMsg('plan.unverifiedPath'));
+    }
+}
+function fileStat(root: string, p: string, extra: readonly string[]) {
+    try {
+        return inspectTarget(root, taskPath(p, true, extra), true);
     } catch {
         return undefined;
     }
 }
-export function inspectFile(root: string, p: string, since = 0) {
-    const stat = fileStat(root, p);
+export function inspectFile(root: string, p: string, since = 0, extra: readonly string[] = []) {
+    const stat = fileStat(root, p, extra);
     return !!stat && stat.mtimeMs >= since;
 }
 function editable(xs: Input[]) {
@@ -142,16 +219,24 @@ export class TaskEngine {
         check(id(key) && a, tr('engine.assignmentNotFound'));
         return a;
     }
-    // An assignment in its own worktree delivers there; everything else is the project folder.
+    // Only project-relative paths follow the worktree. Never store a copy of grants on an assignment.
     root(t: Task, a?: Assignment) {
         return a?.worktree && a.worktree.state !== 'removed'
             ? a.worktree.folder
             : this.s.db.state.projects.find(p => p.id === t.project)!.path;
     }
+    private extra(t: Task) {
+        return this.s.db.state.projects.find(p => p.id === t.project)?.extra ?? [];
+    }
+    private pathCheck(t: Task) {
+        const root = this.root(t);
+        return (target: TaskPath, file: boolean) => inspectTarget(root, target, file);
+    }
     files(tid: string, aid: string) {
         const t = this.task(tid),
             a = this.assignment(t, aid);
-        return a.deliverables.map(p => inspectFile(this.root(t, a), p));
+        const extra = this.extra(t);
+        return a.deliverables.map(p => inspectFile(this.root(t, a), p, 0, extra));
     }
     save() {
         this.s.db.save();
@@ -175,7 +260,7 @@ export class TaskEngine {
                       .map(p =>
                           tr('prompt.file', {
                               path: p,
-                              status: inspectFile(this.root(t, a), p)
+                              status: inspectFile(this.root(t, a), p, 0, this.extra(t))
                                   ? tr('engine.present')
                                   : tr('relay.missing'),
                           }),
@@ -203,6 +288,7 @@ export class TaskEngine {
             list(tr('engine.onlyChangeThesePaths'), a.writeScope) ||
                 tr('engine.noPathRestrictionsDoNotChangeUnrelated'),
             list(tr('engine.theseFilesMustExistOnCompletion'), a.deliverables),
+            ...extraWarnings(a).map(m => say(this.s.db.settings.language, m)),
             a.dependsOn.length
                 ? tr('engine.prerequisiteAssignmentResults') +
                   a.dependsOn
@@ -230,40 +316,37 @@ export class TaskEngine {
         source?: Thread,
     ) {
         this.s.limits.preflight(t, a);
+        // Queued work, retries and handoffs may outlive a registration or a change of worktree.
+        const extra = this.extra(t);
+        for (const key of ['writeScope', 'deliverables'] as const) {
+            const file = key === 'deliverables';
+            for (const p of a[key])
+                try {
+                    inspectTarget(this.root(t, a), taskPath(p, file, extra), file);
+                } catch (e) {
+                    throw new MessageError(concat(p, makeMsg('punct.colon'), errorValue(e)));
+                }
+        }
         const prev = current(a),
             reuse = ['continue', 'revise', 'resume'].includes(kind);
         check(
             t.assignments.filter(x => current(x)?.status === 'running').length < t.maxParallel,
             tr('relay.parallelTurnLimitReached'),
         );
-        const prompt =
+        let prompt =
             reuse || kind === 'relay'
                 ? message || tr('engine.pleaseContinueThisAssignment')
                 : this.prompt(t, a);
+        if (kind === 'relay') {
+            prompt = assignmentHandoff(a, prompt);
+            check(text(prompt, 200000), tr('thread.messageIsEmptyOrTooLong'));
+        }
         const thread = reuse
             ? this.s.thread(prev!.thread)
             : this.s.thread(this.s.create(t.project, a.island));
         thread.task = t.id;
         thread.assignment = a.id;
         if (!reuse) thread.title = t.title + ' · ' + a.key + ' ' + a.title;
-        a.warningsMsg = [
-            ...warnings(t.assignments, a),
-            ...this.tasks
-                .filter(x => x !== t && x.project === t.project)
-                .flatMap(x =>
-                    x.assignments
-                        .filter(y => current(y)?.status === 'running')
-                        .flatMap(y =>
-                            overlaps(a, y).map(p =>
-                                makeMsg('warning.overlap', {
-                                    other: concat(x.title, makeMsg('engine.separator226'), y.key),
-                                    path: p,
-                                }),
-                            ),
-                        ),
-                ),
-        ];
-        a.warnings = a.warningsMsg.map(m => say('zh-TW', m));
         if (
             (reuse || kind === 'relay') &&
             prev &&
@@ -294,6 +377,9 @@ export class TaskEngine {
         if (kind === 'relay') r.from = prev?.id;
         a.attempts.push(r);
         delete a.doneBy;
+        // A retry is live now, even when the previous attempt had already ended.
+        a.warningsMsg = warnings(t.assignments, a, t, this.tasks);
+        a.warnings = a.warningsMsg.map(m => say('zh-TW', m));
         try {
             const opts = options ?? { model: a.model || '', effort: a.effort, permission: a.permission };
             if (kind === 'relay' && source) this.s.sendRelay(source, thread, prompt, opts);
@@ -317,6 +403,9 @@ export class TaskEngine {
                 const parsed = parsePlan(
                     replies((this.s.db.logs[th.id] || []).filter(e => e.turnId === turn)).join('\n\n'),
                     this.s.db.settings.islands,
+                    this.extra(t),
+                    this.pathCheck(t),
+                    this.s.models,
                 );
                 t.draft = {
                     ...parsed,
@@ -359,7 +448,9 @@ export class TaskEngine {
             if (r.status !== 'superseded')
                 r.status =
                     data.status === 'completed'
-                        ? a.deliverables.every(p => inspectFile(this.root(t, a), p, r.since ?? r.startedAt))
+                        ? a.deliverables.every(p =>
+                              inspectFile(this.root(t, a), p, r.since ?? r.startedAt, this.extra(t)),
+                          )
                             ? 'completed'
                             : 'missing'
                         : data.status === 'limit'
@@ -451,8 +542,10 @@ export class TaskEngine {
                     }
                     try {
                         this.launch(t, a, 'dispatch');
-                    } catch {
-                        /* attempt records rejected sends */
+                    } catch (e) {
+                        // A path rejected before a thread exists must not silently stay in the auto queue.
+                        if (!current(a) && e instanceof MessageError)
+                            this.failedStart(a, 'dispatch', e.messageMsg);
                     }
                 }
         if (
@@ -475,6 +568,20 @@ export class TaskEngine {
     // carries git's own reason with home folders masked, survives a restart, and is not retried automatically: a failed
     // attempt is not `ready`, and without a conversation it offers only redispatch.
     private worktreeRuns = new Map<string, Promise<boolean>>();
+    private failedStart(a: Assignment, kind: Attempt['kind'], reason: Msg) {
+        a.attempts.push({
+            id: uuid(),
+            n: a.attempts.length + 1,
+            thread: '',
+            startedAt: Date.now(),
+            endedAt: Date.now(),
+            status: 'failed',
+            turns: [],
+            kind,
+            ...fields('error', reason),
+        });
+        this.save();
+    }
     private prepareWorktree(t: Task, a: Assignment, kind: Attempt['kind']) {
         const pending = this.worktreeRuns.get(a.id);
         if (pending) return pending;
@@ -484,24 +591,14 @@ export class TaskEngine {
                 () => true,
                 (e: unknown) => {
                     const reason = errorValue(e);
-                    a.attempts.push({
-                        id: uuid(),
-                        n: a.attempts.length + 1,
-                        thread: '',
-                        startedAt: Date.now(),
-                        endedAt: Date.now(),
-                        status: 'failed',
-                        turns: [],
+                    this.failedStart(
+                        a,
                         kind,
-                        ...fields(
-                            'error',
-                            concat(
-                                makeMsg('worktree.prepareFailed'),
-                                typeof reason === 'string' ? maskHome(reason) : reason,
-                            ),
+                        concat(
+                            makeMsg('worktree.prepareFailed'),
+                            typeof reason === 'string' ? maskHome(reason) : reason,
                         ),
-                    });
-                    this.save();
+                    );
                     return false;
                 },
             )
@@ -514,12 +611,14 @@ export class TaskEngine {
     }
     // What a summary covers: each assignment's status plus its deliverables' modification times.
     outcome(t: Task) {
-        const root = this.root(t);
+        const extra = this.extra(t);
         return (
             signature(t) +
             '\n' +
             JSON.stringify(
-                t.assignments.map(a => a.deliverables.map(p => fileStat(this.root(t, a), p)?.mtimeMs ?? 0)),
+                t.assignments.map(a =>
+                    a.deliverables.map(p => fileStat(this.root(t, a), p, extra)?.mtimeMs ?? 0),
+                ),
             )
         );
     }
@@ -620,7 +719,11 @@ export class TaskEngine {
                     ? {
                           coordinator: {
                               island: i.id,
-                              options: { model: i.model, effort: i.effort, permission },
+                              options: {
+                                  model: i.model,
+                                  effort: effectiveEffort(i, this.s.models[i.id], i.model, ''),
+                                  permission,
+                              },
                           },
                       }
                     : {}),
@@ -698,34 +801,38 @@ export class TaskEngine {
             th.task = t.id;
             th.role = 'coordinator';
             // create() leaves new titles empty. Keep any explicit user rename.
-            const prompt =
+            const { islands, language } = this.s.db.settings;
+            // Leave room in the 200k message for the goal, project path and up to 64 island descriptions.
+            const modelBudget = Math.floor(100000 / islands.length);
+            const repair =
                 c.op === 'repair'
-                    ? tr('engine.planOnlyDoNotChangeFilesCorrect') +
-                      (listText(this.s.db.settings.language, t.draft ?? {}, 'problems').join('\n') ||
+                    ? '\n\n' +
+                      tr('engine.planOnlyDoNotChangeFilesCorrect') +
+                      (listText(language, t.draft ?? {}, 'problems').join('\n') ||
                           tr('engine.reviewTheAssignmentsAgain'))
-                    : tr('prompt.plan', {
-                          task: t.title,
-                          root: this.root(t),
-                          goal: t.goal,
-                          islands: this.s.db.settings.islands
-                              .map(
-                                  i =>
-                                      tr('prompt.island', { id: i.id, name: i.name, provider: i.provider }) +
-                                      (i.provider === 'acp' ? tr('prompt.islandAsksEveryCommand') : ''),
-                              )
-                              .join('\n'),
-                          schema: JSON.stringify({
-                              assignments: [
-                                  {
-                                      ...fresh(tr('engine.islandId')),
-                                      title: tr('plan.exampleTitle'),
-                                      brief: tr('plan.exampleBrief'),
-                                      writeScope: ['src/a/'],
-                                      deliverables: ['docs/a-report.md'],
-                                  },
-                              ],
-                          }),
-                      });
+                    : '';
+            const prompt = tr('prompt.plan', {
+                task: t.title,
+                root: this.root(t),
+                extra: JSON.stringify(this.s.extraDirs(t).map(d => d.replace(/\\/g, '/'))),
+                goal: t.goal + repair,
+                islands: islands
+                    .map(i => planningIsland(i, this.s.models[i.id] ?? [], modelBudget))
+                    .join('\n'),
+                schema: JSON.stringify({
+                    assignments: [
+                        {
+                            ...fresh(tr('engine.islandId')),
+                            title: tr('plan.exampleTitle'),
+                            brief: tr('plan.exampleBrief'),
+                            model: '',
+                            effort: '',
+                            writeScope: ['src/a/', 'docs/reports/a-report.md'],
+                            deliverables: ['docs/reports/a-report.md'],
+                        },
+                    ],
+                }),
+            });
             co.planning = true;
             try {
                 this.s.send(th.id, prompt, co.options);
@@ -814,36 +921,27 @@ export class TaskEngine {
         }
         check(c.op === 'draft' || c.op === 'approve' || c.op === 'edit');
         check(!t.coordinator?.planning);
-        if (c.op === 'approve') check(!t.draft?.problems?.length, tr('engine.fixTheDraftIssuesFirst'));
-        const xs = editable(
-                c.op === 'approve' ? t.draft?.assignments || [] : 'assignments' in c ? c.assignments : [],
-            ),
-            issues = validate(xs, this.s.db.settings.islands);
-        for (const a of xs) {
-            const i = this.s.db.settings.islands.find(i => i.id === a.island);
-            if (
-                i?.provider === 'acp' &&
-                (a.permission === 'read' || (a.effort === 'max' && i.preset !== 'dsh'))
+        check(t.phase === (c.op === 'edit' ? 'active' : 'draft'));
+        if (
+            c.op === 'approve' &&
+            t.draft?.problems?.length &&
+            !(
+                t.draft.problemsMsg?.length === t.draft.problems.length &&
+                t.draft.problemsMsg.every(catalogIssue)
             )
-                issues.push(
-                    concat(a.key, makeMsg('engine.acpAssignmentsRequireDefaultPermissionsAndEffort')),
-                );
-        }
-        if (c.op === 'draft') {
-            check(t.phase === 'draft');
-            t.draft = {
-                ...t.draft,
-                assignments: xs,
-                ...(!xs.length && t.draft?.raw && t.draft.problems?.length
-                    ? { problems: t.draft.problems, problemsMsg: t.draft.problemsMsg }
-                    : { problemsMsg: issues, problems: issues.map(m => say('zh-TW', m)) }),
-            };
-            this.save();
-            return;
-        }
-        check(c.op === 'edit' ? t.phase === 'active' : t.phase === 'draft' && xs.length > 0);
-        check(!issues.length, issues.map(m => say(this.s.db.settings.language, m)).join('\n'));
-        for (const a of t.assignments.filter(x => x.attempts.length)) {
+        )
+            throw Error(
+                tr('engine.fixTheDraftIssuesFirst') +
+                    '\n' +
+                    listText(this.s.db.settings.language, t.draft, 'problems')[0],
+            );
+        const xs = editable(
+            c.op === 'approve' ? t.draft?.assignments || [] : 'assignments' in c ? c.assignments : [],
+        );
+        // A later round includes immutable history. Do not require re-granting a removed folder
+        // just to keep an unchanged row. Any new attempt still passes the live check in launch().
+        const locked = startedAssignments(t);
+        for (const a of locked.values()) {
             const x = xs.find(y => y.key === a.key);
             check(
                 x &&
@@ -854,20 +952,46 @@ export class TaskEngine {
                 tr('engine.startedAssignmentsCannotBeChanged'),
             );
         }
-        for (const x of xs) {
-            x.writeScope = x.writeScope.map(p => cleanPath(p));
-            x.deliverables = x.deliverables.map(p => cleanPath(p, true));
+        const extra = this.extra(t);
+        const issues = validate(
+            validationRows(xs, locked),
+            this.s.db.settings.islands,
+            extra,
+            this.pathCheck(t),
+            this.s.models,
+        );
+        if (c.op === 'draft') {
+            t.draft = {
+                ...t.draft,
+                assignments: xs,
+                ...(!xs.length && t.draft?.raw && t.draft.problems?.length
+                    ? { problems: t.draft.problems, problemsMsg: t.draft.problemsMsg }
+                    : { problemsMsg: issues, problems: issues.map(m => say('zh-TW', m)) }),
+            };
+            this.save();
+            return;
         }
+        check(c.op === 'edit' || xs.length > 0);
+        check(!issues.length, issues.map(m => say(this.s.db.settings.language, m)).join('\n'));
+        // Only newly approved keys form a batch. Edits, retries and handoffs
+        // retain the original round, even if the input includes its own number.
+        const nextRound = (assignmentRounds(t)[0]?.round ?? 0) + 1;
         t.assignments = xs.map(x => {
+            const history = locked.get(x.key);
+            if (history) return history;
+            x.writeScope = x.writeScope.map(p => cleanPath(p, false, extra));
+            x.deliverables = x.deliverables.map(p => cleanPath(p, true, extra));
             const old = t.assignments.find(y => y.key === x.key);
+            const notices = extraWarnings(x);
             return {
                 ...x,
                 id: old?.id || uuid(),
                 task: t.id,
+                round: old ? old.round : nextRound,
                 attempts: old?.attempts || [],
                 doneBy: old?.doneBy,
-                warningsMsg: old?.warningsMsg,
-                warnings: old?.warnings,
+                warningsMsg: notices,
+                warnings: notices.map(m => say('zh-TW', m)),
                 ...(old?.worktree ? { worktree: old.worktree } : {}),
             };
         });
@@ -894,7 +1018,13 @@ export class TaskEngine {
         check(t.phase === 'active' && !!t.coordinator?.thread, tr('engine.noNewPlan'));
         const found = planTurn(this.s.db.logs[t.coordinator!.thread!] ?? []);
         check(found && found.turn !== t.draftTurn && found.turn !== t.nextFrom, tr('engine.noNewPlan'));
-        const parsed = parsePlan(found!.text, this.s.db.settings.islands),
+        const parsed = parsePlan(
+                found!.text,
+                this.s.db.settings.islands,
+                this.extra(t),
+                this.pathCheck(t),
+                this.s.models,
+            ),
             assignments = renameRound(
                 parsed.assignments,
                 t.assignments.map(a => a.key),

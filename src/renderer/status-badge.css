@@ -1,0 +1,358 @@
+.ic {
+    width: 12px;
+    height: 12px;
+    flex: none;
+}
+/* ===== Components (ui-style.md section 3) ===== */
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    max-width: min(24em, 100%);
+    padding: 0 8px 0 6px;
+    border: 0;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 1;
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: default;
+    background: var(--tone-soft);
+    color: var(--ink);
+}
+.badge > .t {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.badge.wait {
+    background: var(--tone-wait);
+    color: var(--on);
+}
+.badge.done {
+    background: var(--tone-done);
+    color: var(--on);
+}
+.badge.hold {
+    background: var(--tone-solid);
+    color: var(--on);
+}
+.badge.error {
+    background: var(--tone-error);
+    color: var(--on);
+}
+.badge.busy > :first-child,
+.badge.quiet > :first-child {
+    color: var(--tone-solid);
+}
+.badge.sm {
+    height: 18px;
+    gap: 4px;
+    padding: 0 6px 0 5px;
+    font-size: 11px;
+}
+.pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tone-solid);
+    flex: none;
+    animation: tone-pulse 1.4s ease-in-out infinite;
+}
+.ring {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--tone-solid);
+    flex: none;
+}
+.badge .spin {
+    width: 10px;
+    height: 10px;
+}
+@keyframes tone-pulse {
+    50% {
+        opacity: 0.35;
+    }
+}
+
+.sdot {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    vertical-align: -2px;
+    color: var(--on);
+    cursor: default;
+}
+.sdot .ic {
+    width: 10px;
+    height: 10px;
+}
+.sdot.wait {
+    background: var(--tone-wait);
+}
+.sdot.done {
+    background: var(--tone-done);
+}
+.sdot.hold {
+    background: var(--tone-solid);
+}
+.sdot.error {
+    background: var(--tone-error);
+}
+.sdot.busy {
+    width: 8px;
+    height: 8px;
+    background: var(--tone-solid);
+    animation: tone-pulse 1.4s ease-in-out infinite;
+}
+.sdot.quiet {
+    width: 8px;
+    height: 8px;
+    box-shadow: inset 0 0 0 1.5px var(--tone-solid);
+}
+
+.count {
+    display: inline-grid;
+    place-items: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    vertical-align: middle;
+    cursor: default;
+    background: var(--tone-wait);
+    color: var(--on);
+    box-shadow: 0 0 0 2px var(--paper);
+}
+.count.quiet {
+    background: var(--tone-soft);
+    color: var(--ink);
+    box-shadow: none;
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 20px;
+    padding: 0 8px 0 12px;
+    border: 0;
+    border-radius: 0 4px 4px 0;
+    clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    white-space: nowrap;
+    vertical-align: middle;
+    cursor: default;
+    background: var(--tone-soft);
+    color: var(--ink);
+}
+.tag.solid {
+    background: var(--tone-solid);
+    color: var(--on);
+}
+.tag.soft .ic {
+    color: var(--tone-solid);
+}
+
+.hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 6px 0;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 6px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    cursor: default;
+    background: var(--tone-solid);
+    color: var(--on);
+}
+.hint > .ic {
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+}
+.hint > :last-child {
+    flex: 1;
+    min-width: 0;
+}
+.hint > button {
+    flex: none;
+    align-self: center;
+}
+.hint.soft {
+    background: var(--tone-soft);
+    color: var(--ink);
+    font-weight: 500;
+}
+.hint.soft > .ic {
+    color: var(--tone-solid);
+}
+.hint.wait {
+    background: var(--tone-wait);
+    color: var(--on);
+}
+.hint.error {
+    background: var(--tone-error-soft);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: inset 3px 0 0 var(--tone-error);
+}
+.hint.error > .ic {
+    color: var(--tone-error);
+}
+.hint.inline {
+    display: inline-flex;
+}
+
+.hint-box,
+.approval.waiting {
+    --rail: var(--tone-solid);
+    display: grid;
+    gap: 6px;
+    margin: 8px 0;
+    padding: 10px 14px 10px 18px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--tone-soft);
+    color: var(--ink);
+    box-shadow: inset 4px 0 0 var(--rail);
+    font-size: 13px;
+    line-height: 1.55;
+    cursor: default;
+}
+.hint-box > p,
+.approval.waiting > p {
+    margin: 0;
+}
+.hint-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+}
+.hint-box .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.hint-box.wait,
+.approval.waiting {
+    --rail: var(--tone-wait);
+}
+.hint-box.done {
+    --rail: var(--tone-done);
+    background: var(--tone-done-soft);
+}
+.hint-box.error {
+    --rail: var(--tone-error);
+    background: var(--tone-error-soft);
+}
+.tip {
+    position: fixed;
+    z-index: 1000;
+    max-width: min(320px, 90vw);
+    padding: 6px 9px;
+    border-radius: 6px;
+    background: var(--tone-solid);
+    color: var(--on);
+    font-size: 12px;
+    line-height: 1.5;
+    font-weight: 500;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+    pointer-events: none;
+}
+.badge,
+.tag {
+    min-width: 0;
+    justify-self: start;
+}
+.tag {
+    max-width: 100%;
+}
+.tag > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hint,
+.hint-box,
+.approval.waiting {
+    min-width: 0;
+}
+.hint-box,
+.approval.waiting {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-wrap: anywhere;
+}
+.hint > div > p {
+    margin: 0;
+}
+.tip {
+    text-align: start;
+    max-height: calc(100vh - 16px);
+}
+:is(span, small)[aria-description]:focus-visible,
+:is(span, small)[aria-describedby]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pulse,
+    .sdot.busy {
+        animation: none;
+    }
+}
+
+/* These bubbles sit over pixel art or the desktop, not a theme surface. */
+:is(.arch-bubble, .float-bubble) {
+    background: var(--bubble-bg, var(--card));
+    color: var(--ink);
+    border: 2px solid var(--bubble-bg, var(--tone-solid));
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 35%, transparent);
+}
+:is(.arch-bubble, .float-bubble) .ic {
+    vertical-align: -1px;
+    margin-inline-end: 4px;
+}
+:is(.arch-bubble, .float-bubble)[data-tone='wait'] {
+    --bubble-bg: var(--tone-wait);
+}
+:is(.arch-bubble, .float-bubble)[data-tone='done'] {
+    --bubble-bg: var(--tone-done);
+}
+:is(.arch-bubble, .float-bubble)[data-tone='hold'] {
+    --bubble-bg: var(--tone-solid);
+}
+:is(.arch-bubble, .float-bubble)[data-tone='error'] {
+    --bubble-bg: var(--tone-error);
+}
+:is(.arch-bubble, .float-bubble):is(
+    [data-tone='wait'],
+    [data-tone='error'],
+    [data-tone='done'],
+    [data-tone='hold']
+) {
+    color: var(--on);
+}
+.arch-bubble button {
+    color: var(--ink);
+}

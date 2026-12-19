@@ -1,3 +1,4 @@
+import { HintBox } from './status-badge';
 import React from 'react';
 import { language, tokens, tr } from '../shared/i18n';
 import { locale, num } from '../shared/i18n/format';
@@ -45,7 +46,7 @@ export function ContextAdvice({
     dismiss: () => void;
 }) {
     return (
-        <div className="context-advice" data-testid="context-advice">
+        <HintBox className="context-advice" data-testid="context-advice">
             <span>{tr('compact.advice', { pct: percentage(percent) })}</span>
             <div>
                 {commands.some(c => c.name === 'compact') && (
@@ -62,6 +63,6 @@ export function ContextAdvice({
             <button className="context-close" aria-label={tr('chat.close')} onClick={dismiss}>
                 ×
             </button>
-        </div>
+        </HintBox>
     );
 }

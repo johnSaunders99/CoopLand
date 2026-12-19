@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import Markdown from 'react-markdown';
+import { Markdown } from './markdown';
 import { tr, text as localText } from '../shared/i18n';
 import type { Event, Snapshot, Thread } from '../shared/types';
 import type { WorkItem } from '../shared/work';
@@ -7,10 +7,6 @@ import { view, type Card } from './view';
 import { Avatar, turnCharacter } from './chat-chrome';
 import { CompactionLine } from './compaction';
 
-const plain = {
-    a: ({ children }: { children?: React.ReactNode }) => <span>{children}</span>,
-    img: () => null,
-};
 // The model each turn ran on, from its `model` event: a turn's figure follows it.
 export function turnModels(events: Event[]) {
     const m = new Map<string, string>();
@@ -71,9 +67,7 @@ export function RelaySegment({
                             )}
                             <div className="bubble-body">
                                 <small>{agent ? name : tr('chat.you')}</small>
-                                <Markdown skipHtml components={plain}>
-                                    {d.text || ''}
-                                </Markdown>
+                                <Markdown text={d.text || ''} />
                             </div>
                         </article>
                     );
@@ -84,9 +78,7 @@ export function RelaySegment({
                     return (
                         <section key={c.key} className="approval plan-card">
                             <small>{tr('plan.title')}</small>
-                            <Markdown skipHtml components={plain}>
-                                {d.text || ''}
-                            </Markdown>
+                            <Markdown text={d.text || ''} />
                         </section>
                     );
                 if (c.kind === 'input')
@@ -140,9 +132,7 @@ export function Tear({ s, from, to }: { s: Snapshot; from: Thread; to: Thread })
                     <details>
                         <summary>{tr('relay.handoffNote')}</summary>
                         <div className="relay-note">
-                            <Markdown skipHtml components={plain}>
-                                {note}
-                            </Markdown>
+                            <Markdown text={note} />
                         </div>
                     </details>
                 )}

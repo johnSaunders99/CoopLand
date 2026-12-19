@@ -89,6 +89,23 @@ export function family(i: Island) {
     const root = characters.find(c => c.defaultFor === artKind(i));
     return root ? characters.filter(c => c === root || (c.alternateOf === root.key && c.match.length)) : [];
 }
+// Residents living inside an island's room: the island's default stand-in character plus all sisters of its family.
+// Separate from who stands on the outside map / float bar when idle.
+export function residentsOf(i: Island, stand?: Character, lists?: ModelLists): Character[] {
+    const own = stand ?? outfits([i], lists)[0].character;
+    const seen = new Set<string>([own.key]);
+    const list: Character[] = [own];
+    for (const c of family(i)) {
+        if (seen.has(c.key)) continue;
+        seen.add(c.key);
+        list.push(c);
+    }
+    return list;
+}
+// Who stands on the exterior island / floating bar when the island has no active work.
+export function standCharacter(islands: Island[], id: string, lists?: ModelLists): Character | undefined {
+    return outfits(islands, lists).find(o => o.island.id === id)?.character;
+}
 // Reserve definite matches before filling gaps.
 export function outfits(islands: Island[], lists?: ModelLists) {
     const chosen = islands.map(i => matched(i, effectiveModel(i, lists?.[i.id])));

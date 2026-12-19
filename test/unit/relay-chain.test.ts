@@ -1,12 +1,16 @@
+import path from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
-import { defaults } from '../../src/main/store';
+import { afterEach, expect, test, vi } from 'vitest';
+import { defaults, Store, uuid } from '../../src/main/store';
+import { Service } from '../../src/main/service';
+import { fresh } from '../../src/shared/tasks';
+import { tempDir } from '../fixtures/temp-dir';
 import { chain, earlier, head, superseded } from '../../src/shared/relay-chain';
 import { RelaySegment, Tear, handoffNote, turnModels } from '../../src/renderer/relay-view';
 import { islandCharacter, turnCharacter } from '../../src/renderer/chat-chrome';
-import { setLanguage } from '../../src/shared/i18n';
-import type { Event, Snapshot, State, Thread } from '../../src/shared/types';
+import { setLanguage, tr } from '../../src/shared/i18n';
+import type { Event, Permission, Snapshot, State, Thread } from '../../src/shared/types';
 
 const thread = (id: string, island: string, x: Partial<Thread> = {}): Thread => ({
     id,
@@ -24,6 +28,99 @@ const state = (threads: Thread[], x: Partial<State> = {}): State => ({
     ...x,
 });
 const ids = (list: Thread[]) => list.map(t => t.id);
+
+let service: Service | undefined;
+afterEach(() => {
+    service?.close();
+    service = undefined;
+    vi.unstubAllEnvs();
+});
+
+function assignment(permission: Permission, fromAcp = false, secondAcp = true) {
+    const root = tempDir(path.resolve('.cache/test/relay-chain-'));
+    vi.stubEnv('COOPLAND_DATA', root);
+    vi.stubEnv('COOPLAND_SCENARIO', 'plain');
+    vi.stubEnv('COOPLAND_FAKE', '1');
+    const s = (service = new Service(new Store(root), () => {}));
+    const cfg = structuredClone(s.db.settings);
+    cfg.checkpoints.enabled = false;
+    const [codex, claude] = cfg.islands;
+    const acp = { ...codex, id: uuid(), provider: 'acp' as const, name: 'A', args: ['acp'] };
+    const other = { ...acp, id: uuid(), name: 'B' };
+    cfg.islands = [codex, acp, ...(secondAcp ? [other] : []), claude];
+    s.settings(cfg);
+    const source = fromAcp ? acp : codex;
+    s.pool.set(source.id, { async send() {}, async stop() {}, close() {} });
+    const task = s.tasks.command({ op: 'create', project: s.project(root), title: 'T', goal: 'G' }) as string;
+    const state = s.tasks.task(task);
+    state.autoDispatch = state.reportToCoordinator = false;
+    const input = {
+        ...fresh(source.id, 'R'),
+        permission,
+        title: 'Review',
+        brief: 'Check [[fake:twice]]',
+        writeScope: ['docs/'],
+        deliverables: ['docs/reports/R-report.md'],
+    };
+    s.tasks.command({ op: 'draft', task, assignments: [input] });
+    s.tasks.command({ op: 'approve', task });
+    const a = state.assignments[0];
+    const id = s.tasks.launch(state, a, 'dispatch');
+    s.active.get(id)!.n.end('failed');
+    return { s, a, id, acp, other, codex, claude };
+}
+
+test.each([false, true])('full access reaches an ACP receiver as Turbo (ACP source: %s)', async fromAcp => {
+    const { s, a, id, acp, other } = assignment('full', fromAcp);
+    const draft = s.relayDraft(id);
+    expect(draft.island).toBe(fromAcp ? other.id : acp.id);
+    expect(draft.options.permission).toBe('full');
+    expect(draft.text).toContain(tr('relay.assignmentPaths'));
+    const dest = s.relay(id, draft.island, draft.text, draft.options);
+    expect(s.active.get(dest)!.text).toBe(draft.text);
+    await vi.waitFor(() => expect(s.active.has(dest)).toBe(false), { timeout: 8000 });
+    expect(a.permission).toBe('full');
+    expect(s.thread(dest).options.permission).toBe('full');
+    const events = s.db.logs[dest];
+    expect(events.filter(e => e.kind === 'permission.auto')).toHaveLength(2);
+    expect(events.some(e => e.kind === 'approval.requested')).toBe(false);
+    expect(events.find(e => e.kind === 'message.done' && e.data.auto === 'relay')?.data.text).toBe(
+        draft.text,
+    );
+});
+
+test('Turbo does not silently become native full access; ask does not inherit a target default', () => {
+    const { s, id, codex, acp } = assignment('full', true, false);
+    const draft = s.relayDraft(id);
+    expect(draft).toMatchObject({ island: codex.id, access: 'turbo', options: { permission: 'ask' } });
+    s.pool.set(codex.id, { async send() {}, async stop() {}, close() {} });
+    const dest = s.relay(id, codex.id, draft.text, draft.options);
+    expect(s.thread(dest).options.permission).toBe('ask');
+    s.active.get(dest)!.n.end('failed');
+    s.island(acp.id).defaultMode = 'turbo';
+    expect(s.relayDraft(dest)).toMatchObject({
+        island: acp.id,
+        access: 'ask',
+        options: { permission: 'ask' },
+    });
+});
+
+test('read-only assignment skips ACP and rejects upgraded IPC submissions before changing the assignment', () => {
+    const { s, a, id, acp, claude } = assignment('read');
+    const draft = s.relayDraft(id);
+    expect(draft).toMatchObject({ island: claude.id, access: 'read', options: { permission: 'read' } });
+    for (const target of [acp, claude])
+        for (const permission of ['ask', 'full'] as const)
+            expect(() => s.relay(id, target.id, draft.text, { ...draft.options, permission })).toThrow(
+                tr('relay.readOnlyRequired'),
+            );
+    expect(() => s.relay(id, acp.id, draft.text, draft.options)).toThrow();
+    expect(a.attempts).toHaveLength(1);
+    expect(a.permission).toBe('read');
+    expect(s.thread(id).relayTo).toBeUndefined();
+    const dest = s.relay(id, claude.id, draft.text, draft.options);
+    expect(s.thread(dest).options.permission).toBe('read');
+});
 
 test('a relay chain follows links both ways; a missing, one-sided or removed link ends it; a loop stops', () => {
     const a = thread('a', 'i1', { relayTo: 'b' }),

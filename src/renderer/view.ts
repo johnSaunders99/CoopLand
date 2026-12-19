@@ -9,12 +9,52 @@ export interface Card {
     children?: Card[];
 }
 export function view(events: Event[], now = Date.now()) {
+    const { output, cards, ...result } = projectView(events);
+    return { ...result, rate: rateAt(output, now), cards };
+}
+
+// The clock moves the output window, not the cards. Keep event order (including
+// late corrections): timestamps need not be monotonic and the clock can jump.
+type Sample = { at: number; output: number; previous?: Sample; hidden?: boolean };
+type OutputWindow = { latest: number; turns: Map<string, Sample> };
+function record(window: OutputWindow, e: Event) {
+    window.latest = Math.max(window.latest, e.at);
+    window.turns.set(e.turnId!, {
+        at: e.at,
+        output: e.data.output ?? 0,
+        previous: window.turns.get(e.turnId!),
+    });
+}
+function hide(window: OutputWindow, turn: string) {
+    // Exclude unreported turns without losing the baseline for a later correction.
+    const point = window.turns.get(turn);
+    if (point) window.turns.set(turn, { ...point, hidden: true });
+}
+export function rateAt(window: OutputWindow, now: number) {
+    const cutoff = now - 60000;
+    if (window.latest < cutoff) return 0;
+    let rate = 0;
+    for (const last of window.turns.values()) {
+        if (last.hidden || last.at < cutoff) continue;
+        let before = last.previous;
+        while (before && before.at >= cutoff) before = before.previous;
+        rate += Math.max(0, last.output - (before?.output || 0));
+    }
+    return rate;
+}
+function activityLabel(d: Event['data'], busy: boolean) {
+    const label = activityMessage({ label: d.label, labelMsg: d.labelMsg });
+    return busy && typeof label !== 'string' && label.code === 'activity.idle'
+        ? tr('provider.waitingForResponse')
+        : say(language(), label);
+}
+
+function projectView(events: Event[]) {
     const official = new Map<string, Counts>(),
         missing = new Set<string>();
     const cards: Card[] = [],
-        items = new Map<string, Card>(),
-        usages = new Map<string, Counts>(),
-        before = new Map<string, Counts>();
+        items = new Map<string, Card>();
+    const output: OutputWindow = { latest: -Infinity, turns: new Map() };
     let auto = false;
     let boundary: Card | undefined;
     let turn = '',
@@ -61,13 +101,12 @@ export function view(events: Event[], now = Date.now()) {
                 }
                 if (d.unreported) {
                     missing.add(e.turnId!);
-                    usages.delete(e.turnId!);
+                    hide(output, e.turnId!);
                     official.delete(e.turnId!);
                     break;
                 }
                 if (d.reported || !d.estimated) official.set(e.turnId!, (d.reported ?? d) as Counts);
-                usages.set(e.turnId!, d as Counts);
-                if (e.at < now - 60000) before.set(e.turnId!, d as Counts);
+                record(output, e);
                 break;
             case 'message.delta':
             case 'message.done': {
@@ -134,13 +173,7 @@ export function view(events: Event[], now = Date.now()) {
                 sources = d.sources;
                 break;
             case 'activity':
-                {
-                    const label = activityMessage({ label: d.label, labelMsg: d.labelMsg });
-                    activity =
-                        busy && typeof label !== 'string' && label.code === 'activity.idle'
-                            ? tr('provider.waitingForResponse')
-                            : say(language(), label);
-                }
+                activity = activityLabel(d, busy);
                 break;
             case 'turn.ended':
                 busy = false;
@@ -148,7 +181,7 @@ export function view(events: Event[], now = Date.now()) {
                 if (!official.has(turn) && !current.unreported) {
                     current = { scope: 'final', unreported: true, costUsd: current.costUsd };
                     missing.add(turn);
-                    usages.delete(turn);
+                    hide(output, turn);
                 }
                 add('end:' + turn, 'end', { ...d, usage: current });
                 break;
@@ -157,12 +190,8 @@ export function view(events: Event[], now = Date.now()) {
                 break;
         }
     }
-    let total = zero(),
-        rate = 0;
+    let total = zero();
     for (const c of official.values()) total = plus(total, c);
-    for (const [t, c] of usages) {
-        rate += Math.max(0, (c.output ?? 0) - (before.get(t)?.output || 0));
-    }
     const owners = new Map<string, Card>(),
         replaced = new Set<Card>();
     for (const c of cards)
@@ -203,7 +232,68 @@ export function view(events: Event[], now = Date.now()) {
         total,
         hasOfficialUsage: official.size > 0,
         unreportedTurns: missing.size,
-        rate,
+        output,
         cards: roots.filter(c => c.kind !== 'message' || c.d.text?.trim()),
+    };
+}
+
+type Projection = ReturnType<typeof projectView>;
+// Only extend a known, visible tail. New cards, nesting, final usage, and
+// folds can change earlier cards or ownership and use the canonical projection.
+function extend(v: Projection, e: Event): Projection | undefined {
+    if (e.folded || !v.busy || e.turnId !== v.turn) return;
+    const d = e.data;
+    switch (e.kind) {
+        case 'context':
+        case 'reasoning.delta':
+        case 'model':
+            return v;
+        case 'activity':
+            return { ...v, activity: activityLabel(d, true) };
+        case 'usage': {
+            if (d.scope !== 'live' || !d.estimated || d.reported || d.unreported) return;
+            const output = { latest: v.output.latest, turns: new Map(v.output.turns) };
+            record(output, e);
+            return { ...v, current: d, output };
+        }
+        case 'message.delta': {
+            const last = v.cards.at(-1);
+            if (d.parent || last?.kind !== 'message' || last.key !== e.turnId + ':' + d.id) return;
+            const cards = v.cards.slice();
+            const data = {
+                ...last.d,
+                role: d.role,
+                auto: d.auto,
+                parent: d.parent,
+                text: last.d.text + d.text,
+            };
+            cards[cards.length - 1] = { ...last, d: data };
+            return { ...v, cards };
+        }
+        case 'tool.output': {
+            const last = v.cards.at(-1);
+            if (d.workOutput || last?.kind !== 'tool' || last.key !== e.turnId + ':' + d.id) return;
+            const cards = v.cards.slice();
+            cards[cards.length - 1] = { ...last, d: { ...last.d, output: (last.d.output || '') + d.text } };
+            return { ...v, cards };
+        }
+    }
+}
+
+// One immutable renderer log at a time. Check the actual prefix, not just
+// length/seq: appendLog can fold deltas or replace an earlier work update.
+export function createViewSelector() {
+    let previous: { rows: Event[]; lang: string; value: Projection } | undefined;
+    return (rows: Event[]) => {
+        const lang = language();
+        let value: Projection | undefined;
+        if (previous && previous.lang === lang) {
+            if (previous.rows === rows) return previous.value;
+            if (rows.length === previous.rows.length + 1 && previous.rows.every((e, i) => e === rows[i]))
+                value = extend(previous.value, rows[rows.length - 1]);
+        }
+        value ??= projectView(rows);
+        previous = { rows, lang, value };
+        return value;
     };
 }

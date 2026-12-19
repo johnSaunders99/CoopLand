@@ -5,7 +5,7 @@ import { McpServer, tools, firstObject } from './collab-mcp';
 import { approval, type Run } from './providers/types';
 import { check, uuid, validOptions } from './store';
 import { collabDefaults, islandPurpose, workerAccessLabel } from '../shared/collab';
-import { effortChoices, isAgy } from '../shared/agents';
+import { effectiveEffort, effortChoices, isAgy, modelEfforts, modelEntry } from '../shared/agents';
 import {
     firstThreadTitle,
     type Thread,
@@ -14,7 +14,7 @@ import {
     type Permission,
     type WorkerReport,
 } from '../shared/types';
-import { msg } from '../shared/i18n';
+import { concat, effortMessage, msg, type Msg } from '../shared/i18n';
 import type { WorkItem } from '../shared/work';
 import { finalVerify, type Verification } from '../shared/verify';
 import { verifyReport } from './verify';
@@ -103,14 +103,11 @@ export class Collaboration {
         return this.s.db.state.threads.filter(t => t.delegatedFrom?.thread === id);
     }
     private defaults(i: Island, model?: string) {
-        const id = model || i.model,
-            entry = this.s.models[i.id]?.find(m => (id ? m.model === id : m.default));
+        const entry = modelEntry(i, this.s.models[i.id], model),
+            levels = modelEfforts(i, entry);
         return {
-            model: id || entry?.model || '',
-            effort:
-                (i.effort && (!entry || entry.efforts.includes(i.effort))
-                    ? i.effort
-                    : entry?.defaultEffort) || '',
+            model: model || i.model || entry?.model || '',
+            effort: [i.effort, entry?.defaultEffort].find(e => e && levels.includes(e)) || '',
         };
     }
     private quota(i: Island, model?: string) {
@@ -179,13 +176,13 @@ export class Collaboration {
             signal.addEventListener('abort', expire, { once: true });
             const heading = msg('collab.fromTo', { from: run.island.name, to: island.name });
             const known = this.defaults(island, options.model),
-                hint = [known.model, known.effort].filter(Boolean).join(' · ');
-            const fallback = (value: string) =>
+                hint = concat(known.model ? known.model + ' · ' : '', effortMessage(known.effort));
+            const fallback = (value: string | Msg) =>
                 value ? msg('collab.knownDefault', { value }) : msg('collab.default');
             const detail = msg('collab.request', {
                 title,
                 model: options.model || fallback(known.model),
-                effort: options.effort || fallback(known.effort ? hint : ''),
+                effort: effortMessage(options.effort) || fallback(known.effort ? hint : ''),
                 access: msg(workerAccessLabel(options.permission, island.provider)),
                 prompt,
             });
@@ -355,10 +352,19 @@ export class Collaboration {
                     id: i.id,
                     name: i.name,
                     agent: i.preset || i.provider,
-                    models: s.models[i.id] ?? [],
+                    models: (s.models[i.id] ?? []).map(m => {
+                        const efforts = modelEfforts(i, m);
+                        return {
+                            ...m,
+                            efforts,
+                            defaultEffort: efforts.includes(m.defaultEffort ?? '')
+                                ? m.defaultEffort
+                                : undefined,
+                        };
+                    }),
                     ...defaults,
                     defaultEffort: defaults.effort,
-                    efforts: effortChoices(i),
+                    efforts: effortChoices(i, s.models[i.id]),
                     busy: [...s.active.values()].some(r => r.island.id === i.id),
                     quota: this.quota(i),
                     purpose: islandPurpose(i),
@@ -446,15 +452,10 @@ export class Collaboration {
         );
         const o: Options = {
             model: a.model ?? i.model,
-            effort: a.effort ?? (i.effort && this.defaults(i, a.model).effort === i.effort ? i.effort : ''),
+            effort: a.effort ?? effectiveEffort(i, s.models[i.id], a.model, ''),
             permission,
         };
-        validOptions(o, i.provider, i.preset);
-        const model = s.models[i.id]?.find(m => (o.model ? m.model === o.model : m.default));
-        check(
-            !o.effort || !model?.efforts.length || model.efforts.includes(o.effort),
-            'Unsupported effort for target model',
-        );
+        validOptions(o, i.provider, i.preset, s.models[i.id], i.model);
         const title = a.title ?? firstThreadTitle(a.prompt);
         this.reservations.set(id, reserved + 1);
         let child: Thread;

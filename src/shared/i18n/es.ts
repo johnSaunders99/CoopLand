@@ -219,6 +219,11 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'agents.guide': 'Guía de instalación',
     'agents.reference': 'Guía de conexión',
     'agents.keys': 'Obtener una clave de API',
+    'markdown.plain': 'Texto sin formato',
+    'markdown.copy': 'Copiar código',
+    'markdown.copied': 'Código copiado',
+    'markdown.copyFailed': 'Error al copiar',
+    'markdown.footnotes': 'Notas al pie',
     'flow.delivery': 'Aviso de entrega',
     'flow.queued': 'En cola',
     'flow.sending': 'Enviando',
@@ -266,7 +271,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'flow.kind.write': 'Escribir',
     'flow.reveal': 'Mostrar en el Explorador de archivos: {path}',
     'flow.parent': 'El archivo ya no existe; se muestra la carpeta que lo contenía.',
-    'flow.outside': 'Solo se pueden mostrar archivos dentro de la carpeta del proyecto.',
+    'flow.outside':
+        'Solo se pueden mostrar archivos del espacio de trabajo o de las carpetas adicionales registradas en este proyecto.',
     'float.title': 'Islas de escritorio',
     'float.when': 'Mostrar las islas de escritorio',
     'float.hidden': 'Cuando la ventana principal está oculta o minimizada',
@@ -297,6 +303,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'arch.reset': 'Cuota en pausa · se restablece en {remaining}',
     'arch.sent': 'Informe entregado',
     'arch.handed': 'Traspasado a {island}',
+    'arch.more': 'Ver {n} más',
+    'arch.ackAll': 'Descartar todo',
     'arch.long': 'Turno largo completado · {time}',
     'arch.assetError':
         'No se pudo cargar el arte de las islas. Vuelve a abrir Islas para intentarlo de nuevo.',
@@ -554,7 +562,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'engine.fixTheDraftIssuesFirst': 'Corrige primero los problemas del borrador',
     'engine.noNewPlan': 'El coordinador no tiene un nuevo plan de asignaciones.',
     'engine.acpAssignmentsRequireDefaultPermissionsAndEffort':
-        ': las asignaciones ACP no pueden ser de solo lectura y requieren un esfuerzo de low a xhigh',
+        ': en ACP, elige ask o full y un nivel de effort de la lista de la isla. Solo DeepSeek Harness admite max en ACP.',
     'engine.startedAssignmentsCannotBeChanged': 'Las asignaciones iniciadas no se pueden cambiar',
     'checkpoint.lineDiff': 'Diferencias por línea',
     'checkpoint.loading': 'Cargando…',
@@ -715,7 +723,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'worktree.invalid': 'Valor de espacio de trabajo separado no válido',
     'worktree.isolate': 'Espacio de trabajo separado',
     'worktree.isolateHint':
-        'Esta tarea trabaja en su propio worktree de git; sus cambios llegan a la carpeta del proyecto solo cuando apruebas la fusión. Parte de la carpeta del proyecto tal como está: los cambios sin confirmar y lo que una tarea anterior fusionó se copian; los archivos ignorados (como .env) no. Las tareas que dependen de ella esperan a la fusión.',
+        'Esta tarea trabaja en su propio worktree de git; sus cambios llegan a la carpeta del proyecto solo cuando apruebas la fusión. Parte de la carpeta del proyecto tal como está: los cambios sin confirmar y lo que una tarea anterior fusionó se copian; los archivos ignorados (como .env) no. Las tareas que dependen de ella esperan a la fusión. Las carpetas adicionales no se copian al worktree. Los cambios se aplican directamente a los originales.',
     'worktree.awaitingMerge': 'Esperando que apruebes la fusión',
     'worktree.title': 'Espacio de trabajo separado',
     'worktree.prepareFailed': 'No se pudo crear el espacio de trabajo separado; no se inició ninguna IA: ',
@@ -759,6 +767,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'worktree.removeFailed':
         'No se pudo quitar el espacio de trabajo separado (otro programa puede tener abiertos sus archivos): {detail}',
     'allow.button': 'Permitir desde ahora los comandos de la tarea {key}',
+    'allow.tag': 'Permitir comandos',
     'allow.hint':
         'Esta se permite; después CoopLand pulsa «Permitir una vez» para los comandos de este intento hasta que termine, y puedes desactivarlo en la página de la tarea. Borrar, push, credenciales, instalar, descargar y escribir fuera del proyecto siguen preguntando. CoopLand solo ve el texto del comando, no el contenido de un script, así que npm run o un script de python se ejecutan normalmente.',
     'allow.worktreeNote': 'Esta tarea está en su propio espacio de trabajo, lo que minimiza el riesgo.',
@@ -865,6 +874,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.model': 'Modelo',
     'chat.defaultModel': 'Modelo predeterminado',
     'chat.defaultEffort': 'Esfuerzo predeterminado',
+    'effort.persistent': 'Razonamiento continuo (persistent)',
     'chat.mode': 'Modo',
     'chat.useDefaultMode': 'Usar el modo predeterminado',
     'chat.defaultAgyPermissions': 'Predeterminado (permisos de agy)',
@@ -874,6 +884,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'chat.permissions': 'Permisos',
     'chat.askEachTime': 'Preguntar cada vez',
     'chat.readOnly': 'Solo lectura',
+    'chat.fullAccessWarning':
+        'El acceso total autoriza automáticamente todos los cambios en archivos y todos los comandos de esta conversación.',
     'chat.fullAccess': 'Acceso total',
     'chat.stop': '■ Detener',
     'chat.send': 'Enviar ↑',
@@ -897,7 +909,15 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'quota.allIslands': 'Todas las islas ({n})',
     'quota.quotaExhausted': 'Cuota agotada · ',
     'quota.destinationIsland': 'Isla de destino',
-    'quota.handoffSummary': 'Resumen de traspaso',
+    'quota.handoffSummary':
+        'Resumen de traspaso (las rutas de la asignación original se adjuntan automáticamente)',
+    'relay.assignmentPaths':
+        'Rutas de la asignación original (el traspaso no amplía los permisos de escritura)',
+    'relay.reportPaths': 'Rutas de los informes',
+    'relay.fallbackAsk':
+        'Esta isla no admite «{permission}». Se ha seleccionado «Preguntar cada vez». Elige otra isla para mantener el permiso original.',
+    'relay.readOnlyRequired':
+        'Solo las islas que admiten el modo de solo lectura pueden asumir este relevo sin permisos de escritura.',
     'quota.sendRelay': 'Enviar el relevo',
     'quota.raiseLimitAndContinue': 'Subir el límite y continuar',
     'quota.newLimitTokens': 'Nuevo límite (tokens)',
@@ -995,6 +1015,17 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'task.taskGoal': 'Objetivo de la tarea',
     'task.coordinatorIsland': 'Isla coordinadora',
     'task.coordinatorAccess': 'Acceso del coordinador',
+    'task.batchAccess': 'Acceso de las asignaciones de esta ronda',
+    'task.batchKeep': 'Mantener la configuración',
+    'task.batchHint':
+        'Solo se modifican las asignaciones marcadas que no hayan comenzado, salvo las de solo lectura. Después puedes ajustar cada fila.',
+    'task.batchEditHint':
+        'Las casillas solo afectan al acceso, no al envío. Las asignaciones de solo lectura y las que ya han comenzado no cambian.',
+    'task.batchPick': 'Incluir {key} en el cambio de acceso',
+    'task.batchConfirm.one': '¿Cambiar el acceso de {n} asignación?',
+    'task.batchConfirm.other': '¿Cambiar el acceso de {n} asignaciones?',
+    'task.batchWarning':
+        'Los cambios en los archivos y los comandos se aprobarán automáticamente. Comprueba que estas asignaciones puedan ejecutarse sin pedirte permiso.',
     'engine.coordinatorAccess': 'Esta isla no puede coordinar con ese acceso.',
     'task.noCoordinator': 'Sin coordinador',
     'task.createTask': 'Crear la tarea',
@@ -1060,6 +1091,11 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'task.nextPlanOpen': 'Iniciar una nueva ronda con este plan',
     'task.nextPlanSkip': 'No hace falta',
     'task.nextRoundTitle': 'Siguiente ronda',
+    'task.startedAssignments': 'Asignaciones ya iniciadas',
+    'task.completedDependencies': 'Asignaciones completadas ({n}/{total} seleccionadas)',
+    'task.jumpToError': 'Ir al primer error',
+    'board.round': 'Ronda {n}',
+    'board.estimatedRound': 'Ronda {n} (estimada)',
     'task.nextRoundHint':
         'El nuevo plan del coordinador va después de la ronda anterior; las claves repetidas se renombraron. No se añade nada a la tarea hasta que lo apruebes.',
     'task.coordinatorResponse': 'Respuesta del coordinador',
@@ -1148,8 +1184,12 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'plan.pathCannotBeEmptyOrHaveSurrounding':
         'La ruta no puede estar vacía ni tener espacios al principio o al final',
     'plan.wildcardsNotSupported': 'No se admiten comodines',
-    'plan.useAProjectRelativePath': 'Usa una ruta relativa al proyecto',
-    'plan.pathCannotEscapeTheProject': 'La ruta no puede salir del proyecto',
+    'plan.useAProjectRelativePath':
+        'Usa una ruta relativa al proyecto o una ruta absoluta en una carpeta adicional registrada en Ajustes > Proyectos',
+    'plan.pathCannotEscapeTheProject':
+        'Las rutas y los enlaces no pueden salir de su proyecto, worktree o carpeta adicional',
+    'plan.unverifiedPath':
+        'No se puede verificar la ruta. Comprueba que las carpetas y los enlaces sigan siendo accesibles',
     'plan.unsupportedPathName': 'Nombre de ruta no admitido',
     'plan.pathMustPointInsideTheProjectTo': 'La ruta debe apuntar dentro del proyecto a un tipo: ',
     'plan.file': 'archivo',
@@ -1256,6 +1296,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'format.compact': '{value}',
     'format.duration': '{value}',
     'budget.over': 'Se superó el límite de {scope} ({used}/{cap})',
+    'warning.extraOriginal':
+        'Las carpetas adicionales no se copian al worktree. Los cambios se aplican de inmediato en la ubicación original: {path}',
     'warning.overlap': 'Puede escribir {path} al mismo tiempo que {other}',
     'tool.command': 'Ejecutar {target}',
     'tool.fileChange': 'Editar {target}',
@@ -1348,7 +1390,7 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'prompt.summary':
         'Tarea «{task}»: terminaron todas las asignaciones. Resume el trabajo completado, dónde están los entregables, los problemas y los siguientes pasos recomendados. No modifiques ningún archivo. Las rutas de los entregables están abajo; lee esos archivos directamente. Usa tu herramienta de lectura en vez de comandos, porque cada comando puede requerir la aprobación del usuario, y no listes ni recorras carpetas enteras.\n\n{results}',
     'prompt.plan':
-        'Coordinas la tarea de CoopLand «{task}». Lee el proyecto ({root}) y divide el objetivo de abajo en asignaciones que puedan ejecutarse en paralelo. Solo planifica; no modifiques archivos. Lee los archivos con tu herramienta de lectura en vez de comandos; cada comando puede requerir la aprobación del usuario.\n\nObjetivo:\n{goal}\n\nIslas disponibles:\n{islands}\n\nValores de esfuerzo permitidos: low, medium, high, xhigh, max. Permisos: read, ask, full; las islas ACP deben usar ask. Haz que cada asignación sea independiente. Indica el trabajo, las rutas con escritura y los archivos entregables. Ordena las escrituras que se solapen con dependsOn. No asignes el mismo trabajo a dos islas. Devuelve exactamente un bloque ```json y ningún otro JSON:\n{schema}',
+        'Coordinas la tarea de CoopLand «{task}». Lee el proyecto ({root}) y divide el objetivo de abajo en asignaciones que puedan ejecutarse en paralelo. Solo planifica; no modifiques archivos. Lee los archivos con tu herramienta de lectura en vez de comandos; cada comando puede requerir la aprobación del usuario.\n\nObjetivo:\n{goal}\n\nIslas disponibles:\n{islands}\n\nElige permission de la lista de la isla. Las islas ACP admiten ask o full, pero no read. En ACP, full activa Turbo: CoopLand aprueba automáticamente las solicitudes de permiso. Usa full solo con autorización expresa del usuario; de lo contrario, usa ask en ACP. Entre las islas ACP, solo DeepSeek Harness (dsh) admite max.\nPara indicar model, copia su cadena JSON de la lista de la isla. Elige effort solo entre los valores que aparecen junto a ese modelo. Si omites model o usas "", consulta la lista de effort del modelo predeterminado junto a permission. Usa "" para el valor predeterminado de effort.\nEn writeScope y deliverables, usa rutas relativas dentro del proyecto. Usa rutas absolutas (con /) solo en estas carpetas adicionales registradas: {extra}. Incluso con un worktree, estas rutas apuntan a los originales, no a copias. No salgas de cada carpeta raíz mediante .. ni enlaces. No uses comodines. Incluye solo archivos en deliverables. Si se pide un informe, incluye su ruta en ambos campos.\n\nHaz que cada asignación sea independiente. Indica el trabajo, las rutas con escritura y los archivos entregables. Ordena las escrituras que se solapen con dependsOn. No asignes el mismo trabajo a dos islas. Devuelve exactamente un bloque ```json y ningún otro JSON:\n{schema}',
     'prompt.island': '- id `{id}`: {name} ({provider})',
     'prompt.result': '### {key} {title} ({status}{attempt}, {island})\n',
     'prompt.file': '{path} ({status})',
@@ -1370,8 +1412,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'relay.next.files':
         'Revisa el contenido actual de los archivos indicados y termina el objetivo sin repetir el trabajo ya hecho.',
     'relay.next.state': 'Revisa el estado actual y termina el objetivo sin repetir el trabajo ya hecho.',
-    'plan.expected.file': 'La ruta debe apuntar a un archivo dentro del proyecto',
-    'plan.expected.item': 'La ruta debe apuntar a un elemento dentro del proyecto',
+    'plan.expected.file': 'El entregable debe ser un archivo, no una carpeta',
+    'plan.expected.item': 'Indica un archivo o una carpeta',
     'plan.row.one': 'Asignación {n}',
     'plan.row.other': 'Asignación {n}',
     'plan.missingDependency': '{assignment}: falta el requisito previo {key}',
@@ -1597,8 +1639,8 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'settings.workerMemoryClaude': 'Los workers usan la memoria automática de Claude Code',
     'settings.workerMemoryClaudeHint':
         'Los workers de tareas y de colaboración leen y actualizan la memoria automática de Claude Code (MEMORY.md). Apagado, CoopLand solo añade CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 al proceso del worker y no cambia ningún archivo de ajustes; CLAUDE.md se sigue cargando y tus propias conversaciones no cambian.',
-    'prompt.islandAsksEveryCommand':
-        '. En esta isla cada comando necesita la aprobación del usuario uno por uno; da los análisis de solo lectura a una isla sin esta nota cuando puedas',
+    'prompt.islandAsksEveryCommand': 'ask puede requerir aprobaciones individuales; full = Turbo',
+    'prompt.noModels': 'Lista no disponible; omite model',
     'usage.estimatedInput': 'unos {n} tokens de entrada (estimación)',
     'usage.estimatedHint':
         'DeepSeek (dsh) no informa tokens, solo el tamaño del contexto en cada llamada al modelo. Su suma se muestra como estimación de la entrada; no cuenta como uso informado ni se convierte en coste. El contexto anterior suele salir de la caché, así que el coste real suele ser mucho menor.',
@@ -1744,4 +1786,19 @@ export const es: { [K in keyof typeof zhTW]: string } = {
         'Los regalos y los logros se guardan como anuncios para la futura isla de chat grupal.',
     'life.announce.gift': '{name} recibió un regalo: {item}.',
     'life.announce.achievement': 'Logro conseguido: {name}.',
+    'group.addMembers': 'Añadir miembros',
+    'group.removeMember': 'Quitar a {name}',
+    'group.emptyMembers': 'Todavía no hay miembros en este grupo. Elige una isla y un personaje para añadir.',
+    'group.loungeEmpty': 'La sala está vacía. Añade personajes al grupo para verlos descansar aquí.',
+    'group.pickerHint':
+        'Elige qué islas y personajes se unen a este grupo; puedes quitar a cualquiera en cualquier momento.',
+    'group.pickerEmpty': 'Todavía no hay islas disponibles para el chat grupal.',
+    'arch.defaultStandHint':
+        'Se muestra en el mapa de islas y en la barra flotante cuando esta isla está libre.',
+    'arch.residents': 'Residentes de la isla',
+    'arch.residentsHint': 'Estos personajes descansan y pasean por la habitación de esta isla.',
+    'room.resident': 'Residente',
+    'room.wander': 'Paseando',
+    'float.compact': 'Modo compacto',
+    'float.expand': 'Modo completo',
 };

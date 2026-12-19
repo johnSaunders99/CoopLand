@@ -1,11 +1,74 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import { QuotaNav } from '../../src/renderer/quota';
+import { QuotaNav, RelayForm, relayDestination } from '../../src/renderer/quota';
+import { defaults } from '../../src/main/store';
 import { tr } from '../../src/shared/i18n';
-import type { Snapshot } from '../../src/shared/types';
+import { relayOptions, type RelayDraft, type Snapshot, type Thread } from '../../src/shared/types';
 
 const hour = 3600000;
+function relayForm() {
+    const settings = defaults('zh-TW');
+    const [native] = settings.islands;
+    const acp = { ...native, id: 'acp', provider: 'acp' as const, name: 'ACP', effort: 'high', model: 'm' };
+    settings.islands.push(acp);
+    const s = { settings, state: { threads: [] }, logs: {} } as unknown as Snapshot;
+    const t = { id: 'source', assignment: 'a' } as Thread;
+    const appendix = '\n\n## ' + tr('relay.assignmentPaths') + '\n- (writeScope) docs/';
+    const d: RelayDraft = {
+        text: 'Summary' + appendix,
+        appendix,
+        island: acp.id,
+        access: 'turbo',
+        options: { model: '', effort: '', permission: 'full' },
+    };
+    const render = (draft: RelayDraft) =>
+        renderToStaticMarkup(React.createElement(RelayForm, { s, t, d: draft, done: () => {} }));
+    return { d, acp, native, render };
+}
+
+test('relay offers ask and Turbo explicitly, with the approved appendix visible but not editable', () => {
+    const { d, acp, render } = relayForm();
+    const selected = relayDestination({ ...d, access: 'full' }, acp);
+    const html = render(selected);
+    expect(selected.options).toMatchObject({ model: 'm', effort: 'high', permission: 'full' });
+    expect(html).toContain(tr('chat.permissions'));
+    expect(html).toContain('<option value="ask">' + tr('chat.askEachTime'));
+    expect(html).toContain('<option value="full" selected="">' + tr('models.turboOption'));
+    expect(html).not.toContain('value="read"');
+    expect(html).toContain(tr('models.warning'));
+    expect(html).toContain('>Summary</textarea>');
+    expect(html).toMatch(/<textarea readonly=""[^>]+>## [^<]*\(writeScope\) docs\/<\/textarea>/i);
+    const ask = render(relayDestination({ ...d, access: 'ask' }, { ...acp, defaultMode: 'turbo' }));
+    expect(ask).toContain('value="ask" selected=""');
+    expect(ask).not.toContain(tr('models.warning'));
+});
+
+test('a temporary downgrade is explained, and switching back to ACP restores the requested Turbo', () => {
+    const { d, acp, native, render } = relayForm();
+    const downgraded = relayDestination(d, native);
+    const notice = tr('relay.fallbackAsk', { permission: tr('models.turbo') });
+    const html = render(downgraded);
+    expect(html).toContain('value="ask" selected=""');
+    expect(html).toContain(notice);
+    expect(html).toContain(tr('chat.fullAccess'));
+    const restored = relayDestination(downgraded, acp);
+    expect(restored.options.permission).toBe('full');
+    expect(render(restored)).not.toContain(notice);
+    expect(restored.text).toBe(d.text);
+    expect(relayOptions('full', acp, ['ask']).permission).toBe('ask');
+    expect(relayOptions('turbo', acp, ['ask']).permission).toBe('ask');
+});
+
+test('read-only relay locks the permission and disables islands unable to preserve it', () => {
+    const { d, native, render } = relayForm();
+    const html = render(relayDestination({ ...d, access: 'read' }, native));
+    expect(html).toContain(tr('relay.readOnlyRequired'));
+    expect(html).toMatch(/<option value="acp" disabled=""/);
+    expect(html).toMatch(/<select disabled=""><option value="read" selected=""/);
+    expect(html).not.toMatch(/value="(ask|full)"/);
+});
+
 function snapshot(now: number) {
     const island = (id: string, name: string, provider: string) => ({ id, name, provider, preset: provider });
     const quota = (id: string, usedPct: number, resetsAt: number) => ({

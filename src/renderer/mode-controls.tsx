@@ -1,4 +1,6 @@
-﻿import React from 'react';
+﻿import { ModeTag } from './status-badge';
+import { Tip } from './tip';
+import React from 'react';
 import { tr } from '../shared/i18n';
 import { threadTitle } from '../shared/i18n/legacy';
 import type { Settings, Snapshot, Thread } from '../shared/types';
@@ -15,16 +17,16 @@ export function ModeSwitch({
     return (
         <div className="mode-switch" role="group" aria-label={tr('modes.viewMode')}>
             {(['island', 'agent'] as const).map(m => (
-                <button
-                    key={m}
-                    data-testid={'mode-' + m}
-                    title={tr('modes.' + m + 'Tip')}
-                    disabled={disabled}
-                    aria-pressed={mode === m}
-                    onClick={() => select(m)}
-                >
-                    {tr(m === 'island' ? 'arch.title' : 'modes.agent')}
-                </button>
+                <Tip key={m} text={tr('modes.' + m + 'Tip')}>
+                    <button
+                        data-testid={'mode-' + m}
+                        disabled={disabled}
+                        aria-pressed={mode === m}
+                        onClick={() => select(m)}
+                    >
+                        {tr(m === 'island' ? 'arch.title' : 'modes.agent')}
+                    </button>
+                </Tip>
             ))}
         </div>
     );
@@ -64,7 +66,7 @@ export function ChatPicker({
                     ))}
                 </select>
             </label>
-            {turbo && <b>{tr('models.turbo')}</b>}
+            {turbo && <ModeTag mode="turbo" />}
             {chips && <div className="chat-chips">{chips}</div>}
             <button onClick={workbench}>
                 {tr('modes.inAgent')} <span aria-hidden="true">↗</span>

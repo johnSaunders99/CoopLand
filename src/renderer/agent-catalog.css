@@ -1,9 +1,8 @@
 ﻿.agent-catalog {
-    border: 1px solid #ced7cd;
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: 1rem;
     margin: 0.75rem 0;
-    background: var(--panel, #fff);
 }
 .agent-catalog header,
 .agent-row,
@@ -27,7 +26,7 @@
 }
 .agent-row {
     padding: 0.5rem 0;
-    border-top: 1px solid #dbe1da;
+    border-top: 1px solid var(--line);
 }
 .agent-row summary {
     cursor: pointer;
@@ -36,15 +35,8 @@
 .agent-row summary small {
     margin-inline-start: 1rem;
 }
-.agent-row[data-state='installed'] summary small {
-    color: #24674c;
-}
-.agent-row[data-state='old'] summary small {
-    color: #934a1b;
-}
 .agent-command {
     padding: 0.55rem;
-    background: #eef2ed;
     border-radius: 5px;
     align-items: center;
 }
@@ -172,10 +164,4 @@
 .agent-command {
     background: var(--side);
     color: var(--ink);
-}
-.agent-row[data-state='installed'] summary small {
-    color: var(--accent);
-}
-.agent-row[data-state='old'] summary small {
-    color: var(--warn);
 }

@@ -3,6 +3,7 @@ import {
     characters,
     terrains,
     outfits,
+    residentsOf,
     roomFor,
     rooms,
     staleCharacter,
@@ -26,7 +27,8 @@ export function Appearance({
 }) {
     const lang = s.language,
         { character, terrain } = outfits(s.islands, models).find(o => o.island.id === i.id)!,
-        stale = staleCharacter(i, models?.[i.id]);
+        stale = staleCharacter(i, models?.[i.id]),
+        residents = residentsOf(i, character, models);
     const room = roomFor(i, terrain.key);
     const frame = frames(character.meta, 'idle')[0];
     return (
@@ -56,6 +58,53 @@ export function Appearance({
                         backgroundPosition: -48 * (frame % 4) + 'px ' + -48 * Math.floor(frame / 4) + 'px',
                     }}
                 />
+            </div>
+            <p className="arch-stale" role="note" data-testid="appearance-stand-hint">
+                {t(lang, 'arch.defaultStandHint')}
+            </p>
+            <div className="arch-residents" data-testid="appearance-residents" style={{ margin: '8px 0 12px' }}>
+                <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 4 }}>
+                    {t(lang, 'arch.residents')}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                    {residents.map(c => {
+                        const f = frames(c.meta, 'idle')[0];
+                        return (
+                            <span
+                                key={c.key}
+                                data-testid={'appearance-resident-' + c.key}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: '2px 8px 2px 2px',
+                                    borderRadius: 999,
+                                    border: '1px solid var(--line)',
+                                    background: 'var(--card)',
+                                    fontSize: '0.84rem',
+                                }}
+                            >
+                                <span
+                                    role="img"
+                                    aria-hidden="true"
+                                    className="arch-portrait"
+                                    style={{
+                                        width: 28,
+                                        height: 28,
+                                        backgroundSize: '112px',
+                                        backgroundImage: 'url(' + url(c.sheet) + ')',
+                                        backgroundPosition:
+                                            -28 * (f % 4) + 'px ' + -28 * Math.floor(f / 4) + 'px',
+                                    }}
+                                />
+                                {characterName(lang, c.key)}
+                            </span>
+                        );
+                    })}
+                </div>
+                <small style={{ color: 'var(--muted)', display: 'block', marginTop: 4 }}>
+                    {t(lang, 'arch.residentsHint')}
+                </small>
             </div>
             {stale && (
                 <p className="arch-stale" role="note" data-testid="appearance-stale">

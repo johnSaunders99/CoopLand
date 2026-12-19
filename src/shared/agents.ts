@@ -1,4 +1,4 @@
-﻿import { efforts, type Island, type Provider } from './types';
+﻿import { efforts, type Island, type ModelList, type Provider } from './types';
 export interface Agent {
     id: string;
     name: string;
@@ -87,9 +87,50 @@ function endpoint(id: string, name: string, character: string, source: string, k
 }
 const harness = 'https://github.com/deepseek-ai/deepseek-harness';
 export const dshEfforts = ['off', 'low', 'high', 'max'];
-type AgentIdentity = Pick<Island, 'provider' | 'preset'>;
-export const effortChoices = (i?: AgentIdentity) =>
-    i?.preset === 'dsh' ? dshEfforts : i?.provider === 'acp' ? efforts.filter(k => k !== 'max') : efforts;
+type AgentIdentity = Pick<Island, 'provider' | 'preset'> & { model?: string };
+const nativeEfforts = [...efforts, 'minimal', 'none'];
+const acpEfforts = efforts.filter(k => k !== 'max');
+// Effort IDs also index plain objects (budgets and quiet minutes). Don't accept prototype keys.
+export const effortName = (value: unknown): value is string =>
+    typeof value === 'string' &&
+    /^[a-z][a-z0-9_-]{0,23}$/.test(value) &&
+    !Object.hasOwn(Object.prototype, value);
+
+export function modelEntry(i: AgentIdentity | undefined, list: ModelList = [], model?: string) {
+    const id = model || i?.model;
+    if (id) return list.find(m => m.model === id);
+    // Match the route selected by the DeepSeek adapter, not the CLI's API-key default.
+    return (
+        (i?.preset === 'dsh' && list.find(m => m.group === 'deepseek-account')) || list.find(m => m.default)
+    );
+}
+
+export function modelEfforts(i?: AgentIdentity, row?: ModelList[number]) {
+    const dsh = i?.provider === 'acp' && i.preset === 'dsh';
+    // An explicit empty offering (e.g. Haiku) means default only. Older dsh caches only stored
+    // levels on the active route; its fixed levels apply across the account routes.
+    if (!row || (dsh && !row.efforts.length))
+        return dsh ? dshEfforts : i?.provider === 'acp' ? acpEfforts : nativeEfforts;
+    return [
+        ...new Set(
+            row.efforts.filter(
+                e => effortName(e) && (dsh ? dshEfforts.includes(e) : i?.provider !== 'acp' || e !== 'max'),
+            ),
+        ),
+    ];
+}
+
+export const effortChoices = (i?: AgentIdentity, list?: ModelList, model?: string) =>
+    modelEfforts(i, modelEntry(i, list, model));
+// Never coerce an explicit choice. An inherited island setting may not apply to a different model.
+export function effectiveEffort(
+    i: Island,
+    list: ModelList | undefined,
+    model: string | undefined,
+    effort: string,
+) {
+    return effort || (i.effort && effortChoices(i, list, model).includes(i.effort) ? i.effort : '');
+}
 export const isAgy = (i: Pick<Island, 'provider' | 'preset' | 'args' | 'exe'>) =>
     i.preset
         ? i.preset === 'antigravity'
@@ -264,10 +305,14 @@ export function modeOptions(
           }
         : { permission: 'ask', ...(value ? { mode: value } : {}) };
 }
-export function islandOptions(i: Island, modes?: { value: string }[]): import('./types').Options {
+export function islandOptions(
+    i: Island,
+    modes?: { value: string }[],
+    models?: ModelList,
+): import('./types').Options {
     return {
         model: i.model,
-        effort: i.effort,
+        effort: effectiveEffort(i, models, i.model, ''),
         ...modeOptions(
             i.provider !== 'acp'
                 ? ''

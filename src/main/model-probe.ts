@@ -1,10 +1,11 @@
-﻿import type { Island, Snapshot } from '../shared/types';
+﻿import type { Island, ModelList } from '../shared/types';
+import { effortName } from '../shared/agents';
 import { agyGroup } from '../shared/quota';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { command, Wire } from './providers/wire';
 import { version } from '../../package.json';
-export type Models = Snapshot['models'][string];
+export type Models = ModelList;
 export function claudeModels(rows: any): Models {
     if (!Array.isArray(rows)) return [];
     return rows
@@ -23,9 +24,9 @@ export function claudeModels(rows: any): Models {
                 description: m.description,
                 default: def,
                 efforts: Array.isArray(m.supportedEffortLevels)
-                    ? m.supportedEffortLevels.filter((s: any) => typeof s === 'string')
+                    ? m.supportedEffortLevels.filter(effortName)
                     : [],
-                defaultEffort: m.defaultEffort,
+                defaultEffort: effortName(m.defaultEffort) ? m.defaultEffort : undefined,
             };
         });
 }
@@ -107,8 +108,12 @@ async function readCodexPages(w: Wire, id: string): Promise<Models> {
                     name: m.displayName,
                     description: m.description,
                     default: !!m.isDefault,
-                    defaultEffort: m.defaultReasoningEffort,
-                    efforts: (m.supportedReasoningEfforts ?? []).map((x: any) => x.reasoningEffort),
+                    defaultEffort: effortName(m.defaultReasoningEffort)
+                        ? m.defaultReasoningEffort
+                        : undefined,
+                    efforts: Array.isArray(m.supportedReasoningEfforts)
+                        ? m.supportedReasoningEfforts.map((x: any) => x?.reasoningEffort).filter(effortName)
+                        : [],
                 });
         cursor = page.nextCursor;
         if (cursor && seen.has(cursor)) throw Error('Repeated model cursor');

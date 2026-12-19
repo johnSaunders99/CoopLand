@@ -197,10 +197,10 @@ export function Timeline({
                                                         width={Math.max(1, X(to) - X(start))}
                                                         height="12"
                                                         strokeDasharray={pending.size ? '2 2' : undefined}
-                                                        stroke={pending.size ? 'currentColor' : 'none'}
+                                                        stroke={pending.size ? 'var(--tone-wait)' : 'none'}
                                                         fill={
                                                             pending.size
-                                                                ? '#e5ae44'
+                                                                ? 'color-mix(in srgb, var(--tone-wait) 35%, transparent)'
                                                                 : seriesColor(
                                                                       l.wait ? l.island : 'coordinator',
                                                                   )

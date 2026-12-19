@@ -1,6 +1,6 @@
 import { current, status } from '../../shared/tasks';
 import { type Event, type Snapshot, type State } from '../../shared/types';
-import { outfits, quotaBand, quotaPercent } from '../../shared/island-art';
+import { modelCharacter, outfits, quotaBand, quotaPercent, residentsOf } from '../../shared/island-art';
 
 import { pose, summary, type LongTurn, type Pose } from '../../shared/pose';
 export { pose, type LongTurn, type Pose, type Anim, type Habit, type Flair } from '../../shared/pose';
@@ -32,13 +32,19 @@ export function projectScene(
         const long = summary(s.logs[th.id] ?? empty).cards;
         if (long.length) cards.set(th.island, [...(cards.get(th.island) ?? []), ...long]);
     }
-    // The figure follows the island's settings and default model (island-art.ts); the busy conversation's model only
-    // picks the quota band below.
+    // Separate "who stands on the exterior / float bar when idle" (standCharacter) from "who lives in the room"
+    // (residents). While working, the character for the active conversation's model shows the work status unless pinned.
     const actors = outfits(s.settings.islands, s.models).map(o => {
         const p = winners.get(o.island.id) ?? pose(s, undefined, now, firstSeen?.get(o.island.id) ?? opened);
         next = Math.min(next, p.next);
+        const workingModel = p.rank < 6 && p.thread ? models[o.island.id] : '';
+        const character = (!o.island.character && workingModel ? modelCharacter(workingModel) : undefined) ?? o.character;
+        const residents = residentsOf(o.island, o.character, s.models);
         return {
             ...o,
+            character,
+            standCharacter: o.character,
+            residents,
             pose: p,
             cards: cards.get(o.island.id) ?? [],
             band: quotaBand(

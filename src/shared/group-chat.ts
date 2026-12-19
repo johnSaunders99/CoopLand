@@ -2,7 +2,7 @@ import type { Island } from './types';
 import type { TurnRow } from './history';
 import type { Announcement } from './life';
 import type { Lang } from './i18n';
-import { quotaPercent, outfits, family, modelCharacter } from './island-art';
+import { quotaPercent, outfits, family, modelCharacter, characters } from './island-art';
 import { isEndpoint } from './agents';
 import { characterName } from '../renderer/islands/names';
 import type { Quota } from './quota';
@@ -65,8 +65,11 @@ export interface Group {
     pins: string[];
     messages: ChatMessage[];
     sessions: Record<string, MemberSession>;
+    // Absent on legacy groups (pre-B2): keeps their original default members.
+    // Present array (including [] on new groups): explicit member keys only.
+    members?: string[];
 }
-// family: extra members by island id, each a character of that island's family (a Claude island can bring Haiku).
+// family: extra members by island id for groups saved before per-group member selection.
 export interface GroupChatData {
     noticeSeen: boolean;
     sleepyPct: number;
@@ -80,7 +83,7 @@ export interface GroupView extends GroupChatData {
 }
 export interface GroupChatAPI {
     read(): Promise<GroupView>;
-    create(title: string): Promise<string>;
+    create(input: { title: string; members?: string[] }): Promise<string>;
     rename(id: string, title: string): Promise<void>;
     remove(id: string): Promise<boolean>;
     send(id: string, text: string): Promise<void>;
@@ -92,6 +95,7 @@ export interface GroupChatAPI {
         sleepyPct?: number;
         personas?: Record<string, string>;
         family?: Record<string, string[]>;
+        groupMembers?: Record<string, string[]>;
     }): Promise<void>;
     savePng(dataUrl: string, title: string): Promise<string | null>;
     watch(fn: (v: GroupView) => void): () => void;
@@ -110,8 +114,8 @@ export const emptyGroups = (): GroupChatData => ({
 // main/acp-chat-config.ts). Claude islands on another endpoint wait: their account settings are untested with --safe-mode.
 export const chatMember = (i: Pick<Island, 'provider' | 'preset'>) =>
     (i.provider === 'claude' || i.provider === 'codex' || i.provider === 'acp') && !isEndpoint(i);
-// A member is an island's own character (id = the island id), or a family member brought along by that island
-// (id = island id/character, extra: true) with its own --model and persona card, on the island's account and quota.
+// The picker pins a character (id = island id/character, extra: true), even for the default character.
+// An older island-only id follows the island's current character. Both use the island's account and quota.
 // Messages, sessions and typing are keyed by the member id. An island with no model of its own chats on the model its
 // character names (Fable on fable): the account default can be another model (Opus 5.5 here on 2026-12-11).
 export interface Member {
@@ -123,6 +127,20 @@ export interface Member {
     extra?: true;
 }
 export const familyLimit = 8;
+export const memberLimit = 64;
+export const memberKey = (islandId: string, character: string) => islandId + '/' + character;
+export function isMemberKey(v: unknown): v is string {
+    if (typeof v !== 'string' || !v || v.length > 125 || v.includes('\0')) return false;
+    const slash = v.indexOf('/');
+    if (slash < 0) return v.length <= 80;
+    const island = v.slice(0, slash),
+        char = v.slice(slash + 1);
+    return !!island && island.length <= 80 && !char.includes('/') && /^[a-z_]{1,40}$/.test(char);
+}
+export function parseMemberKey(key: string): { island: string; character?: string } {
+    const slash = key.indexOf('/');
+    return slash < 0 ? { island: key } : { island: key.slice(0, slash), character: key.slice(slash + 1) };
+}
 type ModelRow = { model: string; name?: string; default?: boolean };
 // A family member's model: the CLI alias (haiku) when the island lists it; otherwise the island's first listed model
 // whose id, then name, stands for that character (Codex lists newest first: gpt-6.2-astra). Claude falls back to the
@@ -141,47 +159,153 @@ export function familyChoices(i: Island, own: string, models?: ModelRow[]) {
         .map(c => ({ character: c, model: familyModel(c.key, models, i.provider === 'claude') }))
         .filter((x): x is { character: typeof x.character; model: string } => !!x.model);
 }
-export function members(
+// Every character a chat island can contribute to a group (including its own character and all usable family sisters).
+export function islandMemberChoices(i: Island, own: string, models?: ModelRow[]) {
+    const fam = family(i),
+        ownChar = characters.find(c => c.key === own),
+        out: { character: (typeof characters)[number]; model?: string }[] = [],
+        seen = new Set<string>();
+    const push = (character: (typeof characters)[number], model?: string) => {
+        if (seen.has(character.key)) return;
+        seen.add(character.key);
+        out.push({ character, ...(model ? { model } : {}) });
+    };
+    if (fam.length) {
+        if (ownChar && !fam.some(c => c.key === ownChar.key)) push(ownChar, i.model || undefined);
+        for (const c of fam) {
+            const m = familyModel(c.key, models, i.provider === 'claude');
+            if (m) push(c, m);
+            else if (c.key === own) push(c, i.model || undefined);
+        }
+    } else if (ownChar) {
+        push(ownChar, i.model || undefined);
+    }
+    return out;
+}
+function disambiguate(list: Member[]): Member[] {
+    // Two islands with the same character are told apart by their island names.
+    return list.map(m =>
+        list.filter(x => x.name === m.name).length > 1 ? { ...m, name: `${m.name} (${m.island.name})` } : m,
+    );
+}
+// All selectable (island, character) candidates for adding into a group.
+export function availableMembers(
     islands: Island[],
     lang: Lang,
-    all = false,
-    o: { family?: Record<string, string[]>; models?: Record<string, ModelRow[]> } = {},
+    models?: Record<string, ModelRow[]>,
 ): Member[] {
-    const list = outfits(islands, o.models)
-        .filter(x => all || chatMember(x.island))
+    const list = outfits(islands, models)
+        .filter(x => chatMember(x.island))
         .flatMap(x => {
+            const rows = models?.[x.island.id];
+            return islandMemberChoices(x.island, x.character.key, rows).map(c => ({
+                id: memberKey(x.island.id, c.character.key),
+                island: x.island,
+                character: c.character.key,
+                name: characterName(lang, c.character.key) ?? x.island.name,
+                ...(c.model ? { model: c.model } : {}),
+                extra: true as const,
+            }));
+        });
+    return disambiguate(list);
+}
+// Resolve an explicit member key list (islandId/character or legacy islandId) without auto-adding any defaults.
+export function resolvePickedMembers(
+    islands: Island[],
+    lang: Lang,
+    picked: readonly string[],
+    models?: Record<string, ModelRow[]>,
+): Member[] {
+    if (!picked.length) return [];
+    const byId = new Map(outfits(islands, models).map(x => [x.island.id, x]));
+    const list: Member[] = [],
+        seen = new Set<string>();
+    for (const raw of picked) {
+        if (!isMemberKey(raw)) continue;
+        const { island: islandId, character: explicitChar } = parseMemberKey(raw);
+        const x = byId.get(islandId);
+        if (!x || !chatMember(x.island)) continue;
+        const rows = models?.[x.island.id];
+        if (!explicitChar) {
             const key = x.character.key,
-                rows = o.models?.[x.island.id],
-                ownModel =
-                    !x.island.model && family(x.island).some(c => c.key === key)
-                        ? familyModel(key, rows, x.island.provider === 'claude')
-                        : undefined;
-            const own: Member = {
+                sig = memberKey(x.island.id, key);
+            if (seen.has(sig)) continue;
+            seen.add(sig);
+            const ownModel =
+                !x.island.model && family(x.island).some(c => c.key === key)
+                    ? familyModel(key, rows, x.island.provider === 'claude')
+                    : undefined;
+            list.push({
                 id: x.island.id,
                 island: x.island,
                 character: key,
                 name: characterName(lang, key) ?? x.island.name,
                 ...(ownModel ? { model: ownModel } : {}),
-            };
-            const picked = chatMember(x.island) ? (o.family?.[x.island.id] ?? []) : [];
+            });
+            continue;
+        }
+        const choice = islandMemberChoices(x.island, x.character.key, rows).find(
+            c => c.character.key === explicitChar,
+        );
+        if (!choice) continue;
+        const sig = memberKey(x.island.id, choice.character.key);
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        list.push({
+            id: sig,
+            island: x.island,
+            character: choice.character.key,
+            name: characterName(lang, choice.character.key) ?? choice.character.key,
+            ...(choice.model ? { model: choice.model } : {}),
+            extra: true as const,
+        });
+    }
+    return disambiguate(list);
+}
+// Members active in a specific group: explicit list when present (empty for new groups), legacy default when absent.
+export function groupMembers(
+    islands: Island[],
+    lang: Lang,
+    g: Pick<Group, 'members'> | undefined,
+    data?: Pick<GroupChatData, 'family'>,
+    models?: Record<string, ModelRow[]>,
+): Member[] {
+    if (!g) return [];
+    if (g.members !== undefined) return resolvePickedMembers(islands, lang, g.members, models);
+    // Only pre-picker saves lack members. Keep their original order and island-only session keys.
+    const legacyKeys = outfits(islands, models)
+        .filter(x => chatMember(x.island))
+        .flatMap(({ island, character }) => {
+            const extras = data?.family[island.id] ?? [];
             return [
-                own,
-                ...familyChoices(x.island, key, rows)
-                    .filter(c => picked.includes(c.character.key))
-                    .map(c => ({
-                        id: x.island.id + '/' + c.character.key,
-                        island: x.island,
-                        character: c.character.key,
-                        name: characterName(lang, c.character.key) ?? c.character.key,
-                        model: c.model,
-                        extra: true as const,
-                    })),
+                island.id,
+                ...familyChoices(island, character.key, models?.[island.id])
+                    .filter(c => extras.includes(c.character.key))
+                    .map(c => memberKey(island.id, c.character.key)),
             ];
         });
-    // Two islands with the same character are told apart by their island names.
-    return list.map(m =>
-        list.filter(x => x.name === m.name).length > 1 ? { ...m, name: `${m.name} (${m.island.name})` } : m,
-    );
+    return resolvePickedMembers(islands, lang, legacyKeys, models);
+}
+
+// Names for transcripts, not a reply roster. A removed speaker or an old figure can still have messages.
+export function speakerNameLookup(
+    islands: Island[],
+    lang: Lang,
+    active: readonly Member[],
+    models?: Record<string, ModelRow[]>,
+) {
+    let catalog: Member[] | undefined;
+    return (character?: string, id?: string) => {
+        let speaker = active.find(m => m.id === id);
+        if (!speaker && id) {
+            // A legacy line stored only the island id alongside the character it used.
+            const key = character && !id.includes('/') ? memberKey(id, character) : id;
+            catalog ??= availableMembers(islands, lang, models);
+            speaker = catalog.find(m => m.id === key);
+        }
+        if (speaker && (!character || speaker.character === character)) return speaker.name;
+        return character ? (characterName(lang, character) ?? character) : '';
+    };
 }
 export function memberStatus(i: Island, q: Quota | undefined, sleepyPct: number) {
     const used = quotaPercent(i, q),
@@ -569,6 +693,9 @@ export function cleanGroups(v: unknown): GroupChatData {
                     ]),
             );
             const seq = Math.max(count(g.seq) ? g.seq : 0, ...messages.map((m: ChatMessage) => m.seq + 1));
+            const explicit = Array.isArray(g.members)
+                ? [...new Set(g.members.filter(isMemberKey))].slice(0, memberLimit)
+                : undefined;
             return {
                 id: g.id,
                 title: g.title,
@@ -579,6 +706,7 @@ export function cleanGroups(v: unknown): GroupChatData {
                 ),
                 messages,
                 sessions,
+                ...(explicit !== undefined ? { members: explicit } : {}),
             } as Group;
         });
     const family = Object.fromEntries(

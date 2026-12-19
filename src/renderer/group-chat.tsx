@@ -1,3 +1,5 @@
+import { Hint, HintBox, Icon, StatusBadge } from './status-badge';
+import { Tip } from './tip';
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Api, Snapshot } from '../shared/types';
 import { t, tokens, type Lang } from '../shared/i18n';
@@ -7,14 +9,19 @@ import {
     chatMember,
     defaultPersonas,
     familyChoices,
+    groupMembers,
+    islandMemberChoices,
     maskShare,
+    memberKey,
     memberStatus,
-    members,
+    parseMemberKey,
     sleepyDefault,
+    speakerNameLookup,
     textMax,
     usageTotal,
     type ChatMessage,
     type ChatUsage,
+    type Group,
     type GroupView,
     type Member,
 } from '../shared/group-chat';
@@ -22,6 +29,7 @@ import { characters, outfits } from '../shared/island-art';
 import { Avatar } from './chat-chrome';
 import { characterName } from './islands/names';
 import { renderShare } from './group-share';
+import { Markdown } from './markdown';
 import credits from './assets/island/CREDITS.md?raw';
 import './group-chat.css';
 
@@ -66,6 +74,7 @@ export function useGroups(api: Api) {
 }
 export function selectGroup(id: string) {
     selected = id;
+    if (view) view = { ...view };
     try {
         localStorage.setItem('group:selected', id);
     } catch {
@@ -75,17 +84,19 @@ export function selectGroup(id: string) {
 }
 const useSelected = () => useSyncExternalStore(subscribe, () => selected);
 const character = (key?: string) => characters.find(c => c.key === key);
-const who = (s: Snapshot, v?: GroupView) => ({ family: v?.family, models: s.models });
-// The lounge seats: every chat member, thinking while it types, dozing while sleepy.
+// The lounge seats: only the selected group's members (no default members when empty), thinking while typing, dozing while sleepy.
 export function lounge(s: Snapshot, v?: GroupView) {
     const busy = new Set(Object.values(v?.typing ?? {})),
         lang = s.settings.language,
-        list = members(s.settings.islands, lang, false, who(s, v));
+        g = v?.groups.find(x => x.id === selected) ?? v?.groups.at(-1),
+        list = groupMembers(s.settings.islands, lang, g, v, s.models);
     const seats = list.map((m, n) => {
         const st = memberStatus(m.island, s.quota?.[m.island.id], v?.sleepyPct ?? sleepyDefault);
         return {
             island: m.island.id,
-            ...(m.extra ? { id: m.id, character: m.character, name: m.name } : {}),
+            id: m.id,
+            character: m.character,
+            name: m.name,
             anim: busy.has(m.id) ? 'think' : st.sleepy ? 'sleep' : n % 2 ? 'read' : 'tea',
         };
     });
@@ -93,8 +104,71 @@ export function lounge(s: Snapshot, v?: GroupView) {
         seats,
         status: list.length
             ? t(lang, 'group.roomStatus', { names: list.map(m => m.name).join(', ') })
-            : t(lang, 'group.noMembers'),
+            : t(lang, 'group.loungeEmpty'),
     };
+}
+// Current explicit keys for a group; for a legacy group (members undefined), materializes its current resolved ids.
+function currentKeys(s: Snapshot, v: GroupView, g: Group): string[] {
+    if (g.members !== undefined) return g.members;
+    return groupMembers(s.settings.islands, s.settings.language, g, v, s.models).map(m => m.id);
+}
+function MemberPicker({ s, v, g, api }: { s: Snapshot; v: GroupView; g: Group; api: Api }) {
+    const lang = s.settings.language,
+        ownList = outfits(s.settings.islands, s.models),
+        [error, setError] = useState('');
+    const rows = s.settings.islands.filter(chatMember).flatMap(i => {
+        const ownKey = ownList.find(o => o.island.id === i.id)?.character.key ?? '';
+        return islandMemberChoices(i, ownKey, s.models?.[i.id]).map(x => ({
+            i,
+            c: x.character,
+            model: x.model,
+            ownKey,
+        }));
+    });
+    if (!rows.length) return <p className="group-family-none">{t(lang, 'group.pickerEmpty')}</p>;
+    const active = groupMembers(s.settings.islands, lang, g, v, s.models);
+    const isIn = (islandId: string, charKey: string) =>
+        active.some(m => m.island.id === islandId && m.character === charKey);
+    const toggle = (islandId: string, charKey: string, ownKey: string, on: boolean) => {
+        const cur = currentKeys(s, v, g),
+            canonical = memberKey(islandId, charKey);
+        const matches = (k: string) => {
+            const p = parseMemberKey(k);
+            return p.island === islandId && (p.character ? p.character === charKey : charKey === ownKey);
+        };
+        const next = on ? [...cur.filter(k => !matches(k)), canonical] : cur.filter(k => !matches(k));
+        api.group.config({ groupMembers: { [g.id]: next } }).then(
+            () => setError(''),
+            e => setError(String(e?.message ?? e)),
+        );
+    };
+    return (
+        <div className="group-family" data-testid="group-family">
+            <small style={{ flexBasis: '100%' }}>{t(lang, 'group.pickerHint')}</small>
+            {rows.map(({ i, c, model, ownKey }) => (
+                <label key={i.id + '/' + c.key}>
+                    <input
+                        type="checkbox"
+                        data-testid={'group-family-' + c.key}
+                        checked={isIn(i.id, c.key)}
+                        onChange={e => toggle(i.id, c.key, ownKey, e.target.checked)}
+                    />
+                    <Avatar character={c} size="sm" />
+                    <span>
+                        {characterName(lang, c.key) ?? c.key}
+                        <small>
+                            {model ? t(lang, 'group.familyFrom', { island: i.name, model }) : i.name}
+                        </small>
+                    </span>
+                </label>
+            ))}
+            {error && (
+                <Hint tone="error" role="alert">
+                    {error}
+                </Hint>
+            )}
+        </div>
+    );
 }
 // Family members an island can bring: its family minus the island's own character, each with a model to run on.
 function familyRows(s: Snapshot) {
@@ -138,7 +212,11 @@ function FamilyPicker({ s, v, api }: { s: Snapshot; v: GroupView; api: Api }) {
                     </span>
                 </label>
             ))}
-            {error && <small role="alert">{error}</small>}
+            {error && (
+                <Hint tone="error" role="alert">
+                    {error}
+                </Hint>
+            )}
         </div>
     );
 }
@@ -158,7 +236,10 @@ export function GroupNav({
     const v = useGroups(api),
         current = useSelected();
     const create = async () => {
-        const id = await api.group.create(t(lang, 'group.newTitle', { n: (v?.groups.length ?? 0) + 1 }));
+        const id = await api.group.create({
+            title: t(lang, 'group.newTitle', { n: (v?.groups.length ?? 0) + 1 }),
+            members: [],
+        });
         selectGroup(id);
         open();
     };
@@ -226,8 +307,8 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
         [note, setNote] = useState('');
     const log = useRef<HTMLDivElement>(null),
         box = useRef<HTMLTextAreaElement>(null);
-    const all = members(s.settings.islands, lang, true, who(s, v)),
-        talkers = all.filter(m => chatMember(m.island));
+    const talkers = v ? groupMembers(s.settings.islands, lang, g, v, s.models) : [],
+        nameOf = speakerNameLookup(s.settings.islands, lang, talkers, s.models);
     const typing = g && v?.typing[g.id],
         busy = !!typing;
     const act = (f: () => Promise<unknown>) =>
@@ -245,20 +326,33 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
         setRenaming(null);
         setNote('');
     }, [g?.id]);
-    // A message keeps the name of the figure it was said with: after an island's figure changes, its old lines are not renamed.
-    const nameOf = (id?: string, key?: string) =>
-        all.find(m => m.id === id && (!key || m.character === key))?.name ??
-        (key ? (characterName(lang, key) ?? key) : '');
     const time = (at: number) => date(lang, at, { hour: '2-digit', minute: '2-digit' });
     const create = () =>
-        act(async () =>
+        act(async () => {
             selectGroup(
-                await api.group.create(t(lang, 'group.newTitle', { n: (v?.groups.length ?? 0) + 1 })),
-            ),
-        );
+                await api.group.create({
+                    title: t(lang, 'group.newTitle', { n: (v?.groups.length ?? 0) + 1 }),
+                    members: [],
+                }),
+            );
+            setInviting(true);
+        });
+    const removeMember = (m: Member) => {
+        if (!g || !v) return;
+        const ownKey = outfits(s.settings.islands, s.models).find(o => o.island.id === m.island.id)?.character
+            .key;
+        const next = currentKeys(s, v, g).filter(k => {
+            const p = parseMemberKey(k);
+            return !(
+                p.island === m.island.id &&
+                (p.character ? p.character === m.character : m.character === ownKey)
+            );
+        });
+        void act(() => api.group.config({ groupMembers: { [g.id]: next } }));
+    };
     const send = () => {
         const text = draft.trim();
-        if (!g || !text || busy || !v?.noticeSeen) return;
+        if (!g || !text || busy || !v?.noticeSeen || !talkers.length) return;
         setDraft('');
         act(() => api.group.send(g.id, text)).catch(() => {});
         box.current?.focus();
@@ -285,7 +379,7 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                     ? { name: t(lang, 'group.you'), text: hide(m.text), mine: true, meta: time(m.at) }
                     : m.kind === 'member'
                       ? {
-                            name: nameOf(m.island, m.character),
+                            name: nameOf(m.character, m.island),
                             character: character(m.character),
                             text: hide(m.text),
                             mine: false,
@@ -405,53 +499,81 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                 </div>
             </header>
             <div className="group-members" aria-label={t(lang, 'group.members')}>
-                {all.map(m => {
-                    const st = memberStatus(m.island, s.quota?.[m.island.id], v.sleepyPct),
-                        live = chatMember(m.island);
-                    const state = !live
-                        ? t(lang, 'group.later')
-                        : typing === m.id
-                          ? t(lang, 'group.typingShort')
-                          : st.asleep
-                            ? t(lang, 'group.asleepState')
-                            : st.sleepy
-                              ? t(lang, 'group.sleepy', { pct: st.pct })
-                              : '';
+                {talkers.map(m => {
+                    const st = memberStatus(m.island, s.quota?.[m.island.id], v.sleepyPct);
+                    const state =
+                        typing === m.id
+                            ? t(lang, 'group.typingShort')
+                            : st.asleep
+                              ? t(lang, 'group.asleepState')
+                              : st.sleepy
+                                ? t(lang, 'group.sleepy', { pct: st.pct })
+                                : '';
                     return (
-                        <button
-                            key={m.id}
-                            className="group-member"
-                            data-testid={'group-member-' + m.character}
-                            data-state={
-                                !live ? 'later' : st.asleep ? 'asleep' : st.sleepy ? 'sleepy' : 'awake'
-                            }
-                            disabled={!live || !g}
-                            title={live ? t(lang, 'group.mention', { name: m.name }) : t(lang, 'group.later')}
-                            onClick={() => mention(m)}
-                        >
-                            <Avatar
-                                character={character(m.character)}
-                                size="sm"
-                                anim={typing === m.id ? 'think' : st.sleepy && live ? 'sleep' : 'idle'}
-                            />
-                            <span>{m.name}</span>
-                            {state && <small>{state}</small>}
-                        </button>
+                        <span key={m.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                            <button
+                                className="group-member"
+                                data-testid={'group-member-' + m.character}
+                                data-state={st.asleep ? 'asleep' : st.sleepy ? 'sleepy' : 'awake'}
+                                disabled={!g}
+                                title={t(lang, 'group.mention', { name: m.name })}
+                                onClick={() => mention(m)}
+                            >
+                                <Avatar
+                                    character={character(m.character)}
+                                    size="sm"
+                                    anim={typing === m.id ? 'think' : st.sleepy ? 'sleep' : 'idle'}
+                                />
+                                <span>{m.name}</span>
+                                {state && (
+                                    <StatusBadge
+                                        small
+                                        {...(typing === m.id
+                                            ? { tone: 'busy' as const }
+                                            : { tone: 'hold' as const, icon: 'clock' as const })}
+                                        label={state}
+                                    />
+                                )}
+                            </button>
+                            <button
+                                className="subtle"
+                                data-testid={'group-member-remove-' + m.character}
+                                aria-label={t(lang, 'group.removeMember', { name: m.name })}
+                                title={t(lang, 'group.removeMember', { name: m.name })}
+                                disabled={busy}
+                                style={{ padding: '0 5px', borderRadius: 999, lineHeight: 1.4 }}
+                                onClick={() => removeMember(m)}
+                            >
+                                ×
+                            </button>
+                        </span>
                     );
                 })}
-                <button
-                    className="group-member group-family-add"
-                    data-testid="group-family-add"
-                    aria-expanded={inviting}
-                    title={t(lang, 'group.familyHint')}
-                    onClick={() => setInviting(!inviting)}
-                >
-                    + {t(lang, 'group.familyAdd')}
-                </button>
+                {g && !talkers.length && (
+                    <span
+                        className="group-family-none"
+                        data-testid="group-empty-members"
+                        style={{ padding: '4px 4px' }}
+                    >
+                        {t(lang, 'group.emptyMembers')}
+                    </span>
+                )}
+                {g && (
+                    <Tip text={t(lang, 'group.pickerHint')}>
+                        <button
+                            className="group-member group-family-add"
+                            data-testid="group-family-add"
+                            aria-expanded={inviting}
+                            onClick={() => setInviting(!inviting)}
+                        >
+                            + {t(lang, 'group.addMembers')}
+                        </button>
+                    </Tip>
+                )}
             </div>
-            {inviting && <FamilyPicker s={s} v={v} api={api} />}
+            {inviting && g && <MemberPicker s={s} v={v} g={g} api={api} />}
             {!v.noticeSeen && (
-                <aside className="group-notice" data-testid="group-notice">
+                <HintBox className="group-notice" data-testid="group-notice">
                     <strong>{t(lang, 'group.noticeTitle')}</strong>
                     <ul>
                         <li>{t(lang, 'group.notice1')}</li>
@@ -461,7 +583,7 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                     <button className="primary" onClick={() => act(() => api.group.seen())}>
                         {t(lang, 'group.noticeOk')}
                     </button>
-                </aside>
+                </HintBox>
             )}
             <div className="group-log" ref={log} data-testid="group-log" aria-live="polite">
                 {!g ? (
@@ -484,8 +606,9 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                                     data-notice={m.notice}
                                     title={m.detail}
                                 >
+                                    {(m.notice === 'yawn' || m.notice === 'asleep') && <Icon name="clock" />}
                                     {t(lang, 'group.' + m.notice, {
-                                        name: nameOf(m.island, m.character),
+                                        name: nameOf(m.character, m.island),
                                         pct: m.pct ?? 0,
                                     })}
                                 </p>
@@ -520,12 +643,12 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                                 {m.kind === 'member' && (
                                     <Avatar
                                         character={character(m.character)}
-                                        label={nameOf(m.island, m.character)}
+                                        label={nameOf(m.character, m.island)}
                                     />
                                 )}
                                 <div className="group-bubble">
-                                    {m.kind === 'member' && <b>{nameOf(m.island, m.character)}</b>}
-                                    <p>{m.text}</p>
+                                    {m.kind === 'member' && <b>{nameOf(m.character, m.island)}</b>}
+                                    <Markdown text={m.text} />
                                     <small>
                                         {m.kind === 'member' && (
                                             <span
@@ -566,7 +689,7 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
             </div>
             {typing && (
                 <p className="group-typing" role="status" data-testid="group-typing">
-                    {t(lang, 'group.typing', { name: nameOf(typing) })}
+                    {t(lang, 'group.typing', { name: nameOf(undefined, typing) })}
                 </p>
             )}
             {error && (
@@ -623,14 +746,15 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                             }}
                         />
                         <div className="group-tools">
-                            <button
-                                title={t(lang, 'group.chatterHint')}
-                                disabled={busy || !talkers.length || !v.noticeSeen}
-                                data-testid="group-chatter"
-                                onClick={() => act(() => api.group.chatter(g.id))}
-                            >
-                                {t(lang, 'group.chatter')}
-                            </button>
+                            <Tip text={t(lang, 'group.chatterHint')}>
+                                <button
+                                    disabled={busy || !talkers.length || !v.noticeSeen}
+                                    data-testid="group-chatter"
+                                    onClick={() => act(() => api.group.chatter(g.id))}
+                                >
+                                    {t(lang, 'group.chatter')}
+                                </button>
+                            </Tip>
                             {busy ? (
                                 <button className="stop" onClick={() => act(() => api.group.stop(g.id))}>
                                     {t(lang, 'group.stop')}
@@ -639,7 +763,7 @@ export function GroupChat({ s, api, openLife }: { s: Snapshot; api: Api; openLif
                                 <button
                                     className="primary"
                                     data-testid="group-send"
-                                    disabled={!draft.trim() || !v.noticeSeen}
+                                    disabled={!draft.trim() || !v.noticeSeen || !talkers.length}
                                     onClick={send}
                                 >
                                     {t(lang, 'group.send')}

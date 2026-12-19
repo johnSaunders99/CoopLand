@@ -69,7 +69,7 @@ export function sign(
     x -= Math.floor(glyph[0].length / 2);
     ctx.fillStyle = '#fffcf3';
     ctx.fillRect(x - 2, y - 2, glyph[0].length + 4, glyph.length + 4);
-    pixels(ctx, glyph, x, y, ['', ['!', '×'].includes(mark) ? '#b73a41' : ink]);
+    pixels(ctx, glyph, x, y, ['', mark === '×' ? '#b73a41' : ink]);
 }
 function sprite(
     ctx: CanvasRenderingContext2D,
@@ -106,10 +106,17 @@ function sprite(
         [ax, ay] = a.character.anchor,
         dx = habit?.dx ?? 0,
         dy = habit?.dy ?? 0;
-    ctx.fillStyle = { normal: '#ffffff99', yellow: '#ffd14d', red: '#f26550' }[a.band];
+    // Mark 70% with an outline and 90% with a filled ring using the sprite palette.
+    // The band names belong to the shared model, not the UI colours.
+    ctx.fillStyle = a.band === 'red' ? ink : '#ffffff99';
     ctx.beginPath();
     ctx.ellipse(s.x + fx + dx, s.y + fy, 11, 3.5, 0, 0, 2 * Math.PI);
     ctx.fill();
+    if (a.band !== 'normal') {
+        ctx.strokeStyle = a.band === 'red' ? '#fffcf3' : ink;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
     const [w, h] = a.character.cell;
     let sheet = a.character.sheet,
         index = frames(a.character.meta, anim)[frame];

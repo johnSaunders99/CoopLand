@@ -12,13 +12,16 @@ export { codexChatConfig, codexChatNote, codexChatThread } from './codex-chat-co
 import { version } from '../../package.json';
 import { readLife } from './life';
 import { history } from '../shared/history';
-import { characterName } from '../renderer/islands/names';
 import type { Island, Snapshot } from '../shared/types';
+import { modelEfforts, modelEntry } from '../shared/agents';
 import type { Lang } from '../shared/i18n';
 import {
     cleanGroups,
-    members,
+    groupMembers,
+    isMemberKey,
+    memberLimit,
     memberStatus,
+    speakerNameLookup,
     pickReplies,
     personaFor,
     systemPrompt,
@@ -73,8 +76,8 @@ export function readGroups(root: string): GroupChatData {
 
 // Claude Code as a chat member: the persona replaces the work system prompt, no tools, safe mode (no CLAUDE.md,
 // skills, hooks or MCP), auto memory off for this process only. The chat itself goes over stdin, never argv.
-// Chat needs no deep thinking: a member answers at its model's lowest thinking level, or the CLI's default
-// when the model offers none (Haiku) or is not known yet.
+// Cost preference, not an allowlist: don't guess the cost of new levels or opt into deep thinking.
+// Without a known low-cost choice, leave effort to the CLI.
 export const chatEffort = (offered: readonly string[] | undefined) =>
     ['none', 'minimal', 'low'].find(e => offered?.includes(e));
 export const chatArgs = (o: { system: string; model?: string; resume?: string; effort?: string }) => [
@@ -637,6 +640,7 @@ export function runAcpChat(
                     value: want,
                 });
                 if (r.error) return finish({ error: failed(r.error) });
+                if (Array.isArray(r.result?.configOptions)) v = r.result;
             }
             // The lowest thinking level the agent offers; a refusal keeps its default rather than failing the reply.
             const thought = (Array.isArray(v.configOptions) ? v.configOptions : []).find(
@@ -735,7 +739,11 @@ export class GroupChat {
     busy(id: string) {
         return this.live.has(id);
     }
-    create(title: unknown) {
+    create(input: unknown) {
+        check(!!input && typeof input === 'object' && !Array.isArray(input));
+        const { title, members = [], ...rest } = input as { title?: unknown; members?: unknown };
+        check(!Object.keys(rest).length);
+        check(Array.isArray(members) && members.length <= memberLimit && members.every(isMemberKey));
         check(
             typeof title === 'string' &&
                 title.length <= titleMax &&
@@ -750,6 +758,7 @@ export class GroupChat {
             pins: [],
             messages: [],
             sessions: {},
+            members: [...new Set(members)],
         };
         this.data.groups.push(g);
         this.save();
@@ -779,10 +788,11 @@ export class GroupChat {
     }
     config(v: unknown) {
         check(!!v && typeof v === 'object' && !Array.isArray(v));
-        const { sleepyPct, personas, family, ...rest } = v as {
+        const { sleepyPct, personas, family, groupMembers: gm, ...rest } = v as {
             sleepyPct?: unknown;
             personas?: unknown;
             family?: unknown;
+            groupMembers?: unknown;
         };
         check(!Object.keys(rest).length);
         if (sleepyPct !== undefined) {
@@ -826,6 +836,26 @@ export class GroupChat {
                     .map(([k, list]) => [k, [...new Set(list as string[])]] as [string, string[]])
                     .filter(([, list]) => list.length),
             );
+        }
+        if (gm !== undefined) {
+            check(!!gm && typeof gm === 'object' && !Array.isArray(gm));
+            const entries = Object.entries(gm as Record<string, unknown>);
+            check(
+                entries.length <= groupCap &&
+                    entries.every(
+                        ([k, list]) =>
+                            !!k &&
+                            k.length <= 80 &&
+                            !k.includes('\0') &&
+                            Array.isArray(list) &&
+                            list.length <= memberLimit &&
+                            list.every(isMemberKey),
+                    ),
+            );
+            for (const [gid, list] of entries) {
+                const g = this.data.groups.find(x => x.id === gid);
+                if (g) g.members = [...new Set(list as string[])];
+            }
         }
         this.save();
     }
@@ -882,8 +912,7 @@ export class GroupChat {
         try {
             const snap = this.deps.snapshot(),
                 lang = snap.settings.language,
-                who = { family: this.data.family, models: snap.models },
-                list = members(snap.settings.islands, lang, false, who);
+                list = groupMembers(snap.settings.islands, lang, g, this.data, snap.models);
             const plan = pickReplies(g, text, list, i =>
                 memberStatus(i, snap.quota?.[i.id], this.data.sleepyPct ?? sleepyDefault),
             );
@@ -892,11 +921,7 @@ export class GroupChat {
                 return;
             }
             const world = this.world(snap, lang),
-                everyone = members(snap.settings.islands, lang, true, who);
-            const nameOf = (character: string, id: string) =>
-                everyone.find(m => m.id === id && m.character === character)?.name ??
-                characterName(lang, character) ??
-                character;
+                nameOf = speakerNameLookup(snap.settings.islands, lang, list, snap.models);
             for (const step of plan.steps) {
                 if (live.cancel) break;
                 const m = list.find(x => x.id === step.island)!;
@@ -982,10 +1007,8 @@ export class GroupChat {
         const cwd = chatFolder(this.root);
         fs.mkdirSync(cwd, { recursive: true });
         const system = systemPrompt(m.name, personaFor(m.character, this.data.personas), o.lang);
-        const offered = this.deps
-                .snapshot()
-                ?.models?.[m.island.id]?.find(x => (model ? x.model === model : x.default))?.efforts,
-            effort = chatEffort(offered);
+        const entry = modelEntry(m.island, this.deps.snapshot()?.models?.[m.island.id], model),
+            effort = chatEffort(entry && modelEfforts(m.island, entry));
         for (let attempt = 0; attempt < 2; attempt++) {
             const fresh = attempt > 0 || needsRestart(s),
                 p = turnPrompt({ g, me: m, fresh, world: o.world, chatter: o.chatter, nameOf: o.nameOf });
