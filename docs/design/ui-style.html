@@ -1,0 +1,1094 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>碼嶼 CoopLand 介面樣式規格（U4）</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { background: #e6e6e2; }
+body { margin: 0; color: #1d1d1d; font: 14px/1.55 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', sans-serif; }
+.page-head, .page-sec { max-width: 1480px; margin: 0 auto; padding: 22px 22px 6px; }
+.page-head h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: .02em; }
+.page-head p { margin: 4px 0; max-width: 78em; }
+.osbar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 12px 0 2px; padding: 8px 14px; background: #fff; border: 1px solid #cfcfca; border-radius: 10px; width: fit-content; }
+.osbar label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.toc { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin: 10px 0 0; }
+.toc a { color: inherit; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px 18px; margin: 10px 0 0; font-size: 13px; max-width: 78em; }
+.cols { max-width: 1900px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; padding: 10px 14px 28px; align-items: start; }
+.page-sec h2 { font-size: 19px; margin: 8px 0; }
+.page-sec table { border-collapse: collapse; background: #fff; font-size: 13px; width: 100%; max-width: 1100px; }
+.page-sec th, .page-sec td { border: 1px solid #d3d3ce; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.page-sec th:first-child, .page-sec td:first-child { text-align: left; }
+.page-sec .fail { color: #a33a2d; font-weight: 700; }
+.page-sec .mismatch { outline: 2px solid #a33a2d; }
+#verdict { font-weight: 700; margin: 8px 0; }
+
+/* Base palettes, copied from style.css (island) and chat.css (light, dark, system). */
+.th-island, .th-island-light { --paper: #f8f8f3; --card: #fffefa; --side: #edf0e8; --ink: #20362d; --muted: #5d7065; --line: #cbd5c9; --accent: #28684b; --active: #dceade; --on: #ffffff; --alert: #913e32; --shadow: 0 4px 18px #23452b09; }
+.th-island-dark { --paper: #18231e; --card: #202f27; --side: #14241c; --ink: #e2eee3; --muted: #a3b9aa; --line: #3b5143; --accent: #94d5ad; --active: #304e3d; --on: #102b1d; --alert: #ffb2a3; --shadow: 0 4px 18px #0006; }
+.th-light, .th-system { --paper: #ffffff; --card: #ffffff; --side: #f5f5f5; --ink: #161616; --muted: #5e5e5e; --line: #d8d8d8; --accent: #1d1d1d; --active: #ebebeb; --on: #ffffff; --alert: #a33a2d; --shadow: 0 4px 18px #0000000f; }
+.th-dark { --paper: #121212; --card: #1b1b1b; --side: #0c0c0c; --ink: #ececec; --muted: #a4a4a4; --line: #363636; --accent: #ececec; --active: #2c2c2c; --on: #121212; --alert: #ff9f90; --shadow: 0 4px 18px #0007; }
+body.os-dark .th-island { --paper: #18231e; --card: #202f27; --side: #14241c; --ink: #e2eee3; --muted: #a3b9aa; --line: #3b5143; --accent: #94d5ad; --active: #304e3d; --on: #102b1d; --alert: #ffb2a3; --shadow: 0 4px 18px #0006; }
+body.os-dark .th-system { --paper: #121212; --card: #1b1b1b; --side: #0c0c0c; --ink: #ececec; --muted: #a4a4a4; --line: #363636; --accent: #ececec; --active: #2c2c2c; --on: #121212; --alert: #ff9f90; --shadow: 0 4px 18px #0007; }
+@media (prefers-color-scheme: dark) {
+  body.os-auto .th-island { --paper: #18231e; --card: #202f27; --side: #14241c; --ink: #e2eee3; --muted: #a3b9aa; --line: #3b5143; --accent: #94d5ad; --active: #304e3d; --on: #102b1d; --alert: #ffb2a3; --shadow: 0 4px 18px #0006; }
+  body.os-auto .th-system { --paper: #121212; --card: #1b1b1b; --side: #0c0c0c; --ink: #ececec; --muted: #a4a4a4; --line: #363636; --accent: #ececec; --active: #2c2c2c; --on: #121212; --alert: #ff9f90; --shadow: 0 4px 18px #0007; }
+}
+
+/* Derived tones: the same formulas as ui-style.md 2.1 (the product declares them once on :root). */
+.theme {
+  --tone-wait: color-mix(in srgb, var(--ink) 80%, var(--accent));
+  --tone-done: color-mix(in srgb, var(--accent) 86%, var(--paper));
+  --tone-solid: color-mix(in srgb, var(--ink) 70%, var(--paper));
+  --tone-error: var(--alert);
+  --tone-soft: color-mix(in srgb, var(--ink) 9%, transparent);
+  --tone-done-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --tone-error-soft: color-mix(in srgb, var(--alert) 12%, transparent);
+  --scroll-thumb: color-mix(in srgb, var(--ink) 55%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+.theme { position: relative; background: var(--paper); color: var(--ink); border-radius: 14px; padding: 14px 16px 18px; box-shadow: 0 1px 2px #0002, 0 8px 26px #0000001a; min-width: 0; }
+.theme > header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.theme > header h2 { margin: 0; font-size: 19px; }
+.theme > header .sub { color: var(--muted); font-size: 12px; }
+.theme .blk { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.theme h3 { margin: 0 0 8px; font: 600 11px/1.6 Consolas, 'Microsoft JhengHei', monospace; letter-spacing: .1em; color: var(--muted); }
+.theme .note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.theme .muted { color: var(--muted); }
+.theme .body { margin: 0 0 8px; font-size: 13px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0; }
+.row.two { display: grid; grid-template-columns: 1fr 1fr; }
+.lbl { width: 5.5em; flex: none; font-size: 12px; color: var(--muted); }
+
+/* Product controls, unchanged (style.css). */
+.theme button { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 6px 10px; cursor: pointer; }
+.theme button:hover { background: var(--active); border-color: var(--accent); }
+.theme button.primary { background: var(--accent); color: var(--on); border-color: var(--accent); font-weight: 650; }
+.theme button.primary:hover { background: var(--ink); color: var(--paper); }
+.theme button.chip { border-radius: 999px; font-size: 12px; padding: 3px 10px; line-height: 1.5; }
+.theme button.small { font-size: 12px; padding: 2px 9px; }
+.theme :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Icons */
+.ic { width: 12px; height: 12px; flex: none; }
+
+/* Ladder swatches (demo only) */
+.ladder { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sw { border-radius: 8px; padding: 6px 8px; min-height: 64px; display: grid; align-content: start; gap: 1px; font-size: 12px; }
+.sw code { font: 11px Consolas, monospace; }
+.sw .hex { font: 11px Consolas, monospace; }
+
+/* ===== Components (ui-style.md section 3) ===== */
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; max-width: 24em; padding: 0 8px 0 6px; border: 0; border-radius: 4px; font-size: 12px; font-weight: 650; line-height: 1; white-space: nowrap; vertical-align: middle; cursor: default; background: var(--tone-soft); color: var(--ink); }
+.badge > .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.badge.wait { background: var(--tone-wait); color: var(--on); }
+.badge.done { background: var(--tone-done); color: var(--on); }
+.badge.hold { background: var(--tone-solid); color: var(--on); }
+.badge.error { background: var(--tone-error); color: var(--on); }
+.badge.busy > :first-child, .badge.quiet > :first-child { color: var(--tone-solid); }
+.badge.sm { height: 18px; gap: 4px; padding: 0 6px 0 5px; font-size: 11px; }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--tone-solid); flex: none; animation: tone-pulse 1.4s ease-in-out infinite; }
+.ring { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--tone-solid); flex: none; }
+.spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--tone-solid) 30%, transparent); border-top-color: var(--tone-solid); flex: none; animation: tone-spin .9s linear infinite; }
+@keyframes tone-pulse { 50% { opacity: .35; } }
+@keyframes tone-spin { to { transform: rotate(360deg); } }
+
+.sdot { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; color: var(--on); cursor: default; }
+.sdot .ic { width: 10px; height: 10px; }
+.sdot.wait { background: var(--tone-wait); }
+.sdot.done { background: var(--tone-done); }
+.sdot.hold { background: var(--tone-solid); }
+.sdot.error { background: var(--tone-error); }
+.sdot.busy { width: 8px; height: 8px; background: var(--tone-solid); animation: tone-pulse 1.4s ease-in-out infinite; }
+.sdot.quiet { width: 8px; height: 8px; box-shadow: inset 0 0 0 1.5px var(--tone-solid); }
+
+.count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; cursor: default; background: var(--tone-wait); color: var(--on); box-shadow: 0 0 0 2px var(--surface, var(--paper)); }
+.count.quiet { background: var(--tone-soft); color: var(--ink); box-shadow: none; }
+
+.tag { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 12px; border: 0; border-radius: 0 4px 4px 0; clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 50%); font-size: 11.5px; font-weight: 700; letter-spacing: .02em; line-height: 1; white-space: nowrap; vertical-align: middle; cursor: default; background: var(--tone-soft); color: var(--ink); }
+.tag.solid { background: var(--tone-solid); color: var(--on); }
+.tag.soft .ic { color: var(--tone-solid); }
+
+.hint { display: flex; align-items: flex-start; gap: 7px; margin: 6px 0; padding: 5px 10px; border: 0; border-radius: 6px; font-size: 12.5px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; cursor: default; background: var(--tone-solid); color: var(--on); }
+.hint > .ic { width: 14px; height: 14px; margin-top: 2px; }
+.hint > .grow { flex: 1; min-width: 0; }
+.hint > button { flex: none; align-self: center; }
+.hint.soft { background: var(--tone-soft); color: var(--ink); font-weight: 500; }
+.hint.soft > .ic { color: var(--tone-solid); }
+.hint.wait { background: var(--tone-wait); color: var(--on); }
+.hint.error { background: var(--tone-error-soft); color: var(--ink); font-weight: 500; box-shadow: inset 3px 0 0 var(--tone-error); }
+.hint.error > .ic { color: var(--tone-error); }
+.hint.inline { display: inline-flex; }
+
+.hint-box { --rail: var(--tone-solid); display: grid; gap: 6px; margin: 8px 0; padding: 10px 14px 10px 18px; border: 0; border-radius: 10px; background: var(--tone-soft); color: var(--ink); box-shadow: inset 4px 0 0 var(--rail); font-size: 13px; line-height: 1.55; cursor: default; }
+.hint-box p { margin: 0; }
+.hint-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; }
+.hint-box .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.hint-box.wait { --rail: var(--tone-wait); }
+.hint-box.done { --rail: var(--tone-done); background: var(--tone-done-soft); }
+.hint-box.error { --rail: var(--tone-error); background: var(--tone-error-soft); }
+.cmd { display: block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); font: 12px/1.45 Consolas, 'Cascadia Mono', monospace; overflow-wrap: anywhere; }
+
+/* Scrollbars (ui-style.md 3.7; the product puts these at top level) */
+.theme ::-webkit-scrollbar { width: 10px; height: 10px; }
+.theme ::-webkit-scrollbar-track, .theme ::-webkit-scrollbar-corner { background: transparent; }
+.theme ::-webkit-scrollbar-thumb { min-width: 32px; min-height: 32px; border: 2px solid transparent; border-radius: 999px; background: var(--scroll-thumb) padding-box; }
+.theme ::-webkit-scrollbar-thumb:hover, .theme ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-thumb-hover); }
+.theme ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+@supports not selector(::-webkit-scrollbar) { .theme * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; } }
+.scrollbox { height: 120px; margin: 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 6px 10px; font: 12px/1.6 Consolas, 'Microsoft JhengHei', monospace; white-space: pre; }
+.scrollbox.side { background: var(--side); }
+.scrollbox.wide { height: auto; margin-top: 6px; }
+
+/* Tooltip (ui-style.md 3.8) */
+.tip { position: absolute; z-index: 50; max-width: min(320px, 90vw); padding: 6px 9px; border-radius: 6px; background: var(--tone-solid); color: var(--on); font-size: 12px; line-height: 1.5; font-weight: 500; white-space: pre-line; overflow-wrap: anywhere; box-shadow: 0 6px 18px rgb(0 0 0 / .18); pointer-events: none; }
+.tip-demo { position: relative; padding-bottom: 96px; }
+.tip.static { left: 0; top: 34px; }
+
+/* Scenes (demo only; product classes named where they exist) */
+.chat-head { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.chat-row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.chat-title { flex: 1 1 10em; min-width: 0; }
+.chat-title b { display: block; font-size: 15px; }
+.chat-title small { display: block; color: var(--muted); font-size: 12px; }
+.notices { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.compose { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 8px 10px 6px; box-shadow: var(--shadow); }
+.status-line { display: flex; align-items: center; gap: 7px; margin: 4px 0; font-size: 12px; color: var(--muted); }
+.fake-input { min-height: 2.9em; padding: 4px; color: var(--muted); font-size: 13px; }
+.controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.controls .grow { flex: 1; }
+.board { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.col { background: var(--side); border: 1px solid var(--line); border-radius: 10px; padding: 8px; min-width: 0; --surface: var(--side); }
+.col.needs { background: var(--card); box-shadow: inset 0 3px 0 var(--tone-wait); --surface: var(--card); }
+.col h4 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 6px; font-size: 13px; }
+.col h4 > span:first-child { display: inline-flex; align-items: center; gap: 5px; }
+.h4ic { width: 13px; height: 13px; }
+.workcard { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); margin: 6px 0; cursor: pointer; }
+.workcard:hover { border-color: var(--accent); }
+.workcard.asking { box-shadow: inset 4px 0 0 var(--tone-wait); border-color: color-mix(in srgb, var(--tone-wait) 40%, var(--line)); }
+.workhead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.workhead small { flex: 1; color: var(--muted); font-size: 12px; }
+.keychip { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 6px; background: var(--active); font-weight: 700; font-size: 12px; color: var(--ink); }
+.workcard h5 { margin: 6px 0 4px; font-size: 14px; }
+.workcard > small { display: block; color: var(--muted); font-size: 12px; }
+.pills { display: flex; gap: 4px; flex-wrap: wrap; }
+.pill { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: 11px; background: var(--paper); }
+.taskline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 13px; --surface: var(--card); }
+.inboxrow { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 8px 12px; margin: 6px 0; --surface: var(--card); }
+.inboxrow h5 { margin: 4px 0; font-size: 14px; }
+.side-mock { margin-top: 8px; background: var(--side); border: 1px solid var(--line); border-radius: 10px; padding: 6px; --surface: var(--side); }
+.inboxlink { display: flex; justify-content: space-between; align-items: center; font-weight: 700; padding: 4px 8px 8px; }
+.thread { display: flex; gap: 10px; padding: 5px 8px; align-items: center; border-radius: 6px; }
+.thread .isle-mark { color: var(--accent); font-size: 15px; }
+.thread .tt { display: block; font-size: 13px; }
+.thread small { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+
+/* Islands page (art backdrop colours are kept, see ui-style.md section 10) */
+.sky { position: relative; height: 300px; border-radius: 10px; background: #849fbc; overflow: hidden; }
+.spot { position: absolute; width: 128px; height: 96px; }
+.isle { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: linear-gradient(#6ea85a 0 28%, #4f8a43 28% 36%, #7d6448 36% 100%); clip-path: polygon(0 0, 100% 0, 100% 42%, 86% 64%, 72% 100%, 28% 100%, 14% 64%, 0 42%); }
+.figure { position: absolute; left: 52px; bottom: 44px; width: 24px; height: 30px; background: #3b4a6b; border-radius: 10px 10px 4px 4px; }
+.bubble { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 5px; width: max-content; max-width: min(225px, 150%); padding: 4px 9px; border: 2px solid var(--tone-solid); border-radius: 8px 8px 8px 1px; background: var(--card); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.35; box-shadow: 0 2px 0 color-mix(in srgb, var(--ink) 35%, transparent), 0 4px 12px rgb(0 0 0 / .18); }
+.bubble .ic { width: 12px; height: 12px; }
+.bubble[data-tone='wait'] { background: var(--tone-wait); border-color: var(--tone-wait); color: var(--on); }
+.bubble[data-tone='error'] { background: var(--tone-error); border-color: var(--tone-error); color: var(--on); }
+.bubble[data-tone='hold'] { background: var(--tone-solid); border-color: var(--tone-solid); color: var(--on); }
+.bubble[data-tone='done'] { background: var(--tone-done); border-color: var(--tone-done); color: var(--on); }
+.bubble.static { position: static; transform: none; }
+.arch-tag { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); padding: 1px 10px; border: 1px solid color-mix(in srgb, var(--on) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--tone-solid) 92%, transparent); color: var(--on); font-size: 12px; font-weight: 650; letter-spacing: .035em; white-space: nowrap; }
+.arch-cards { position: absolute; top: calc(100% + 26px); left: -24px; right: -24px; display: grid; justify-items: center; gap: 2px; }
+.theme .card-btn { display: inline-flex; align-items: center; gap: 4px; height: 19px; max-width: min(200px, 140%); padding: 0 5px 0 6px; border: 1px solid var(--tone-done); border-radius: 7px; background: var(--tone-done); color: var(--on); font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+.theme .card-btn:hover { background: var(--accent); border-color: var(--accent); color: var(--on); }
+.theme .card-btn .ic { width: 11px; height: 11px; }
+.theme .card-btn .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.theme .card-btn.wide { width: 100%; max-width: none; justify-content: flex-start; }
+.theme .card-btn.wide .t { flex: 1; text-align: start; }
+.theme .more-btn { height: 19px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
+.theme .more-btn:hover { background: var(--active); }
+.dock { position: absolute; right: 14px; top: 14px; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 8px; background: #6f8aa8; color: #fff; font-size: 12px; }
+.count.lit { --surface: var(--paper); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--tone-wait); animation: lit-ring 1.6s ease-in-out infinite; }
+@keyframes lit-ring { 50% { box-shadow: 0 0 0 2px var(--paper), 0 0 0 6px color-mix(in srgb, var(--tone-wait) 35%, transparent); } }
+.more-pop { margin-top: 8px; display: grid; gap: 3px; width: min(240px, 100%); max-height: min(50vh, 320px); overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: var(--shadow); }
+.more-pop > b { font-size: 12px; }
+.more-pop > button.small { justify-self: start; margin-top: 4px; }
+.more-pop.live { position: absolute; z-index: 20; margin: 0; }
+
+/* Float window (themed chrome, ui-style.md section 7). The desk background stands for any wallpaper. */
+.desk { display: grid; gap: 8px; justify-items: start; padding: 12px; border-radius: 10px; background: linear-gradient(135deg, #43607a, #6d7f8f 60%, #8c97a1); }
+.float-card { display: grid; gap: 4px; width: min(300px, 100%); padding: 8px 12px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-top: 3px solid var(--tone-wait); border-radius: 12px; box-shadow: 0 2px 5px #0003; }
+.float-card small { color: var(--muted); font-weight: 650; font-size: 11px; }
+.float-compact-bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; border-radius: 999px; background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); --surface: var(--card); }
+.float-compact-bar .grip { color: var(--muted); font-size: 12px; padding: 0 4px; letter-spacing: -2px; }
+.float-chip { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; background: var(--side); border: 1px solid var(--line); }
+.float-chip .face { font-weight: 700; color: var(--ink); font-size: 13px; }
+.float-chip .sdot { position: absolute; right: -2px; bottom: -2px; }
+.sdot.ringed { box-shadow: 0 0 0 2px var(--side); }
+.sdot.quiet.ringed { box-shadow: inset 0 0 0 1.5px var(--tone-solid), 0 0 0 2px var(--side); }
+.float-mail { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; color: var(--ink); }
+.float-mail .mailic { width: 18px; height: 18px; }
+.float-mail .count { position: absolute; top: -6px; right: -6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse, .spin, .sdot.busy, .count.lit { animation: none; }
+}
+
+/* ?sec=b5 shows one block in all four columns; ?sec=contrast shows the table (for screenshots). */
+body.only .page-head, body.only #contrast { display: none; }
+body.only .theme .blk:not(.show) { display: none; }
+body.only .theme .blk.show { margin-top: 4px; padding-top: 4px; border-top: 0; }
+body.only-contrast .page-head, body.only-contrast .cols { display: none; }
+</style>
+</head>
+<body class="os-auto">
+<svg id="sprite" style="display:none"><symbol id="i-wait" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 2.6v6.6" stroke-width="2.4" stroke-linecap="round"/><circle cx="8" cy="12.9" r="1.45" fill="currentColor" stroke="none"/></symbol><symbol id="i-ask" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M5.3 5.3a2.75 2.75 0 1 1 4 2.45c-.85.45-1.3.95-1.3 1.85v.35" stroke-width="2.1" stroke-linecap="round"/><circle cx="8" cy="13.1" r="1.35" fill="currentColor" stroke="none"/></symbol><symbol id="i-done" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 8.5l3.2 3.2L13 4.6" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-error" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke-width="2.3" stroke-linecap="round"/></symbol><symbol id="i-pause" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M5.4 3.4v9.2M10.6 3.4v9.2" stroke-width="2.5" stroke-linecap="round"/></symbol><symbol id="i-clock" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="5.7" stroke-width="1.8"/><path d="M8 4.8V8l2.3 1.7" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-limit" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2.4 8h7.8M7.2 4.9 10.3 8l-3.1 3.1" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.4 3v10" stroke-width="2.1" stroke-linecap="round"/></symbol><symbol id="i-stop" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="3.8" y="3.8" width="8.4" height="8.4" rx="1.4" fill="currentColor" stroke="none"/></symbol><symbol id="i-relay" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2.6 8h9.8M8.6 4.2 12.4 8l-3.8 3.8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-info" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="8" cy="3.9" r="1.4" fill="currentColor" stroke="none"/><path d="M8 7v6" stroke-width="2.2" stroke-linecap="round"/></symbol><symbol id="i-caution" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 1.8 14.8 13.6H1.2Z" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6v3.6" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.6" r="1.05" fill="currentColor" stroke="none"/></symbol><symbol id="i-bolt" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M9.4 1.3 3.4 9.1h4l-1.1 5.6 6.3-8.1H8.5Z" fill="currentColor" stroke="none"/></symbol><symbol id="i-unlock" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="2.8" y="7.2" width="10.4" height="7.2" rx="1.6" fill="currentColor" stroke="none"/><path d="M5.2 7.2V5a2.8 2.8 0 0 1 5.5-.8" stroke-width="1.8" stroke-linecap="round"/></symbol><symbol id="i-eye" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.3 8S3.8 3.6 8 3.6 14.7 8 14.7 8 12.2 12.4 8 12.4 1.3 8 1.3 8Z" stroke-width="1.6"/><circle cx="8" cy="8" r="2.1" fill="currentColor" stroke="none"/></symbol><symbol id="i-plan" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M6.6 4.4h7M6.6 8h7M6.6 11.6h7" stroke-width="1.7" stroke-linecap="round"/><path d="M1.9 4.3l1.1 1.1 1.8-2M1.9 7.9l1.1 1.1 1.8-2" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="3.3" cy="11.6" r="1.05" fill="currentColor" stroke="none"/></symbol><symbol id="i-branch" viewBox="0 0 16 16" fill="none" stroke="currentColor"><circle cx="4.4" cy="3.5" r="1.75" stroke-width="1.5"/><circle cx="4.4" cy="12.5" r="1.75" stroke-width="1.5"/><circle cx="11.6" cy="5.4" r="1.75" stroke-width="1.5"/><path d="M4.4 5.3v5.4M11.6 7.2c0 2.6-2.4 3.2-5.6 4.1" stroke-width="1.5"/></symbol><symbol id="i-terminal" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2.4 4 6.4 8l-4 4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.2 12.4h5.4" stroke-width="2" stroke-linecap="round"/></symbol><symbol id="i-focus" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2.4 6V3.6c0-.7.5-1.2 1.2-1.2H6M10 2.4h2.4c.7 0 1.2.5 1.2 1.2V6M13.6 10v2.4c0 .7-.5 1.2-1.2 1.2H10M6 13.6H3.6c-.7 0-1.2-.5-1.2-1.2V10" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none"/></symbol><symbol id="i-down" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 2.4v10.2M4 8.8l4 4 4-4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="i-mail" viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1.7" y="3.4" width="12.6" height="9.2" rx="1.5" stroke-width="1.6"/><path d="m2.3 4.3 5.7 4.4 5.7-4.4" stroke-width="1.6" stroke-linejoin="round"/></symbol><symbol id="i-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M6 3.4 10.6 8 6 12.6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
+<header class="page-head"><h1>碼嶼 CoopLand 介面樣式規格（U4）</h1><p>這一頁是 <code>docs/design/ui-style.md</code> 的實物預覽：四種主題並排，每一欄都是同一組元件。顏色全部用規格 2.1 節的公式從主題變數算出，沒有寫死。單一檔案，不連網。</p><p>怎麼看：同一列左右比較四種主題。按鈕滑過會變；狀態標籤、模式標籤和提示刻意不變，游標也不變成手指。島嶼和跟隨系統兩欄會跟著「系統外觀」切換。</p><div class="osbar"><b>系統外觀</b><label><input type="radio" name="os" value="auto" checked> 依本機</label><label><input type="radio" name="os" value="light"> 淺</label><label><input type="radio" name="os" value="dark"> 深</label><small>截圖用：網址加 <code>?os=dark</code> 直接開深色；加 <code>?sec=b5</code> 只看某一區（b1–b13、ladder、contrast）。</small></div><div class="legend"><div><b>等你處理</b>：最深一階＋「!」或「?」</div><div><b>完成</b>：比大按鈕淡一點的實心＋✓</div><div><b>停住</b>：灰黑實心＋專屬圖示</div><div><b>進行中、安靜</b>：淡底＋點或圈</div><div><b>錯誤</b>：紅色只給錯誤</div><div><b>模式</b>：吊牌形，會自動放行的用實心</div></div><nav class="toc"><a href="#contrast">對比度表（頁尾）</a></nav></header>
+<main class="cols">
+<section class="theme th-island" data-theme-col="island">
+<header><h2>島嶼</h2><small class="sub"></small></header>
+<section class="blk" id="ladder-island"><h3>色階（由深到淡）</h3>
+<div class="ladder">
+<div class="sw" style="background:var(--accent);color:var(--on)"><b>大按鈕（參考）</b><code>--accent</code><span class="hex" data-var="--accent"></span></div>
+<div class="sw" style="background:var(--tone-wait);color:var(--on)"><b>1 等你處理</b><code>--tone-wait</code><span class="hex" data-var="--tone-wait"></span></div>
+<div class="sw" style="background:var(--tone-done);color:var(--on)"><b>2 完成</b><code>--tone-done</code><span class="hex" data-var="--tone-done"></span></div>
+<div class="sw" style="background:var(--tone-solid);color:var(--on)"><b>3 實心</b><code>--tone-solid</code><span class="hex" data-var="--tone-solid"></span></div>
+<div class="sw" style="background:var(--tone-soft);color:var(--ink)"><b>4 淡底</b><code>--tone-soft</code><span class="hex" data-var="--tone-soft"></span></div>
+<div class="sw" style="background:var(--tone-error);color:var(--on)"><b>錯誤</b><code>--tone-error</code><span class="hex" data-var="--tone-error"></span></div>
+</div></section>
+<section class="blk" id="b1-island"><h3>對照：內文和按鈕（按鈕樣式不變）</h3>
+<p class="body">一般內容：紙色底、墨色字。下面是三種會動的按鈕，滑鼠移上去會變；狀態、模式、提示不會。</p>
+<div class="row"><button class="primary">允許</button><button>拒絕</button><button class="chip">用量 12.3k</button><button class="chip">選項 · high · 逐項詢問</button></div>
+</section>
+<section class="blk" id="b2-island"><h3>狀態標籤 StatusBadge</h3>
+<div class="row"><span class="lbl">等你處理</span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-ask"/></svg><span class="t">等你回答</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">待驗收</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">可能卡住</span></span></div>
+<div class="row"><span class="lbl">完成</span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">驗證通過</span></span></div>
+<div class="row"><span class="lbl">錯誤</span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">送出失敗</span></span></div>
+<div class="row"><span class="lbl">停住</span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">等額度</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-limit"/></svg><span class="t">預算用完</span></span></div>
+<div class="row"><span class="lbl">進行中</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">執行中</span></span><span class="badge busy"><i class="spin" aria-hidden="true"></i><span class="t">驗證中</span></span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">壓縮中</span></span></div>
+<div class="row"><span class="lbl">安靜</span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><span class="t">已停止</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-relay"/></svg><span class="t">已接力</span></span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">待命</span></span></div>
+<div class="row"><span class="lbl">小號</span><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge hold sm"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">額度暫停</span></span><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span><span class="badge quiet sm"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge error sm"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span></div>
+<p class="note">4px 圓角矩形、沒有邊框、懸停不變、游標不是手指。「等你處理」一定帶「!」或「?」。</p>
+</section>
+<section class="blk" id="b3-island"><h3>狀態圓點 StatusDot・數字徽章 Count</h3>
+<div class="row"><span class="lbl">圓點</span><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><span class="sdot busy" role="img" aria-label="進行中"></span><span class="sdot quiet" role="img" aria-label="待命"></span></div>
+<div class="row"><span class="lbl">徽章</span><span>需要你 <span class="count wait" aria-label="3 件等你處理">3</span></span><span>需要你 <span class="count quiet" aria-label="2 件">2</span></span></div>
+</section>
+<section class="blk" id="b4-island"><h3>模式標籤 ModeTag</h3>
+<div class="row"><span class="lbl">會自動放行</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo × 3</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span></div>
+<div class="row"><span class="lbl">改變做法</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>唯讀</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>規劃</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>專注</span></div>
+<p class="note">左端尖角的吊牌形，和狀態標籤（矩形）、按鈕（圓角加框）都不同。</p>
+</section>
+<section class="blk" id="b5-island"><h3>小提示 Hint</h3>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span class="grow">Turbo 會自動允許這段對話的所有檔案修改和指令。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="grow">這座島不支援「完全存取」，已改為「逐項詢問」。若要保留原權限，請換一座島。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg><span class="grow">和 B 可能同時寫 src/renderer/main.tsx</span></p>
+<p class="hint soft"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="grow">CLI 比碼嶼最後驗證過的 0.169 新。通常沒問題；這座島如果行為變怪，先想到這點。</span></p>
+<p class="hint soft"><span class="grow"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span> 這次分工的命令都已允許（危險的仍會問你）。</span><button class="small">關掉</button></p>
+<p class="hint wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="grow">2 件等你處理</span></p>
+<p class="hint error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="grow">建立獨立工作區失敗，沒有啟動 AI：這個 git 儲存庫還沒有任何提交。</span></p>
+<p class="note">實心的小提示裡不放按鈕；要放按鈕用淡底。</p>
+</section>
+<section class="blk" id="b6-island"><h3>大提示框 HintBox</h3>
+<section class="hint-box wait"><div class="hint-head"><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><b>執行 npm test</b></div><code class="cmd">npm test -- --run test/unit/rooms.test.ts</code><p>分工 A 想執行這個指令。</p><div class="actions"><button class="primary">允許</button><button>本串都允許</button><button>拒絕</button></div></section>
+<section class="hint-box hold"><div class="hint-head"><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span></div><p>整個任務已停止：自動派工、續跑和彙總都暫停了。按「繼續任務」會接著做被停下的分工。</p><div class="actions"><button class="primary">繼續任務</button></div></section>
+<section class="hint-box"><div class="hint-head"><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="t">上下文 85%</span></span></div><p>上下文已用 85%。可以壓縮這段對話，或交接給新對話（交接摘要能保留更多細節和限制）。</p><div class="actions"><button>壓縮</button><button>交接給新對話</button></div></section>
+<section class="hint-box done"><div class="hint-head"><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">已合併</span></span><b>獨立工作區</b></div><p>已合併 3 個檔案到專案資料夾（12/19 22:40），還沒提交。</p></section>
+<section class="hint-box error"><div class="hint-head"><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">合併衝突</span></span></div><p>這些檔案在專案資料夾裡已經不一樣了，沒有套用任何檔案：</p><code class="cmd">src/renderer/style.css</code></section>
+</section>
+<section class="blk" id="b7-island"><h3>捲軸（細、跟主題、軌道透明）</h3>
+<div class="row two"><pre class="scrollbox">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre><pre class="scrollbox side">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre></div>
+<pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre>
+<p class="note">左：卡片底；右：側欄底；下：橫向。滑塊 6px，懸停變主題色，沒有箭頭。</p>
+</section>
+<section class="blk" id="b8-island"><h3>情境：聊天標題和輸入框</h3>
+<div class="chat-head"><div class="chat-row"><div class="chat-title"><b>調整島嶼頁卡片</b><small>Codex 島 · GPT-6.3 · coopland</small></div><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><button class="chip">用量 48k</button><button class="chip">改動 3</button><button>專注</button></div><div class="notices"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><button class="small">回到任務看板</button></div></div>
+<div class="compose"><p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg><span class="grow">完全存取會自動允許這段對話的所有檔案修改和指令。（P2 新增文字）</span></p><div class="status-line"><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span>等你批准：npm test -- --run</span></div><div class="fake-input">輸入訊息……</div><div class="controls"><button class="chip">選項 · high · 完全存取</button><span class="grow"></span><button class="primary">送出</button></div></div>
+<div class="row" style="margin-top:8px"><span class="lbl">標題狀態</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">思考中</span></span> → <span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span> → <span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div>
+</section>
+<section class="blk" id="b9-island"><h3>情境：任務看板</h3>
+<div class="board"><div class="col"><h4><span>進行中</span><span>1</span></h4><article class="workcard"><div class="workhead"><span class="keychip">A</span><small>Antigravity 島</small><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span></div><h5>補上表格樣式</h5><div class="row"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span></div><small>正在改 src/renderer/markdown.css</small></article></div><div class="col needs"><h4><span><svg class="ic h4ic" aria-hidden="true"><use href="#i-wait"/></svg> 需要你</span><span class="count wait" aria-label="2 件">2</span></h4><article class="workcard asking"><div class="workhead"><span class="keychip">B</span><small>Claude 島</small><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span></div><h5>輸入框高度上限</h5><small>等你批准：npm test</small></article><article class="workcard"><div class="workhead"><span class="keychip">C</span><small>Codex 島</small><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div><h5>樣式規格</h5><div class="pills"><span class="pill">design/ui-style.md</span></div></article></div></div>
+<div class="taskline"><span class="sdot busy" role="img" aria-label="進行中"></span><b>2/5 完成 · 進行中</b><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">2 件等你</span></span><span class="muted">自 12/19 21:10 · 1 小時 12 分</span></div>
+</section>
+<section class="blk" id="b10-island"><h3>情境：收件匣和側欄</h3>
+<article class="inboxrow"><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><small class="muted"> · 3 分鐘前</small><h5>Codex 島想執行 npm test</h5><div class="row"><button class="primary">允許</button><button>拒絕</button></div></article>
+<article class="inboxrow"><span class="badge quiet sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><small class="muted"> · 已處理</small><h5>分工 C 已完成</h5></article>
+<div class="side-mock"><div class="inboxlink"><span>需要你</span><span class="count wait" aria-label="3 件等你處理">3</span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">調整島嶼頁卡片</span><small><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span> Codex 島 · 等你批准：npm test</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">補上表格樣式</span><small><span class="sdot busy" role="img" aria-label="進行中"></span> Claude 島 · 正在改 markdown.css</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">整理需求</span><small><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span> Antigravity 島 · 額度暫停，2 小時後重置</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">樣式規格</span><small><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span> Codex 島 · 完成</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">接力測試</span><small><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span> DeepSeek 島 · 出錯：連線</small></span></div>
+</div></section>
+<section class="blk" id="b11-island"><h3>島嶼頁：泡泡、長任務卡片、+n、信箱</h3>
+<div class="sky" aria-label="島嶼頁示意">
+<div class="spot" style="left:14px;top:104px"><div class="bubble" data-tone="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span>等你批准：npm test</span></div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Codex 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="more-btn" aria-label="還有 3 張" title="還有 3 張" data-more>+3</button></div></div>
+<div class="spot" style="left:196px;top:104px"><div class="bubble">思考中…</div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Claude 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 25 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button></div></div>
+<div class="dock"><span class="dock-label">碼頭</span><span class="count wait lit" aria-label="2 件等你處理">2</span></div>
+</div>
+<div class="more-pop" aria-label="長任務完成清單（按 +3 之後）"><b>長任務完成（5）</b>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 31 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 12 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 9 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="small">全部知道了</button></div>
+<p class="note">最多 3 列：卡片 ≤ 3 張全部顯示；超過時顯示最新 2 張，第 3 列是「+n」。下方是按「+3」打開的清單（可點上方的「+3」試試）。</p>
+</section>
+<section class="blk" id="b12-island"><h3>懸浮框（跟主題）</h3>
+<div class="desk"><div class="float-card"><small>需要你的批准</small><b>執行 npm run build</b><div class="row"><button class="primary small">允許</button><button class="small">拒絕</button></div></div><div class="float-bubble-demo"><span class="bubble static" data-tone="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>額度暫停，2 小時後重置</span></span></div><div class="float-compact-bar"><span class="grip" aria-hidden="true">⋮⋮</span>
+<span class="float-chip"><span class="face">A</span><span class="sdot wait ringed" role="img" aria-label="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span></span>
+<span class="float-chip"><span class="face">B</span><span class="sdot busy ringed" role="img" aria-label="busy"></span></span>
+<span class="float-chip"><span class="face">C</span><span class="sdot done ringed" role="img" aria-label="done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span></span>
+<span class="float-chip"><span class="face">D</span><span class="sdot hold ringed" role="img" aria-label="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span></span>
+<span class="float-chip"><span class="face">E</span><span class="sdot error ringed" role="img" aria-label="error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span></span>
+<span class="float-mail"><svg class="ic mailic" aria-hidden="true"><use href="#i-mail"/></svg><span class="count wait" aria-label="2 件">2</span></span></div></div>
+<p class="note">精簡列的頭像角標：等你處理、進行中、完成、等額度、錯誤。信件角標用數字徽章；請求卡上緣用「等你處理」色。</p>
+</section>
+<section class="blk" id="b13-island"><h3>自訂提示 Tip（取代說明性的原生 title）</h3>
+<div class="tip-demo"><button class="chip" data-tip="模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限">選項 · high · 完全存取</button><div class="tip static" role="tooltip">模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限</div></div>
+<div class="row"><button class="small" data-tip="這次分工接下來的命令都會自動允許，危險的仍會問你。">自訂提示（滑過或按 Tab）</button><button class="small" title="原生提示：顏色跟系統，不能改色，鍵盤叫不出來。">原生 title（對照）</button></div>
+</section>
+</section>
+<section class="theme th-light" data-theme-col="light">
+<header><h2>淺色</h2><small class="sub">黑白，白底</small></header>
+<section class="blk" id="ladder-light"><h3>色階（由深到淡）</h3>
+<div class="ladder">
+<div class="sw" style="background:var(--accent);color:var(--on)"><b>大按鈕（參考）</b><code>--accent</code><span class="hex" data-var="--accent"></span></div>
+<div class="sw" style="background:var(--tone-wait);color:var(--on)"><b>1 等你處理</b><code>--tone-wait</code><span class="hex" data-var="--tone-wait"></span></div>
+<div class="sw" style="background:var(--tone-done);color:var(--on)"><b>2 完成</b><code>--tone-done</code><span class="hex" data-var="--tone-done"></span></div>
+<div class="sw" style="background:var(--tone-solid);color:var(--on)"><b>3 實心</b><code>--tone-solid</code><span class="hex" data-var="--tone-solid"></span></div>
+<div class="sw" style="background:var(--tone-soft);color:var(--ink)"><b>4 淡底</b><code>--tone-soft</code><span class="hex" data-var="--tone-soft"></span></div>
+<div class="sw" style="background:var(--tone-error);color:var(--on)"><b>錯誤</b><code>--tone-error</code><span class="hex" data-var="--tone-error"></span></div>
+</div></section>
+<section class="blk" id="b1-light"><h3>對照：內文和按鈕（按鈕樣式不變）</h3>
+<p class="body">一般內容：紙色底、墨色字。下面是三種會動的按鈕，滑鼠移上去會變；狀態、模式、提示不會。</p>
+<div class="row"><button class="primary">允許</button><button>拒絕</button><button class="chip">用量 12.3k</button><button class="chip">選項 · high · 逐項詢問</button></div>
+</section>
+<section class="blk" id="b2-light"><h3>狀態標籤 StatusBadge</h3>
+<div class="row"><span class="lbl">等你處理</span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-ask"/></svg><span class="t">等你回答</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">待驗收</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">可能卡住</span></span></div>
+<div class="row"><span class="lbl">完成</span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">驗證通過</span></span></div>
+<div class="row"><span class="lbl">錯誤</span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">送出失敗</span></span></div>
+<div class="row"><span class="lbl">停住</span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">等額度</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-limit"/></svg><span class="t">預算用完</span></span></div>
+<div class="row"><span class="lbl">進行中</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">執行中</span></span><span class="badge busy"><i class="spin" aria-hidden="true"></i><span class="t">驗證中</span></span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">壓縮中</span></span></div>
+<div class="row"><span class="lbl">安靜</span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><span class="t">已停止</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-relay"/></svg><span class="t">已接力</span></span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">待命</span></span></div>
+<div class="row"><span class="lbl">小號</span><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge hold sm"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">額度暫停</span></span><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span><span class="badge quiet sm"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge error sm"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span></div>
+<p class="note">4px 圓角矩形、沒有邊框、懸停不變、游標不是手指。「等你處理」一定帶「!」或「?」。</p>
+</section>
+<section class="blk" id="b3-light"><h3>狀態圓點 StatusDot・數字徽章 Count</h3>
+<div class="row"><span class="lbl">圓點</span><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><span class="sdot busy" role="img" aria-label="進行中"></span><span class="sdot quiet" role="img" aria-label="待命"></span></div>
+<div class="row"><span class="lbl">徽章</span><span>需要你 <span class="count wait" aria-label="3 件等你處理">3</span></span><span>需要你 <span class="count quiet" aria-label="2 件">2</span></span></div>
+</section>
+<section class="blk" id="b4-light"><h3>模式標籤 ModeTag</h3>
+<div class="row"><span class="lbl">會自動放行</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo × 3</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span></div>
+<div class="row"><span class="lbl">改變做法</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>唯讀</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>規劃</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>專注</span></div>
+<p class="note">左端尖角的吊牌形，和狀態標籤（矩形）、按鈕（圓角加框）都不同。</p>
+</section>
+<section class="blk" id="b5-light"><h3>小提示 Hint</h3>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span class="grow">Turbo 會自動允許這段對話的所有檔案修改和指令。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="grow">這座島不支援「完全存取」，已改為「逐項詢問」。若要保留原權限，請換一座島。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg><span class="grow">和 B 可能同時寫 src/renderer/main.tsx</span></p>
+<p class="hint soft"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="grow">CLI 比碼嶼最後驗證過的 0.169 新。通常沒問題；這座島如果行為變怪，先想到這點。</span></p>
+<p class="hint soft"><span class="grow"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span> 這次分工的命令都已允許（危險的仍會問你）。</span><button class="small">關掉</button></p>
+<p class="hint wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="grow">2 件等你處理</span></p>
+<p class="hint error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="grow">建立獨立工作區失敗，沒有啟動 AI：這個 git 儲存庫還沒有任何提交。</span></p>
+<p class="note">實心的小提示裡不放按鈕；要放按鈕用淡底。</p>
+</section>
+<section class="blk" id="b6-light"><h3>大提示框 HintBox</h3>
+<section class="hint-box wait"><div class="hint-head"><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><b>執行 npm test</b></div><code class="cmd">npm test -- --run test/unit/rooms.test.ts</code><p>分工 A 想執行這個指令。</p><div class="actions"><button class="primary">允許</button><button>本串都允許</button><button>拒絕</button></div></section>
+<section class="hint-box hold"><div class="hint-head"><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span></div><p>整個任務已停止：自動派工、續跑和彙總都暫停了。按「繼續任務」會接著做被停下的分工。</p><div class="actions"><button class="primary">繼續任務</button></div></section>
+<section class="hint-box"><div class="hint-head"><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="t">上下文 85%</span></span></div><p>上下文已用 85%。可以壓縮這段對話，或交接給新對話（交接摘要能保留更多細節和限制）。</p><div class="actions"><button>壓縮</button><button>交接給新對話</button></div></section>
+<section class="hint-box done"><div class="hint-head"><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">已合併</span></span><b>獨立工作區</b></div><p>已合併 3 個檔案到專案資料夾（12/19 22:40），還沒提交。</p></section>
+<section class="hint-box error"><div class="hint-head"><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">合併衝突</span></span></div><p>這些檔案在專案資料夾裡已經不一樣了，沒有套用任何檔案：</p><code class="cmd">src/renderer/style.css</code></section>
+</section>
+<section class="blk" id="b7-light"><h3>捲軸（細、跟主題、軌道透明）</h3>
+<div class="row two"><pre class="scrollbox">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre><pre class="scrollbox side">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre></div>
+<pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre>
+<p class="note">左：卡片底；右：側欄底；下：橫向。滑塊 6px，懸停變主題色，沒有箭頭。</p>
+</section>
+<section class="blk" id="b8-light"><h3>情境：聊天標題和輸入框</h3>
+<div class="chat-head"><div class="chat-row"><div class="chat-title"><b>調整島嶼頁卡片</b><small>Codex 島 · GPT-6.3 · coopland</small></div><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><button class="chip">用量 48k</button><button class="chip">改動 3</button><button>專注</button></div><div class="notices"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><button class="small">回到任務看板</button></div></div>
+<div class="compose"><p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg><span class="grow">完全存取會自動允許這段對話的所有檔案修改和指令。（P2 新增文字）</span></p><div class="status-line"><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span>等你批准：npm test -- --run</span></div><div class="fake-input">輸入訊息……</div><div class="controls"><button class="chip">選項 · high · 完全存取</button><span class="grow"></span><button class="primary">送出</button></div></div>
+<div class="row" style="margin-top:8px"><span class="lbl">標題狀態</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">思考中</span></span> → <span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span> → <span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div>
+</section>
+<section class="blk" id="b9-light"><h3>情境：任務看板</h3>
+<div class="board"><div class="col"><h4><span>進行中</span><span>1</span></h4><article class="workcard"><div class="workhead"><span class="keychip">A</span><small>Antigravity 島</small><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span></div><h5>補上表格樣式</h5><div class="row"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span></div><small>正在改 src/renderer/markdown.css</small></article></div><div class="col needs"><h4><span><svg class="ic h4ic" aria-hidden="true"><use href="#i-wait"/></svg> 需要你</span><span class="count wait" aria-label="2 件">2</span></h4><article class="workcard asking"><div class="workhead"><span class="keychip">B</span><small>Claude 島</small><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span></div><h5>輸入框高度上限</h5><small>等你批准：npm test</small></article><article class="workcard"><div class="workhead"><span class="keychip">C</span><small>Codex 島</small><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div><h5>樣式規格</h5><div class="pills"><span class="pill">design/ui-style.md</span></div></article></div></div>
+<div class="taskline"><span class="sdot busy" role="img" aria-label="進行中"></span><b>2/5 完成 · 進行中</b><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">2 件等你</span></span><span class="muted">自 12/19 21:10 · 1 小時 12 分</span></div>
+</section>
+<section class="blk" id="b10-light"><h3>情境：收件匣和側欄</h3>
+<article class="inboxrow"><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><small class="muted"> · 3 分鐘前</small><h5>Codex 島想執行 npm test</h5><div class="row"><button class="primary">允許</button><button>拒絕</button></div></article>
+<article class="inboxrow"><span class="badge quiet sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><small class="muted"> · 已處理</small><h5>分工 C 已完成</h5></article>
+<div class="side-mock"><div class="inboxlink"><span>需要你</span><span class="count wait" aria-label="3 件等你處理">3</span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">調整島嶼頁卡片</span><small><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span> Codex 島 · 等你批准：npm test</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">補上表格樣式</span><small><span class="sdot busy" role="img" aria-label="進行中"></span> Claude 島 · 正在改 markdown.css</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">整理需求</span><small><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span> Antigravity 島 · 額度暫停，2 小時後重置</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">樣式規格</span><small><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span> Codex 島 · 完成</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">接力測試</span><small><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span> DeepSeek 島 · 出錯：連線</small></span></div>
+</div></section>
+<section class="blk" id="b11-light"><h3>島嶼頁：泡泡、長任務卡片、+n、信箱</h3>
+<div class="sky" aria-label="島嶼頁示意">
+<div class="spot" style="left:14px;top:104px"><div class="bubble" data-tone="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span>等你批准：npm test</span></div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Codex 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="more-btn" aria-label="還有 3 張" title="還有 3 張" data-more>+3</button></div></div>
+<div class="spot" style="left:196px;top:104px"><div class="bubble">思考中…</div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Claude 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 25 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button></div></div>
+<div class="dock"><span class="dock-label">碼頭</span><span class="count wait lit" aria-label="2 件等你處理">2</span></div>
+</div>
+<div class="more-pop" aria-label="長任務完成清單（按 +3 之後）"><b>長任務完成（5）</b>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 31 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 12 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 9 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="small">全部知道了</button></div>
+<p class="note">最多 3 列：卡片 ≤ 3 張全部顯示；超過時顯示最新 2 張，第 3 列是「+n」。下方是按「+3」打開的清單（可點上方的「+3」試試）。</p>
+</section>
+<section class="blk" id="b12-light"><h3>懸浮框（跟主題）</h3>
+<div class="desk"><div class="float-card"><small>需要你的批准</small><b>執行 npm run build</b><div class="row"><button class="primary small">允許</button><button class="small">拒絕</button></div></div><div class="float-bubble-demo"><span class="bubble static" data-tone="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>額度暫停，2 小時後重置</span></span></div><div class="float-compact-bar"><span class="grip" aria-hidden="true">⋮⋮</span>
+<span class="float-chip"><span class="face">A</span><span class="sdot wait ringed" role="img" aria-label="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span></span>
+<span class="float-chip"><span class="face">B</span><span class="sdot busy ringed" role="img" aria-label="busy"></span></span>
+<span class="float-chip"><span class="face">C</span><span class="sdot done ringed" role="img" aria-label="done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span></span>
+<span class="float-chip"><span class="face">D</span><span class="sdot hold ringed" role="img" aria-label="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span></span>
+<span class="float-chip"><span class="face">E</span><span class="sdot error ringed" role="img" aria-label="error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span></span>
+<span class="float-mail"><svg class="ic mailic" aria-hidden="true"><use href="#i-mail"/></svg><span class="count wait" aria-label="2 件">2</span></span></div></div>
+<p class="note">精簡列的頭像角標：等你處理、進行中、完成、等額度、錯誤。信件角標用數字徽章；請求卡上緣用「等你處理」色。</p>
+</section>
+<section class="blk" id="b13-light"><h3>自訂提示 Tip（取代說明性的原生 title）</h3>
+<div class="tip-demo"><button class="chip" data-tip="模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限">選項 · high · 完全存取</button><div class="tip static" role="tooltip">模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限</div></div>
+<div class="row"><button class="small" data-tip="這次分工接下來的命令都會自動允許，危險的仍會問你。">自訂提示（滑過或按 Tab）</button><button class="small" title="原生提示：顏色跟系統，不能改色，鍵盤叫不出來。">原生 title（對照）</button></div>
+</section>
+</section>
+<section class="theme th-dark" data-theme-col="dark">
+<header><h2>深色</h2><small class="sub">黑白，反過來</small></header>
+<section class="blk" id="ladder-dark"><h3>色階（由深到淡）</h3>
+<div class="ladder">
+<div class="sw" style="background:var(--accent);color:var(--on)"><b>大按鈕（參考）</b><code>--accent</code><span class="hex" data-var="--accent"></span></div>
+<div class="sw" style="background:var(--tone-wait);color:var(--on)"><b>1 等你處理</b><code>--tone-wait</code><span class="hex" data-var="--tone-wait"></span></div>
+<div class="sw" style="background:var(--tone-done);color:var(--on)"><b>2 完成</b><code>--tone-done</code><span class="hex" data-var="--tone-done"></span></div>
+<div class="sw" style="background:var(--tone-solid);color:var(--on)"><b>3 實心</b><code>--tone-solid</code><span class="hex" data-var="--tone-solid"></span></div>
+<div class="sw" style="background:var(--tone-soft);color:var(--ink)"><b>4 淡底</b><code>--tone-soft</code><span class="hex" data-var="--tone-soft"></span></div>
+<div class="sw" style="background:var(--tone-error);color:var(--on)"><b>錯誤</b><code>--tone-error</code><span class="hex" data-var="--tone-error"></span></div>
+</div></section>
+<section class="blk" id="b1-dark"><h3>對照：內文和按鈕（按鈕樣式不變）</h3>
+<p class="body">一般內容：紙色底、墨色字。下面是三種會動的按鈕，滑鼠移上去會變；狀態、模式、提示不會。</p>
+<div class="row"><button class="primary">允許</button><button>拒絕</button><button class="chip">用量 12.3k</button><button class="chip">選項 · high · 逐項詢問</button></div>
+</section>
+<section class="blk" id="b2-dark"><h3>狀態標籤 StatusBadge</h3>
+<div class="row"><span class="lbl">等你處理</span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-ask"/></svg><span class="t">等你回答</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">待驗收</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">可能卡住</span></span></div>
+<div class="row"><span class="lbl">完成</span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">驗證通過</span></span></div>
+<div class="row"><span class="lbl">錯誤</span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">送出失敗</span></span></div>
+<div class="row"><span class="lbl">停住</span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">等額度</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-limit"/></svg><span class="t">預算用完</span></span></div>
+<div class="row"><span class="lbl">進行中</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">執行中</span></span><span class="badge busy"><i class="spin" aria-hidden="true"></i><span class="t">驗證中</span></span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">壓縮中</span></span></div>
+<div class="row"><span class="lbl">安靜</span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><span class="t">已停止</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-relay"/></svg><span class="t">已接力</span></span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">待命</span></span></div>
+<div class="row"><span class="lbl">小號</span><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge hold sm"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">額度暫停</span></span><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span><span class="badge quiet sm"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge error sm"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span></div>
+<p class="note">4px 圓角矩形、沒有邊框、懸停不變、游標不是手指。「等你處理」一定帶「!」或「?」。</p>
+</section>
+<section class="blk" id="b3-dark"><h3>狀態圓點 StatusDot・數字徽章 Count</h3>
+<div class="row"><span class="lbl">圓點</span><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><span class="sdot busy" role="img" aria-label="進行中"></span><span class="sdot quiet" role="img" aria-label="待命"></span></div>
+<div class="row"><span class="lbl">徽章</span><span>需要你 <span class="count wait" aria-label="3 件等你處理">3</span></span><span>需要你 <span class="count quiet" aria-label="2 件">2</span></span></div>
+</section>
+<section class="blk" id="b4-dark"><h3>模式標籤 ModeTag</h3>
+<div class="row"><span class="lbl">會自動放行</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo × 3</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span></div>
+<div class="row"><span class="lbl">改變做法</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>唯讀</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>規劃</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>專注</span></div>
+<p class="note">左端尖角的吊牌形，和狀態標籤（矩形）、按鈕（圓角加框）都不同。</p>
+</section>
+<section class="blk" id="b5-dark"><h3>小提示 Hint</h3>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span class="grow">Turbo 會自動允許這段對話的所有檔案修改和指令。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="grow">這座島不支援「完全存取」，已改為「逐項詢問」。若要保留原權限，請換一座島。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg><span class="grow">和 B 可能同時寫 src/renderer/main.tsx</span></p>
+<p class="hint soft"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="grow">CLI 比碼嶼最後驗證過的 0.169 新。通常沒問題；這座島如果行為變怪，先想到這點。</span></p>
+<p class="hint soft"><span class="grow"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span> 這次分工的命令都已允許（危險的仍會問你）。</span><button class="small">關掉</button></p>
+<p class="hint wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="grow">2 件等你處理</span></p>
+<p class="hint error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="grow">建立獨立工作區失敗，沒有啟動 AI：這個 git 儲存庫還沒有任何提交。</span></p>
+<p class="note">實心的小提示裡不放按鈕；要放按鈕用淡底。</p>
+</section>
+<section class="blk" id="b6-dark"><h3>大提示框 HintBox</h3>
+<section class="hint-box wait"><div class="hint-head"><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><b>執行 npm test</b></div><code class="cmd">npm test -- --run test/unit/rooms.test.ts</code><p>分工 A 想執行這個指令。</p><div class="actions"><button class="primary">允許</button><button>本串都允許</button><button>拒絕</button></div></section>
+<section class="hint-box hold"><div class="hint-head"><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span></div><p>整個任務已停止：自動派工、續跑和彙總都暫停了。按「繼續任務」會接著做被停下的分工。</p><div class="actions"><button class="primary">繼續任務</button></div></section>
+<section class="hint-box"><div class="hint-head"><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="t">上下文 85%</span></span></div><p>上下文已用 85%。可以壓縮這段對話，或交接給新對話（交接摘要能保留更多細節和限制）。</p><div class="actions"><button>壓縮</button><button>交接給新對話</button></div></section>
+<section class="hint-box done"><div class="hint-head"><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">已合併</span></span><b>獨立工作區</b></div><p>已合併 3 個檔案到專案資料夾（12/19 22:40），還沒提交。</p></section>
+<section class="hint-box error"><div class="hint-head"><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">合併衝突</span></span></div><p>這些檔案在專案資料夾裡已經不一樣了，沒有套用任何檔案：</p><code class="cmd">src/renderer/style.css</code></section>
+</section>
+<section class="blk" id="b7-dark"><h3>捲軸（細、跟主題、軌道透明）</h3>
+<div class="row two"><pre class="scrollbox">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre><pre class="scrollbox side">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre></div>
+<pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre>
+<p class="note">左：卡片底；右：側欄底；下：橫向。滑塊 6px，懸停變主題色，沒有箭頭。</p>
+</section>
+<section class="blk" id="b8-dark"><h3>情境：聊天標題和輸入框</h3>
+<div class="chat-head"><div class="chat-row"><div class="chat-title"><b>調整島嶼頁卡片</b><small>Codex 島 · GPT-6.3 · coopland</small></div><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><button class="chip">用量 48k</button><button class="chip">改動 3</button><button>專注</button></div><div class="notices"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><button class="small">回到任務看板</button></div></div>
+<div class="compose"><p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg><span class="grow">完全存取會自動允許這段對話的所有檔案修改和指令。（P2 新增文字）</span></p><div class="status-line"><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span>等你批准：npm test -- --run</span></div><div class="fake-input">輸入訊息……</div><div class="controls"><button class="chip">選項 · high · 完全存取</button><span class="grow"></span><button class="primary">送出</button></div></div>
+<div class="row" style="margin-top:8px"><span class="lbl">標題狀態</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">思考中</span></span> → <span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span> → <span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div>
+</section>
+<section class="blk" id="b9-dark"><h3>情境：任務看板</h3>
+<div class="board"><div class="col"><h4><span>進行中</span><span>1</span></h4><article class="workcard"><div class="workhead"><span class="keychip">A</span><small>Antigravity 島</small><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span></div><h5>補上表格樣式</h5><div class="row"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span></div><small>正在改 src/renderer/markdown.css</small></article></div><div class="col needs"><h4><span><svg class="ic h4ic" aria-hidden="true"><use href="#i-wait"/></svg> 需要你</span><span class="count wait" aria-label="2 件">2</span></h4><article class="workcard asking"><div class="workhead"><span class="keychip">B</span><small>Claude 島</small><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span></div><h5>輸入框高度上限</h5><small>等你批准：npm test</small></article><article class="workcard"><div class="workhead"><span class="keychip">C</span><small>Codex 島</small><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div><h5>樣式規格</h5><div class="pills"><span class="pill">design/ui-style.md</span></div></article></div></div>
+<div class="taskline"><span class="sdot busy" role="img" aria-label="進行中"></span><b>2/5 完成 · 進行中</b><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">2 件等你</span></span><span class="muted">自 12/19 21:10 · 1 小時 12 分</span></div>
+</section>
+<section class="blk" id="b10-dark"><h3>情境：收件匣和側欄</h3>
+<article class="inboxrow"><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><small class="muted"> · 3 分鐘前</small><h5>Codex 島想執行 npm test</h5><div class="row"><button class="primary">允許</button><button>拒絕</button></div></article>
+<article class="inboxrow"><span class="badge quiet sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><small class="muted"> · 已處理</small><h5>分工 C 已完成</h5></article>
+<div class="side-mock"><div class="inboxlink"><span>需要你</span><span class="count wait" aria-label="3 件等你處理">3</span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">調整島嶼頁卡片</span><small><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span> Codex 島 · 等你批准：npm test</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">補上表格樣式</span><small><span class="sdot busy" role="img" aria-label="進行中"></span> Claude 島 · 正在改 markdown.css</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">整理需求</span><small><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span> Antigravity 島 · 額度暫停，2 小時後重置</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">樣式規格</span><small><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span> Codex 島 · 完成</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">接力測試</span><small><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span> DeepSeek 島 · 出錯：連線</small></span></div>
+</div></section>
+<section class="blk" id="b11-dark"><h3>島嶼頁：泡泡、長任務卡片、+n、信箱</h3>
+<div class="sky" aria-label="島嶼頁示意">
+<div class="spot" style="left:14px;top:104px"><div class="bubble" data-tone="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span>等你批准：npm test</span></div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Codex 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="more-btn" aria-label="還有 3 張" title="還有 3 張" data-more>+3</button></div></div>
+<div class="spot" style="left:196px;top:104px"><div class="bubble">思考中…</div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Claude 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 25 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button></div></div>
+<div class="dock"><span class="dock-label">碼頭</span><span class="count wait lit" aria-label="2 件等你處理">2</span></div>
+</div>
+<div class="more-pop" aria-label="長任務完成清單（按 +3 之後）"><b>長任務完成（5）</b>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 31 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 12 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 9 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="small">全部知道了</button></div>
+<p class="note">最多 3 列：卡片 ≤ 3 張全部顯示；超過時顯示最新 2 張，第 3 列是「+n」。下方是按「+3」打開的清單（可點上方的「+3」試試）。</p>
+</section>
+<section class="blk" id="b12-dark"><h3>懸浮框（跟主題）</h3>
+<div class="desk"><div class="float-card"><small>需要你的批准</small><b>執行 npm run build</b><div class="row"><button class="primary small">允許</button><button class="small">拒絕</button></div></div><div class="float-bubble-demo"><span class="bubble static" data-tone="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>額度暫停，2 小時後重置</span></span></div><div class="float-compact-bar"><span class="grip" aria-hidden="true">⋮⋮</span>
+<span class="float-chip"><span class="face">A</span><span class="sdot wait ringed" role="img" aria-label="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span></span>
+<span class="float-chip"><span class="face">B</span><span class="sdot busy ringed" role="img" aria-label="busy"></span></span>
+<span class="float-chip"><span class="face">C</span><span class="sdot done ringed" role="img" aria-label="done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span></span>
+<span class="float-chip"><span class="face">D</span><span class="sdot hold ringed" role="img" aria-label="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span></span>
+<span class="float-chip"><span class="face">E</span><span class="sdot error ringed" role="img" aria-label="error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span></span>
+<span class="float-mail"><svg class="ic mailic" aria-hidden="true"><use href="#i-mail"/></svg><span class="count wait" aria-label="2 件">2</span></span></div></div>
+<p class="note">精簡列的頭像角標：等你處理、進行中、完成、等額度、錯誤。信件角標用數字徽章；請求卡上緣用「等你處理」色。</p>
+</section>
+<section class="blk" id="b13-dark"><h3>自訂提示 Tip（取代說明性的原生 title）</h3>
+<div class="tip-demo"><button class="chip" data-tip="模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限">選項 · high · 完全存取</button><div class="tip static" role="tooltip">模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限</div></div>
+<div class="row"><button class="small" data-tip="這次分工接下來的命令都會自動允許，危險的仍會問你。">自訂提示（滑過或按 Tab）</button><button class="small" title="原生提示：顏色跟系統，不能改色，鍵盤叫不出來。">原生 title（對照）</button></div>
+</section>
+</section>
+<section class="theme th-system" data-theme-col="system">
+<header><h2>跟隨系統</h2><small class="sub"></small></header>
+<section class="blk" id="ladder-system"><h3>色階（由深到淡）</h3>
+<div class="ladder">
+<div class="sw" style="background:var(--accent);color:var(--on)"><b>大按鈕（參考）</b><code>--accent</code><span class="hex" data-var="--accent"></span></div>
+<div class="sw" style="background:var(--tone-wait);color:var(--on)"><b>1 等你處理</b><code>--tone-wait</code><span class="hex" data-var="--tone-wait"></span></div>
+<div class="sw" style="background:var(--tone-done);color:var(--on)"><b>2 完成</b><code>--tone-done</code><span class="hex" data-var="--tone-done"></span></div>
+<div class="sw" style="background:var(--tone-solid);color:var(--on)"><b>3 實心</b><code>--tone-solid</code><span class="hex" data-var="--tone-solid"></span></div>
+<div class="sw" style="background:var(--tone-soft);color:var(--ink)"><b>4 淡底</b><code>--tone-soft</code><span class="hex" data-var="--tone-soft"></span></div>
+<div class="sw" style="background:var(--tone-error);color:var(--on)"><b>錯誤</b><code>--tone-error</code><span class="hex" data-var="--tone-error"></span></div>
+</div></section>
+<section class="blk" id="b1-system"><h3>對照：內文和按鈕（按鈕樣式不變）</h3>
+<p class="body">一般內容：紙色底、墨色字。下面是三種會動的按鈕，滑鼠移上去會變；狀態、模式、提示不會。</p>
+<div class="row"><button class="primary">允許</button><button>拒絕</button><button class="chip">用量 12.3k</button><button class="chip">選項 · high · 逐項詢問</button></div>
+</section>
+<section class="blk" id="b2-system"><h3>狀態標籤 StatusBadge</h3>
+<div class="row"><span class="lbl">等你處理</span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-ask"/></svg><span class="t">等你回答</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">待驗收</span></span><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">可能卡住</span></span></div>
+<div class="row"><span class="lbl">完成</span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">驗證通過</span></span></div>
+<div class="row"><span class="lbl">錯誤</span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">送出失敗</span></span></div>
+<div class="row"><span class="lbl">停住</span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">等額度</span></span><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-limit"/></svg><span class="t">預算用完</span></span></div>
+<div class="row"><span class="lbl">進行中</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">執行中</span></span><span class="badge busy"><i class="spin" aria-hidden="true"></i><span class="t">驗證中</span></span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">壓縮中</span></span></div>
+<div class="row"><span class="lbl">安靜</span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-stop"/></svg><span class="t">已停止</span></span><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-relay"/></svg><span class="t">已接力</span></span><span class="badge quiet"><i class="ring" aria-hidden="true"></i><span class="t">待命</span></span></div>
+<div class="row"><span class="lbl">小號</span><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><span class="badge hold sm"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span class="t">額度暫停</span></span><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span><span class="badge quiet sm"><i class="ring" aria-hidden="true"></i><span class="t">排隊中</span></span><span class="badge error sm"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">失敗</span></span></div>
+<p class="note">4px 圓角矩形、沒有邊框、懸停不變、游標不是手指。「等你處理」一定帶「!」或「?」。</p>
+</section>
+<section class="blk" id="b3-system"><h3>狀態圓點 StatusDot・數字徽章 Count</h3>
+<div class="row"><span class="lbl">圓點</span><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span><span class="sdot busy" role="img" aria-label="進行中"></span><span class="sdot quiet" role="img" aria-label="待命"></span></div>
+<div class="row"><span class="lbl">徽章</span><span>需要你 <span class="count wait" aria-label="3 件等你處理">3</span></span><span>需要你 <span class="count quiet" aria-label="2 件">2</span></span></div>
+</section>
+<section class="blk" id="b4-system"><h3>模式標籤 ModeTag</h3>
+<div class="row"><span class="lbl">會自動放行</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo × 3</span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span></div>
+<div class="row"><span class="lbl">改變做法</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg>唯讀</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-plan"/></svg>規劃</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-focus"/></svg>專注</span></div>
+<p class="note">左端尖角的吊牌形，和狀態標籤（矩形）、按鈕（圓角加框）都不同。</p>
+</section>
+<section class="blk" id="b5-system"><h3>小提示 Hint</h3>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg><span class="grow">Turbo 會自動允許這段對話的所有檔案修改和指令。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="grow">這座島不支援「完全存取」，已改為「逐項詢問」。若要保留原權限，請換一座島。</span></p>
+<p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-caution"/></svg><span class="grow">和 B 可能同時寫 src/renderer/main.tsx</span></p>
+<p class="hint soft"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="grow">CLI 比碼嶼最後驗證過的 0.169 新。通常沒問題；這座島如果行為變怪，先想到這點。</span></p>
+<p class="hint soft"><span class="grow"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg>允許命令</span> 這次分工的命令都已允許（危險的仍會問你）。</span><button class="small">關掉</button></p>
+<p class="hint wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="grow">2 件等你處理</span></p>
+<p class="hint error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="grow">建立獨立工作區失敗，沒有啟動 AI：這個 git 儲存庫還沒有任何提交。</span></p>
+<p class="note">實心的小提示裡不放按鈕；要放按鈕用淡底。</p>
+</section>
+<section class="blk" id="b6-system"><h3>大提示框 HintBox</h3>
+<section class="hint-box wait"><div class="hint-head"><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><b>執行 npm test</b></div><code class="cmd">npm test -- --run test/unit/rooms.test.ts</code><p>分工 A 想執行這個指令。</p><div class="actions"><button class="primary">允許</button><button>本串都允許</button><button>拒絕</button></div></section>
+<section class="hint-box hold"><div class="hint-head"><span class="badge hold"><svg class="ic" aria-hidden="true"><use href="#i-pause"/></svg><span class="t">暫停</span></span></div><p>整個任務已停止：自動派工、續跑和彙總都暫停了。按「繼續任務」會接著做被停下的分工。</p><div class="actions"><button class="primary">繼續任務</button></div></section>
+<section class="hint-box"><div class="hint-head"><span class="badge quiet"><svg class="ic" aria-hidden="true"><use href="#i-info"/></svg><span class="t">上下文 85%</span></span></div><p>上下文已用 85%。可以壓縮這段對話，或交接給新對話（交接摘要能保留更多細節和限制）。</p><div class="actions"><button>壓縮</button><button>交接給新對話</button></div></section>
+<section class="hint-box done"><div class="hint-head"><span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">已合併</span></span><b>獨立工作區</b></div><p>已合併 3 個檔案到專案資料夾（12/19 22:40），還沒提交。</p></section>
+<section class="hint-box error"><div class="hint-head"><span class="badge error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg><span class="t">合併衝突</span></span></div><p>這些檔案在專案資料夾裡已經不一樣了，沒有套用任何檔案：</p><code class="cmd">src/renderer/style.css</code></section>
+</section>
+<section class="blk" id="b7-system"><h3>捲軸（細、跟主題、軌道透明）</h3>
+<div class="row two"><pre class="scrollbox">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre><pre class="scrollbox side">第 01 行　工具輸出 · npm test · ✓ rooms.test.ts (47 ms)
+第 02 行　工具輸出 · npm test · ✓ rooms.test.ts (54 ms)
+第 03 行　工具輸出 · npm test · ✓ rooms.test.ts (61 ms)
+第 04 行　工具輸出 · npm test · ✓ rooms.test.ts (68 ms)
+第 05 行　工具輸出 · npm test · ✓ rooms.test.ts (75 ms)
+第 06 行　工具輸出 · npm test · ✓ rooms.test.ts (82 ms)
+第 07 行　工具輸出 · npm test · ✓ rooms.test.ts (89 ms)
+第 08 行　工具輸出 · npm test · ✓ rooms.test.ts (96 ms)
+第 09 行　工具輸出 · npm test · ✓ rooms.test.ts (103 ms)
+第 10 行　工具輸出 · npm test · ✓ rooms.test.ts (110 ms)
+第 11 行　工具輸出 · npm test · ✓ rooms.test.ts (117 ms)
+第 12 行　工具輸出 · npm test · ✓ rooms.test.ts (124 ms)
+第 13 行　工具輸出 · npm test · ✓ rooms.test.ts (131 ms)
+第 14 行　工具輸出 · npm test · ✓ rooms.test.ts (138 ms)
+第 15 行　工具輸出 · npm test · ✓ rooms.test.ts (145 ms)
+第 16 行　工具輸出 · npm test · ✓ rooms.test.ts (152 ms)
+第 17 行　工具輸出 · npm test · ✓ rooms.test.ts (159 ms)
+第 18 行　工具輸出 · npm test · ✓ rooms.test.ts (166 ms)
+第 19 行　工具輸出 · npm test · ✓ rooms.test.ts (173 ms)
+第 20 行　工具輸出 · npm test · ✓ rooms.test.ts (180 ms)
+第 21 行　工具輸出 · npm test · ✓ rooms.test.ts (187 ms)
+第 22 行　工具輸出 · npm test · ✓ rooms.test.ts (194 ms)
+第 23 行　工具輸出 · npm test · ✓ rooms.test.ts (201 ms)
+第 24 行　工具輸出 · npm test · ✓ rooms.test.ts (208 ms)
+第 25 行　工具輸出 · npm test · ✓ rooms.test.ts (215 ms)
+第 26 行　工具輸出 · npm test · ✓ rooms.test.ts (222 ms)
+第 27 行　工具輸出 · npm test · ✓ rooms.test.ts (229 ms)
+第 28 行　工具輸出 · npm test · ✓ rooms.test.ts (236 ms)
+第 29 行　工具輸出 · npm test · ✓ rooms.test.ts (243 ms)
+第 30 行　工具輸出 · npm test · ✓ rooms.test.ts (250 ms)</pre></div>
+<pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre><pre class="scrollbox wide">const longLine = "0x1x2x3x4x5x6x7x8x9x10x11x12x13x14x15x16x17x18x19x20x21x22x23x24x25x26x27x28x29x30x31x32x33x34x35x36x37x38x39x40x41x42x43x44x45x46x47x48x49x50x51x52x53x54x55x56x57x58x59";
+</pre>
+<p class="note">左：卡片底；右：側欄底；下：橫向。滑塊 6px，懸停變主題色，沒有箭頭。</p>
+</section>
+<section class="blk" id="b8-system"><h3>情境：聊天標題和輸入框</h3>
+<div class="chat-head"><div class="chat-row"><div class="chat-title"><b>調整島嶼頁卡片</b><small>Codex 島 · GPT-6.3 · coopland</small></div><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><button class="chip">用量 48k</button><button class="chip">改動 3</button><button>專注</button></div><div class="notices"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span><button class="small">回到任務看板</button></div></div>
+<div class="compose"><p class="hint"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg><span class="grow">完全存取會自動允許這段對話的所有檔案修改和指令。（P2 新增文字）</span></p><div class="status-line"><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>完全存取</span><span>等你批准：npm test -- --run</span></div><div class="fake-input">輸入訊息……</div><div class="controls"><button class="chip">選項 · high · 完全存取</button><span class="grow"></span><button class="primary">送出</button></div></div>
+<div class="row" style="margin-top:8px"><span class="lbl">標題狀態</span><span class="badge busy"><i class="pulse" aria-hidden="true"></i><span class="t">思考中</span></span> → <span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span> → <span class="badge done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div>
+</section>
+<section class="blk" id="b9-system"><h3>情境：任務看板</h3>
+<div class="board"><div class="col"><h4><span>進行中</span><span>1</span></h4><article class="workcard"><div class="workhead"><span class="keychip">A</span><small>Antigravity 島</small><span class="badge busy sm"><i class="pulse" aria-hidden="true"></i><span class="t">進行中</span></span></div><h5>補上表格樣式</h5><div class="row"><span class="tag solid"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Turbo</span><span class="tag soft"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg>獨立工作區</span></div><small>正在改 src/renderer/markdown.css</small></article></div><div class="col needs"><h4><span><svg class="ic h4ic" aria-hidden="true"><use href="#i-wait"/></svg> 需要你</span><span class="count wait" aria-label="2 件">2</span></h4><article class="workcard asking"><div class="workhead"><span class="keychip">B</span><small>Claude 島</small><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span></div><h5>輸入框高度上限</h5><small>等你批准：npm test</small></article><article class="workcard"><div class="workhead"><span class="keychip">C</span><small>Codex 島</small><span class="badge done sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span></div><h5>樣式規格</h5><div class="pills"><span class="pill">design/ui-style.md</span></div></article></div></div>
+<div class="taskline"><span class="sdot busy" role="img" aria-label="進行中"></span><b>2/5 完成 · 進行中</b><span class="badge wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">2 件等你</span></span><span class="muted">自 12/19 21:10 · 1 小時 12 分</span></div>
+</section>
+<section class="blk" id="b10-system"><h3>情境：收件匣和側欄</h3>
+<article class="inboxrow"><span class="badge wait sm"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span class="t">等你批准</span></span><small class="muted"> · 3 分鐘前</small><h5>Codex 島想執行 npm test</h5><div class="row"><button class="primary">允許</button><button>拒絕</button></div></article>
+<article class="inboxrow"><span class="badge quiet sm"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">完成</span></span><small class="muted"> · 已處理</small><h5>分工 C 已完成</h5></article>
+<div class="side-mock"><div class="inboxlink"><span>需要你</span><span class="count wait" aria-label="3 件等你處理">3</span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">調整島嶼頁卡片</span><small><span class="sdot wait" role="img" aria-label="等你處理"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span> Codex 島 · 等你批准：npm test</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">補上表格樣式</span><small><span class="sdot busy" role="img" aria-label="進行中"></span> Claude 島 · 正在改 markdown.css</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">整理需求</span><small><span class="sdot hold" role="img" aria-label="等額度"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span> Antigravity 島 · 額度暫停，2 小時後重置</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">樣式規格</span><small><span class="sdot done" role="img" aria-label="完成"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span> Codex 島 · 完成</small></span></div>
+<div class="thread"><b class="isle-mark">◆</b><span><span class="tt">接力測試</span><small><span class="sdot error" role="img" aria-label="錯誤"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span> DeepSeek 島 · 出錯：連線</small></span></div>
+</div></section>
+<section class="blk" id="b11-system"><h3>島嶼頁：泡泡、長任務卡片、+n、信箱</h3>
+<div class="sky" aria-label="島嶼頁示意">
+<div class="spot" style="left:14px;top:104px"><div class="bubble" data-tone="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg><span>等你批准：npm test</span></div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Codex 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button><button class="more-btn" aria-label="還有 3 張" title="還有 3 張" data-more>+3</button></div></div>
+<div class="spot" style="left:196px;top:104px"><div class="bubble">思考中…</div><div class="figure"></div><div class="isle"></div><span class="arch-tag">Claude 島</span><div class="arch-cards"><button class="card-btn"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 25 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button></div></div>
+<div class="dock"><span class="dock-label">碼頭</span><span class="count wait lit" aria-label="2 件等你處理">2</span></div>
+</div>
+<div class="more-pop" aria-label="長任務完成清單（按 +3 之後）"><b>長任務完成（5）</b>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 42 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 18 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 31 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 12 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="card-btn wide"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg><span class="t">長任務完成 · 9 分</span><svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+<button class="small">全部知道了</button></div>
+<p class="note">最多 3 列：卡片 ≤ 3 張全部顯示；超過時顯示最新 2 張，第 3 列是「+n」。下方是按「+3」打開的清單（可點上方的「+3」試試）。</p>
+</section>
+<section class="blk" id="b12-system"><h3>懸浮框（跟主題）</h3>
+<div class="desk"><div class="float-card"><small>需要你的批准</small><b>執行 npm run build</b><div class="row"><button class="primary small">允許</button><button class="small">拒絕</button></div></div><div class="float-bubble-demo"><span class="bubble static" data-tone="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>額度暫停，2 小時後重置</span></span></div><div class="float-compact-bar"><span class="grip" aria-hidden="true">⋮⋮</span>
+<span class="float-chip"><span class="face">A</span><span class="sdot wait ringed" role="img" aria-label="wait"><svg class="ic" aria-hidden="true"><use href="#i-wait"/></svg></span></span>
+<span class="float-chip"><span class="face">B</span><span class="sdot busy ringed" role="img" aria-label="busy"></span></span>
+<span class="float-chip"><span class="face">C</span><span class="sdot done ringed" role="img" aria-label="done"><svg class="ic" aria-hidden="true"><use href="#i-done"/></svg></span></span>
+<span class="float-chip"><span class="face">D</span><span class="sdot hold ringed" role="img" aria-label="hold"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg></span></span>
+<span class="float-chip"><span class="face">E</span><span class="sdot error ringed" role="img" aria-label="error"><svg class="ic" aria-hidden="true"><use href="#i-error"/></svg></span></span>
+<span class="float-mail"><svg class="ic mailic" aria-hidden="true"><use href="#i-mail"/></svg><span class="count wait" aria-label="2 件">2</span></span></div></div>
+<p class="note">精簡列的頭像角標：等你處理、進行中、完成、等額度、錯誤。信件角標用數字徽章；請求卡上緣用「等你處理」色。</p>
+</section>
+<section class="blk" id="b13-system"><h3>自訂提示 Tip（取代說明性的原生 title）</h3>
+<div class="tip-demo"><button class="chip" data-tip="模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限">選項 · high · 完全存取</button><div class="tip static" role="tooltip">模型：GPT-6.3
+effort：high
+權限：完全存取
+回合上限：不限</div></div>
+<div class="row"><button class="small" data-tip="這次分工接下來的命令都會自動允許，危險的仍會問你。">自訂提示（滑過或按 Tab）</button><button class="small" title="原生提示：顏色跟系統，不能改色，鍵盤叫不出來。">原生 title（對照）</button></div>
+</section>
+</section>
+</main>
+<section class="page-sec" id="contrast"><h2>對比度（用瀏覽器實際算出的顏色計算）</h2><p>四套配色各算一次：島嶼（系統淺色）、島嶼（系統深色）、淺色、深色；跟隨系統用淺色或深色那套。文字目標 ≥ 4.5:1，圓點和捲軸目標 ≥ 3:1。紅框表示和規格表（ui-style.md 2.4）差超過 0.05。</p><p id="verdict"></p><h3>字和底</h3><table id="contrast-text"></table><h3>圖形</h3><table id="contrast-shape"></table><div hidden><div class="probe theme th-island-light"></div><div class="probe theme th-island-dark"></div><div class="probe theme th-light"></div><div class="probe theme th-dark"></div></div><p>預覽頁由 <code>.cache/u4/build_html.py</code> 產生；色值和對比度由 <code>.cache/u4/tones.py</code> 計算。</p></section>
+<script>
+(function () {
+  // 1. System appearance switch: the island and system columns follow it. #os=dark / #os=light for screenshots.
+  var body = document.body;
+  function applyOs(v) {
+    body.classList.remove('os-auto', 'os-light', 'os-dark');
+    body.classList.add('os-' + v);
+    var r = document.querySelector('input[name=os][value=' + v + ']');
+    if (r) r.checked = true;
+    var dark = v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('[data-theme-col=island] .sub').forEach(function (e) { e.textContent = dark ? '目前：系統深色的島嶼配色' : '目前：系統淺色的島嶼配色'; });
+    document.querySelectorAll('[data-theme-col=system] .sub').forEach(function (e) { e.textContent = dark ? '目前等於「深色」' : '目前等於「淺色」'; });
+    fillHex();
+  }
+  var m = /os=(auto|light|dark)/.exec(location.search + location.hash);
+  document.querySelectorAll('input[name=os]').forEach(function (r) {
+    r.addEventListener('change', function () { applyOs(r.value); history.replaceState(null, '', '#os=' + r.value); });
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { if (body.classList.contains('os-auto')) applyOs('auto'); });
+
+  // 2. Colour helpers: read what the browser actually computed, composite alpha over a surface.
+  function parse(s) {
+    s = s.trim();
+    var p, mm = /^rgba?\(([^)]+)\)$/.exec(s);
+    if (mm) { p = mm[1].split(/[\s,\/]+/).filter(Boolean).map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; }
+    mm = /^color\(srgb\s+([^)]+)\)$/.exec(s);
+    if (mm) { p = mm[1].split(/[\s\/]+/).filter(Boolean).map(Number); return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; }
+    return null;
+  }
+  function probe(scope, v) {
+    var i = document.createElement('i');
+    i.style.color = 'var(' + v + ')';
+    scope.appendChild(i);
+    var c = parse(getComputedStyle(i).color);
+    i.remove();
+    return c;
+  }
+  function over(c, bg) { var a = c[3]; return [c[0] * a + bg[0] * (1 - a), c[1] * a + bg[1] * (1 - a), c[2] * a + bg[2] * (1 - a), 1]; }
+  function lum(c) { return [0, 1, 2].map(function (k) { var v = c[k] / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce(function (s, v, k) { return s + v * [0.2126, 0.7152, 0.0722][k]; }, 0); }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function hex(c) { return '#' + c.slice(0, 3).map(function (v) { return ('0' + Math.round(v).toString(16)).slice(-2); }).join(''); }
+
+  function fillHex() {
+    document.querySelectorAll('.theme').forEach(function (col) {
+      var paper = probe(col, '--paper');
+      col.querySelectorAll('.hex').forEach(function (e) {
+        var c = probe(col, e.dataset.var);
+        e.textContent = c ? hex(over(c, paper)) : '?';
+      });
+    });
+  }
+
+  // 3. Live contrast table for the four palettes, checked against the values in ui-style.md 2.4.
+  var EXPECTED = {"island-light": {"text": [["--tone-wait 底 / --on 字", 11.36], ["--tone-done 底 / --on 字", 4.86], ["--tone-solid 底 / --on 字", 5.21], ["--tone-error 底 / --on 字", 7.15], ["--tone-soft 底（疊在 paper）/ --ink 字", 10.32], ["--tone-soft 底（疊在 side）/ --ink 字", 9.57], ["--tone-done-soft 底 / --ink 字", 9.91], ["--tone-error-soft 底 / --ink 字", 10.1], ["--tone-error-soft 底 / --alert 字", 5.59], ["--alert 字 / --paper 底", 6.71], ["--alert 字 / --card 底", 7.08], ["自訂提示：--tone-solid 底 / --on 字", 5.21], ["（參考）按鈕 --accent / --on", 6.62], ["（參考）內文 --ink / --paper", 12.12], ["（禁止）--tone-soft 底 / --muted 字", 4.23]], "shape": [["捲軸滑塊 / --paper", 3.23], ["捲軸滑塊 / --side", 3.14], ["捲軸滑塊（懸停）/ --paper", 4.01], ["等你處理圓點 / --side", 9.87], ["完成圓點 / --side", 4.22], ["一般圓點 / --side", 4.52], ["錯誤圓點 / --side", 6.2], ["一般圓點 / --tone-soft", 4.16]]}, "island-dark": {"text": [["--tone-wait 底 / --on 字", 11.84], ["--tone-done 底 / --on 字", 6.94], ["--tone-solid 底 / --on 字", 6.84], ["--tone-error 底 / --on 字", 8.77], ["--tone-soft 底（疊在 paper）/ --ink 字", 10.61], ["--tone-soft 底（疊在 side）/ --ink 字", 10.62], ["--tone-done-soft 底 / --ink 字", 9.84], ["--tone-error-soft 底 / --ink 字", 10.47], ["--tone-error-soft 底 / --alert 字", 7.24], ["--alert 字 / --paper 底", 9.36], ["--alert 字 / --card 底", 8.11], ["自訂提示：--tone-solid 底 / --on 字", 6.84], ["（參考）按鈕 --accent / --on", 8.94], ["（參考）內文 --ink / --paper", 13.54], ["（禁止）--tone-soft 底 / --muted 字", 6.09]], "shape": [["捲軸滑塊 / --paper", 5.05], ["捲軸滑塊 / --side", 5.04], ["捲軸滑塊（懸停）/ --paper", 6.6], ["等你處理圓點 / --side", 12.63], ["完成圓點 / --side", 7.41], ["一般圓點 / --side", 7.29], ["錯誤圓點 / --side", 9.35], ["一般圓點 / --tone-soft", 5.72]]}, "light": {"text": [["--tone-wait 底 / --on 字", 17.86], ["--tone-done 底 / --on 字", 10.92], ["--tone-solid 底 / --on 字", 6.7], ["--tone-error 底 / --on 字", 6.56], ["--tone-soft 底（疊在 paper）/ --ink 字", 15.05], ["--tone-soft 底（疊在 side）/ --ink 字", 13.83], ["--tone-done-soft 底 / --ink 字", 13.63], ["--tone-error-soft 底 / --ink 字", 15.04], ["--tone-error-soft 底 / --alert 字", 5.45], ["--alert 字 / --paper 底", 6.56], ["--alert 字 / --card 底", 6.56], ["自訂提示：--tone-solid 底 / --on 字", 6.7], ["（參考）按鈕 --accent / --on", 16.86], ["（參考）內文 --ink / --paper", 18.1], ["（禁止）--tone-soft 底 / --muted 字", 5.39]], "shape": [["捲軸滑塊 / --paper", 4.01], ["捲軸滑塊 / --side", 3.92], ["捲軸滑塊（懸停）/ --paper", 8.83], ["等你處理圓點 / --side", 16.38], ["完成圓點 / --side", 10.02], ["一般圓點 / --side", 6.14], ["錯誤圓點 / --side", 6.02], ["一般圓點 / --tone-soft", 5.57]]}, "dark": {"text": [["--tone-wait 底 / --on 字", 15.86], ["--tone-done 底 / --on 字", 11.84], ["--tone-solid 底 / --on 字", 8.12], ["--tone-error 底 / --on 字", 9.47], ["--tone-soft 底（疊在 paper）/ --ink 字", 12.87], ["--tone-soft 底（疊在 side）/ --ink 字", 13.77], ["--tone-done-soft 底 / --ink 字", 11.09], ["--tone-error-soft 底 / --ink 字", 12.88], ["--tone-error-soft 底 / --alert 字", 7.69], ["--alert 字 / --paper 底", 9.47], ["--alert 字 / --card 底", 8.71], ["自訂提示：--tone-solid 底 / --on 字", 8.12], ["（參考）按鈕 --accent / --on", 15.86], ["（參考）內文 --ink / --paper", 15.86], ["（禁止）--tone-soft 底 / --muted 字", 6.1]], "shape": [["捲軸滑塊 / --paper", 5.42], ["捲軸滑塊 / --side", 5.46], ["捲軸滑塊（懸停）/ --paper", 10.34], ["等你處理圓點 / --side", 16.56], ["完成圓點 / --side", 12.37], ["一般圓點 / --side", 8.48], ["錯誤圓點 / --side", 9.89], ["一般圓點 / --tone-soft", 6.59]]}};
+  var TEXT = [
+    ['--tone-wait', '--on', 'paper'], ['--tone-done', '--on', 'paper'], ['--tone-solid', '--on', 'paper'], ['--tone-error', '--on', 'paper'],
+    ['--tone-soft', '--ink', 'paper'], ['--tone-soft', '--ink', 'side'], ['--tone-done-soft', '--ink', 'paper'], ['--tone-error-soft', '--ink', 'paper'],
+    ['--tone-error-soft', '--alert', 'paper'], ['--alert', '--paper', 'paper'], ['--alert', '--card', 'paper'], ['--tone-solid', '--on', 'paper'],
+    ['--accent', '--on', 'paper'], ['--ink', '--paper', 'paper'], ['--tone-soft', '--muted', 'paper']
+  ];
+  var SHAPE = [
+    ['--scroll-thumb', '--paper', 'paper'], ['--scroll-thumb', '--side', 'side'], ['--scroll-thumb-hover', '--paper', 'paper'],
+    ['--tone-wait', '--side', 'side'], ['--tone-done', '--side', 'side'], ['--tone-solid', '--side', 'side'], ['--tone-error', '--side', 'side'],
+    ['--tone-solid', '--tone-soft', 'paper']
+  ];
+  var ORDER = ['island-light', 'island-dark', 'light', 'dark'];
+  var NAMES = { 'island-light': '島嶼（系統淺色）', 'island-dark': '島嶼（系統深色）', light: '淺色', dark: '深色' };
+  function measure(theme, pair) {
+    var scope = document.querySelector('.probe.th-' + theme);
+    var surface = probe(scope, '--' + pair[2]);
+    var a = over(probe(scope, pair[0]), surface), b = over(probe(scope, pair[1]), surface);
+    return ratio(a, b);
+  }
+  function table(id, pairs, key, min) {
+    var t = document.getElementById(id), html = '<tr><th>檢查</th>' + ORDER.map(function (o) { return '<th>' + NAMES[o] + '</th>'; }).join('') + '</tr>';
+    var bad = 0, off = 0;
+    pairs.forEach(function (pair, n) {
+      var label = EXPECTED['light'][key][n][0];
+      html += '<tr><td>' + label + '</td>';
+      ORDER.forEach(function (o) {
+        var r = measure(o, pair), want = EXPECTED[o][key][n][1], forbidden = label.indexOf('禁止') >= 0;
+        var cls = [];
+        if (r < min && !forbidden) { cls.push('fail'); bad++; }
+        if (Math.abs(r - want) > 0.05) { cls.push('mismatch'); off++; }
+        html += '<td class="' + cls.join(' ') + '" title="規格值 ' + want.toFixed(2) + '">' + r.toFixed(2) + (r >= min ? ' ✓' : ' ✗') + '</td>';
+      });
+      html += '</tr>';
+    });
+    t.innerHTML = html;
+    return [bad, off];
+  }
+  function verdict() {
+    var a = table('contrast-text', TEXT, 'text', 4.5), b = table('contrast-shape', SHAPE, 'shape', 3);
+    var v = document.getElementById('verdict');
+    v.textContent = (a[0] + b[0] === 0 ? '全部通過（標「禁止」的那一列除外）' : '有 ' + (a[0] + b[0]) + ' 格未達標') +
+      '；與規格表不一致的格數：' + (a[1] + b[1]) + '。';
+    v.dataset.fail = a[0] + b[0];
+    v.dataset.mismatch = a[1] + b[1];
+  }
+
+  // 4. "+n" opens the full list (the static copy below the sky shows the same thing for screenshots).
+  document.querySelectorAll('[data-more]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var col = btn.closest('.theme'), open = col.querySelector('.more-pop.live');
+      if (open) { open.remove(); return; }
+      var pop = col.querySelector('.more-pop').cloneNode(true);
+      pop.classList.add('live');
+      var r = btn.getBoundingClientRect(), c = col.getBoundingClientRect();
+      pop.style.left = (r.left - c.left - 60) + 'px';
+      pop.style.top = (r.bottom - c.top + 4) + 'px';
+      col.appendChild(pop);
+    });
+  });
+  document.addEventListener('click', function (e) { document.querySelectorAll('.more-pop.live').forEach(function (p) { if (!p.contains(e.target)) p.remove(); }); });
+
+  // 5. Custom tooltip: 400 ms on hover, at once on keyboard focus, Esc closes.
+  var tip, timer;
+  function hide() { clearTimeout(timer); if (tip) { tip.remove(); tip = null; } }
+  function show(el) {
+    hide();
+    var col = el.closest('.theme');
+    tip = document.createElement('div');
+    tip.className = 'tip';
+    tip.setAttribute('role', 'tooltip');
+    tip.id = 'live-tip';
+    tip.textContent = el.dataset.tip;
+    col.appendChild(tip);
+    el.setAttribute('aria-describedby', 'live-tip');
+    var r = el.getBoundingClientRect(), c = col.getBoundingClientRect();
+    tip.style.left = Math.max(4, r.left - c.left) + 'px';
+    tip.style.top = (r.bottom - c.top + 6) + 'px';
+  }
+  document.querySelectorAll('[data-tip]').forEach(function (el) {
+    el.addEventListener('mouseenter', function () { clearTimeout(timer); timer = setTimeout(function () { show(el); }, 400); });
+    el.addEventListener('mouseleave', hide);
+    el.addEventListener('focus', function () { show(el); });
+    el.addEventListener('blur', hide);
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+
+  // 6. ?sec=b5 (or ladder, contrast): show only that block, for section screenshots.
+  var sec = /sec=(b\d+|ladder|contrast)/.exec(location.search + location.hash);
+  if (sec && sec[1] === 'contrast') body.classList.add('only-contrast');
+  else if (sec) {
+    body.classList.add('only');
+    document.querySelectorAll('[id^="' + sec[1] + '-"]').forEach(function (e) { e.classList.add('show'); });
+  }
+
+  applyOs(m ? m[1] : 'auto');
+  verdict();
+})();
+</script>
+</body>
+</html>

@@ -1,24 +1,22 @@
 # 碼嶼 CoopLand：所有執行者的常駐規則
 
-這是一個本機、單一使用者的 Electron 桌面 App，用來統一管理多個 coding agent。Claude 是總監，負責寫規格、派工、驗收；你（GPT）是執行者。
+這是一個本機、單一使用者的 Electron 桌面 App，用來統一管理多個 coding agent。Claude 是總監，負責寫規格、派工、驗收；各種代理都可能是執行者，以下規則一體適用。
 
 開工前必讀：
 - 產品規格 `E:\ClaudeProjects\coopland-briefs\00-spec.md`
 - 協定說明 `E:\ClaudeProjects\coopland-briefs\cli-samples\README.md`
 
-每次任務另有自己的 brief，放在同一個資料夾。
+每次任務以本次派工的 brief 為準。上述資料夾只保留唯讀的歷史資料，不是新的派工或回報位置。
 
 ## 規則（每次都適用）
 
-1. **寫入範圍**：只能寫兩處：
-   - `E:\ClaudeProjects\coopland` 裡，你的 brief 指定由你負責的檔案；
-   - brief 指定的回報檔或研究輸出資料夾（在 `E:\ClaudeProjects\coopland-briefs` 底下）。
-
-   其他任何位置都不寫。
+1. **寫入範圍**：只在目前的專案根目錄內寫入；若派工指定了 worktree，就只在該 worktree 的專案根目錄內寫入。
+   - 只改本次 brief 指定由你負責的檔案或研究輸出資料夾。回報檔一律放在同一個專案根目錄下的 `docs/reports/`，檔名依 brief 指定。
+   - 舊目錄 `E:\ClaudeProjects\coopland` 已停止維護，任何分工都不得寫入。其他位置也不寫。
 
 2. **讀取範圍**：可以讀以下來源，其他專案資料夾一律不讀：
    - 本專案
-   - `coopland-briefs`
+   - `E:\ClaudeProjects\coopland-briefs`（唯讀的歷史資料）
    - brief 明列的唯讀來源（例如界尺的 `server/providers/`）
 
 3. **不用 git**：不 `git init`、不 commit、不建分支、不 push。
@@ -26,7 +24,7 @@
 4. **不改系統**：
    - 不做全域安裝，不改系統或使用者設定。
    - 不跑 `npm install`／`npm ci`，不改 `package-lock.json`，不增減依賴。沙盒連不到 npm，依賴由總監在沙盒外安裝。需要新依賴時停下來寫進回報。
-   - 不在沙盒內跑 `npm run e2e`，也不啟動 Electron。沙盒內 Electron 的 GPU 程序起不來（結束碼 `-1073741515`），留下的 Electron 程序曾讓派工多掛了 9 小時。E2E 由總監在沙盒外跑；你寫好或改好 E2E 案例，並跑過 `npm test` 和 `npm run build` 即可。
+   - 不在沙盒內跑 `npm run e2e`，也不啟動 Electron。沙盒內 Electron 的 GPU 程序起不來（結束碼 `-1073741515`），留下的 Electron 程序曾讓派工多掛了 9 小時。E2E 留到發布大版本前，由總監在沙盒外執行；你寫好或改好 E2E 案例，並跑過 `npm test` 和 `npm run build` 即可。
    - Electron 本體由 npm 依賴下載，快取放在 `.cache\electron`。不下載其他瀏覽器、模型或執行檔。
    - Python 可以用 `C:\Python311\python.exe -B`。
 
@@ -60,7 +58,7 @@
 
 13. **無人可問**：你在非互動模式執行。遇到不明確的地方，選最符合規格和 brief 本意的做法，寫進回報的「決定」一節，然後繼續做。只有會違反以上規則時才停下來，並在回報說明。
 
-14. **回報後停止**：最後一步是寫 brief 指定的回報檔，然後停止。
+14. **回報後停止**：最後一步是在專案內的 `docs/reports/` 寫 brief 指定的回報檔，然後停止。
     - 回報裡每個「完成」都要附上總監能重現的證據：指令和結果、檔案路徑、截圖路徑。
     - 沒驗證到的寫「未驗證」，不要寫成完成。
     - 回報不寫任何 AI 或工具署名。

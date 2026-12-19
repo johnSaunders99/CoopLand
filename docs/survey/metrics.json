@@ -1,0 +1,756 @@
+{
+  "asOf": "2026-12-14",
+  "timezone": "Asia/Taipei",
+  "timeline": {
+    "sources": [
+      "docs/release-*.md",
+      "docs/versions.md",
+      "git --no-optional-locks for-each-ref --format=\"%(refname:short) %(creatordate:short)\" refs/tags",
+      "git --no-optional-locks log --format=\"%h %cs\" -- docs/release-1.2.1.md"
+    ],
+    "method": "發佈日以本機附註標籤建立日代替，並非上架時間。以繁中說明的產品主題為單位，首版依摘要拆分，後續版以主段為主；不計子項、獨立修正段、下載與升級操作。1.3.0 含併入的三項；日期為 null 者不列入發佈圖。versions.md 為工具鏈說明。",
+    "publishedCount": 6,
+    "releases": [
+      {
+        "version": "1.0.0",
+        "date": "2026-12-07",
+        "tag": "v1.0.0",
+        "featureCount": 9,
+        "features": [
+          "可接續對話",
+          "並行分工與即時用量",
+          "收件匣",
+          "額度與費用",
+          "檔案檢查點",
+          "浮島與桌面浮窗",
+          "統計與時間軸",
+          "送達回執",
+          "多語介面"
+        ],
+        "source": "docs/release-1.0.md"
+      },
+      {
+        "version": "1.0.1",
+        "date": "2026-12-07",
+        "tag": "v1.0.1",
+        "featureCount": 2,
+        "features": [
+          "擴充可接入的代理",
+          "桌面浮窗操作"
+        ],
+        "source": "docs/release-1.0.1.md"
+      },
+      {
+        "version": "1.1.0",
+        "date": "2026-12-08",
+        "tag": "v1.1.0",
+        "featureCount": 7,
+        "features": [
+          "雙模式切換",
+          "首次啟動引導",
+          "四家主力代理",
+          "房間互動",
+          "島嶼與房間美術",
+          "背景工作與子代理",
+          "Windows 使用體驗"
+        ],
+        "source": "docs/release-1.1.0.md"
+      },
+      {
+        "version": "1.2.0",
+        "date": "2026-12-09",
+        "tag": "v1.2.0",
+        "featureCount": 4,
+        "features": [
+          "島際協作",
+          "DeepSeek Harness",
+          "模型選單",
+          "Antigravity Turbo"
+        ],
+        "source": "docs/release-1.2.0.md"
+      },
+      {
+        "version": "1.2.1",
+        "date": null,
+        "tag": null,
+        "featureCount": 3,
+        "features": [
+          "macOS 預覽",
+          "資料搬移",
+          "檢查點自動清理"
+        ],
+        "source": "docs/release-1.2.1.md",
+        "mergedInto": "1.3.0",
+        "draftDate": "2026-12-09",
+        "draftCommit": "fa1e452"
+      },
+      {
+        "version": "1.3.0",
+        "date": "2026-12-12",
+        "tag": "v1.3.0",
+        "featureCount": 9,
+        "features": [
+          "對話頁",
+          "八語介面",
+          "任務板",
+          "工作者回報送達",
+          "工作者記憶",
+          "升級備份",
+          "macOS 預覽",
+          "資料搬移",
+          "檢查點自動清理"
+        ],
+        "source": "docs/release-1.3.0.md"
+      },
+      {
+        "version": "1.4.0",
+        "date": "2026-12-13",
+        "tag": "v1.4.0",
+        "featureCount": 11,
+        "features": [
+          "檔案與驗證",
+          "閱讀配色",
+          "工作者權限",
+          "任務工作區",
+          "跨島接力",
+          "斜線指令與壓縮",
+          "計畫與待辦",
+          "群聊",
+          "島嶼生活",
+          "異常處理",
+          "升級備份"
+        ],
+        "source": "docs/release-1.4.0.md"
+      }
+    ]
+  },
+  "commits": {
+    "source": "git --no-optional-locks log --format=%cs <ref>",
+    "method": "依提交者日期計入指定版本可追溯的所有提交，含合併；同一提交在每條歷史只計一次。兩條歷史重疊，不相加。",
+    "ref": "89cf9dd",
+    "mainRef": "bf3d288",
+    "total": 74,
+    "mainTotal": 62,
+    "daily": [
+      {
+        "date": "2026-12-07",
+        "commits": 4,
+        "cumulative": 4,
+        "mainCommits": 4
+      },
+      {
+        "date": "2026-12-08",
+        "commits": 7,
+        "cumulative": 11,
+        "mainCommits": 7
+      },
+      {
+        "date": "2026-12-09",
+        "commits": 4,
+        "cumulative": 15,
+        "mainCommits": 4
+      },
+      {
+        "date": "2026-12-10",
+        "commits": 8,
+        "cumulative": 23,
+        "mainCommits": 8
+      },
+      {
+        "date": "2026-12-11",
+        "commits": 3,
+        "cumulative": 26,
+        "mainCommits": 3
+      },
+      {
+        "date": "2026-12-12",
+        "commits": 11,
+        "cumulative": 37,
+        "mainCommits": 11
+      },
+      {
+        "date": "2026-12-13",
+        "commits": 25,
+        "cumulative": 62,
+        "mainCommits": 25
+      },
+      {
+        "date": "2026-12-14",
+        "commits": 12,
+        "cumulative": 74,
+        "mainCommits": 0
+      }
+    ],
+    "peak": {
+      "date": "2026-12-13",
+      "commits": 25,
+      "cumulative": 62,
+      "mainCommits": 25
+    },
+    "peakSharePct": 33.8
+  },
+  "inventory": {
+    "sources": [
+      "src/",
+      "test/unit/",
+      "test/e2e/",
+      "test/fakes/",
+      "src/shared/i18n/",
+      "vitest.config.ts",
+      "playwright.config.ts"
+    ],
+    "methods": {
+      "dirs": "各第一層目錄遞迴計檔。textLines 為非 PNG 文字實體行，含空行、註解及末行；codeLines 只計 ts、tsx、cjs、css、html。",
+      "tests": "以 TypeScript 語法樹統計 .test.ts、.spec.ts、.test.mjs 內 test、it、test.each、test.skipIf 呼叫處，不展開參數或迴圈，不計設定與跳過指令。不是執行結果。",
+      "i18n": "解析語系物件的屬性，含無引號鍵；逐一比對繁中鍵集合及重複鍵。"
+    },
+    "active": {
+      "root": "coopland-chat",
+      "ref": "89cf9dd",
+      "dirs": [
+        {
+          "path": "src/main",
+          "files": 54,
+          "textFiles": 54,
+          "textLines": 15378,
+          "codeFiles": 54,
+          "codeLines": 15378
+        },
+        {
+          "path": "src/preload",
+          "files": 1,
+          "textFiles": 1,
+          "textLines": 121,
+          "codeFiles": 1,
+          "codeLines": 121
+        },
+        {
+          "path": "src/renderer",
+          "files": 243,
+          "textFiles": 130,
+          "textLines": 26866,
+          "codeFiles": 74,
+          "codeLines": 22071
+        },
+        {
+          "path": "src/shared",
+          "files": 48,
+          "textFiles": 48,
+          "textLines": 19188,
+          "codeFiles": 48,
+          "codeLines": 19188
+        }
+      ],
+      "totals": {
+        "files": 346,
+        "textFiles": 233,
+        "textLines": 61553,
+        "codeFiles": 177,
+        "codeLines": 56758
+      },
+      "tests": [
+        {
+          "path": "test/unit",
+          "files": 70,
+          "testFiles": 70,
+          "supportFiles": 0,
+          "declarations": 480,
+          "parameterized": 34,
+          "skipIf": 4
+        },
+        {
+          "path": "test/e2e",
+          "files": 41,
+          "testFiles": 39,
+          "supportFiles": 2,
+          "declarations": 116,
+          "parameterized": 0,
+          "skipIf": 0
+        },
+        {
+          "path": "test/fakes",
+          "files": 14,
+          "testFiles": 1,
+          "supportFiles": 13,
+          "declarations": 2,
+          "parameterized": 0,
+          "skipIf": 0
+        }
+      ],
+      "testTotals": {
+        "files": 125,
+        "testFiles": 110,
+        "supportFiles": 15,
+        "declarations": 598
+      },
+      "i18n": {
+        "languages": [
+          {
+            "lang": "zh-TW",
+            "keys": 1551,
+            "source": "src/shared/i18n/zh-TW.ts"
+          },
+          {
+            "lang": "zh-CN",
+            "keys": 1551,
+            "source": "src/shared/i18n/zh-CN.ts"
+          },
+          {
+            "lang": "en",
+            "keys": 1551,
+            "source": "src/shared/i18n/en.ts"
+          },
+          {
+            "lang": "fr",
+            "keys": 1551,
+            "source": "src/shared/i18n/fr.ts"
+          },
+          {
+            "lang": "de",
+            "keys": 1551,
+            "source": "src/shared/i18n/de.ts"
+          },
+          {
+            "lang": "es",
+            "keys": 1551,
+            "source": "src/shared/i18n/es.ts"
+          },
+          {
+            "lang": "ja",
+            "keys": 1551,
+            "source": "src/shared/i18n/ja.ts"
+          },
+          {
+            "lang": "ko",
+            "keys": 1551,
+            "source": "src/shared/i18n/ko.ts"
+          }
+        ],
+        "uniqueKeys": 1551,
+        "entries": 12408
+      }
+    },
+    "main": {
+      "root": "coopland",
+      "ref": "bf3d288",
+      "dirs": [
+        {
+          "path": "src/main",
+          "files": 53,
+          "textFiles": 53,
+          "textLines": 14993,
+          "codeFiles": 53,
+          "codeLines": 14993
+        },
+        {
+          "path": "src/preload",
+          "files": 1,
+          "textFiles": 1,
+          "textLines": 117,
+          "codeFiles": 1,
+          "codeLines": 117
+        },
+        {
+          "path": "src/renderer",
+          "files": 241,
+          "textFiles": 128,
+          "textLines": 26504,
+          "codeFiles": 72,
+          "codeLines": 21709
+        },
+        {
+          "path": "src/shared",
+          "files": 47,
+          "textFiles": 47,
+          "textLines": 18900,
+          "codeFiles": 47,
+          "codeLines": 18900
+        }
+      ],
+      "totals": {
+        "files": 342,
+        "textFiles": 229,
+        "textLines": 60514,
+        "codeFiles": 173,
+        "codeLines": 55719
+      },
+      "tests": [
+        {
+          "path": "test/unit",
+          "files": 66,
+          "testFiles": 66,
+          "supportFiles": 0,
+          "declarations": 457,
+          "parameterized": 34,
+          "skipIf": 4
+        },
+        {
+          "path": "test/e2e",
+          "files": 40,
+          "testFiles": 38,
+          "supportFiles": 2,
+          "declarations": 113,
+          "parameterized": 0,
+          "skipIf": 0
+        },
+        {
+          "path": "test/fakes",
+          "files": 14,
+          "testFiles": 1,
+          "supportFiles": 13,
+          "declarations": 2,
+          "parameterized": 0,
+          "skipIf": 0
+        }
+      ],
+      "testTotals": {
+        "files": 120,
+        "testFiles": 105,
+        "supportFiles": 15,
+        "declarations": 572
+      },
+      "i18n": {
+        "languages": [
+          {
+            "lang": "zh-TW",
+            "keys": 1527,
+            "source": "src/shared/i18n/zh-TW.ts"
+          },
+          {
+            "lang": "zh-CN",
+            "keys": 1527,
+            "source": "src/shared/i18n/zh-CN.ts"
+          },
+          {
+            "lang": "en",
+            "keys": 1527,
+            "source": "src/shared/i18n/en.ts"
+          },
+          {
+            "lang": "fr",
+            "keys": 1527,
+            "source": "src/shared/i18n/fr.ts"
+          },
+          {
+            "lang": "de",
+            "keys": 1527,
+            "source": "src/shared/i18n/de.ts"
+          },
+          {
+            "lang": "es",
+            "keys": 1527,
+            "source": "src/shared/i18n/es.ts"
+          },
+          {
+            "lang": "ja",
+            "keys": 1527,
+            "source": "src/shared/i18n/ja.ts"
+          },
+          {
+            "lang": "ko",
+            "keys": 1527,
+            "source": "src/shared/i18n/ko.ts"
+          }
+        ],
+        "uniqueKeys": 1527,
+        "entries": 12216
+      }
+    },
+    "rendererShares": {
+      "source": "coopland-chat/src/renderer 相對於 coopland-chat/src/",
+      "filesPct": 70.2,
+      "codeLinesPct": 38.9
+    },
+    "fakeScenarios": {
+      "source": "test/fakes/contract.test.mjs",
+      "scenarios": 25,
+      "method": "依兩組迴圈的 11 與 13 個情境，加上 1 個獨立案例。"
+    }
+  },
+  "briefs": {
+    "source": "E:/ClaudeProjects/coopland-briefs/",
+    "method": "根目錄數字開頭的 Markdown，依檔名、標題、派工狀態與回報配對。功能只計有回報的實作主單；同號 b、c 修正單各計一輪。無修正單僅作一次通過的替代指標。",
+    "numberedFiles": 84,
+    "reports": 39,
+    "excluded": [
+      "00-spec.md",
+      "03-research-decisions.md",
+      "15-build-macos.md",
+      "29-council-design.md",
+      "29a-council-phase1.md"
+    ],
+    "briefCount": 40,
+    "other": [
+      "02-research.md",
+      "14-release-1.0.md",
+      "14b-release-continue.md",
+      "25-fix-astra-bugs.md",
+      "28-ui-colors-discussion.md"
+    ],
+    "featureCount": 21,
+    "fixRounds": 14,
+    "firstPassProxyPct": 38.1,
+    "distribution": [
+      {
+        "rounds": 0,
+        "ids": [
+          "07",
+          "08",
+          "12",
+          "13",
+          "19",
+          "21",
+          "26",
+          "27"
+        ],
+        "count": 8,
+        "percent": 38.1
+      },
+      {
+        "rounds": 1,
+        "ids": [
+          "04",
+          "05",
+          "06",
+          "09",
+          "10",
+          "11",
+          "16",
+          "17",
+          "18",
+          "20",
+          "22",
+          "23"
+        ],
+        "count": 12,
+        "percent": 57.1
+      },
+      {
+        "rounds": 2,
+        "ids": [
+          "01"
+        ],
+        "count": 1,
+        "percent": 4.8
+      }
+    ],
+    "features": [
+      {
+        "id": "01",
+        "rounds": 2,
+        "source": "01-build-m1.md",
+        "fixes": [
+          "01b-m1-fixes.md",
+          "01c-m1-fixes.md"
+        ]
+      },
+      {
+        "id": "04",
+        "rounds": 1,
+        "source": "04-build-m2.md",
+        "fixes": [
+          "04b-m2-fixes.md"
+        ]
+      },
+      {
+        "id": "05",
+        "rounds": 1,
+        "source": "05-build-m3.md",
+        "fixes": [
+          "05b-m3-fixes.md"
+        ]
+      },
+      {
+        "id": "06",
+        "rounds": 1,
+        "source": "06-build-m4.md",
+        "fixes": [
+          "06b-m4-fixes.md"
+        ]
+      },
+      {
+        "id": "07",
+        "rounds": 0,
+        "source": "07-build-m5-checkpoints.md",
+        "fixes": []
+      },
+      {
+        "id": "08",
+        "rounds": 0,
+        "source": "08-build-m5-acp.md",
+        "fixes": []
+      },
+      {
+        "id": "09",
+        "rounds": 1,
+        "source": "09-build-i18n.md",
+        "fixes": [
+          "09b-i18n-fixes.md"
+        ]
+      },
+      {
+        "id": "10",
+        "rounds": 1,
+        "source": "10-build-m6-islands.md",
+        "fixes": [
+          "10b-m6-islands-fixes.md"
+        ]
+      },
+      {
+        "id": "11",
+        "rounds": 1,
+        "source": "11-build-m7-float.md",
+        "fixes": [
+          "11b-m7-float-fixes.md"
+        ]
+      },
+      {
+        "id": "12",
+        "rounds": 0,
+        "source": "12-build-m7-stats.md",
+        "fixes": []
+      },
+      {
+        "id": "13",
+        "rounds": 0,
+        "source": "13-build-m7-flow.md",
+        "fixes": []
+      },
+      {
+        "id": "16",
+        "rounds": 1,
+        "source": "16-build-agents.md",
+        "fixes": [
+          "16b-agents-fixes.md"
+        ]
+      },
+      {
+        "id": "17",
+        "rounds": 1,
+        "source": "17-build-windows-polish.md",
+        "fixes": [
+          "17b-polish-fixes.md"
+        ]
+      },
+      {
+        "id": "18",
+        "rounds": 1,
+        "source": "18-build-visible-work.md",
+        "fixes": [
+          "18b-visible-fixes.md"
+        ]
+      },
+      {
+        "id": "19",
+        "rounds": 0,
+        "source": "19-build-rooms.md",
+        "fixes": []
+      },
+      {
+        "id": "20",
+        "rounds": 1,
+        "source": "20-build-modes.md",
+        "fixes": [
+          "20b-modes-fixes.md"
+        ]
+      },
+      {
+        "id": "21",
+        "rounds": 0,
+        "source": "21-build-dsh.md",
+        "fixes": []
+      },
+      {
+        "id": "22",
+        "rounds": 1,
+        "source": "22-build-collab.md",
+        "fixes": [
+          "22b-fix-collab.md"
+        ]
+      },
+      {
+        "id": "23",
+        "rounds": 1,
+        "source": "23-build-models-turbo.md",
+        "fixes": [
+          "23b-fix-models.md"
+        ]
+      },
+      {
+        "id": "26",
+        "rounds": 0,
+        "source": "26-slash-menu-compaction.md",
+        "fixes": []
+      },
+      {
+        "id": "27",
+        "rounds": 0,
+        "source": "27-worker-approvals.md",
+        "fixes": []
+      }
+    ],
+    "averageRounds": 0.67,
+    "medianRounds": 1,
+    "withFixes": 13,
+    "otherLabels": [
+      "研究",
+      "發佈",
+      "發佈接續",
+      "獨立修正",
+      "討論"
+    ]
+  },
+  "trial": {
+    "source": "E:/ClaudeProjects/coopland-trial-data/",
+    "threadSource": "state.json → threads",
+    "usageSource": "threads/*.jsonl",
+    "method": "依 threadId 與 turnId 配對起訖，取每回合最後一筆正式 usage，五欄互斥，含中斷回合已回報量。排除即時快照、上下文及原始協定；不從額度推估費用。",
+    "definitions": [
+      "src/main/providers/normalize.ts",
+      "src/shared/types.ts",
+      "src/shared/ledger.ts"
+    ],
+    "days": [
+      "2026-12-09"
+    ],
+    "indexedThreads": 2,
+    "threadsWithEvents": 1,
+    "threadsWithoutEvents": 1,
+    "threadsWithTurns": 1,
+    "turns": 3,
+    "endedTurns": 3,
+    "reportedTurns": 3,
+    "outcomes": [
+      {
+        "status": "completed",
+        "turns": 2,
+        "tokens": 328440
+      },
+      {
+        "status": "interrupted",
+        "turns": 1,
+        "tokens": 64271
+      },
+      {
+        "status": "failed",
+        "turns": 0,
+        "tokens": 0
+      },
+      {
+        "status": "limit",
+        "turns": 0,
+        "tokens": 0
+      }
+    ],
+    "liveSnapshotsExcluded": 129,
+    "tokens": {
+      "input": 122126,
+      "cacheRead": 269440,
+      "cacheWrite": 0,
+      "output": 1038,
+      "reasoning": 107
+    },
+    "totalTokens": 392711,
+    "cacheReadSharePct": 68.6
+  }
+}
