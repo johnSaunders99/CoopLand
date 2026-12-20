@@ -79,8 +79,8 @@ Conversations started and settings changed in 1.4.0 are not in the backup, so 1.
 Data is stored in `%APPDATA%\CoopLand` on Windows and `~/Library/Application Support/CoopLand` on macOS unless you move it.
 
 <!-- archive:start -->
-
-Size and SHA-256 are filled in when the release is built.
+Size: 129422926 bytes  
+SHA-256: `3e2e89b1bb714c5712462ba9eb080cb172ad70a0860832e8edf44a8f56c4ac6c`
 <!-- archive:end -->
 
 **Before you run:** Windows 10/11 x64, or macOS 12 or later. Neither build is signed, so SmartScreen or Gatekeeper warns on first launch, and Windows shows the publisher as unknown. Neither updates itself.
@@ -168,8 +168,8 @@ Size and SHA-256 are filled in when the release is built.
 沒有搬移的話，資料在 Windows 存在 `%APPDATA%\CoopLand`，在 macOS 存在 `~/Library/Application Support/CoopLand`。
 
 <!-- archive:start -->
-
-大小和 SHA-256 會在建置發佈檔時填入。
+大小：129422926 位元組  
+SHA-256: `3e2e89b1bb714c5712462ba9eb080cb172ad70a0860832e8edf44a8f56c4ac6c`
 <!-- archive:end -->
 
 **執行前須知**：支援 Windows 10／11 x64，以及 macOS 12 以上。兩個版本都沒有簽章，第一次開啟時 SmartScreen 或 Gatekeeper 會提醒，Windows 也會把發行者顯示成「未知」。程式不會自動更新。
