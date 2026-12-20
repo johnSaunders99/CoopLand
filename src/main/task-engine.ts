@@ -393,25 +393,38 @@ export class TaskEngine {
             throw e;
         }
     }
+    private parseDraft(t: Task, raw: string) {
+        const parsed = parsePlan(
+            raw,
+            this.s.db.settings.islands,
+            this.extra(t),
+            this.pathCheck(t),
+            this.s.models,
+        );
+        return {
+            ...parsed,
+            problemsMsg: parsed.problems,
+            problems: parsed.problems.map(m => say('zh-TW', m)),
+        };
+    }
     event(th: Thread, turn: string, kind: string, data: Record<string, any>) {
         if (!th.task || !['turn.started', 'turn.ended'].includes(kind)) return;
         const t = this.task(th.task);
         if (th.role === 'coordinator') {
-            if (kind === 'turn.ended' && t.phase === 'draft' && t.coordinator?.planning) {
-                t.coordinator.planning = false;
-                if (data.status === 'completed') t.draftTurn = turn;
-                const parsed = parsePlan(
-                    replies((this.s.db.logs[th.id] || []).filter(e => e.turnId === turn)).join('\n\n'),
-                    this.s.db.settings.islands,
-                    this.extra(t),
-                    this.pathCheck(t),
-                    this.s.models,
-                );
-                t.draft = {
-                    ...parsed,
-                    problemsMsg: parsed.problems,
-                    problems: parsed.problems.map(m => say('zh-TW', m)),
-                };
+            if (kind === 'turn.ended' && t.phase === 'draft' && t.coordinator?.thread === th.id) {
+                const co = t.coordinator,
+                    planning = co.planning;
+                co.planning = false;
+                if (data.status === 'completed') {
+                    const events = (this.s.db.logs[th.id] ?? []).filter(e => e.turnId === turn);
+                    const raw = planning ? replies(events).join('\n\n') : planTurn(events)?.text;
+                    if (raw !== undefined) {
+                        if (planning && !t.draft?.assignments.length && !t.draft?.raw && !t.draftOffer) {
+                            t.draft = this.parseDraft(t, raw);
+                            t.draftTurn = turn;
+                        } else t.draftOffer = { turn, raw };
+                    }
+                }
                 this.save();
             } else if (kind === 'turn.ended' && t.phase === 'active') {
                 if (t.reportTurn === turn && data.status !== 'limit' && data.reason !== 'budget') {
@@ -781,6 +794,8 @@ export class TaskEngine {
             );
             this.tasks.splice(this.tasks.indexOf(t), 1);
             for (const th of this.s.db.state.threads.filter(th => th.task === t.id)) {
+                if (th.role === 'coordinator' && !th.title && !th.titleMsg && !th.titleIsCustom)
+                    Object.assign(th, fields('title', concat(t.title, makeMsg('engine.coordinator'))));
                 delete th.task;
                 delete th.assignment;
                 delete th.role;
@@ -794,13 +809,42 @@ export class TaskEngine {
             this.save();
             return;
         }
-        if (c.op === 'plan' || c.op === 'repair') {
+        if (c.op === 'replaceDraft' || c.op === 'keepDraft') {
+            const offer = t.draftOffer;
+            check(
+                t.phase === 'draft' && offer && offer.turn === c.turn && t.coordinator?.thread,
+                tr('engine.noNewPlan'),
+            );
+            check(
+                !t.coordinator.planning && !this.s.active.has(t.coordinator.thread),
+                tr('thread.turnHasNotEnded'),
+            );
+            if (c.op === 'replaceDraft') {
+                const draft = this.parseDraft(t, offer.raw);
+                check(
+                    draft.assignments.length,
+                    listText(this.s.db.settings.language, draft, 'problems')[0] || tr('engine.noNewPlan'),
+                );
+                editable(draft.assignments);
+                t.draft = draft;
+                t.draftTurn = offer.turn;
+                delete t.draftExcluded;
+            } else t.nextFrom = offer.turn;
+            delete t.draftOffer;
+            this.save();
+            return;
+        }
+        if (c.op === 'discuss' || c.op === 'plan' || c.op === 'repair') {
             const co = t.coordinator;
-            check(t.phase === 'draft' && co && !co.planning);
-            const th = this.s.thread((co.thread ??= this.s.create(t.project, co.island)));
+            check(t.phase === 'draft' && co);
+            const th = this.s.thread((co.thread ??= this.s.create(t.project, co.island, co.options)));
             th.task = t.id;
             th.role = 'coordinator';
-            // create() leaves new titles empty. Keep any explicit user rename.
+            if (c.op === 'discuss') {
+                this.save();
+                return th.id;
+            }
+            check(!co.planning && !this.s.active.has(th.id), tr('thread.turnHasNotEnded'));
             const { islands, language } = this.s.db.settings;
             // Leave room in the 200k message for the goal, project path and up to 64 island descriptions.
             const modelBudget = Math.floor(100000 / islands.length);
@@ -815,7 +859,10 @@ export class TaskEngine {
                 task: t.title,
                 root: this.root(t),
                 extra: JSON.stringify(this.s.extraDirs(t).map(d => d.replace(/\\/g, '/'))),
-                goal: t.goal + repair,
+                goal:
+                    t.goal +
+                    repair +
+                    ((this.s.db.logs[th.id]?.length ?? 0) ? '\n\n' + tr('task.useDiscussion') : ''),
                 islands: [
                     ...islands.map(i => planningIsland(i, this.s.models[i.id] ?? [], modelBudget)),
                     '',
@@ -923,6 +970,13 @@ export class TaskEngine {
         }
         check(c.op === 'draft' || c.op === 'approve' || c.op === 'edit');
         check(!t.coordinator?.planning);
+        if (c.op === 'approve') {
+            check(!t.draftOffer, tr('task.reviewDraft'));
+            check(
+                !t.coordinator?.thread || !this.s.active.has(t.coordinator.thread),
+                tr('thread.turnHasNotEnded'),
+            );
+        }
         check(t.phase === (c.op === 'edit' ? 'active' : 'draft'));
         if (
             c.op === 'approve' &&
@@ -963,6 +1017,14 @@ export class TaskEngine {
             this.s.models,
         );
         if (c.op === 'draft') {
+            if (c.excluded !== undefined) {
+                check(
+                    Array.isArray(c.excluded) &&
+                        c.excluded.length <= xs.length &&
+                        c.excluded.every(k => xs.some(a => a.key === k)),
+                );
+                t.draftExcluded = c.excluded;
+            } else delete t.draftExcluded;
             t.draft = {
                 ...t.draft,
                 assignments: xs,
@@ -1007,6 +1069,7 @@ export class TaskEngine {
             check(text(c.from, 200));
             t.nextFrom = c.from;
         }
+        delete t.draftExcluded;
         t.phase = 'active';
         t.approvedAt ??= Date.now();
         this.save();

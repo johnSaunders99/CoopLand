@@ -10,7 +10,7 @@ import { agentFor, effortChoices, effortName, isEndpoint } from '../shared/agent
 import { characterKeys, themeKeys, roomKeys } from '../shared/island-art';
 import { migrateState } from '../shared/i18n/legacy';
 import { pickLanguage } from '../shared/i18n/system';
-import { tr, type Lang, languages, t, setLanguage, fields, msg } from '../shared/i18n';
+import { tr, type Lang, languages, t, setLanguage, fields, msg, concat } from '../shared/i18n';
 import { checkpointDefaults } from '../shared/checkpoints';
 import { budgets, validCap, quotaDefaults } from '../shared/quota';
 import { randomUUID } from 'node:crypto';
@@ -362,6 +362,35 @@ import { retain, settle } from './receipts';
 const rawFileLimit = 8 * 1024 * 1024;
 const rawStringLimit = 32 * 1024;
 const rawRecordLimit = 256 * 1024;
+// Only recover names from an App-marked planning turn and a known localized prompt.
+// A user-authored message that merely mentions a task must never rename a conversation.
+function recoverCoordinatorTitle(th: Thread, logs: Event[]) {
+    if (th.task || th.role || th.title || th.titleMsg || th.titleIsCustom) return false;
+    const turns = new Set(
+        logs.filter(e => e.kind === 'turn.ended' && e.turnId && e.data.planning === true).map(e => e.turnId),
+    );
+    if (!turns.size) return false;
+    for (const e of logs) {
+        if (
+            !turns.has(e.turnId) ||
+            e.kind !== 'message.done' ||
+            e.data.role !== 'user' ||
+            typeof e.data.text !== 'string'
+        )
+            continue;
+        for (const lang of languages) {
+            const [prefix, suffix] = t(lang, 'prompt.plan').split('{root}')[0].split('{task}');
+            if (!suffix || !e.data.text.startsWith(prefix)) continue;
+            const end = e.data.text.indexOf(suffix, prefix.length);
+            if (end <= prefix.length || end - prefix.length > 100) continue;
+            const title = e.data.text.slice(prefix.length, end).trim();
+            if (!title) continue;
+            Object.assign(th, fields('title', concat(title, msg('engine.coordinator'))));
+            return true;
+        }
+    }
+    return false;
+}
 export class Store {
     state: State;
     settings: Settings;
@@ -522,6 +551,7 @@ export class Store {
         const pruned = kept.length !== this.state.receipts.length;
         this.state.receipts = kept;
         if (migrateState(this.state) || missingReceipts || recovered || pruned) this.save();
+        let recoveredTitles = false;
         for (const t of this.state.threads) {
             check(id(t.id));
             if (removalPending(this.state, t.id)) continue;
@@ -549,6 +579,7 @@ export class Store {
                     unreadable++;
                 }
             }
+            if (recoverCoordinatorTitle(t, logs)) recoveredTitles = true;
             if (lines.at(-1)) fs.appendFileSync(f, '\n');
             this.work[t.id] = replayWork(logs);
             for (const w of this.work[t.id])
@@ -571,6 +602,7 @@ export class Store {
                 this.add(t.id, last.turnId, 'activity', { ...fields('label', msg('appClosed')) });
             }
         }
+        if (recoveredTitles) this.save();
         this.expire();
     }
     expire() {

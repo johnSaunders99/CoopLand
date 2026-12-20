@@ -136,6 +136,9 @@ export interface Task {
     };
     assignments: Assignment[];
     draftTurn?: string;
+    // A replacement is a proposal, never the approved work list.
+    draftOffer?: { turn: string; raw: string };
+    draftExcluded?: string[];
     // The coordinator turn whose later plan was last taken into a next round or set aside, so it is offered once.
     nextFrom?: string;
     reportTurn?: string;
@@ -172,6 +175,7 @@ export type Command =
       }
     | {
           op: 'draft' | 'edit';
+          excluded?: string[];
           task: string;
           assignments: Input[];
           // edit only: the coordinator turn whose plan this next round came from (see planTurn).
@@ -184,7 +188,12 @@ export type Command =
           turn: string;
       }
     | {
-          op: 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
+          op: 'replaceDraft' | 'keepDraft';
+          task: string;
+          turn: string;
+      }
+    | {
+          op: 'discuss' | 'plan' | 'repair' | 'approve' | 'report' | 'delete' | 'halt' | 'unhalt';
           task: string;
       }
     | {

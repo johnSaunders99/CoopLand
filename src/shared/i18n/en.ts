@@ -1041,6 +1041,16 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': 'Edit assignments',
     'task.coordinatorPlanning': 'Coordinator planning…',
     'task.askCoordinatorToPlan': 'Ask coordinator to plan',
+    'task.discuss': 'Discuss with coordinator',
+    'task.replan': 'Replan from discussion',
+    'task.useDiscussion':
+        'Revise the assignments based on our discussion. Follow the latest user instructions if the goal changed.',
+    'task.discussionPrompt':
+        'You coordinate “{task}”. Goal: {goal}. Discuss the draft only. Do not dispatch work or change files. User message:\n\n{message}',
+    'task.reviewDraft':
+        'New plan for review. Replacing the draft overwrites manual edits but does not dispatch work.',
+    'task.replaceDraft': 'Replace draft',
+    'task.keepDraft': 'Keep current draft',
     'task.askCoordinatorToRevise': 'Ask coordinator to revise',
     'task.nextPlanFound':
         'The coordinator gave a new assignment plan in its conversation. It is not part of the task yet.',

@@ -1070,6 +1070,15 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': 'Teilaufträge bearbeiten',
     'task.coordinatorPlanning': 'Koordinator plant…',
     'task.askCoordinatorToPlan': 'Plan anfordern',
+    'task.discuss': 'Mit der Koordination sprechen',
+    'task.replan': 'Nach dem Gespräch neu planen',
+    'task.useDiscussion': 'Passe die Aufteilung an unser Gespräch an. Die neuesten Vorgaben haben Vorrang.',
+    'task.discussionPrompt':
+        'Du koordinierst „{task}“. Ziel: {goal}. Besprich nur den Entwurf. Keine Aufträge starten oder Dateien ändern. Nachricht:\n\n{message}',
+    'task.reviewDraft':
+        'Neuer Plan zur Prüfung. Beim Ersetzen gehen manuelle Änderungen verloren. Es werden keine Aufträge gestartet.',
+    'task.replaceDraft': 'Entwurf ersetzen',
+    'task.keepDraft': 'Aktuellen Entwurf behalten',
     'task.askCoordinatorToRevise': 'Korrektur anfordern',
     'task.nextPlanFound':
         'Der Koordinator hat im Gespräch einen neuen Aufgabenplan vorgeschlagen. Er gehört noch nicht zur Aufgabe.',

@@ -1033,6 +1033,15 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': '분담 편집',
     'task.coordinatorPlanning': '코디네이터가 계획하는 중…',
     'task.askCoordinatorToPlan': '코디네이터에게 계획 요청',
+    'task.discuss': '조정자와 논의',
+    'task.replan': '논의한 내용으로 다시 계획',
+    'task.useDiscussion': '논의한 내용에 따라 업무를 조정하고 사용자의 최신 요청을 우선하세요.',
+    'task.discussionPrompt':
+        '작업 “{task}”의 조정자입니다. 목표: {goal}. 지금은 초안만 논의하세요. 작업을 배정하거나 파일을 수정하지 마세요. 사용자 메시지:\n\n{message}',
+    'task.reviewDraft':
+        '새 계획을 검토하세요. 초안을 교체하면 직접 수정한 내용이 덮어써지지만 작업은 배정되지 않습니다.',
+    'task.replaceDraft': '초안 교체',
+    'task.keepDraft': '현재 초안 유지',
     'task.askCoordinatorToRevise': '코디네이터에게 수정 요청',
     'task.nextPlanFound': '코디네이터가 대화에서 새 분담 계획을 냈습니다. 아직 작업에 추가되지 않았습니다.',
     'task.nextPlanOpen': '이 계획으로 새 라운드 시작',

@@ -911,8 +911,19 @@ export class Service {
             auto === 'background' || (text(prompt, 200000) && prompt.trim()),
             tr('thread.messageIsEmptyOrTooLong'),
         );
+        let request = prompt;
         if (auto !== 'background' && t.task) {
             const task = this.tasks.task(t.task);
+            if (
+                origin === 'composer' &&
+                task.phase === 'draft' &&
+                t.role === 'coordinator' &&
+                !compact &&
+                !passthrough
+            ) {
+                request = tr('task.discussionPrompt', { task: task.title, goal: task.goal, message: prompt });
+                check(text(request, 200000), tr('thread.messageIsEmptyOrTooLong'));
+            }
             this.limits.preflight(
                 task,
                 task.assignments.find(a => a.id === t.assignment),
@@ -1053,7 +1064,7 @@ export class Service {
             thread: t,
             cwd,
             extraDirs: this.extraDirs(t),
-            text: prompt,
+            text: request,
             localTurn: turn,
             handoff: () => {
                 if (receipt?.state === 'queued') this.deliveries.change(receipt, 'sending');

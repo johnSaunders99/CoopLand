@@ -46,6 +46,7 @@ import {
     covers,
     extraWarnings,
     planTurn,
+    parsePlan,
     type PlanIssue,
     type Task,
     type Input,
@@ -967,9 +968,9 @@ export function TaskPage({
         [del, Del] = useState(false);
     useEffect(() => {
         X(t.draft?.assignments || []);
-    }, [t.draft?.raw, t.coordinator?.planning]);
+    }, [t.draft?.raw, t.draftTurn]);
     const [dirty, Dirty] = useState(false);
-    useEffect(() => Dirty(false), [t.draft?.raw, t.coordinator?.planning]);
+    useEffect(() => Dirty(false), [t.draft?.raw, t.draftTurn]);
     // A plan the coordinator gave in its conversation after the first round: offered once, as the next round.
     const coordLog = t.coordinator?.thread ? s.logs[t.coordinator.thread] : undefined;
     const offered = React.useMemo(() => (coordLog ? planTurn(coordLog) : undefined), [coordLog]);
@@ -1058,6 +1059,9 @@ export function TaskPage({
             op: isDraft ? 'draft' : 'edit',
             task: t.id,
             assignments: approve && isDraft ? chosen : cleaned,
+            ...(isDraft && !approve
+                ? { excluded: [...skip].filter(k => cleaned.some(a => a.key === k)) }
+                : {}),
             ...(!isDraft && from ? { from } : {}),
         });
         Dirty(false);
@@ -1071,8 +1075,30 @@ export function TaskPage({
         coordName = coordIsland?.name ?? '';
     // Draft: assignments you unchecked are left out when you approve. Checking one also checks what it depends on;
     // unchecking one also unchecks what depends on it, so the approved set never waits on a missing key.
-    const [skip, Skip] = useState<Set<string>>(new Set());
-    useEffect(() => Skip(new Set()), [t.draft?.raw, t.coordinator?.planning]);
+    const [skip, Skip] = useState<Set<string>>(() => new Set(t.draftExcluded));
+    useEffect(() => Skip(new Set(t.draftExcluded)), [t.draft?.raw, t.draftTurn]);
+    const [opening, setOpening] = useState<string>();
+    useEffect(() => {
+        if (opening && t.coordinator?.thread === opening && s.state.threads.some(th => th.id === opening)) {
+            setOpening(undefined);
+            open(opening);
+        }
+    }, [opening, t.coordinator?.thread, s.state.threads, open]);
+    const draftAction = (op: 'discuss' | 'plan' | 'repair') =>
+        void act(async () => {
+            if (op === 'discuss' && t.coordinator?.planning && t.coordinator.thread) {
+                open(t.coordinator.thread);
+                return;
+            }
+            if (dirty || skip.size || t.draftExcluded?.length) await save();
+            const id = await window.coop.task({ op, task: t.id });
+            if (op === 'discuss' && id) setOpening(id);
+        });
+    const offer = isDraft ? t.draftOffer : undefined;
+    const preview = React.useMemo(
+        () => (offer ? parsePlan(offer.raw, s.settings.islands, extra, undefined, s.models) : undefined),
+        [offer?.raw, s.settings.islands, project?.extra, s.models],
+    );
     const pick = (key: string, on: boolean) => {
         const next = new Set(skip),
             seen = new Set<string>();
@@ -1578,28 +1604,63 @@ export function TaskPage({
                     )}
                     {isDraft && t.coordinator && (
                         <div className="actions">
+                            <button disabled={!!opening} onClick={() => draftAction('discuss')}>
+                                {tr('task.discuss')}
+                            </button>
                             <button
-                                disabled={t.coordinator.planning}
-                                onClick={() => run({ op: 'plan', task: t.id })}
+                                disabled={summarizing || t.coordinator.planning}
+                                onClick={() => draftAction('plan')}
                             >
                                 {t.coordinator.planning
                                     ? tr('task.coordinatorPlanning')
-                                    : tr('task.askCoordinatorToPlan')}
+                                    : t.coordinator.thread
+                                      ? tr('task.replan')
+                                      : tr('task.askCoordinatorToPlan')}
                             </button>
                             {t.coordinator.thread && (
                                 <button
-                                    disabled={t.coordinator.planning}
-                                    onClick={() =>
-                                        void act(async () => {
-                                            if (dirty) await save();
-                                            await window.coop.task({ op: 'repair', task: t.id });
-                                        })
-                                    }
+                                    disabled={summarizing || t.coordinator.planning}
+                                    onClick={() => draftAction('repair')}
                                 >
                                     {tr('task.askCoordinatorToRevise')}
                                 </button>
                             )}
                         </div>
+                    )}
+                    {offer && (
+                        <section className="panel" data-testid="draft-offer">
+                            <p>{tr('task.reviewDraft')}</p>
+                            {preview?.assignments.map((a, index) => (
+                                <p key={index}>
+                                    <b>
+                                        {a.key} · {a.title}
+                                    </b>
+                                    <br />
+                                    {a.brief}
+                                </p>
+                            ))}
+                            {!!preview?.problems.length && (
+                                <DraftErrors errors={new Set(preview.problems.map(p => say(lang, p)))} />
+                            )}
+                            <details>
+                                <summary>{tr('task.coordinatorResponse')}</summary>
+                                <pre>{offer.raw}</pre>
+                            </details>
+                            <div className="actions">
+                                <button
+                                    disabled={summarizing}
+                                    onClick={() => run({ op: 'keepDraft', task: t.id, turn: offer.turn })}
+                                >
+                                    {tr('task.keepDraft')}
+                                </button>
+                                <button
+                                    disabled={summarizing || !preview?.assignments.length}
+                                    onClick={() => run({ op: 'replaceDraft', task: t.id, turn: offer.turn })}
+                                >
+                                    {tr('task.replaceDraft')}
+                                </button>
+                            </div>
+                        </section>
                     )}
                     {t.draft?.raw !== undefined && (
                         <details>
@@ -1613,19 +1674,21 @@ export function TaskPage({
                             {xs.length > 1 ? ' ' + tr('board.includeHint') : ''}
                         </Hint>
                     )}
-                    <AssignmentEditor
-                        started={started}
-                        issues={issues}
-                        xs={xs}
-                        set={v => {
-                            Dirty(true);
-                            X(v);
-                        }}
-                        t={t}
-                        s={s}
-                        skip={isDraft ? skip : undefined}
-                        pick={isDraft ? pick : undefined}
-                    />
+                    {!(isDraft && t.coordinator?.planning) && (
+                        <AssignmentEditor
+                            started={started}
+                            issues={issues}
+                            xs={xs}
+                            set={v => {
+                                Dirty(true);
+                                X(v);
+                            }}
+                            t={t}
+                            s={s}
+                            skip={isDraft ? skip : undefined}
+                            pick={isDraft ? pick : undefined}
+                        />
+                    )}
                     <DraftErrors errors={issues.get(-1)} />
                     <div className="actions">
                         <button
@@ -1640,7 +1703,13 @@ export function TaskPage({
                         {isDraft ? (
                             <button
                                 className="primary"
-                                disabled={!chosen.length || !!issues.size || t.coordinator?.planning}
+                                disabled={
+                                    !chosen.length ||
+                                    !!issues.size ||
+                                    t.coordinator?.planning ||
+                                    summarizing ||
+                                    !!offer
+                                }
                                 onClick={() => act(() => save(true))}
                             >
                                 {tr('task.approveAndDispatch')}

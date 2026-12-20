@@ -18,6 +18,44 @@ async function ask(p: Page, thread: string) {
         await api.send(thread, '[[fake:plan]] 請再拆一輪。\n' + ids.join('\n'), th.options);
     }, thread);
 }
+test('草稿可先討論、保留手改、確認替換後再決定是否派工', async ({ desktop }) => {
+    const root = fs.mkdtempSync(path.join(base, 'discuss-'));
+    const p = await desktop.open(root, 'plain', true);
+    const task = await p.evaluate(async () => {
+        const api = window.coop,
+            project = (await api.project())!,
+            island = (await api.snapshot()).settings.islands.find(i => i.provider === 'claude')!.id;
+        return (await api.task({ op: 'create', title: '討論驗證', goal: '檢查', project, island }))!;
+    });
+    await p.getByRole('button', { name: /● 討論驗證/ }).click();
+    await p.getByRole('button', { name: '和協調者討論' }).click();
+    await expect(p.locator('h1').filter({ hasText: '討論驗證 · 協調者' })).toBeVisible();
+    const state = () =>
+        p.evaluate(async id => (await window.coop.snapshot()).state.tasks.find(t => t.id === id)!, task);
+    const thread = (await state()).coordinator!.thread!;
+    await ask(p, thread);
+    await expect.poll(async () => (await state()).draftOffer?.turn).toBeTruthy();
+    await p.getByRole('button', { name: '返回任務看板' }).click();
+    await p.getByRole('button', { name: '替換草稿' }).click();
+    const title = p.locator('fieldset').first().getByLabel('標題', { exact: true });
+    await title.fill('手動修改');
+    await p.getByLabel('派工 A').uncheck();
+    await p.getByRole('button', { name: '和協調者討論' }).click();
+    await expect(p.getByRole('button', { name: '返回任務看板' })).toBeVisible();
+    expect((await state()).coordinator!.thread).toBe(thread);
+    await ask(p, thread);
+    await expect.poll(async () => (await state()).draftOffer?.turn).toBeTruthy();
+    await p.getByRole('button', { name: '返回任務看板' }).click();
+    await expect(title).toHaveValue('手動修改');
+    await expect(p.getByLabel('派工 A')).not.toBeChecked();
+    await p.getByRole('button', { name: '保留目前草稿' }).click();
+    await expect(p.getByTestId('draft-offer')).toHaveCount(0);
+    expect((await state()).assignments).toHaveLength(0);
+    await p.getByRole('button', { name: '刪除任務' }).click();
+    await p.getByRole('button', { name: '確認刪除' }).click();
+    await expect(p.getByRole('button', { name: /討論驗證 · 協調者/ }).first()).toBeVisible();
+    await desktop.close();
+});
 test('協調者在對話裡給的新計畫可以開新一輪', async ({ desktop }) => {
     const root = fs.mkdtempSync(path.join(base, 'next-'));
     const p = await desktop.open(root, 'plain', true);

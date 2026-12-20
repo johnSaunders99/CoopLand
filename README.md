@@ -50,7 +50,7 @@ Conversations and settings are stored in `%APPDATA%\CoopLand` on Windows and `~/
 ![A task board with a token breakdown and an execution timeline.](docs/images/assignment-board.png)
 
 - **Conversations.** Threads from different CLIs sit together under the same project. Resume a thread, review a proposed action or stop a turn without switching terminals.
-- **Task board.** Split a task across islands and choose which assignments wait for others. Live token counts show for each assignment and for the whole task.
+- **Task board.** Discuss the draft with the coordinator and replan before dispatch. Review replacements before applying them; only approval dispatches work. Deleting a task keeps the coordinator conversation and its name. Live token counts show for each assignment and for the whole task.
 - **Inbox.** Quiet thinking, a slow command and a possible stall are separate states. Approvals, questions and work that needs a look reach you in the inbox and as system notifications.
 - **Shadow Git checkpoints.** Compare a project before and after a turn, and preview a restore before applying it. Snapshots live in CoopLand's data folder, not in your project's Git history.
 - **Delivery receipts.** If CoopLand cannot confirm that a report or handoff arrived before a restart, it does not resend it automatically. Check the receipt, then decide.

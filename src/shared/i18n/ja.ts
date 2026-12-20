@@ -1050,6 +1050,15 @@ export const ja: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': '分担を編集',
     'task.coordinatorPlanning': 'コーディネーターが計画中…',
     'task.askCoordinatorToPlan': 'コーディネーターに計画を依頼',
+    'task.discuss': 'コーディネーターと相談',
+    'task.replan': '相談内容を反映して再計画',
+    'task.useDiscussion': '相談内容に基づいて分担を見直し、ユーザーの最新の指示を優先してください。',
+    'task.discussionPrompt':
+        'あなたは「{task}」のコーディネーターです。目標：{goal}。今は下書きの相談のみです。作業の割り当てやファイルの変更はしないでください。ユーザーの発言：\n\n{message}',
+    'task.reviewDraft':
+        '新しい計画は未適用です。下書きを置き換えると手動の変更は失われますが、作業は開始されません。',
+    'task.replaceDraft': '下書きを置き換える',
+    'task.keepDraft': '現在の下書きを残す',
     'task.askCoordinatorToRevise': 'コーディネーターに修正を依頼',
     'task.nextPlanFound':
         'コーディネーターが会話で新しい分担計画を出しました。まだタスクには入っていません。',

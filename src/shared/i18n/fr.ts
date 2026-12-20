@@ -1078,6 +1078,16 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': 'Modifier les missions',
     'task.coordinatorPlanning': 'Planification par le coordinateur…',
     'task.askCoordinatorToPlan': 'Demander un plan',
+    'task.discuss': 'Discuter avec le coordinateur',
+    'task.replan': 'Replanifier après discussion',
+    'task.useDiscussion':
+        'Adapte la répartition à notre discussion. Les dernières consignes de la personne priment.',
+    'task.discussionPrompt':
+        'Tu coordonnes « {task} ». Objectif : {goal}. Discute uniquement du brouillon, sans lancer de travail ni modifier les fichiers. Message :\n\n{message}',
+    'task.reviewDraft':
+        'Nouveau plan à examiner. Le remplacement écrase les modifications manuelles sans lancer le travail.',
+    'task.replaceDraft': 'Remplacer le brouillon',
+    'task.keepDraft': 'Conserver le brouillon actuel',
     'task.askCoordinatorToRevise': 'Demander une correction',
     'task.nextPlanFound':
         'Le coordinateur a proposé un nouveau plan de répartition dans sa conversation. Il ne fait pas encore partie de la tâche.',

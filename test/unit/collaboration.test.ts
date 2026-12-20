@@ -76,6 +76,30 @@ const reply = (s: Service, t: Thread) =>
         ?.slice()
         .reverse()
         .find(e => e.kind === 'message.done' && e.data.role === 'assistant')?.data.text;
+test('draft discussion cannot delegate through an already approved worker pair', async () => {
+    const { s, db, project, claude, codex } = setup();
+    s.settings({
+        ...db.settings,
+        collab: { ...s.collab.cfg, enabled: true, pairs: [claude.id + '>' + codex.id] },
+    });
+    const task = s.tasks.command({
+        op: 'create',
+        title: 'Plan',
+        goal: 'Discuss',
+        project,
+        island: claude.id,
+    }) as string;
+    const id = s.tasks.command({ op: 'discuss', task }) as string;
+    s.pool.set(id, { async send() {}, async stop() {}, close() {} });
+    await s.interactive(id, 'Discuss', s.thread(id).options);
+    const endpoint = await s.collab.endpoint(id)!;
+    const result = (await post(endpoint, args('start_worker', { island: codex.id, prompt: 'work' }))).body
+        .result;
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Approve the task');
+    expect(db.state.threads).toHaveLength(1);
+    s.active.get(id)!.n.end('completed');
+});
 test('loopback transport rejects forged identities, Origin (even empty), Host and GET; revoke one conversation', async () => {
     const m = new McpServer(
         () => tools,

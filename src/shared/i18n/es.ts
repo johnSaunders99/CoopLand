@@ -1080,6 +1080,16 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'task.editAssignments': 'Editar asignaciones',
     'task.coordinatorPlanning': 'El coordinador está planificando…',
     'task.askCoordinatorToPlan': 'Pedir al coordinador que planifique',
+    'task.discuss': 'Hablar con el coordinador',
+    'task.replan': 'Replanificar según lo hablado',
+    'task.useDiscussion':
+        'Adapta el reparto a nuestra conversación. Da prioridad a las últimas instrucciones del usuario.',
+    'task.discussionPrompt':
+        'Coordinas «{task}». Objetivo: {goal}. Solo comenta el borrador, sin asignar trabajo ni modificar archivos. Mensaje del usuario:\n\n{message}',
+    'task.reviewDraft':
+        'Nuevo plan pendiente de revisión. Sustituir el borrador sobrescribe los cambios manuales sin asignar trabajo.',
+    'task.replaceDraft': 'Sustituir borrador',
+    'task.keepDraft': 'Conservar borrador actual',
     'task.askCoordinatorToRevise': 'Pedir al coordinador que lo revise',
     'task.nextPlanFound':
         'El coordinador propuso un nuevo plan de asignaciones en su conversación. Todavía no forma parte de la tarea.',

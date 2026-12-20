@@ -372,6 +372,16 @@ export class Collaboration {
                 };
             });
         if (name === 'list_workers') return children.map(t => this.status(t));
+        // Enforce the board's approval boundary even for a cached tool list or a pre-approved pair.
+        if (
+            (name === 'start_worker' || name === 'send_worker') &&
+            r.thread.role === 'coordinator' &&
+            r.thread.task
+        )
+            check(
+                s.tasks.task(r.thread.task).phase === 'active',
+                'Approve the task before dispatching workers',
+            );
         if (name === 'start_worker') return this.start(r, a, signal);
         const t = children.find(t => t.id === a.worker);
         check(t, 'Not your worker');
