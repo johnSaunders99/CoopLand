@@ -1061,26 +1061,28 @@ main.beside-sidebar-show {
 .peer-switch {
     display: inline-flex;
     gap: 6px;
-    padding: 4px 5px 0 0;
     flex-wrap: wrap;
 }
 .chat-notices .peer-switch button {
-    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     min-width: 28px;
     padding: 2px 8px;
     font-weight: 700;
 }
-.peer-switch button[aria-pressed='true'] {
+.chat-notices .peer-switch button[aria-pressed='true'] {
     background: var(--accent);
     color: var(--on);
     border-color: var(--accent);
 }
 .peer-switch .sdot {
-    position: absolute;
-    right: -5px;
-    top: -5px;
-    box-shadow: 0 0 0 2px var(--paper);
     pointer-events: none;
+}
+.peer-switch button[aria-pressed='true'] .sdot.wait {
+    background: var(--on);
+    color: var(--accent);
 }
 /* Checkbox rows in the island form: box, label, then the hint under the label. */
 .form label.check,

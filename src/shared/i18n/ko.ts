@@ -687,6 +687,10 @@ export const ko: { [K in keyof typeof zhTW]: string } = {
     'files.worktreeMerged':
         '별도 작업 공간({branch})을 보고 있습니다. 변경은 프로젝트 폴더에 병합되었습니다.',
     'worktree.invalid': "'별도 작업 공간' 값이 올바르지 않습니다",
+    'worktree.planIsolation':
+        '여러 작업에서 동시에 코드를 수정하고 테스트나 빌드를 실행할 때 Git 저장소에 커밋이 있다면 각 작업에 "isolate": true 설정을 권장합니다. 별도 작업 공간을 쓰면 완료 후 직접 병합해야 하며 충돌이 발생할 수 있습니다. 기본적으로 분리하지 않습니다.',
+    'worktree.parallelWarning':
+        '{other} 작업과 동시에 코드를 수정하면 테스트나 빌드에 영향을 줄 수 있습니다. 별도 작업 공간을 쓰거나 순서대로 실행하세요.',
     'worktree.isolate': '별도 작업 공간',
     'worktree.isolateHint':
         '이 분담은 자체 git worktree에서 작업하며, 변경은 병합을 승인할 때만 프로젝트 폴더에 들어갑니다. 프로젝트 폴더의 지금 상태에서 시작하므로 커밋하지 않은 변경과 앞선 분담이 병합한 변경도 넘어갑니다. 무시된 파일(.env 등)은 넘어가지 않습니다. 이것에 의존하는 분담은 병합 후에 시작합니다. 추가 폴더는 작업 트리에 복사되지 않으며 원본이 바로 변경됩니다.',

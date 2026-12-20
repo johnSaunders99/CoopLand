@@ -503,7 +503,10 @@ export function parsePlan(
                         .concat(typeof x.model === 'string' ? [['model', x.model]] : []),
                 ) as unknown as Input,
         );
-        for (const [i, a] of assignments.entries()) if (validCap(xs[i].budget)) a.budget = xs[i].budget;
+        for (const [i, a] of assignments.entries()) {
+            if (validCap(xs[i].budget)) a.budget = xs[i].budget;
+            if (xs[i].isolate === true) a.isolate = true;
+        }
         return { assignments, raw, problems };
     } catch {
         return { assignments: [], raw, problems: [msg('plan.invalidJsonOrAssignmentList')] };
@@ -539,6 +542,9 @@ function mayWrite(a: Writer) {
     const r = a.attempts?.at(-1);
     return a.permission !== 'read' && !a.doneBy && (!r || r.status === 'running' || r.status === 'paused');
 }
+function sharedCode(a: Writer) {
+    return !a.isolate && a.writeScope.some(p => covers('src', p) || covers('test', p));
+}
 export function warnings(xs: Writer[], a: Writer, task?: Task, tasks: Task[] = []) {
     const notices = extraWarnings(a);
     if (!mayWrite(a) || !a.writeScope.length) return notices;
@@ -551,12 +557,18 @@ export function warnings(xs: Writer[], a: Writer, task?: Task, tasks: Task[] = [
     const compare = (b: Input, other: string | Msg) => {
         for (const path of new Set(overlaps(a, b))) notices.push(msg('warning.overlap', { other, path }));
     };
+    // Draft advice only: once dispatched, the workspace has already been chosen.
+    let suggestIsolation = !a.attempts?.length && sharedCode(a);
     for (const b of xs) {
         if (b === a || !mayWrite(b) || !b.writeScope.length) continue;
         // Lowering the limit does not interrupt work already running in parallel.
         const running = a.attempts?.at(-1)?.status === 'running' && b.attempts?.at(-1)?.status === 'running';
         if (!running && (task?.maxParallel === 1 || before(a, b.key) || before(b, a.key))) continue;
         compare(b, b.key);
+        if (suggestIsolation && sharedCode(b)) {
+            notices.push(msg('worktree.parallelWarning', { other: b.key }));
+            suggestIsolation = false;
+        }
     }
     if (task)
         for (const q of tasks) {

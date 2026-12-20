@@ -111,8 +111,10 @@
 .featured-card .agent-command {
     flex-wrap: wrap;
 }
+/* A narrow card puts the command on its own line, with the copy button below, instead of one letter per line. */
 .featured-card .agent-command code {
     min-width: 0;
+    flex-basis: 100%;
 }
 .selection {
     display: flex;

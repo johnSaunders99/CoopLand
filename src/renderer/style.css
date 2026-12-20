@@ -4,7 +4,7 @@
     --card: #fffefa;
     --side: #edf0e8;
     --ink: #20362d;
-    --muted: #5d7065;
+    --muted: #576a5f;
     --line: #cbd5c9;
     --accent: #28684b;
     --active: #dceade;
@@ -44,7 +44,7 @@
         --card: #202f27;
         --side: #14241c;
         --ink: #e2eee3;
-        --muted: #a3b9aa;
+        --muted: #a9beb0;
         --line: #3b5143;
         --accent: #94d5ad;
         --active: #304e3d;
@@ -583,6 +583,7 @@ footer {
     color: var(--ink);
     font-weight: 700;
 }
+.island-tools button > .badge,
 .quota-nav small > .badge,
 .quota-line b > .badge {
     margin-inline-end: 4px;

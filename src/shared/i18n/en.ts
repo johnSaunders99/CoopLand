@@ -691,6 +691,10 @@ export const en: { [K in keyof typeof zhTW]: string } = {
     'files.worktreeMerged':
         'You are looking at the separate worktree ({branch}); its changes are merged into the project folder.',
     'worktree.invalid': 'Invalid separate worktree value',
+    'worktree.planIsolation':
+        'If several assignments edit code and run tests or builds in parallel and the Git repository has a commit, consider setting "isolate": true for each. Separate worktrees require a manual merge, which may cause conflicts. Isolation is off by default.',
+    'worktree.parallelWarning':
+        'Editing code at the same time as {other} may disrupt tests or builds. Use a separate worktree or run the assignments in sequence.',
     'worktree.isolate': 'Separate worktree',
     'worktree.isolateHint':
         'This assignment works in its own git worktree; its changes reach the project folder only when you approve the merge. It starts from the project folder as it is now: uncommitted changes and what an earlier assignment merged come along; ignored files (such as .env) do not. Assignments that depend on it wait for the merge. Extra folders are not copied into the worktree. Edits change the originals immediately.',

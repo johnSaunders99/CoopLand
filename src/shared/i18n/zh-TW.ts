@@ -667,6 +667,10 @@ export const zhTW = {
     'files.worktree': '這裡看的是獨立工作區（{branch}）。合併前，專案資料夾還沒有這些改動。',
     'files.worktreeMerged': '這裡看的是獨立工作區（{branch}），它的改動已經合併到專案資料夾。',
     'worktree.invalid': '「獨立工作區」的值不正確',
+    'worktree.planIsolation':
+        '若多份分工會同時改程式並跑測試或建置，且 Git 儲存庫已有提交，建議為各分工設 "isolate": true，使用獨立工作區。完成後須手動合併，合併時可能有衝突。預設不隔離。',
+    'worktree.parallelWarning':
+        '這份分工可能與 {other} 同時改程式，干擾測試或建置。建議使用獨立工作區，或安排先後順序。',
     'worktree.isolate': '獨立工作區',
     'worktree.isolateHint':
         '這個分工在自己的 git worktree 裡做，改動要你批准合併才會進到專案資料夾。從專案資料夾目前的樣子開始：還沒提交的改動和前一份分工合併進來的改動都會帶過去，被忽略的檔案（例如 .env）不會。依賴它的分工要等合併後才開始。附加資料夾不會複製到工作區，修改會直接寫入原處。',

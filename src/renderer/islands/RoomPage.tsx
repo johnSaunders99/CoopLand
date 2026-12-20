@@ -1,4 +1,5 @@
-import { StatusBadge, toneOfPose } from '../status-badge';
+import { StatusBadge, toneOfPose, toneOfThread } from '../status-badge';
+import { threadWatch } from '../../shared/watch';
 import { DshWeb } from '../dsh-web';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../../shared/i18n';
@@ -17,6 +18,7 @@ const environment = () => ({
 });
 type Props = {
     paired?: () => void;
+    pairedWatch?: ReturnType<typeof threadWatch>;
     arrivals?: Record<string, number>;
     s: Snapshot;
     id: string;
@@ -33,6 +35,7 @@ export function RoomPage({
     id,
     arrivals,
     paired,
+    pairedWatch,
     back,
     go,
     card,
@@ -83,6 +86,8 @@ export function RoomPage({
         name = t(lang, activeLife ? 'group.livingRoom' : 'room.' + room.key),
         active = scene.figures.find(f => f.key === selected),
         work = active?.job;
+    // The actor can return to idle or represent another thread while the chat stays open.
+    const watch = pairedWatch ?? (actor?.pose.thread && threadWatch(snapshot, actor.pose.thread, Date.now()));
     useEffect(() => {
         let live = true;
         loadAtlas(true).then(
@@ -260,7 +265,16 @@ export function RoomPage({
                     <p className="room-status">
                         {actor ? (
                             <>
-                                <StatusBadge small {...toneOfPose(actor.pose)} label={actor.pose.label} />{' '}
+                                {watch ? (
+                                    <StatusBadge
+                                        small
+                                        {...toneOfThread(watch)}
+                                        title={watch.label}
+                                        label={('short' in watch && watch.short) || watch.label}
+                                    />
+                                ) : (
+                                    <StatusBadge small {...toneOfPose(actor.pose)} label={actor.pose.label} />
+                                )}{' '}
                                 {characterName(lang, actor.character.key)}
                             </>
                         ) : activeLife ? (

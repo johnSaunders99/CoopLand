@@ -77,7 +77,7 @@ test('蜂群主流程與逐串對帳', async ({ desktop }) => {
         await expect(p.getByLabel('派工 A')).toBeChecked();
         await expect(p.getByLabel('派工 B')).toBeChecked();
         await p.getByRole('button', { name: '核准並派工' }).click();
-        await expect(card(p, 'A')).toContainText('進行中');
+        await expect(card(p, 'A').locator('.work-status')).toHaveText(/進行中|需要你/);
         await expect(card(p, 'B')).toContainText('進行中');
         await expect(card(p, 'C')).toContainText('等 A、B');
         await expect(card(p, 'A')).toContainText('等你批准');

@@ -215,6 +215,6 @@ test('Codex fileChange preview and out-of-project reveal rejection', async ({ de
     await tool.locator('summary').first().click();
     await expect(tool.locator('.change-preview')).toContainText('+beta');
     await tool.locator('.reveal-file').first().click();
-    await expect(tool.getByRole('status')).toHaveText('只能顯示專案資料夾內的檔案');
+    await expect(tool.getByRole('status')).toHaveText(t('zh-TW', 'flow.outside'));
     expect(await desktop.application().evaluate(() => (globalThis as any).coopTest().revealed)).toEqual([]);
 });

@@ -670,6 +670,10 @@ export const zhCN: { [K in keyof typeof zhTW]: string } = {
     'files.worktree': '这里看的是独立工作区（{branch}）。合并前，项目文件夹还没有这些改动。',
     'files.worktreeMerged': '这里看的是独立工作区（{branch}），它的改动已经合并到项目文件夹。',
     'worktree.invalid': '“独立工作区”的值不正确',
+    'worktree.planIsolation':
+        '如果多项分工会同时修改代码并运行测试或构建，且 Git 仓库已有提交，建议为每项分工设置 "isolate": true，使用独立工作区。完成后需要手动合并，合并时可能发生冲突。默认不隔离。',
+    'worktree.parallelWarning':
+        '这项分工可能与 {other} 同时修改代码，影响测试或构建。建议使用独立工作区，或安排先后顺序。',
     'worktree.isolate': '独立工作区',
     'worktree.isolateHint':
         '这个分工在自己的 git worktree 里做，改动要你批准合并才会进到项目文件夹。从项目文件夹现在的样子开始：还没提交的改动和前一份分工合并进来的改动都会带过去，被忽略的文件（例如 .env）不会。依赖它的分工要等合并后才开始。附加文件夹不会复制到工作区，修改会直接写入原位置。',

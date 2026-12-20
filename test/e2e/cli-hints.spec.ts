@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test, base, screens } from './desktop';
+import { expectTip } from './tip';
 import { t } from '../../src/shared/i18n';
 import { verifiedCli } from '../../src/shared/cli-versions';
 const zh = (k: string, args?: Record<string, string | number>) => t('zh-TW', k, args);
@@ -67,10 +68,7 @@ test('24c: a newer CLI, a model missing from the list and Codex fallback metadat
     await select(p, 'Newer CLI');
     const newer = p.getByTestId('cli-newer');
     await expect(newer).toHaveText(zh('cli.newerShort', { version: '9.1.0' }));
-    await expect(newer).toHaveAttribute(
-        'title',
-        zh('cli.newer', { version: '9.1.0', verified: verifiedCli.claude }),
-    );
+    await expectTip(newer, zh('cli.newer', { version: '9.1.0', verified: verifiedCli.claude }));
     // Island settings say the same.
     await p.locator('.prefs').click();
     await p.getByTestId('settings-tab-islands').click();

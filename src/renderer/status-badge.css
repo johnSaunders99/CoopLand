@@ -187,7 +187,7 @@
     height: 14px;
     margin-top: 2px;
 }
-.hint > :last-child {
+.hint > :last-child:not(button) {
     flex: 1;
     min-width: 0;
 }
@@ -270,8 +270,9 @@
     max-width: min(320px, 90vw);
     padding: 6px 9px;
     border-radius: 6px;
-    background: var(--tone-solid);
-    color: var(--on);
+    outline: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
     font-size: 12px;
     line-height: 1.5;
     font-weight: 500;

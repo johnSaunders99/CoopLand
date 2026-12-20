@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
 import { base, screens, test } from './desktop';
+import { expectTip } from './tip';
 import { t } from '../../src/shared/i18n';
 
 // 2a: a Codex assignment asks to run a command; the button allows it and the rest of that attempt's commands.
@@ -39,7 +40,7 @@ test("2a: allow an assignment's commands from its approval card", async ({ deskt
     const card = p.locator('.workcard[data-key="A"]'),
         button = card.getByTestId('allow-commands');
     await expect(button).toHaveText(t('zh-TW', 'allow.button', { key: 'A' }), { timeout: 30000 });
-    await expect(button).toHaveAttribute('title', new RegExp(t('zh-TW', 'allow.hint').slice(0, 12)));
+    await expectTip(button, t('zh-TW', 'allow.hint'));
     await p.screenshot({ path: path.join(screens, 'allow-commands.png') });
     await button.click();
     await expect(button).toBeHidden();

@@ -816,9 +816,11 @@ export class TaskEngine {
                 root: this.root(t),
                 extra: JSON.stringify(this.s.extraDirs(t).map(d => d.replace(/\\/g, '/'))),
                 goal: t.goal + repair,
-                islands: islands
-                    .map(i => planningIsland(i, this.s.models[i.id] ?? [], modelBudget))
-                    .join('\n'),
+                islands: [
+                    ...islands.map(i => planningIsland(i, this.s.models[i.id] ?? [], modelBudget)),
+                    '',
+                    tr('worktree.planIsolation'),
+                ].join('\n'),
                 schema: JSON.stringify({
                     assignments: [
                         {

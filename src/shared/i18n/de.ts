@@ -710,6 +710,10 @@ export const de: { [K in keyof typeof zhTW]: string } = {
     'files.worktreeMerged':
         'Sie sehen den eigenen Arbeitsbaum ({branch}); seine Änderungen sind in den Projektordner übernommen.',
     'worktree.invalid': 'Ungültiger Wert für den eigenen Arbeitsbaum',
+    'worktree.planIsolation':
+        'Wenn mehrere Aufträge parallel Code ändern und Tests oder Builds ausführen und das Git-Repository einen Commit enthält, empfiehlt sich "isolate": true für jeden Auftrag. Eigene Arbeitsbäume erfordern eine manuelle Zusammenführung, bei der Konflikte auftreten können. Standardmäßig ist die Isolation aus.',
+    'worktree.parallelWarning':
+        'Gleichzeitige Codeänderungen mit {other} können Tests oder Builds stören. Verwende einen eigenen Arbeitsbaum oder führe die Aufträge nacheinander aus.',
     'worktree.isolate': 'Eigener Arbeitsbaum',
     'worktree.isolateHint':
         'Dieser Auftrag arbeitet in einem eigenen Git-Worktree; seine Änderungen kommen erst in den Projektordner, wenn Sie die Zusammenführung genehmigen. Er beginnt beim aktuellen Stand des Projektordners: nicht committete Änderungen und was ein früherer Auftrag zusammengeführt hat, kommen mit; ignorierte Dateien (etwa .env) nicht. Davon abhängige Aufträge warten auf die Zusammenführung. Zusätzliche Ordner werden nicht in den Worktree kopiert. Änderungen wirken direkt am Original.',

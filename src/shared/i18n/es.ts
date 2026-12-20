@@ -721,6 +721,10 @@ export const es: { [K in keyof typeof zhTW]: string } = {
     'files.worktreeMerged':
         'Estás viendo el espacio de trabajo separado ({branch}); sus cambios ya están fusionados en la carpeta del proyecto.',
     'worktree.invalid': 'Valor de espacio de trabajo separado no válido',
+    'worktree.planIsolation':
+        'Si varias tareas modifican código y ejecutan pruebas o compilaciones en paralelo y el repositorio Git tiene algún commit, considera usar "isolate": true en cada una. Los espacios separados requieren una fusión manual que puede generar conflictos. El aislamiento está desactivado por defecto.',
+    'worktree.parallelWarning':
+        'Modificar código al mismo tiempo que {other} puede interferir con las pruebas o la compilación. Usa un espacio de trabajo separado o ejecuta las tareas en orden.',
     'worktree.isolate': 'Espacio de trabajo separado',
     'worktree.isolateHint':
         'Esta tarea trabaja en su propio worktree de git; sus cambios llegan a la carpeta del proyecto solo cuando apruebas la fusión. Parte de la carpeta del proyecto tal como está: los cambios sin confirmar y lo que una tarea anterior fusionó se copian; los archivos ignorados (como .env) no. Las tareas que dependen de ella esperan a la fusión. Las carpetas adicionales no se copian al worktree. Los cambios se aplican directamente a los originales.',

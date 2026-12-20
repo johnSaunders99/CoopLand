@@ -305,7 +305,10 @@ listen(m => {
             return result(id, { configOptions: s.config });
         }
         case 'session/prompt':
-            return s ? prompt(s, sid, id, p.prompt?.[0]?.text || '') : err(id, -32603, 'Unknown session');
+            // Every text block: CoopLand may put a note about extra folders before the user's text.
+            return s
+                ? prompt(s, sid, id, (p.prompt ?? []).map(b => b.text ?? '').join('\n'))
+                : err(id, -32603, 'Unknown session');
         case 'session/cancel':
             if (!s || s.mode === 'stuck-cancel') return;
             if (s.tool)

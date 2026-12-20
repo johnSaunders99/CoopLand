@@ -183,7 +183,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;
-    width: min(248px, 85vw);
+    width: min(300px, 85vw);
     max-height: min(50vh, 320px, var(--available-height, 320px));
     overflow: auto;
     background: var(--card);
@@ -193,10 +193,30 @@
     padding: 9px;
     box-shadow: var(--shadow);
 }
+/* "Got them all" stays in view at the bottom of the list however many cards scroll above it. */
+.arch-list > button:last-child {
+    position: sticky;
+    bottom: -9px;
+    /* A ring of the panel colour hides the cards scrolling past behind it. */
+    box-shadow: 0 0 0 9px var(--card);
+}
 .arch-list .arch-card {
     max-width: none;
     width: 100%;
+    height: auto;
+    padding-block: 5px;
+    line-height: 1.4;
     justify-content: space-between;
+}
+.arch-list .arch-card span {
+    flex: 1;
+    text-align: start;
+}
+.arch-list .arch-card strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
 }
 .arch-loading {
     position: absolute;

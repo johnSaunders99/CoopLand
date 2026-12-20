@@ -1290,7 +1290,12 @@ export function TaskPage({
         const th = s.state.threads.find(x => x.id === r?.thread),
             watch = th ? threadWatch(s, th, now) : undefined;
         const requests = requestsOf(a);
-        const watching = watch && toneOfThread(watch);
+        const live = st === 'running' && watch && toneOfThread(watch);
+        const waiting = requests.length
+            ? toneOfThread({ state: requests[0].kind })
+            : live && live.tone === 'wait'
+              ? live
+              : undefined;
         const root = project!.path.replace(/\\/g, '/').replace(/\/$/, '') + '/';
         const outside = new Set(
             ls
@@ -1333,15 +1338,17 @@ export function TaskPage({
                     <span className="keychip">{a.key}</span>
                     <small>{[island?.name, effortLabel(effort)].filter(Boolean).join(' · ')}</small>
                     <StatusBadge
-                        {...toneOfAssignment(st, override)}
+                        {...(waiting ?? toneOfAssignment(st, override))}
                         small
                         className="work-status"
                         label={
-                            override === 'budget'
-                                ? tr('task.budgetExhausted')
-                                : override === 'quota'
-                                  ? tr('task.waitingForQuotaReset')
-                                  : statusLabel(lang, t, a)
+                            waiting
+                                ? tr('inbox.needsAttention')
+                                : override === 'budget'
+                                  ? tr('task.budgetExhausted')
+                                  : override === 'quota'
+                                    ? tr('task.waitingForQuotaReset')
+                                    : statusLabel(lang, t, a)
                         }
                     />
                 </div>
@@ -1352,16 +1359,7 @@ export function TaskPage({
                         {stampLabel(lang, r.stamp)}
                     </small>
                 )}
-                {st === 'running' && (
-                    <p className="work-live">
-                        {watching?.tone === 'wait' && (
-                            <>
-                                <StatusBadge {...watching} small label={tr('inbox.needsAttention')} />{' '}
-                            </>
-                        )}
-                        {watch?.label ?? l.activity}
-                    </p>
-                )}
+                {st === 'running' && <p className="work-live">{watch?.label ?? l.activity}</p>}
                 {reply && <p className="work-reply">{reply}</p>}
                 {!row && st === 'done' && a.deliverables.length > 0 && (
                     <div className="pills">

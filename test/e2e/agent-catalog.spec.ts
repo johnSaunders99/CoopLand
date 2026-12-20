@@ -25,7 +25,8 @@ for (const lang of languages)
         await expect(p.getByTestId('agent-antigravity').locator('.agent-add')).toHaveCount(0);
         await p.getByTestId('agent-antigravity').locator('summary').click();
         const catalog = p.getByTestId('agent-catalog');
-        const height = await catalog.evaluate(el => Math.ceil(el.getBoundingClientRect().height) + 160);
+        // Room for the settings tabs and the sticky save bar around the scrolling pane.
+        const height = await catalog.evaluate(el => Math.ceil(el.getBoundingClientRect().height) + 260);
         await p.setViewportSize({ width: 1280, height: Math.max(800, height) });
         await catalog.evaluate(el => el.scrollIntoView({ block: 'center' }));
         await expect(catalog.locator('.agent-row')).toHaveCount(15);
@@ -42,7 +43,7 @@ test('DeepSeek setup, exact external URL policy and an unpriced fake turn', asyn
     await row.locator('.agent-add').click();
     // 12/11: a new island is automatic when automatic already draws the catalog character.
     await expect(p.getByTestId('appearance-character')).toHaveValue('');
-    await expect(p.locator('.arch-portrait')).toHaveAttribute('aria-label', 'DeepSeek');
+    await expect(p.locator('.arch-portrait:not([aria-hidden])')).toHaveAttribute('aria-label', 'DeepSeek');
     await p.getByTestId('settings-tab-data').click();
     await p.getByLabel('建立回合檢查點').uncheck();
     await p.getByRole('button', { name: '儲存設定' }).click();

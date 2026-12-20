@@ -367,7 +367,7 @@ test('R1：接手保留 Turbo、附錄與額外資料夾', async ({ desktop }) =
     await row(p, 'limit').getByRole('button', { name: '接力', exact: true }).click();
     const form = p.locator('dialog.m4dialog'),
         island = form.getByLabel('目標島');
-    const access = form.getByLabel('權限', { exact: true });
+    const access = form.getByLabel(/^權限/);
     await expect(island).toHaveValue(target);
     await expect(access).toHaveValue('full');
     await island.selectOption(native);

@@ -41,6 +41,7 @@ import type { Receipt } from '../shared/flow';
 import { FloatBar } from './islands/FloatBar';
 import { apply } from './snapshot';
 import { IslandsPage } from './islands/IslandsPage';
+import { CardThreads } from './islands/long-cards';
 import { effortLabel, tokens, countText } from '../shared/i18n';
 import { LanguageContext, useT } from './language';
 import { language as activeLang } from '../shared/i18n';
@@ -49,7 +50,7 @@ import { threadTitle } from '../shared/i18n/legacy';
 import { tr, setLanguage, htmlLanguage, language, text as localText } from '../shared/i18n';
 import { Changes } from './checkpoints';
 import { Cap, QuotaNav, UsagePage, permit, Pause, handoff, Meter, dialog } from './quota';
-import { budgetLabel } from '../shared/quota';
+import { budgetLabel, level as quotaLevel } from '../shared/quota';
 import { forecast, costText, type TurnRow } from '../shared/history';
 import { tokenSum as officialTokens, ledger as threadLedger } from '../shared/ledger';
 import { agyWarning } from './settings';
@@ -2181,7 +2182,12 @@ function App() {
         </>
     );
     const inbox = <InboxPage pendingOnly s={s} act={act} go={N} focus={focus} now={now} />;
-    const arch = <IslandsPage enter={visit} s={s} go={N} watch={api.watch} firstSeen={firstSeen.current} />;
+    const islandWindows = islandMode ? s.quota?.[isl.id]?.windows.filter(w => !w.inactive) : undefined;
+    const arch = (
+        <CardThreads.Provider value={s.state}>
+            <IslandsPage enter={visit} s={s} go={N} watch={api.watch} firstSeen={firstSeen.current} />
+        </CardThreads.Provider>
+    );
     const roomPage = (
         <React.Suspense fallback={<p role="status">{tr('checkpoint.loading')}</p>}>
             <RoomPage
@@ -2192,6 +2198,7 @@ function App() {
                 life={room === lifeIsland ? lounge(s, groups) : undefined}
                 firstSeen={firstSeen.current}
                 paired={islandMode ? () => panel.current?.focus() : undefined}
+                pairedWatch={islandMode && t?.island === room ? watch : undefined}
                 go={N}
                 back={islandMode || room === lifeIsland ? home : () => enterRoom('')}
                 card={(thread, anchor) => {
@@ -2252,7 +2259,7 @@ function App() {
                                     visit('dock');
                                 }}
                             >
-                                {tr('tray.inbox', { n: s.inbox.filter(i => i.state === 'open').length })}
+                                {tr('inbox.needsAttention')} {attentionCount}
                             </button>
                             <button
                                 data-testid="open-life"
@@ -2271,10 +2278,17 @@ function App() {
                                 }}
                             >
                                 {tr('kind.quota')} ·{' '}
-                                {s.quota?.[isl.id]?.windows
-                                    .filter(w => !w.inactive)
-                                    .map(w => w.usedPct + '%')
-                                    .join(' / ') || '—'}
+                                {islandWindows?.some(w => quotaLevel(w.usedPct) === 95) && (
+                                    <StatusBadge
+                                        tone="wait"
+                                        small
+                                        label=""
+                                        role="img"
+                                        aria-label={tr('inbox.needsAttention')}
+                                        title=""
+                                    />
+                                )}
+                                {islandWindows?.map(w => w.usedPct + '%').join(' / ') || '—'}
                             </button>
                             <button className="prefs" onClick={() => S(!settings)}>
                                 {tr('chat.islandSettings')}

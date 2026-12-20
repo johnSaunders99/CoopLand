@@ -722,6 +722,10 @@ export const fr: { [K in keyof typeof zhTW]: string } = {
     'files.worktreeMerged':
         "Vous regardez l'espace de travail séparé ({branch}) ; ses modifications sont fusionnées dans le dossier du projet.",
     'worktree.invalid': "Valeur d'espace de travail séparé invalide",
+    'worktree.planIsolation':
+        'Si plusieurs missions modifient le code et lancent des tests ou des compilations en parallèle et que le dépôt Git contient un commit, envisagez "isolate": true pour chacune. Les espaces séparés nécessitent une fusion manuelle qui peut entraîner des conflits. Par défaut, les missions ne sont pas isolées.',
+    'worktree.parallelWarning':
+        'Modifier le code en même temps que {other} peut perturber les tests ou la compilation. Utilisez un espace de travail séparé ou exécutez les missions à tour de rôle.',
     'worktree.isolate': 'Espace de travail séparé',
     'worktree.isolateHint':
         "Cette tâche travaille dans son propre worktree git ; ses modifications n'arrivent dans le dossier du projet que lorsque vous approuvez la fusion. Elle part du dossier du projet tel qu'il est : les modifications non validées et ce qu'une tâche précédente a fusionné sont repris ; les fichiers ignorés (comme .env) ne le sont pas. Les tâches qui en dépendent attendent la fusion. Les dossiers supplémentaires ne sont pas copiés dans le worktree. Les modifications touchent directement les originaux.",

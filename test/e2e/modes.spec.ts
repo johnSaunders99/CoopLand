@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test, enterIsland, base, screens } from './desktop';
+import { expectTip } from './tip';
 import { defaults } from '../../src/main/store';
 import { t } from '../../src/shared/i18n';
 const root = () => fs.mkdtempSync(path.join(base, 'modes-'));
@@ -68,7 +69,7 @@ test('fresh scan, room chat, folder, approval, thread selection and mode continu
     await effort.selectOption('low');
     await toggle.click();
     await expect(toggle.locator('.option-dot')).toBeVisible();
-    await expect(toggle).toHaveAttribute('title', /low/);
+    await expectTip(toggle, t('zh-TW', 'stats.effort') + t('zh-TW', 'punct.colon') + 'low');
     await input.fill(title);
     await expect(B(p, 'chat.send')).toBeDisabled();
     await B(p, 'modes.folder').click();
