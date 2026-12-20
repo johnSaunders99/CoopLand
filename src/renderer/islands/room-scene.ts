@@ -104,7 +104,8 @@ const stride = (from: Point, to: Point, start: number): Walk => ({
     start,
     end: start + travel(from, to),
 });
-const isRestAnim = (a: string): a is RestAnim => a === 'idle' || a === 'tea' || a === 'read' || a === 'stretch';
+const isRestAnim = (a: string): a is RestAnim =>
+    a === 'idle' || a === 'tea' || a === 'read' || a === 'stretch';
 function leisure(m: RoomMemory, now: number, character: string) {
     const random = () => {
         m.seed = (Math.imul(m.seed, 1664525) + 1013904223) >>> 0;
@@ -480,7 +481,7 @@ export function roomScene(s: Snapshot, id: string, now: number, previous: RoomMe
             const skin = machine
                 ? ['computer', 'engine', 'server', 'boiler'][slot.serial % 4]
                 : (projected.actors.find(a => a.island.id === w.island)?.character.key ??
-                      helperFigure(actor.character, w.model).key);
+                  helperFigure(actor.character, w.model).key);
             const f = base(
                 key,
                 kind,
@@ -539,7 +540,9 @@ export function roomScene(s: Snapshot, id: string, now: number, previous: RoomMe
         }
 
         // Island residents: every family sister not currently acting as main or an active subagent lives and wanders here.
-        const sisters = actor.residents.filter(c => c.key !== actor.character.key && !workingSkins.has(c.key));
+        const sisters = actor.residents.filter(
+            c => c.key !== actor.character.key && !workingSkins.has(c.key),
+        );
         const totalFree = sisters.length + (isIdle ? 1 : 0);
         const spots = restSpots(room, totalFree + workPoints.length);
         const minSep = separationFor(room, totalFree + workPoints.length);

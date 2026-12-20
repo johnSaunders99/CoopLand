@@ -253,7 +253,9 @@ test('an old catalog character is offered automatic and then follows the model',
     ).toBe('');
 });
 
-test('island appearance separates default stand-in character from island family residents', async ({ desktop }) => {
+test('island appearance separates default stand-in character from island family residents', async ({
+    desktop,
+}) => {
     const root = fs.mkdtempSync(path.join(base, 'islands-residents-')),
         p = await desktop.open(root, 'plain', true);
     const { settings } = await p.evaluate(() => window.coop.snapshot()),

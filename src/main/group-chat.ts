@@ -788,7 +788,13 @@ export class GroupChat {
     }
     config(v: unknown) {
         check(!!v && typeof v === 'object' && !Array.isArray(v));
-        const { sleepyPct, personas, family, groupMembers: gm, ...rest } = v as {
+        const {
+            sleepyPct,
+            personas,
+            family,
+            groupMembers: gm,
+            ...rest
+        } = v as {
             sleepyPct?: unknown;
             personas?: unknown;
             family?: unknown;

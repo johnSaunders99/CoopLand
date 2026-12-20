@@ -8,7 +8,8 @@ export type Rect = { x: number; y: number; width: number; height: number };
 type Position = Pick<Settings['float'], 'x' | 'y'>;
 export type FloatBoundsOptions = { compact?: boolean };
 
-const overlapX = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+const overlapX = (a: Rect, b: Rect) =>
+    Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
 const overlapY = (a: Rect, b: Rect) =>
     Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 
@@ -155,8 +156,11 @@ export function floatWindowBounds(
         straddling ||
         (list.length > 1 &&
             (x! + width > a.x + a.width || x! < a.x) &&
-            list.filter(d => overlapX({ x: x!, y: wy, width, height }, d) > 0 && overlapY({ x: x!, y: wy, width, height }, d) > 0)
-                .length > 1);
+            list.filter(
+                d =>
+                    overlapX({ x: x!, y: wy, width, height }, d) > 0 &&
+                    overlapY({ x: x!, y: wy, width, height }, d) > 0,
+            ).length > 1);
     const wx = canStraddle
         ? clampFloatPosition(x!, wy, width, height, list, a).x
         : Math.max(a.x, Math.min(x!, right));

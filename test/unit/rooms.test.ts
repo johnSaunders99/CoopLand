@@ -159,7 +159,11 @@ test('reduced motion teleports on arrival, removes on departure, freezes frames 
     rows.push(job(1));
     const r = paint(100, true);
     expect(r.loop).toBe(false);
-    expect(r.figures.find(f => f.kind === 'sub')).toMatchObject({ phase: 'work', frame: 0, x: r.room.subs[0][0] });
+    expect(r.figures.find(f => f.kind === 'sub')).toMatchObject({
+        phase: 'work',
+        frame: 0,
+        x: r.room.subs[0][0],
+    });
     Object.assign(rows[0], { status: 'completed', endedAt: 150 });
     expect(paint(151, true).figures.filter(f => f.kind === 'sub')).toHaveLength(0);
 });
@@ -305,7 +309,11 @@ test('island rooms host the whole family as wandering residents; working subagen
 
     let r = roomScene(s, id, 0, newRoom(id, 0));
     expect(r.figures.find(f => f.kind === 'main')?.skin).toBe('fable');
-    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual(['opus', 'sonnet', 'haiku']);
+    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual([
+        'opus',
+        'sonnet',
+        'haiku',
+    ]);
 
     // When Opus starts working as a subagent, she moves to the sub desk rather than being cloned as a resident.
     rows.push({ ...job(0), model: 'claude-opus-5-5' });
@@ -317,7 +325,11 @@ test('island rooms host the whole family as wandering residents; working subagen
     Object.assign(rows[0], { status: 'completed', endedAt: 4000 });
     r = roomScene(s, id, 15000, r.memory);
     expect(r.figures.filter(f => f.kind === 'sub')).toHaveLength(0);
-    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual(['opus', 'sonnet', 'haiku']);
+    expect(r.figures.filter(f => f.kind === 'resident').map(f => f.skin)).toEqual([
+        'opus',
+        'sonnet',
+        'haiku',
+    ]);
 });
 
 test('idle residents wander, pause, and recover cleanly after a hidden window resumes', () => {

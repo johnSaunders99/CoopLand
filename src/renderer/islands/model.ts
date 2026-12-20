@@ -38,7 +38,8 @@ export function projectScene(
         const p = winners.get(o.island.id) ?? pose(s, undefined, now, firstSeen?.get(o.island.id) ?? opened);
         next = Math.min(next, p.next);
         const workingModel = p.rank < 6 && p.thread ? models[o.island.id] : '';
-        const character = (!o.island.character && workingModel ? modelCharacter(workingModel) : undefined) ?? o.character;
+        const character =
+            (!o.island.character && workingModel ? modelCharacter(workingModel) : undefined) ?? o.character;
         const residents = residentsOf(o.island, o.character, s.models);
         return {
             ...o,

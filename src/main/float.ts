@@ -102,7 +102,10 @@ export class FloatWindow {
             // Keep the bottom edge anchored when in the lower half of the display; keep top edge when near top.
             if (s.float.y + oldH / 2 >= area.y + area.height / 2) {
                 const ny = Math.round(
-                    Math.max(area.y, Math.min(s.float.y + (oldH - newH), area.y + Math.max(0, area.height - newH))),
+                    Math.max(
+                        area.y,
+                        Math.min(s.float.y + (oldH - newH), area.y + Math.max(0, area.height - newH)),
+                    ),
                 );
                 if (ny !== s.float.y) {
                     try {

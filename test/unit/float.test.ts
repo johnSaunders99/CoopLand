@@ -8,8 +8,22 @@ import { expect, test, vi } from 'vitest';
 import { Service } from '../../src/main/service';
 import { projectScene } from '../../src/renderer/islands/model';
 import { defaults, Store, validSettings } from '../../src/main/store';
-import { allowedAction, clampFloatPosition, floatBounds, floatVisible, floatWindowBounds } from '../../src/main/float-rules';
-import { cardOpensBelow, compactRowWidth, compactStrip, floatCard, islandX, rowWidth, strip } from '../../src/shared/float';
+import {
+    allowedAction,
+    clampFloatPosition,
+    floatBounds,
+    floatVisible,
+    floatWindowBounds,
+} from '../../src/main/float-rules';
+import {
+    cardOpensBelow,
+    compactRowWidth,
+    compactStrip,
+    floatCard,
+    islandX,
+    rowWidth,
+    strip,
+} from '../../src/shared/float';
 import { outfits } from '../../src/shared/island-art';
 import type { InboxItem } from '../../src/shared/types';
 
@@ -329,7 +343,9 @@ test('top-edge docking, card-below flip, multi-monitor seam straddling, and high
     expect(topWithCard.cardAbove).toBe(false);
 
     // Near the bottom, a card opens above the bar so the row stays anchored at the bottom.
-    const bottomWithCard = floatWindowBounds({ x: 100, y: 700 }, 4, true, mainMon, [mainMon], { compact: true });
+    const bottomWithCard = floatWindowBounds({ x: 100, y: 700 }, 4, true, mainMon, [mainMon], {
+        compact: true,
+    });
     expect(bottomWithCard.bounds.y).toBe(700 - strip.cardRoom);
     expect(bottomWithCard.cardAbove).toBe(true);
 
@@ -337,7 +353,9 @@ test('top-edge docking, card-below flip, multi-monitor seam straddling, and high
     const straddle = clampFloatPosition(-100, 0, 300, 52, [leftMon, mainMon], mainMon);
     expect(straddle).toEqual({ x: -100, y: 0 });
     // Saved straddling position restores cleanly across restarts.
-    expect(floatBounds({ x: -100, y: 0 }, 4, false, mainMon, [leftMon, mainMon], { compact: true }).x).toBe(-100);
+    expect(floatBounds({ x: -100, y: 0 }, 4, false, mainMon, [leftMon, mainMon], { compact: true }).x).toBe(
+        -100,
+    );
 
     // Vertically stacked monitor: can dock flush to the top of topMon (y === -900).
     expect(clampFloatPosition(200, -900, 300, 52, [topMon, mainMon], topMon)).toEqual({ x: 200, y: -900 });

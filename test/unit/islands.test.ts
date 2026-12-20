@@ -1,6 +1,13 @@
 import { expect, test } from 'vitest';
 import { defaults, validSettings } from '../../src/main/store';
-import { outfits, quotaPercent, quotaBand, residentsOf, staleCharacter, standCharacter } from '../../src/shared/island-art';
+import {
+    outfits,
+    quotaPercent,
+    quotaBand,
+    residentsOf,
+    staleCharacter,
+    standCharacter,
+} from '../../src/shared/island-art';
 import { current, type Task } from '../../src/shared/tasks';
 import type { Event, Snapshot, Island, Thread } from '../../src/shared/types';
 import { Activity } from '../../src/shared/activity';
@@ -449,7 +456,13 @@ test('island residents and idle stand-in character are separate; working threads
     // When the work finishes and returns to idle, the default stand-in character (Fable) stands again.
     const doneSnap: Snapshot = {
         ...workSnap,
-        logs: { t: [start, e('model', 101, { name: 'claude-haiku-5-5' }), e('turn.ended', 110, { status: 'completed' })] },
+        logs: {
+            t: [
+                start,
+                e('model', 101, { name: 'claude-haiku-5-5' }),
+                e('turn.ended', 110, { status: 'completed' }),
+            ],
+        },
     };
     const afterDone = projectScene(doneSnap, 5000, 0).actors.find(a => a.island.id === claude.id)!;
     expect(afterDone.character.key).toBe('fable');

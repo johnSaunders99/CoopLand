@@ -26,8 +26,11 @@ export const compactRowWidth = (count: number) =>
     compactStrip.pad;
 
 // Open the request card below the row when the bar is docked near the top of the screen.
-export const cardOpensBelow = (rowY: number | undefined, areaTop: number, cardRoom: number = strip.cardRoom) =>
-    rowY !== undefined && rowY - areaTop < cardRoom;
+export const cardOpensBelow = (
+    rowY: number | undefined,
+    areaTop: number,
+    cardRoom: number = strip.cardRoom,
+) => rowY !== undefined && rowY - areaTop < cardRoom;
 
 // One actionable card across the whole row. Approvals take precedence over questions.
 export function floatCard(inbox: InboxItem[]) {

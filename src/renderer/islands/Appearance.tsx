@@ -62,7 +62,11 @@ export function Appearance({
             <p className="arch-stale" role="note" data-testid="appearance-stand-hint">
                 {t(lang, 'arch.defaultStandHint')}
             </p>
-            <div className="arch-residents" data-testid="appearance-residents" style={{ margin: '8px 0 12px' }}>
+            <div
+                className="arch-residents"
+                data-testid="appearance-residents"
+                style={{ margin: '8px 0 12px' }}
+            >
                 <div style={{ fontWeight: 600, fontSize: '0.88rem', marginBottom: 4 }}>
                     {t(lang, 'arch.residents')}
                 </div>

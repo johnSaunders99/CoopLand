@@ -129,7 +129,13 @@ test('user picks any island and character to add, and can manually remove any me
             i.id === claude.id ? { ...i, model: 'claude-opus-5-5', character: 'opus' } : i,
         ),
     };
-    const afterDefaultChange = groupMembers(snap.settings.islands, 'en', chat.group(id), chat.data, snap.models);
+    const afterDefaultChange = groupMembers(
+        snap.settings.islands,
+        'en',
+        chat.group(id),
+        chat.data,
+        snap.models,
+    );
     expect(afterDefaultChange.map(m => [m.id, m.character, m.model])).toEqual([
         [haikuKey, 'haiku', 'claude-haiku-5-5'],
     ]);
