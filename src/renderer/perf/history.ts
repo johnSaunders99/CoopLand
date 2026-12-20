@@ -37,7 +37,7 @@ function affectsForecast(rows: Event[], e: Event) {
 export function advance(frame: Frame, update: Update): Frame {
     const snapshot = apply(frame.snapshot, update);
     if (snapshot === frame.snapshot) return frame;
-    // An index can change thread membership, language, islands, prices and removedUsage.
+    // An index can change thread membership, language, islands and removedUsage.
     if ('index' in update) {
         const changes =
             snapshot.logs === frame.snapshot.logs
@@ -58,8 +58,7 @@ export function advance(frame: Frame, update: Update): Frame {
 }
 
 export function threadCosts(s: Snapshot, thread: Thread | undefined) {
-    const prices = s.settings.prices ?? [];
-    // Keep the shared ledger, de-duplication and price rules, but never visit
+    // Use the shared ledger and de-duplication, but never visit
     // a different thread's log to draw the current thread's receipts.
     const rows = thread
         ? history({
@@ -70,8 +69,7 @@ export function threadCosts(s: Snapshot, thread: Thread | undefined) {
           })
         : [];
     return {
-        money: aggregate(rows, prices),
-        costNotReported: new Set(rows.filter(r => r.cliCostUsd == null && !r.counts).map(r => r.turn)),
-        costs: new Map(rows.map(r => [r.turn, turnCost(r, prices)])),
+        money: aggregate(rows),
+        costs: new Map(rows.map(r => [r.turn, turnCost(r)])),
     };
 }

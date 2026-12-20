@@ -192,15 +192,15 @@ export class Normalizer {
     }
     private extra = new Map<string, Counts>();
     private finalCost?: number;
-    costEstimated = false;
     includesBackground = false;
-    costShare = 0;
-    hasFinalCost() {
-        return this.finalCost !== undefined;
-    }
-    allocateCost(share: number) {
-        this.finalCost = (this.finalCost ?? 0) + share;
-        this.costEstimated = true;
+    // A resumed session may include history from an older checkpoint. Its delta is unknown.
+    private claudePeriod(cumulative: unknown) {
+        return typeof cumulative === 'number' &&
+            Number.isFinite(cumulative) &&
+            this.costBase !== null &&
+            cumulative >= this.costBase
+            ? cumulative - this.costBase
+            : undefined;
     }
     childUsage(id: string, value: Counts) {
         this.extra.set(id, value);
@@ -323,7 +323,6 @@ export class Normalizer {
                 ? {}
                 : {
                       costUsd,
-                      ...(this.costEstimated ? { costEstimated: true } : {}),
                       ...(this.includesBackground ? { includesBackground: true } : {}),
                   }),
         });
@@ -668,11 +667,7 @@ export class Normalizer {
                 this.set(clCounts(m.usage));
             }
             const failed = !stopped && (m.is_error || m.subtype !== 'success');
-            const cumulative = m.total_cost_usd;
-            const cost =
-                typeof cumulative === 'number' && this.costBase !== null
-                    ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) - this.costShare
-                    : undefined;
+            const cost = this.claudePeriod(m.total_cost_usd);
             this.end(
                 stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed',
                 failed

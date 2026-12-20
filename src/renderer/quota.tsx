@@ -33,10 +33,10 @@ import {
     observedAge,
     quotaSource,
     type Quota,
-    type Price,
 } from '../shared/quota';
-import { book, forecast, history, money, type TurnRow } from '../shared/history';
-import { tokenSum } from '../shared/ledger';
+import { percentage } from './compaction';
+import { book, forecast, history, type TurnRow } from '../shared/history';
+import { tokenSum, usdAmount } from '../shared/ledger';
 const age = (q: Quota) => observedAge(q.observedAt);
 export function dialog<T>(title: string, body: (finish: (v: T | null) => void) => React.ReactNode) {
     return new Promise<T | null>(resolve => {
@@ -148,7 +148,7 @@ function windows(q?: Quota, compact = false) {
         q?.windows
             .map(
                 w =>
-                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : Number(w.usedPct.toFixed(1)) + '%'}${w.resetsAt && (!compact || q.allowed === false || (!w.inactive && w.usedPct >= 70 && w.resetsAt > Date.now())) ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
+                    `${localText(language(), w, 'label')} ${w.inactive ? tr('polish.inactive') : percentage(w.usedPct)}${w.resetsAt && (!compact || q.allowed === false || (!w.inactive && w.usedPct >= 70 && w.resetsAt > Date.now())) ? ' · ' + tr('quota.resetWindow', { date: stamp(w.resetsAt), remaining: countdown(w.resetsAt) }) : ''}`,
             )
             .join(tr('quota.separator')) || '—'
     );
@@ -469,118 +469,6 @@ export function Pause({
         </HintBox>
     );
 }
-type Draft = Omit<Price, 'input' | 'output' | 'cacheRead' | 'cacheWrite'> &
-    Record<'input' | 'output' | 'cacheRead' | 'cacheWrite', number | ''>;
-function Prices({ s, rows }: { s: Snapshot; rows: TurnRow[] }) {
-    const [ps, P] = useState<Draft[]>(s.settings.prices ?? []),
-        [note, N] = useState('');
-    const models = new Map<
-        string,
-        {
-            provider: TurnRow['provider'];
-            model: string;
-            n: number;
-        }
-    >();
-    for (const r of rows) {
-        if (r.endedAt == null || !r.model || !money(r, s.settings.prices ?? []).unpriced) continue;
-        const key = r.provider + ':' + r.model;
-        models.set(key, { provider: r.provider, model: r.model, n: (models.get(key)?.n ?? 0) + 1 });
-    }
-    const add = (model = '', provider: Price['provider'] = 'any') =>
-        P([
-            ...ps,
-            {
-                id: crypto.randomUUID(),
-                model,
-                provider,
-                input: '',
-                output: '',
-                cacheRead: '',
-                cacheWrite: '',
-            },
-        ]);
-    return (
-        <section className="panel">
-            <h2>{tr('ledger.priceList')}</h2>
-            <p>{tr('ledger.usDollarsPerMillionTokensBlankDoes')}</p>
-            {[...models.values()].map(x => (
-                <p key={x.provider + x.model}>
-                    {x.model} · {countText('count.unpriced', x.n)}{' '}
-                    <button onClick={() => add(x.model, x.provider)}>{tr('ledger.add')}</button>
-                </p>
-            ))}
-            <form
-                onSubmit={async e => {
-                    e.preventDefault();
-                    try {
-                        await window.coop.settings({ ...s.settings, prices: ps as Price[] });
-                        N(tr('ledger.priceListSaved'));
-                    } catch (e) {
-                        N(String(e));
-                    }
-                }}
-            >
-                {ps.map((p, i) => {
-                    const patch = (v: Partial<Draft>) => P(ps.map((x, j) => (i === j ? { ...x, ...v } : x)));
-                    return (
-                        <fieldset key={p.id}>
-                            <label>
-                                {tr('ledger.provider')}
-                                <select
-                                    value={p.provider}
-                                    onChange={e => patch({ provider: e.target.value as Price['provider'] })}
-                                >
-                                    {['any', 'codex', 'claude', 'acp'].map(x => (
-                                        <option key={x}>{x}</option>
-                                    ))}
-                                </select>
-                            </label>
-                            <label>
-                                {tr('chat.model')}
-                                <input
-                                    required
-                                    value={p.model}
-                                    onChange={e => patch({ model: e.target.value })}
-                                />
-                            </label>
-                            {(['input', 'cacheRead', 'cacheWrite', 'output'] as const).map((k, i) => (
-                                <label key={k}>
-                                    {
-                                        [
-                                            tr('usage.input'),
-                                            tr('usage.cacheRead'),
-                                            tr('usage.cacheWrite'),
-                                            tr('usage.output'),
-                                        ][i]
-                                    }
-                                    <input
-                                        type="number"
-                                        required
-                                        min={0}
-                                        max={10000}
-                                        step="0.000001"
-                                        value={p[k]}
-                                        onChange={e =>
-                                            patch({ [k]: e.target.value === '' ? '' : +e.target.value })
-                                        }
-                                    />
-                                </label>
-                            ))}
-                            <button type="button" onClick={() => P(ps.filter(x => x !== p))}>
-                                {tr('ledger.remove')}
-                            </button>
-                        </fieldset>
-                    );
-                })}
-                <button type="button" onClick={() => add()}>
-                    {tr('ledger.addPrice')}
-                </button>{' '}
-                <button>{tr('ledger.savePrices')}</button> {note}
-            </form>
-        </section>
-    );
-}
 export function UsagePage({ s }: { s: Snapshot }) {
     const tr = useT();
     const [days, D] = useState(7),
@@ -608,7 +496,7 @@ export function UsagePage({ s }: { s: Snapshot }) {
                 void refresh(i.id);
     }, []);
     const rows = history(s),
-        b = book(rows, s.settings.prices ?? [], days, group),
+        b = book(rows, days, group),
         name = (id: string) =>
             [...s.settings.islands, ...s.state.projects].find(i => i.id === id)?.name ??
             s.state.tasks.find(t => t.id === id)?.title ??
@@ -653,9 +541,7 @@ export function UsagePage({ s }: { s: Snapshot }) {
                                         <b>
                                             {localText(language(), w, 'label')}　
                                             {!w.inactive && quotaLevel(w.usedPct) === 95 && <QuotaWarning />}
-                                            {w.inactive
-                                                ? tr('polish.inactive')
-                                                : Number(w.usedPct.toFixed(1)) + '%'}
+                                            {w.inactive ? tr('polish.inactive') : percentage(w.usedPct)}
                                         </b>
                                         {!w.inactive && (
                                             <>
@@ -744,8 +630,7 @@ export function UsagePage({ s }: { s: Snapshot }) {
                                     tr('usage.reasoning'),
                                     tr('ledger.totalTokens'),
                                     tr('ledger.cliReportedUs'),
-                                    tr('ledger.estimatedUs'),
-                                    tr('ledger.unpriced'),
+                                    tr('ledger.costReportedTurns'),
                                     tr('relay.notReported'),
                                 ].map(x => (
                                     <th key={x}>{x}</th>
@@ -760,9 +645,8 @@ export function UsagePage({ s }: { s: Snapshot }) {
                                         g.n,
                                         ...keys.map(k => g.counts[k]?.toLocaleString(locale(activeLang()))),
                                         tokenSum(g.counts)?.toLocaleString(locale(activeLang())),
-                                        g.cli?.toFixed(5),
-                                        g.priced?.toFixed(5),
-                                        g.unpriced,
+                                        g.cli == null ? undefined : usdAmount(g.cli, true),
+                                        g.reported,
                                         g.missing,
                                     ].map((v, i) => (
                                         <td key={i}>{v ?? '—'}</td>
@@ -773,7 +657,6 @@ export function UsagePage({ s }: { s: Snapshot }) {
                     </table>
                 </div>
             </section>
-            <Prices s={s} rows={rows} />
         </section>
     );
 }

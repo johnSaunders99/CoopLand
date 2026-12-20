@@ -411,10 +411,7 @@ test('waiting Claude receives a context-only dsh result once, without a syntheti
     expect(result.reply).toBeTruthy();
     expect(s.work(parent.id).find(w => w.worker === result.worker)?.usage).toBeUndefined();
     expect(parent.workerReports ?? []).toHaveLength(0);
-    const totals = aggregate(
-        history(s.snapshot()).filter(row => row.thread === result.worker),
-        [],
-    );
+    const totals = aggregate(history(s.snapshot()).filter(row => row.thread === result.worker));
     expect(totals.missing).toBe(1);
     expect(tokenSum(totals.counts)).toBeUndefined();
     await new Promise(r => setTimeout(r, 160));

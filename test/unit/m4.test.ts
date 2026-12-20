@@ -1,5 +1,9 @@
 import { tempDir } from '../fixtures/temp-dir';
-import { overview } from '../../src/shared/ledger';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { UsagePage } from '../../src/renderer/quota';
+import { percentage } from '../../src/renderer/compaction';
+import { overview, ledger, usdAmount } from '../../src/shared/ledger';
 import { test, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,7 +19,15 @@ import {
     countdown,
     observedAge,
 } from '../../src/shared/quota';
-import { aggregate, prediction, priceFor, book, type TurnRow, history } from '../../src/shared/history';
+import {
+    aggregate,
+    prediction,
+    costText,
+    turnCost,
+    book,
+    type TurnRow,
+    history,
+} from '../../src/shared/history';
 import { threadWatch } from '../../src/shared/watch';
 import { summary } from '../../src/main/relay';
 import type { Event, Thread } from '../../src/shared/types';
@@ -233,25 +245,88 @@ test('估計僅最近二十個完成回合、不足退回同島同 effort', () =
         ),
     ).toMatchObject({ median: 14.5, max: 24, n: 20 });
 });
-test('價目表優先序、CLI 優先、空值與本地日期篩選', () => {
-    const ps = ['*', 'model-v1', 'm*', 'model-*', 'model-v1'].map((model, i) => ({
-        id: uuid(),
-        model,
-        provider: i < 2 ? ('any' as const) : ('codex' as const),
-        input: i + 1,
-        cacheRead: 0,
-        cacheWrite: 0,
-        output: 1,
-    }));
-    for (const [n, index] of [
-        [5, 4],
-        [4, 3],
-        [3, 2],
-        [2, 1],
-        [1, 0],
-    ])
-        expect(priceFor(ps.slice(0, n), 'model-v1', 'codex')).toBe(ps[index]);
-    expect(priceFor(ps, '', 'codex')).toBeUndefined();
+test('只顯示回報金額，舊分攤與無費用回合仍保留 token', () => {
+    const unknown = row(1),
+        free = row(2, { cliCostUsd: 0 }),
+        old = row(3, { cliCostUsd: 9, costEstimated: true });
+    expect(turnCost(unknown)).toBe('');
+    expect(turnCost(free)).toContain('US$ 0');
+    expect(turnCost(old)).toBe('');
+    expect(aggregate([unknown, old]).cli).toBeUndefined();
+    expect(costText(aggregate([unknown]))).toBe('');
+    expect(aggregate([unknown, free, old])).toMatchObject({ reported: 1, cli: 0, counts: { input: 6 } });
+    expect(costText(aggregate([unknown, free, old]))).toContain('1 回合有回報費用');
+    expect(prediction([unknown, free, old], 'i', 'max', 'chat')?.usd).toBe(0);
+    const l = ledger([
+        {
+            kind: 'usage',
+            threadId: 't',
+            turnId: 'a',
+            at: 1,
+            seq: 1,
+            data: { input: 2, costUsd: 3, costEstimated: true },
+        },
+    ]);
+    expect(l.total).toEqual({ input: 2 });
+    expect(l.live.costUsd).toBeUndefined();
+    const costOnly = row(4, { counts: undefined, unreported: true, cliCostUsd: 0.123456 });
+    expect(turnCost(costOnly)).toContain('0.1235');
+    expect(aggregate([costOnly])).toMatchObject({ reported: 1, cli: 0.123456, missing: 1 });
+});
+test('舊價目表保留但不計價；帳本呈現費用涵蓋回合與百分比', () => {
+    const { s, db, th, dir, i } = setup();
+    try {
+        const prices = [
+            {
+                id: uuid(),
+                model: 'fixture',
+                provider: 'any' as const,
+                input: 100,
+                output: 100,
+                cacheRead: 0,
+                cacheWrite: 0,
+            },
+        ];
+        db.configure({ ...db.settings, prices });
+        expect(testStore(dir).settings.prices).toEqual(prices);
+        for (const usage of [{ input: 1000000 }, { output: 1, costUsd: 0.125 }]) {
+            const turn = uuid();
+            db.add(th.id, turn, 'turn.started', {});
+            db.add(th.id, turn, 'model', { name: 'fixture' });
+            db.add(th.id, turn, 'usage', usage);
+            db.add(th.id, turn, 'turn.ended', { status: 'completed' });
+        }
+        const snap = s.snapshot();
+        snap.quota = {
+            [i.id]: normalizeQuota(i.id, 'claude-event', {
+                status: 'allowed',
+                unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 100 } },
+            }),
+        };
+        const html = renderToStaticMarkup(createElement(UsagePage, { s: snap }));
+        expect(html).not.toMatch(/未定價|價目表|價表估算/);
+        expect(html).toContain('29%');
+        expect(html).toContain('回報費用的回合數');
+        expect(html).toContain('<td>1,000,001</td><td>0.13</td><td>1</td>');
+    } finally {
+        s.close();
+    }
+});
+test('額度百分比及美元只在顯示時取位', () => {
+    const q = normalizeQuota('i', 'claude-event', {
+        status: 'allowed',
+        unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 100 } },
+    });
+    expect(percentage(q.windows[0].usedPct)).toBe('29%');
+    expect(q.windows[0].usedPct).toBe(0.29 * 100);
+    expect(percentage(100 / 3)).toBe('33.3%');
+    expect(usdAmount(0.000001)).toBe('< 0.0001');
+    expect(turnCost(row(1, { cliCostUsd: 0.000001 }))).toContain('< US$ 0.0001');
+    expect(usdAmount(0.00019, true)).toBe('0.0002');
+    expect(usdAmount(1.234567, true)).toBe('1.23');
+    expect(usdAmount(1.23)).toBe('1.23');
+});
+test('CLI 費用、空值與本地日期篩選', () => {
     const now = new Date(2026, 11, 6, 12),
         rows = [
             row(1, { endedAt: +now, counts: { input: 1e6, reasoning: 100 } }),
@@ -259,12 +334,12 @@ test('價目表優先序、CLI 優先、空值與本地日期篩選', () => {
             row(3, { endedAt: +now, model: '' }),
             row(4, { endedAt: +now - 86400000, counts: undefined, unreported: true }),
         ];
-    expect(aggregate(rows, ps)).toMatchObject({ n: 4, cli: 0.2, priced: 5.0001, unpriced: 1, missing: 1 });
-    expect(book(rows, ps, 1, 'model', now).groups.map(r => [r.label, r.n])).toEqual([
+    expect(aggregate(rows)).toMatchObject({ n: 4, cli: 0.2, reported: 1, missing: 1 });
+    expect(book(rows, 1, 'model', now).groups.map(r => [r.label, r.n])).toEqual([
         ['model-v1', 2],
         ['未知模型', 1],
     ]);
-    expect(book(rows, ps, 7, 'project', now).total.n).toBe(4);
+    expect(book(rows, 7, 'project', now).total.n).toBe(4);
 });
 test.each(['stop', 'warn'] as const)('正式用量才觸發回合上限：%s', action => {
     const { s, start, th } = setup();

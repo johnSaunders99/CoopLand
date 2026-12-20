@@ -14,6 +14,8 @@ const allowed = new Set([
     'counts',
     'unreported',
     'cliCostUsd',
+    'costEstimated',
+    'includesBackground',
 ]);
 const object = (v: unknown): v is Record<string, unknown> =>
     v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -29,6 +31,8 @@ function valid(v: unknown): v is TurnRow {
         amount(v.startedAt) &&
         (v.endedAt === undefined || amount(v.endedAt)) &&
         typeof v.unreported === 'boolean' &&
+        (v.costEstimated === undefined || typeof v.costEstimated === 'boolean') &&
+        (v.includesBackground === undefined || typeof v.includesBackground === 'boolean') &&
         (v.cliCostUsd === undefined || amount(v.cliCostUsd)) &&
         (v.counts === undefined ||
             (object(v.counts) &&

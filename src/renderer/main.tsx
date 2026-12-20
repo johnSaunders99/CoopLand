@@ -52,7 +52,7 @@ import { Changes } from './checkpoints';
 import { Cap, QuotaNav, UsagePage, permit, Pause, handoff, Meter, dialog } from './quota';
 import { budgetLabel, level as quotaLevel } from '../shared/quota';
 import { forecast, costText, type TurnRow } from '../shared/history';
-import { tokenSum as officialTokens, ledger as threadLedger } from '../shared/ledger';
+import { tokenSum as officialTokens, ledger as threadLedger, usdAmount } from '../shared/ledger';
 import { agyWarning } from './settings';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -774,7 +774,7 @@ function App() {
             }
         });
     if (!frame || !s || !isl || !billing || !trees) return <main className="loading">{error}</main>;
-    const { costs, costNotReported, money } = billing;
+    const { costs, money } = billing;
     const composer = { drafts, draftKey, submit };
     const modelList = s.models[isl.id] || [],
         selectedEffort = effectiveEffort(isl, modelList, opts.model, opts.effort);
@@ -1216,7 +1216,7 @@ function App() {
         commands = commandsFor(s, isl),
         context = contextHint(L.context, v.busy, dismissed),
         usageTotal = keys.reduce((a, k) => a + (L.total[k] || 0), 0),
-        usd = money.cli ?? money.priced;
+        usd = money.cli;
     const items = t ? panelWork(s, t) : [],
         runningItems = items.filter(w => w.status === 'running');
     const openWork = (id?: string) => {
@@ -1270,7 +1270,7 @@ function App() {
             label={
                 <>
                     {usageTotal ? tokens(usageTotal, compact(activeLang(), usageTotal)) : tr('chat.usage')}
-                    {usd != null && ' · US$' + usd.toFixed(2)}
+                    {usd != null && ' · ' + usdAmount(usd, true, value => 'US$' + value)}
                 </>
             }
         >
@@ -1300,7 +1300,7 @@ function App() {
                         </React.Fragment>
                     ))}
                 </div>
-                <small>{costText(money)}</small>
+                {money.cli != null && <small>{costText(money)}</small>}
                 {v.unreportedTurns > 0 && (
                     <small> {countText('count.threadExcluded', v.unreportedTurns)}</small>
                 )}
@@ -1929,6 +1929,7 @@ function App() {
                                             {tr('dsh.auth')} · <DshWeb />
                                         </div>
                                     );
+                                const cost = costs.get(c.key.slice(4));
                                 return (
                                     <React.Fragment key={c.key}>
                                         <div className="receipt">
@@ -1963,12 +1964,15 @@ function App() {
                                                         </button>
                                                     </>
                                                 )}{' '}
-                                            · <ReceiptUsage usage={d.usage} />
-                                            {costs.get(c.key.slice(4)) &&
-                                                !(
-                                                    d.usage.unreported && costNotReported.has(c.key.slice(4))
-                                                ) &&
-                                                ' · ' + costs.get(c.key.slice(4))}
+                                            ·{' '}
+                                            {d.usage.unreported && !d.usage.estimatedInput && cost ? (
+                                                cost
+                                            ) : (
+                                                <>
+                                                    <ReceiptUsage usage={d.usage} />
+                                                    {cost && ' · ' + cost}
+                                                </>
+                                            )}
                                         </div>
                                         {!islandMode && changes && (
                                             <TurnChanges api={api.checkpoints} {...changes(c.key.slice(4))} />
@@ -2288,7 +2292,7 @@ function App() {
                                         title=""
                                     />
                                 )}
-                                {islandWindows?.map(w => w.usedPct + '%').join(' / ') || '—'}
+                                {islandWindows?.map(w => percentage(w.usedPct)).join(' / ') || '—'}
                             </button>
                             <button className="prefs" onClick={() => S(!settings)}>
                                 {tr('chat.islandSettings')}

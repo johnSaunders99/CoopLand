@@ -6,7 +6,7 @@ import { canHandoff, type SlashCommand } from '../shared/slash';
 import type { Event, Thread } from '../shared/types';
 
 export const percentage = (n: number) =>
-    new Intl.NumberFormat(locale(language()), { style: 'percent' }).format(n / 100);
+    new Intl.NumberFormat(locale(language()), { style: 'percent', maximumFractionDigits: 1 }).format(n / 100);
 
 export function CompactionLine({ data }: { data: Event['data'] }) {
     const { trigger, before, after, summary } = data;

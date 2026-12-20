@@ -48,7 +48,7 @@ test('remove preserves statistics, cost and forecast across a restart, without r
         s.db.add(t.id, u, 'turn.started', { kind: 'chat', effort: 'high' });
         s.db.add(t.id, u, 'model', { name: 'fixture-model' });
         s.db.add(t.id, u, 'message.done', { id: 'reply', role: 'assistant', text: 'private content' });
-        s.db.add(t.id, u, 'usage', { input: 84, output: 16, costUsd: 0.25 });
+        s.db.add(t.id, u, 'usage', { input: 84, output: 16, costUsd: 0.25, includesBackground: true });
         s.db.add(t.id, u, 'turn.ended', { status: 'completed' });
     }
     s.db.raw(t.id, 'in', { text: 'private content' });
@@ -63,10 +63,10 @@ test('remove preserves statistics, cost and forecast across a restart, without r
             const snap = s.snapshot(),
                 r = history(snap);
             return [
-                stats(r, [], snap.inbox, snap.state.threads, [i], { now: at, days: 30, lang: 'en', project })
+                stats(r, snap.inbox, snap.state.threads, [i], { now: at, days: 30, lang: 'en', project })
                     .total,
-                aggregate(r, []),
-                book(r, [], 30, 'island', new Date(at)),
+                aggregate(r),
+                book(r, 30, 'island', new Date(at)),
                 prediction(r, i, 'high', 'chat'),
             ];
         };
@@ -344,6 +344,48 @@ test('island removal counts archived threads and succeeds after the last one is 
     s.remove(t.id);
     s.settings(cfg);
     expect(s.db.settings.islands.some(i => i.id === t.island)).toBe(false);
+});
+test('raw bounds large strings and aggregate payloads after masking without changing the source', () => {
+    const t = thread(),
+        file = s.db.file('raw', t.id);
+    const data = 'a'.repeat(2 * 1024 * 1024);
+    const msg = {
+        type: 'tool_result',
+        id: 'call',
+        content: [{ data, api_key: 'secret' }],
+        usage: { output: 7 },
+    };
+    s.db.raw(t.id, 'in', msg);
+    s.db.raw(t.id, 'out', { authorization: 'secret', parts: Array(400).fill('b'.repeat(1024)) });
+    const body = fs.readFileSync(file, 'utf8');
+    expect(body).not.toContain('secret');
+    const lines = body.trimEnd().split('\n');
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(Buffer.byteLength(line)).toBeLessThanOrEqual(256 * 1024);
+    expect(JSON.parse(lines[0])).toMatchObject({
+        dir: 'in',
+        msg: {
+            type: 'tool_result',
+            id: 'call',
+            content: [{ data: expect.stringContaining('[truncated:'), api_key: expect.any(String) }],
+            usage: { output: 7 },
+        },
+    });
+    expect(JSON.parse(lines[1])).toMatchObject({ dir: 'out', msg: { truncated: true } });
+    expect(msg.content[0]).toEqual({ data, api_key: 'secret' });
+});
+test('expire evicts oversized diagnostics before reading and filters adjacent files by age', () => {
+    const big = s.db.file('raw', thread().id),
+        other = s.db.file('raw', thread().id);
+    fs.writeFileSync(big, '');
+    fs.truncateSync(big, 9 * 1024 * 1024);
+    const fresh = JSON.stringify({ t: Date.now(), msg: 'keep' });
+    fs.writeFileSync(other, '{"t":0}\nbroken\n' + fresh + '\n');
+    const read = vi.spyOn(fs, 'readFileSync');
+    s.db.expire();
+    expect(read.mock.calls.some(([file]) => file === big)).toBe(false);
+    expect(fs.existsSync(big)).toBe(false);
+    expect(fs.readFileSync(other, 'utf8')).toBe(fresh + '\n');
 });
 test('a raw log that cannot be written does not throw: raw logs are best effort', () => {
     const t = thread();

@@ -75,8 +75,10 @@ function read(rows: Event[]) {
             estimated = false;
         }
         if (e.kind !== 'usage') continue;
+        // Historical price-weighted allocations are not CLI-reported amounts.
+        const usage = d.costEstimated ? { ...d, costUsd: undefined } : d;
         if (!latestTurn || k === latestTurn) {
-            live = d.unreported ? (d.costUsd == null ? {} : { costUsd: d.costUsd }) : d;
+            live = d.unreported ? (usage.costUsd == null ? {} : { costUsd: usage.costUsd }) : usage;
             estimated = !!d.estimated;
             changedAt = e.at;
         }
@@ -86,7 +88,8 @@ function read(rows: Event[]) {
             const prev = turns.get(k) || {},
                 next: Values = {};
             if (!d.unreported) for (const f of fields) if ((v ?? prev)[f] != null) next[f] = (v ?? prev)[f];
-            if (d.costUsd != null) next.costUsd = d.costUsd;
+            if (d.costEstimated) delete next.costUsd;
+            else if (d.costUsd != null) next.costUsd = d.costUsd;
             if (d.unreported) {
                 missing.add(k);
                 if (Number.isFinite(d.estimatedInput) && d.estimatedInput > 0)
@@ -216,5 +219,13 @@ export function cumulative(t: Task, s: Snapshot) {
         });
     return { series, steps };
 }
-export const display = (n: number | undefined, usd = false) =>
-    n == null ? '—' : usd ? n.toFixed(5) : n.toLocaleString(locale(activeLang()));
+export function usdAmount(n: number, total = false, label = (value: string) => value) {
+    const tiny = n > 0 && n < 0.0001;
+    const amount = (tiny ? 0.0001 : n).toLocaleString(locale(activeLang()), {
+        minimumFractionDigits: total ? 2 : 0,
+        maximumFractionDigits: total && (n === 0 || n >= 0.01) ? 2 : 4,
+    });
+    return (tiny ? '< ' : '') + label(amount);
+}
+export const display = (n: number | undefined, usd: boolean | 'total' = false) =>
+    n == null ? '—' : usd ? usdAmount(n, usd === 'total') : n.toLocaleString(locale(activeLang()));

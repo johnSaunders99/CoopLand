@@ -540,7 +540,6 @@ export class Service {
         this.deliveries.syncInbox();
         this.hooks = {
             commands: (id, list) => this.storeCommands(id, list),
-            prices: () => db.settings.prices ?? [],
             auto: prev => this.beginAuto(prev),
             workIssue: (r, id) => this.workIssue(r.thread, { id, turnId: r.localTurn!, title: id }, true),
             serverChanged: () => {

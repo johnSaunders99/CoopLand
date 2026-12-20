@@ -35,13 +35,22 @@ const sample = (name: string) =>
         .split(/\r?\n/)
         .map(line => JSON.parse(line) as { dir: string; msg: any });
 // Intercept only transport. The real Service owns the turns, subscriptions, ledger and approvals.
-async function replay(name: string, priced = false) {
+async function replay(name: string, priced = false, resume?: { switched?: boolean; totals: number[] }) {
     const cl = name.startsWith('claude'),
         { s, t } = setup(cl ? 'claude' : 'codex'),
         tape = sample(name),
         start = tape.findIndex(
             r => r.dir === 'out' && (cl ? r.msg.type === 'user' : r.msg.method === 'turn/start'),
         );
+    if (resume) {
+        t.remote = resume.switched
+            ? 'previous-session'
+            : tape.find(v => v.msg.subtype === 'init')!.msg.session_id;
+        t.lastCostUsd = 5.4756;
+        tape.filter(v => v.msg.type === 'result').forEach((v, i) => {
+            v.msg.total_cost_usd = resume.totals[i];
+        });
+    }
     // The recorded wire predates MCP; replay it with injection disabled.
     s.settings({ ...s.db.settings, collab: { ...s.collab.cfg, enabled: false } });
     if (priced)
@@ -195,11 +204,10 @@ for (const family of [
             const results = sample(family)
                 .filter(r => r.msg.type === 'result')
                 .map(r => r.msg);
-            if (!family.endsWith('bgagent'))
-                expect(balance.get(started[1].turnId!)?.costUsd).toBeCloseTo(
-                    results[1].total_cost_usd - results[0].total_cost_usd,
-                    8,
-                );
+            expect(balance.get(started[1].turnId!)?.costUsd).toBeCloseTo(
+                results[1].total_cost_usd - results[0].total_cost_usd,
+                8,
+            );
             expect(balance.get(started[1].turnId!)?.cacheWrite).toBe(
                 results[1].usage.cache_creation_input_tokens,
             );
@@ -207,16 +215,9 @@ for (const family of [
                 expect(work.find(w => w.type === 'command')).toBeUndefined();
                 const second = balance.get(started[1].turnId!)!;
                 expect(tokenSum(second)).toBe(28097);
-                const share =
-                    (0.023924 * (2 * 5 + 17902 * 0.5 + 2002 * 6.25 + 4 * 25)) /
-                    (6 * 5 + 45430 * 0.5 + 2550 * 6.25 + 21 * 25);
-                expect(balance.get(turn)?.costUsd).toBeCloseTo(0.1861418 + share, 10);
+                expect(balance.get(turn)?.costUsd).toBeCloseTo(0.1861418, 10);
                 expect(second.costUsd! + balance.get(turn)!.costUsd!).toBeCloseTo(0.2100658, 10);
-                for (const e of started)
-                    expect(
-                        rows.filter(r => r.kind === 'usage' && r.turnId === e.turnId).at(-1)?.data
-                            .costEstimated,
-                    ).toBe(true);
+                expect(rows.some(e => e.kind === 'usage' && e.data.costEstimated)).toBe(false);
                 expect(work[0].usage?.total).toBe(19910);
                 expect(tokenSum(balance.get(turn)!)).toBe(52829 + 37891);
                 const cards = view(rows).cards;
@@ -495,14 +496,35 @@ test('four fake Claude sessions: running work survives, then the idle pool drain
     expect(ts.slice(2).every(th => !s.pool.has(th.id))).toBe(true);
 }, 12000);
 
-test('unpriced mixed interval moves both cost and tokens to follow-up', async () => {
+test('same-session resume rollback skips cost and restores the next interval', async () => {
+    const { rows, turn, t } = await replay('claude-stream-bgagent', false, { totals: [5.1833, 5.2833] });
+    const balance = ledger(rows).turns;
+    expect(balance.get(turn)!.costUsd).toBeUndefined();
+    expect(tokenSum(balance.get(turn)!)).toBeGreaterThan(0);
+    const next = rows.filter(e => e.kind === 'turn.started')[1].turnId!;
+    expect(balance.get(next)!.costUsd).toBeCloseTo(0.1, 10);
+    expect(t.lastCostUsd).toBe(5.2833);
+});
+test('changed session starts at zero; later rollback allocates no historical cost to the child owner', async () => {
+    const { rows, turn, t } = await replay('claude-stream-bgagent', true, {
+        switched: true,
+        totals: [5.1833, 4.9292],
+    });
+    const balance = ledger(rows).turns;
+    expect(balance.get(turn)!.costUsd).toBe(5.1833);
+    const next = rows.filter(e => e.kind === 'turn.started')[1].turnId!;
+    expect(balance.get(next)!.costUsd).toBeUndefined();
+    expect(tokenSum(balance.get(next)!)).toBe(28097);
+    expect(t.lastCostUsd).toBe(4.9292);
+});
+test('mixed interval keeps child tokens with owner and reports cost once on follow-up', async () => {
     const { rows, turn } = await replay('claude-stream-bgagent');
     const balances = ledger(rows).turns;
-    expect(tokenSum(balances.get(turn)!)).toBe(52829 + 17981);
+    expect(tokenSum(balances.get(turn)!)).toBe(52829 + 37891);
     const e = rows.filter(e => e.kind === 'usage').at(-1)!;
     expect(e.data.includesBackground).toBe(true);
     expect(e.data.costUsd).toBeCloseTo(0.023924, 10);
-    expect(tokenSum(balances.get(e.turnId!)!)).toBe(48007);
+    expect(tokenSum(balances.get(e.turnId!)!)).toBe(28097);
 });
 for (const mode of ['allow', 'deny', 'answer'] as const)
     test('detached Claude control: ' + mode, async () => {

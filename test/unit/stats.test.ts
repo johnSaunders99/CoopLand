@@ -3,16 +3,12 @@ import { stats, type Period } from '../../src/shared/stats';
 import { aggregate, book, type TurnRow } from '../../src/shared/history';
 import { tokenSum } from '../../src/shared/ledger';
 import type { InboxItem } from '../../src/shared/types';
-import type { Price } from '../../src/shared/quota';
 const now = new Date(2026, 11, 7, 15, 30).getTime();
 function day(ago: number) {
     const d = new Date(now);
     d.setDate(d.getDate() - ago);
     return d.setHours(0, 0, 0, 0);
 }
-const prices: Price[] = [
-    { id: 'price', model: 'm*', provider: 'codex', input: 2, cacheRead: 1, cacheWrite: 3, output: 4 },
-];
 const threads = [
     { id: 't1', island: 'a', project: 'p' },
     { id: 't2', island: 'b', project: 'q' },
@@ -63,20 +59,20 @@ const inbox = [
     item('failed', 0, 't1', 'closed'),
 ];
 function run(days: Period = 30, project = '', src = rows, items = inbox, lang: 'en' | 'fr' = 'fr') {
-    return stats(src, prices, items, threads, ['a', 'b'], { now, days, project, lang });
+    return stats(src, items, threads, ['a', 'b'], { now, days, project, lang });
 }
 test('local end dates, project scopes, full-year cells and bucket totals match the usage book', () => {
     for (const days of [7, 30, 365] as const)
         for (const project of ['', 'p', 'q']) {
             const s = run(days, project),
                 scoped = rows.filter(r => !project || r.project === project);
-            expect(s.total).toEqual(book(scoped, prices, days, 'day', new Date(now)).total);
+            expect(s.total).toEqual(book(scoped, days, 'day', new Date(now)).total);
             for (const group of ['island', 'model'] as const) {
                 const actual = group === 'island' ? s.islands : s.models;
                 expect(actual.map(x => tokenSum(x.counts) ?? 0)).toEqual(
                     actual.map(x => tokenSum(x.counts) ?? 0).sort((a, b) => b - a),
                 );
-                for (const { key, label, ...v } of book(scoped, prices, days, group, new Date(now)).groups)
+                for (const { key, label, ...v } of book(scoped, days, group, new Date(now)).groups)
                     expect(actual.find(x => x.key === key)).toEqual({ key, ...v });
             }
             expect(s.heat).toHaveLength(365);
@@ -88,7 +84,7 @@ test('local end dates, project scopes, full-year cells and bucket totals match t
                         r.endedAt <= now &&
                         new Date(r.endedAt).setHours(0, 0, 0, 0) === d.at,
                 );
-                const a = aggregate(rs, prices);
+                const a = aggregate(rs);
                 expect(d).toMatchObject({ ...a, tokens: rs.length ? tokenSum(a.counts) : 0 });
             }
         }

@@ -34,7 +34,7 @@ for (const lang of languages)
         await expect(p.getByTestId('agent-custom-acp')).toBeInViewport({ ratio: 1 });
         await catalog.screenshot({ path: path.join(screens, 'agents-' + lang + '.png') });
     });
-test('DeepSeek setup, exact external URL policy and an unpriced fake turn', async ({ desktop }) => {
+test('DeepSeek setup, exact external URL policy and a token-only fake turn', async ({ desktop }) => {
     const root = fs.mkdtempSync(path.join(base, 'catalog-endpoint-')),
         p = await desktop.open(root, 'plain', true);
     await p.locator('.prefs').click();
@@ -100,6 +100,6 @@ test('DeepSeek setup, exact external URL policy and an unpriced fake turn', asyn
     const book = p.locator('.scrollbook table').first(),
         turn = book.locator('tbody tr').filter({ hasText: 'DeepSeek' });
     await expect(turn.locator('td').nth(7)).toHaveText('—');
-    await expect(turn.locator('td').nth(8)).toHaveText('—');
-    await expect(turn.locator('td').nth(9)).toHaveText('1');
+    await expect(turn.locator('td').nth(8)).toHaveText('0');
+    await expect(turn.locator('td').nth(6)).not.toHaveText('—');
 });

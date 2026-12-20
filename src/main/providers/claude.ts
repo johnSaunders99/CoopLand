@@ -2,7 +2,6 @@ import { claudeModels } from '../model-probe';
 import { claudeMcp, claudeWorkerEnv } from '../collab-mcp';
 import { runningWork, visibleWork, type WorkItem } from '../../shared/work';
 import { plus, zero, type Counts } from '../../shared/types';
-import { priceFor } from '../../shared/history';
 import { clCounts } from './normalize';
 import { isEndpoint } from '../../shared/agents';
 import { tr, fields, msg } from '../../shared/i18n';
@@ -56,10 +55,12 @@ export class Claude implements ProviderAdapter {
         );
     }
     private reconcile(r: Run, m: any) {
+        // The CLI reports one interval cost. Keep it on the result, never price-split it across owners.
+        r.n.includesBackground = [...this.intervalMessages.keys()].some(owner => owner !== r);
         const models = Object.values(m.model_usage_since_last_result ?? {}) as any[];
         // A model aggregate can separate the main stream from all children, but not different child owners.
         if (
-            this.intervalMessages.size &&
+            this.intervalMessages.size === 1 &&
             m.usage &&
             models.length &&
             models.every(v =>
@@ -83,51 +84,7 @@ export class Claude implements ProviderAdapter {
                 residual = plus(sum, { ...main, output: main.output + main.reasoning }, -1);
             residual.reasoning = Math.min(residual.reasoning, residual.output);
             residual.output -= residual.reasoning;
-            const owner = this.intervalMessages.keys().next().value!,
-                key = `child:${this.interval}`;
-            if (this.intervalMessages.size > 1 && Number.isFinite(m.total_cost_usd)) {
-                for (const th of this.intervalMessages.keys()) if (th !== r) th.n.childUsage(key, zero());
-                r.n.includesBackground = true;
-                r.n.childUsage(key, residual);
-            } else if (this.intervalMessages.size > 1) {
-                /* No reported money to align; retain message attribution. */
-            } else if (owner !== r && Number.isFinite(m.total_cost_usd) && r.n.costBase !== null) {
-                const model = Object.keys(m.model_usage_since_last_result)[0],
-                    price =
-                        models.length === 1 ? priceFor(this.h.prices?.() ?? [], model, 'claude') : undefined;
-                const weight = (v: Counts) =>
-                    price
-                        ? v.input * price.input +
-                          v.cacheRead * price.cacheRead +
-                          v.cacheWrite * price.cacheWrite +
-                          (v.output + v.reasoning) * price.output
-                        : 0;
-                const total = weight(main) + weight(residual),
-                    period = m.total_cost_usd - (m.total_cost_usd < r.n.costBase ? 0 : r.n.costBase);
-                if (total > 0 && owner.n.hasFinalCost()) {
-                    const share = (period * weight(residual)) / total;
-                    owner.n.allocateCost(share);
-                    r.n.costShare = share;
-                    r.n.costEstimated = true;
-                    owner.n.childUsage(key, residual);
-                } else {
-                    owner.n.childUsage(key, zero());
-                    r.n.includesBackground = true;
-                    r.n.childUsage(key, residual);
-                }
-            } else owner.n.childUsage(key, residual);
-        } else if (
-            Number.isFinite(m.total_cost_usd) &&
-            [...this.intervalMessages.keys()].some(owner => owner !== r)
-        ) {
-            const key = `child:${this.interval}`;
-            let all = zero();
-            for (const [owner, messages] of this.intervalMessages) {
-                for (const value of messages.values()) all = plus(all, value);
-                if (owner !== r) owner.n.childUsage(key, zero());
-            }
-            r.n.includesBackground = true;
-            r.n.childUsage(key, all);
+            this.intervalMessages.keys().next().value!.n.childUsage(`child:${this.interval}`, residual);
         }
         this.intervalMessages.clear();
         this.interval++;
@@ -458,7 +415,7 @@ export class Claude implements ProviderAdapter {
             if (list.length) this.h.models(r.island.id, list);
         }
         // A session saved by an older build has no reliable cost checkpoint.
-        r.n.costBase = r.thread.lastCostUsd ?? (r.thread.remote ? null : 0);
+        r.n.costBase = r.thread.remote ? (r.thread.lastCostUsd ?? null) : 0;
         if (r.cancel) {
             r.n.end('interrupted');
             this.close();
@@ -763,8 +720,14 @@ export class Claude implements ProviderAdapter {
             if (m.model) r.n.emit('model', { name: m.model });
             if (typeof m.claude_code_version === 'string')
                 this.h.version?.(r.island.id, m.claude_code_version);
-            r.remoteTurn = m.session_id;
-            r.thread.remote = m.session_id;
+            if (typeof m.session_id === 'string' && m.session_id) {
+                if (m.session_id !== r.thread.remote) {
+                    r.n.costBase = 0;
+                    delete r.thread.lastCostUsd;
+                }
+                r.remoteTurn = m.session_id;
+                r.thread.remote = m.session_id;
+            }
             this.h.save();
         }
         if (m.type === 'result' && typeof m.total_cost_usd === 'number') {

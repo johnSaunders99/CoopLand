@@ -36,7 +36,8 @@ function Bars({
             {!rows.length && <small>{t('thread.noData')}</small>}
             {rows.map(r => {
                 let offset = 0;
-                const n = tokenSum(r.counts);
+                const n = tokenSum(r.counts),
+                    cost = costText(r);
                 return (
                     <div className="stats-bar" key={r.key}>
                         <b>{label(r.key)}</b>
@@ -74,7 +75,8 @@ function Bars({
                             })}
                         </svg>
                         <span>
-                            {tokens(n, n == null ? '—' : format(n))} · {costText(r)}
+                            {tokens(n, n == null ? '—' : format(n))}
+                            {cost && ' · ' + cost}
                         </span>
                     </div>
                 );
@@ -109,20 +111,18 @@ export const StatsPage = React.memo(function StatsPage({
             ]),
         [s.state.threads, s.settings.islands],
     );
-    const priceKey = useMemo(() => JSON.stringify(s.settings.prices ?? []), [s.settings.prices]);
     const inboxKey = useMemo(() => JSON.stringify(s.inbox.map(i => [i.kind, i.thread, i.at])), [s.inbox]);
     const rows = useMemo(() => history(s), [s.logs, s.removedUsage, membership, lang]);
     const a = useMemo(
         () =>
             stats(
                 rows,
-                s.settings.prices ?? [],
                 s.inbox,
                 s.state.threads,
                 s.settings.islands.map(i => i.id),
                 { days, project, lang, now: Date.now() },
             ),
-        [rows, priceKey, inboxKey, days, project, lang, day],
+        [rows, inboxKey, days, project, lang, day],
     );
     const f = useMemo(
         () => ({
@@ -185,7 +185,7 @@ export const StatsPage = React.memo(function StatsPage({
                 {[
                     ['ledger.turn', fmt(a.total.n)],
                     ['ledger.totalTokens', nText(total)],
-                    ['stats.cost', costText(a.total)],
+                    ['stats.cost', costText(a.total) || '—'],
                     ['chat.cliDidNotReportUsage', fmt(a.total.missing)],
                 ].map(([k, v]) => (
                     <div key={k}>
@@ -237,7 +237,7 @@ export const StatsPage = React.memo(function StatsPage({
                                             date: dayText(d.at),
                                             tokens: tokens(d.tokens, nText(d.tokens)),
                                             turns: fmt(d.n),
-                                            cost: costText(d),
+                                            cost: costText(d) || '—',
                                         })}
                                     </title>
                                 </rect>
@@ -294,7 +294,7 @@ export const StatsPage = React.memo(function StatsPage({
                                             </th>
                                             <td>{fmt(d.n)}</td>
                                             <td>{nText(d.tokens)}</td>
-                                            <td>{costText(d)}</td>
+                                            <td>{costText(d) || '—'}</td>
                                         </tr>
                                     ))}
                             </tbody>
@@ -381,7 +381,7 @@ export const StatsPage = React.memo(function StatsPage({
                                     <td>{fmt(r.median)}</td>
                                     <td>{fmt(r.mean)}</td>
                                     <td>{t('count.elapsedSeconds.other', { n: fmt(r.duration / 1000) })}</td>
-                                    <td>{costText(r)}</td>
+                                    <td>{costText(r) || '—'}</td>
                                 </tr>
                             ))}
                         </tbody>

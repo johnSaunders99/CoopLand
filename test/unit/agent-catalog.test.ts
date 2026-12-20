@@ -10,7 +10,7 @@ import { launchArgs, shimTarget } from '../../src/main/providers/shim';
 import { Wire, locate, codexVersion, compareVersions, pickCodex } from '../../src/main/providers/wire';
 import { Service } from '../../src/main/service';
 import { outfits } from '../../src/shared/island-art';
-import { history, money } from '../../src/shared/history';
+import { history, turnCost } from '../../src/shared/history';
 import { tempDir } from '../fixtures/temp-dir';
 const temp = () => tempDir(path.resolve('.cache/test/agent-catalog-'));
 const fakeShim = path.resolve('test/fakes/fake-acp.cmd');
@@ -305,7 +305,7 @@ test('endpoint reveal accepts only UUIDs and physical files beneath the endpoint
     fs.symlinkSync(v.home, path.join(dirs, link), 'junction');
     expect(() => endpointFile(root, link)).toThrow();
 });
-test('endpoint turn keeps tokens, suppresses native quota and USD, then prices only by the configured model', async () => {
+test('endpoint turn keeps tokens, suppresses native quota and USD, does not invent a cost', async () => {
     const root = temp();
     vi.stubEnv('COOPLAND_DATA', root);
     const svc = new Service(new Store(root), () => {});
@@ -325,20 +325,7 @@ test('endpoint turn keeps tokens, suppresses native quota and USD, then prices o
         const r = history(svc.snapshot()).find(r => r.thread === t.id)!;
         expect(r.cliCostUsd).toBeUndefined();
         expect(r.counts?.output).toBeGreaterThan(0);
-        expect(money(r, [])).toEqual({ unpriced: true });
-        expect(
-            money(r, [
-                {
-                    id: i.id,
-                    provider: 'claude',
-                    model: r.model,
-                    input: 1,
-                    output: 1,
-                    cacheRead: 1,
-                    cacheWrite: 1,
-                },
-            ]).priced,
-        ).toBeGreaterThan(0);
+        expect(turnCost(r)).toBe('');
         expect(svc.limits.values[i.id]).toBeUndefined();
         const failed = svc.send(t.id, '[[fake:endpoint-auth]]', t.options);
         await vi.waitFor(() =>

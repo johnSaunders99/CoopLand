@@ -59,7 +59,7 @@ Conversations and settings are stored in `%APPDATA%\CoopLand` on Windows and `~/
 
 ![Statistics: daily usage and tokens by island and model.](docs/images/usage-statistics.png)
 
-- **Quotas and costs.** Check the limits each CLI reports before you dispatch, and review finished turns in the usage ledger. Costs reported by a CLI, estimates and unpriced turns are kept apart.
+- **Quotas and costs.** Check the limits each CLI reports before you dispatch, and review finished turns in the usage ledger. Only CLI-reported costs are totaled. Turns without a reported cost still count toward token usage.
 - **Statistics and timeline.** Daily totals and breakdowns by island and model show where the tokens went. The task timeline shows when each assignment ran and when it waited.
 
 ### Languages

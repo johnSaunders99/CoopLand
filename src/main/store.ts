@@ -358,6 +358,10 @@ function saveSettings(root: string, s: Settings) {
     atomic(path.join(root, 'settings.json'), { ...s, islands });
 }
 import { retain, settle } from './receipts';
+// Bound diagnostics only. Old oversized files are evicted before startup reads or parses them.
+const rawFileLimit = 8 * 1024 * 1024;
+const rawStringLimit = 32 * 1024;
+const rawRecordLimit = 256 * 1024;
 export class Store {
     state: State;
     settings: Settings;
@@ -576,8 +580,9 @@ export class Store {
             if (!name.endsWith('.jsonl') || !id(name.slice(0, -6).replace(/^quota-/, ''))) continue;
             const f = path.join(dir, name);
             try {
-                if (!fs.lstatSync(f).isFile() || removalPending(this.state, name.slice(0, -6))) continue;
-                if (this.settings.rawDays === 0 || fs.statSync(f).mtimeMs < cutoff) {
+                const stat = fs.lstatSync(f);
+                if (!stat.isFile() || removalPending(this.state, name.slice(0, -6))) continue;
+                if (this.settings.rawDays === 0 || stat.mtimeMs < cutoff || stat.size > rawFileLimit) {
                     fs.unlinkSync(f);
                     continue;
                 }
@@ -702,14 +707,21 @@ export class Store {
         // which ended the turn as unreadable protocol data and then threw again: a data folder that went away (an
         // unplugged drive, a test folder removed while a CLI was still printing) must not stop the CLI it records.
         try {
-            fs.appendFileSync(
-                this.file('raw', key),
-                JSON.stringify({ t: Date.now(), dir, msg }, (k, v) =>
-                    /^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k)
-                        ? tr('store.redacted')
-                        : v,
-                ) + '\n',
-            );
+            const t = Date.now();
+            let line = JSON.stringify({ t, dir, msg }, (k, v) => {
+                if (/^(api[_-]?key|authorization|access[_-]?token|refresh[_-]?token|id[_-]?token)$/i.test(k))
+                    return tr('store.redacted');
+                return typeof v === 'string' && v.length > rawStringLimit
+                    ? v.slice(0, rawStringLimit) + '… [truncated: ' + v.length + ' chars]'
+                    : v;
+            });
+            if (Buffer.byteLength(line) > rawRecordLimit)
+                line = JSON.stringify({
+                    t,
+                    dir,
+                    msg: { truncated: true, preview: line.slice(0, rawStringLimit) },
+                });
+            fs.appendFileSync(this.file('raw', key), line + '\n');
         } catch {
             /* the conversation's own event log still reports write errors */
         }

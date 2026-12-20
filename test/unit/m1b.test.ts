@@ -92,7 +92,7 @@ test('沒有正式增量不計入累計；未回報回合從歷史計數', () =>
         unreportedTurns: 2,
     });
 });
-test('中止保留訊息與尾段估算；累計只加正式數字；費用倒退重新起算', () => {
+test('中止保留訊息與尾段估算；累計只加正式數字；新會話從零起算，續接倒退或基線未知不報費用', () => {
     const { n, log } = recorder([], 'c', zero(), 0.1741914);
     n.claude({
         type: 'stream_event',
@@ -107,7 +107,16 @@ test('中止保留訊息與尾段估算；累計只加正式數字；費用倒�
     expect(v.current).toMatchObject({ estimated: true, cacheRead: 123, output: 2 });
     expect(v.current.costUsd).toBeCloseTo(0.0099222, 9);
     expect(v.total).toMatchObject({ cacheRead: 123, output: 1 });
-    const { n: reset } = recorder(log, 'next', zero(), 0.1841136);
+    const { n: resumed } = recorder(log, 'next', zero(), 0.1841136);
+    resumed.claude({
+        type: 'result',
+        subtype: 'success',
+        total_cost_usd: 0.015,
+        usage: { output_tokens: 4 },
+    });
+    expect(view(log).current.costUsd).toBeUndefined();
+    expect(view(log).current.output).toBe(4);
+    const { n: reset } = recorder(log, 'fresh');
     reset.claude({ type: 'result', subtype: 'success', total_cost_usd: 0.015, usage: { output_tokens: 4 } });
     expect(view(log).current).toMatchObject({ estimated: false, output: 4, costUsd: 0.015 });
     const { n: legacy } = recorder(log, 'legacy');

@@ -271,28 +271,17 @@ test('任務預算停止進行中的兩份分工，不派第三份', async ({ de
         ),
     ).toBe(0);
 });
-test('價格與帳本、分工對帳', async ({ desktop }) => {
+test('帳本與分工只顯示 CLI 回報費用', async ({ desktop }) => {
     const { page: p } = await open(desktop);
     await seed(p, ['[[fake:plain]]', '另一島 [[fake:plain]]']);
     await expect(p.locator('.work-status', { hasText: '完成' })).toHaveCount(2);
-    await expect(p.locator('.workcard[data-key="A"]')).toContainText('未定價');
+    await expect(p.locator('.workcard[data-key="A"]')).not.toContainText(/未定價|US\$/);
     await expect(p.locator('.workcard[data-key="B"]')).toContainText('CLI 回報');
     await pageQuota(p);
-    await p
-        .locator('.quota-page p')
-        .filter({ hasText: 'gpt-' })
-        .getByRole('button', { name: '加入', exact: true })
-        .click();
-    await expect(p.locator('.quota-page p').filter({ hasText: /claude.*回合未定價/i })).toHaveCount(0);
-    const f = p.locator('.quota-page fieldset').last();
-    for (const l of ['輸入', '快取讀', '快取寫', '輸出']) await f.getByLabel(l, { exact: true }).fill('2');
-    await p.getByText('儲存價目表', { exact: true }).click();
-    await expect(p.getByText('價目表已儲存')).toBeVisible();
+    await expect(p.locator('.quota-page')).not.toContainText(/價目表|未定價|價表估算/);
     const totals = p.locator('.scrollbook tr').last();
-    const usd = Number(await totals.locator('td').nth(8).innerText());
-    expect(usd).toBeGreaterThan(0);
-    await p.getByRole('button', { name: /● 驗證預算/ }).click();
-    await expect(p.locator('.workcard[data-key="A"]')).toContainText(`≈ US$${usd.toFixed(3)}`);
+    expect(Number(await totals.locator('td').nth(7).innerText())).toBeGreaterThan(0);
+    await expect(totals.locator('td').nth(8)).toHaveText('1');
 });
 test('高額度 max 送出前取消不建立回合', async ({ desktop }) => {
     const { page: p, root } = await open(desktop);

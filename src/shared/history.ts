@@ -2,10 +2,10 @@ import { countText, tokens } from './i18n';
 import { language as activeLang } from './i18n';
 import { locale, date } from './i18n/format';
 import { tr } from './i18n';
-import { combine, ledger, tokenSum, type Values } from './ledger';
+import { combine, ledger, tokenSum, usdAmount, type Values } from './ledger';
 import type { Snapshot, Provider } from './types';
 import { plainModel } from './model-name';
-import { amount, type Price } from './quota';
+import { amount } from './quota';
 export type TurnRow = {
     thread: string;
     turn: string;
@@ -110,7 +110,7 @@ export function prediction(rows: TurnRow[], island: string, effort: string, kind
     set = set.slice(0, 20);
     if (set.length < 3) return null;
     const ns = set.map(r => tokenSum(r.counts!)!),
-        cost = set.filter(r => r.provider === 'claude' && r.cliCostUsd != null).map(r => r.cliCostUsd!);
+        cost = set.map(reportedCost).filter((n): n is number => n !== undefined);
     return {
         n: set.length,
         median: median(ns),
@@ -124,58 +124,34 @@ export function forecast(s: Snapshot, island: string, effort: string, kind: Turn
         ? countText('usage.forecast', p.n, {
               tokens: tokens(p.median, amount(p.median)),
               max: amount(p.max),
-          }) + (p.usd == null ? '' : tr('usage.medianCliCostUsValue1', { value1: p.usd.toFixed(3) }))
+          }) + (p.usd == null ? '' : tr('usage.medianCliCostUsValue1', { value1: usdAmount(p.usd) }))
         : tr('task.notEnoughHistoryYet');
 }
-export function priceFor(ps: Price[], model: string, provider: Provider) {
-    if (!model) return;
-    for (const p of [provider, 'any']) {
-        const xs = ps.filter(x => x.provider === p);
-        const match =
-            xs.find(x => x.model === model) ||
-            xs
-                .filter(x => x.model.endsWith('*') && model.startsWith(x.model.slice(0, -1)))
-                .sort((a, b) => b.model.length - a.model.length)[0];
-        if (match) return match;
-    }
+function reportedCost(r: TurnRow) {
+    const n = r.cliCostUsd;
+    return !r.costEstimated && n != null && Number.isFinite(n) && n >= 0 ? n : undefined;
 }
-export function money(r: TurnRow, prices: Price[]) {
-    if (r.provider === 'claude' && r.cliCostUsd != null)
-        return r.costEstimated ? { priced: r.cliCostUsd } : { cli: r.cliCostUsd };
-    if (!r.counts) return { missing: true };
-    const p = priceFor(prices, r.model, r.provider);
-    if (!p) return { unpriced: true };
-    let n = 0;
-    for (const k of ['input', 'cacheRead', 'cacheWrite', 'output', 'reasoning'] as const)
-        n += (r.counts[k] ?? 0) * p[k === 'reasoning' ? 'output' : k];
-    return { priced: n / 1e6 };
-}
-export function aggregate(rows: TurnRow[], prices: Price[]) {
+export function aggregate(rows: TurnRow[]) {
     let cli: number | undefined,
-        priced: number | undefined,
-        missing = 0,
-        unpriced = 0;
+        reported = 0,
+        missing = 0;
     for (const r of rows) {
-        const m = money(r, prices);
-        if (m.cli != null) cli = (cli ?? 0) + m.cli;
-        if (m.priced != null) priced = (priced ?? 0) + m.priced;
-        if (m.unpriced) unpriced++;
+        const cost = reportedCost(r);
+        if (cost !== undefined) {
+            cli = (cli ?? 0) + cost;
+            reported++;
+        }
         if (r.unreported) missing++;
     }
-    return { n: rows.length, counts: combine(rows.map(r => r.counts ?? {})), cli, priced, missing, unpriced };
+    return { n: rows.length, counts: combine(rows.map(r => r.counts ?? {})), cli, reported, missing };
 }
 export const costText = (a: ReturnType<typeof aggregate>) =>
-    [
-        a.cli == null ? '' : tr('usage.usValue1ReportedByCli', { value1: a.cli.toFixed(3) }),
-        a.priced == null ? '' : tr('usage.usValue1EstimatedFromPrices', { value1: a.priced.toFixed(3) }),
-        a.unpriced ? countText('count.unpriced', a.unpriced) : '',
-        a.missing ? countText('count.noUsage', a.missing) : '',
-    ]
-        .filter(Boolean)
-        .join(' · ') || '—';
+    a.cli == null
+        ? ''
+        : usdAmount(a.cli, true, value1 => tr('usage.usValue1ReportedByCli', { value1 })) +
+          (a.reported < a.n ? ' · ' + countText('count.costReported', a.reported) : '');
 export function book(
     rows: TurnRow[],
-    prices: Price[],
     days: number,
     group: 'island' | 'project' | 'task' | 'model' | 'day',
     now = new Date(),
@@ -197,19 +173,15 @@ export function book(
                 group === 'day'
                     ? date(activeLang(), Number(key), {})
                     : key || tr(group === 'model' ? 'relay.unknownModel' : 'usage.generalThread'),
-            ...aggregate(rs, prices),
+            ...aggregate(rs),
         })),
-        total: aggregate(xs, prices),
+        total: aggregate(xs),
     };
 }
-export function turnCost(r: TurnRow, prices: Price[]) {
-    const m = money(r, prices);
-    return m.cli != null
-        ? tr('usage.usValue1CliReported', { value1: m.cli.toFixed(5) }) +
-              (r.includesBackground ? ' · ' + tr('work.includesBackground') : '')
-        : m.priced != null
-          ? tr('usage.usValue1Estimated', { value1: m.priced.toFixed(5) })
-          : m.unpriced
-            ? tr('ledger.unpriced')
-            : tr('chat.cliDidNotReportUsage');
+export function turnCost(r: TurnRow) {
+    const cost = reportedCost(r);
+    return cost === undefined
+        ? ''
+        : usdAmount(cost, false, value1 => tr('usage.usValue1CliReported', { value1 })) +
+              (r.includesBackground ? ' · ' + tr('work.includesBackground') : '');
 }

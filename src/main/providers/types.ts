@@ -40,7 +40,6 @@ export interface Run {
 }
 export interface Hooks {
     commands?: (id: string, commands: SlashCommand[]) => void;
-    prices?: () => import('../../shared/quota').Price[];
     auto?: (previous: Run) => Run;
     workIssue?: (r: Run, id: string) => void;
     serverChanged?: () => void;

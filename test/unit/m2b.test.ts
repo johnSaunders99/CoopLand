@@ -165,14 +165,14 @@ test('兩行摘要與詳情取同一份數字，不把費用或上下文算成 t
         usage = assignmentUsage(a, s);
     const lines = renderToStaticMarkup(createElement(UsageLines, { usage, now: from + 5000 }));
     expect(lines).toContain('本回合 ≈71 · 累計 69 token · 6 輸出／分');
-    expect(lines).toContain('US$ 0.0951（CLI 回報） · 上下文 63,277／258,400 · 不含 1 個未回報回合');
+    expect(lines).toContain('US$ 0.10（CLI 回報） · 上下文 63,277／258,400 · 不含 1 個未回報回合');
     expect(lines.match(/<small>/g)).toHaveLength(2);
     const table = renderToStaticMarkup(createElement(UsageDetails, { usage }));
     expect(table).toContain(
         '<th scope="row">本回合</th><td>≈10</td><td>≈20</td><td>≈30</td><td>≈6</td><td>≈5</td><td>—</td>',
     );
     expect(table).toContain(
-        '<th scope="row">分工累計</th><td>10</td><td>20</td><td>30</td><td>4</td><td>5</td><td>0.09510</td>',
+        '<th scope="row">分工累計</th><td>10</td><td>20</td><td>30</td><td>4</td><td>5</td><td>0.10</td>',
     );
     expect(tokenSum({ output: 0 })).toBe(0);
     expect(tokenSum({ costUsd: 0 })).toBeUndefined();

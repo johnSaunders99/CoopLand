@@ -173,9 +173,11 @@ test('billing stays scoped, preserves removed rows and de-duplicates a live turn
         },
     });
     const billing = threadCosts(s, thread);
-    expect(billing.money).toEqual(aggregate(rows, s.settings.prices));
+    expect(billing.money).toEqual(aggregate(rows));
     expect(billing.money.n).toBe(2);
-    expect(billing.costs).toEqual(new Map(rows.map(r => [r.turn, turnCost(r, s.settings.prices!)])));
+    expect(billing.money.cli).toBeUndefined();
+    expect([...billing.costs.values()]).toEqual(['', '']);
+    expect(billing.costs).toEqual(new Map(rows.map(r => [r.turn, turnCost(r)])));
 });
 
 test('batched updates preserve history invalidation, including reported estimates and late corrections', () => {

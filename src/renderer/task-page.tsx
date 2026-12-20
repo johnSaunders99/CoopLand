@@ -57,7 +57,17 @@ import { workTime, addWork, plainLine } from '../shared/worktime';
 import { duration } from '../shared/i18n/format';
 import { actionable } from '../shared/flow';
 import { Markdown } from './markdown';
-import { assignmentUsage, tokenSum, combine, ledger, display, rate, fields, overview } from './ledger';
+import {
+    assignmentUsage,
+    tokenSum,
+    combine,
+    ledger,
+    display,
+    usdAmount,
+    rate,
+    fields,
+    overview,
+} from './ledger';
 import { Timeline, color } from './timeline';
 import './tasks.css';
 import { ReceiptControls, ReceiptLabel, Reveal } from './flow';
@@ -727,7 +737,9 @@ export function UsageLines({ usage, now }: { usage: ReturnType<typeof assignment
     const { latest, total, missing, ledgers, estimatedInput } = usage,
         live = tokenSum(latest.live);
     const extra = [
-        total.costUsd == null ? '' : 'US$ ' + total.costUsd.toFixed(4) + tr('task.cliReported'),
+        total.costUsd == null
+            ? ''
+            : usdAmount(total.costUsd, true, value1 => tr('usage.usValue1CliReported', { value1 })),
         latest.ctx,
         missing ? countText('count.excluded', missing) : '',
         estimatedInput ? tr('usage.estimatedInput', { n: display(estimatedInput) }) : '',
@@ -767,7 +779,7 @@ export function UsageDetails({ usage }: { usage: ReturnType<typeof assignmentUsa
                             {fields.map(k => (
                                 <td key={k}>
                                     {!i && k !== 'costUsd' && latest.estimated && row[k] != null ? '≈' : ''}
-                                    {display(row[k], k === 'costUsd')}
+                                    {display(row[k], k === 'costUsd' && (i ? 'total' : true))}
                                 </td>
                             ))}
                         </tr>
@@ -1195,7 +1207,8 @@ export function TaskPage({
         waiting: !!needsYou.length || (ended && !allDone(t)),
     });
     const all = overview(t, s).at(-1)!,
-        used = tokenSum(all.counts);
+        used = tokenSum(all.counts),
+        taskCost = costText(aggregate(rows.filter(r => r.task === t.id)));
     const settingsLine = [
         coordName && tr('board.coordinatorIs', { island: coordName }),
         t.autoDispatch && tr('task.autoDispatch'),
@@ -1449,14 +1462,6 @@ export function TaskPage({
                             />
                         </label>
                     )}
-                    <small>
-                        {costText(
-                            aggregate(
-                                rows.filter(row => a.attempts.some(r => r.thread === row.thread)),
-                                s.settings.prices ?? [],
-                            ),
-                        )}
-                    </small>
                     {r && <small>{countText('count.attempt', r.n)}</small>}
                     <UsageLines usage={usage} now={now} />
                     <button onClick={() => D(a.id)}>{tr('board.details')}</button>
@@ -1842,20 +1847,7 @@ export function TaskPage({
                                         ? ' · ' +
                                           tr('usage.estimatedInput', { n: display(all.estimatedInput) })
                                         : ''}
-                                    {costText(
-                                        aggregate(
-                                            rows.filter(r => r.task === t.id),
-                                            s.settings.prices ?? [],
-                                        ),
-                                    )
-                                        ? ' · ' +
-                                          costText(
-                                              aggregate(
-                                                  rows.filter(r => r.task === t.id),
-                                                  s.settings.prices ?? [],
-                                              ),
-                                          )
-                                        : ''}
+                                    {taskCost && ' · ' + taskCost}
                                 </span>
                             </summary>
                             <section className="panel">
@@ -1880,7 +1872,7 @@ export function TaskPage({
                                                     <th scope="row">{r.name}</th>
                                                     {fields.map(k => (
                                                         <td key={k}>
-                                                            {display(r.counts[k], k === 'costUsd')}
+                                                            {display(r.counts[k], k === 'costUsd' && 'total')}
                                                         </td>
                                                     ))}
                                                     <td>
