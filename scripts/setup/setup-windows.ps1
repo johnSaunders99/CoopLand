@@ -65,6 +65,21 @@ function Test-PermissionError {
     return ($Text -match 'Access is denied|UnauthorizedAccess|permission denied|EACCES|EPERM')
 }
 
+function Find-SetupCli {
+    param([string]$Name)
+    # A missing executable must not import a same-named module or scan every
+    # installed module. PowerShell 5.1 reads the script-scoped preference.
+    $saved = $PSModuleAutoLoadingPreference
+    try {
+        $script:PSModuleAutoLoadingPreference = 'None'
+        # Explicit command types can return multiple shims. Use PATH precedence.
+        $matchesOnPath = @(Get-Command -Name $Name -CommandType Application,ExternalScript -ErrorAction SilentlyContinue)
+        if ($matchesOnPath.Count) { return $matchesOnPath[0] }
+    } finally {
+        $script:PSModuleAutoLoadingPreference = $saved
+    }
+}
+
 function Check-Pwsh {
     $programs = if ($env:ProgramFiles) { $env:ProgramFiles } else { 'C:\Program Files' }
     $candidates = @()
@@ -81,8 +96,8 @@ function Check-Pwsh {
             break
         }
     }
-    $pathCmd = Get-Command pwsh -ErrorAction SilentlyContinue
-    $wingetCmd = Get-Command winget -ErrorAction SilentlyContinue
+    $pathCmd = Find-SetupCli pwsh
+    $wingetCmd = Find-SetupCli winget
     $wingetAvailable = $null -ne $wingetCmd
     $installCmd = 'winget install --id Microsoft.PowerShell --source winget --installer-type wix'
 
@@ -129,7 +144,7 @@ function Check-Pwsh {
 }
 
 function Check-Dsh {
-    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    $nodeCmd = Find-SetupCli node
     $nodeState = [ordered]@{ status = 'missing'; version = $null; minimum = '24.9.0'; path = $null }
     if ($nodeCmd) {
         $nodeState.path = $nodeCmd.Source
@@ -146,7 +161,7 @@ function Check-Dsh {
         }
     }
 
-    $dshCmd = Get-Command dsh -ErrorAction SilentlyContinue
+    $dshCmd = Find-SetupCli dsh
     $cliState = [ordered]@{ status = 'missing'; version = $null; path = $null }
     if ($dshCmd) {
         $cliState.path = $dshCmd.Source
@@ -192,7 +207,7 @@ function Check-Agy {
     $candidates = @()
     if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe') }
     if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE '.local\bin\agy.exe') }
-    $pathCmd = Get-Command agy -ErrorAction SilentlyContinue
+    $pathCmd = Find-SetupCli agy
     if ($pathCmd) { $candidates += $pathCmd.Source }
 
     $found = $null
@@ -227,7 +242,7 @@ function Check-Agy {
         command   = 'agy acp'
         stdinNote = 'Running `agy acp` directly waits silently for JSON-RPC on stdin; this is normal and not a hang.'
     }
-    $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+    $nodeCmd = Find-SetupCli node
     if ($VerifyAcp -and $nodeCmd) {
         $verifier = Join-Path $PSScriptRoot 'verify-acp.mjs'
         if (Test-Path -LiteralPath $verifier -PathType Leaf) {

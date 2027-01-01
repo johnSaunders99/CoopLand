@@ -43,6 +43,7 @@ jobs:
   # npm installs the Electron runtime for the runner's own CPU, so each Mac runner packs its own zip.
   build-mac:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - runner: macos-15

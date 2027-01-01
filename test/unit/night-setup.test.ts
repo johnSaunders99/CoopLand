@@ -942,45 +942,86 @@ test.skipIf(process.platform !== 'win32')(
         fs.mkdirSync(emptyBin, { recursive: true });
         fs.mkdirSync(fakePrograms, { recursive: true });
 
-        const psExe = path.join(
-            process.env.SystemRoot || 'C:\\Windows',
-            'System32',
-            'WindowsPowerShell',
-            'v1.0',
-            'powershell.exe',
+        const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+        const psHome = path.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0');
+        const user = path.join(dir, 'user');
+        const local = path.join(user, 'local');
+        const roaming = path.join(user, 'roaming');
+        const modules = path.join(dir, 'modules');
+        const shadow = path.join(modules, 'SetupProbe');
+        for (const p of [local, roaming, shadow]) fs.mkdirSync(p, { recursive: true });
+
+        // A module exporting "node" is not the Node CLI. Even importing it to
+        // discover commands is observable, and may be very slow on CI hosts.
+        const imported = path.join(dir, 'imported.txt');
+        fs.writeFileSync(
+            path.join(shadow, 'SetupProbe.psm1'),
+            [
+                "[IO.File]::WriteAllText([IO.Path]::Combine($env:TEMP, 'imported.txt'), 'loaded')",
+                "function node { 'not a CLI' }",
+                'Export-ModuleMember -Function node',
+            ].join('\r\n'),
         );
+
         const runPs = (env: NodeJS.ProcessEnv, extraArgs: string[] = []) =>
-            new Promise<{ code: number; stdout: string; stderr: string }>(resolve => {
-                const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+            new Promise<{ code: string | number; stdout: string; detail: string }>(resolve => {
+                const started = Date.now();
                 execFile(
-                    psExe,
-                    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Json', ...extraArgs],
+                    path.join(psHome, 'powershell.exe'),
+                    [
+                        '-NoProfile',
+                        '-NonInteractive',
+                        '-ExecutionPolicy',
+                        'Bypass',
+                        '-File',
+                        script,
+                        '-Json',
+                        ...extraArgs,
+                    ],
                     {
                         env: {
+                            SystemRoot: sysRoot,
+                            WINDIR: sysRoot,
                             PATHEXT: '.COM;.EXE;.BAT;.CMD',
                             ComSpec: path.join(sysRoot, 'System32', 'cmd.exe'),
+                            ProgramFiles: fakePrograms,
+                            USERPROFILE: user,
+                            HOME: user,
+                            APPDATA: roaming,
+                            LOCALAPPDATA: local,
+                            PSModulePath: [modules, path.join(psHome, 'Modules')].join(';'),
+                            PSModuleAnalysisCachePath: path.join(local, 'analysis-cache'),
+                            TEMP: dir,
+                            TMP: dir,
                             ...env,
                         },
                         timeout: 15000,
                         windowsHide: true,
                         encoding: 'utf8',
                     },
-                    (err, stdout, stderr) =>
-                        resolve({ code: err ? 1 : 0, stdout: stdout || '', stderr: stderr || '' }),
+                    (err, stdout, stderr) => {
+                        // Don't log command lines, raw provider output or machine paths.
+                        const elapsed = Date.now() - started;
+                        const code = err ? (err.code ?? err.signal ?? 'spawn_error') : 0;
+                        const kind = stderr?.match(/FullyQualifiedErrorId\s*:\s*([a-zA-Z0-9_.-]+)/)?.[1];
+                        const detail = [
+                            'PowerShell 5.1',
+                            code,
+                            elapsed + 'ms',
+                            kind,
+                            err?.killed && elapsed >= 15000 ? 'timeout' : err?.signal,
+                        ]
+                            .filter(Boolean)
+                            .join(' ');
+                        resolve({ code, stdout: stdout || '', detail });
+                    },
                 );
             });
 
         // Before install: no pwsh, no winget, no dsh, no agy.
-        const before = await runPs({
-            SystemRoot: process.env.SystemRoot || 'C:\\Windows',
-            PATH: emptyBin,
-            ProgramFiles: fakePrograms,
-            LOCALAPPDATA: path.join(dir, 'local'),
-            USERPROFILE: path.join(dir, 'user'),
-            TEMP: dir,
-            TMP: dir,
-        });
-        expect(before.code).toBe(0);
+        const before = await runPs({ PATH: emptyBin });
+        expect(before.code, before.detail).toBe(0);
+        expect(fs.existsSync(imported)).toBe(false);
         const beforeJson = JSON.parse(before.stdout);
         expect(beforeJson.readOnly).toBe(true);
         expect(beforeJson.checks.pwsh).toMatchObject({
@@ -989,6 +1030,7 @@ test.skipIf(process.platform !== 'win32')(
             installCommand: null,
         });
         expect(beforeJson.checks.pwsh.fallback).toContain('CODEX_POWERSHELL_PATH');
+        expect(beforeJson.checks.dsh.node.status).toBe('missing');
         expect(beforeJson.checks.dsh.cli.status).toBe('missing');
         expect(beforeJson.checks.agy.cli.status).toBe('missing');
         expect(beforeJson.checks.dsh.liveConnection).toBe('not_verified');
@@ -997,18 +1039,8 @@ test.skipIf(process.platform !== 'win32')(
         // Unknown pwsh version (stub file exists at CODEX_POWERSHELL_PATH, cannot parse version).
         const badPwsh = path.join(dir, 'pwsh.exe');
         fs.writeFileSync(badPwsh, 'not-a-pe-binary');
-        const unknown = await runPs(
-            {
-                SystemRoot: process.env.SystemRoot || 'C:\\Windows',
-                PATH: emptyBin,
-                ProgramFiles: fakePrograms,
-                CODEX_POWERSHELL_PATH: badPwsh,
-                TEMP: dir,
-                TMP: dir,
-            },
-            ['-Target', 'pwsh'],
-        );
-        expect(unknown.code).toBe(0);
+        const unknown = await runPs({ PATH: emptyBin, CODEX_POWERSHELL_PATH: badPwsh }, ['-Target', 'pwsh']);
+        expect(unknown.code, unknown.detail).toBe(0);
         expect(['unknown_version', 'permission_denied']).toContain(
             JSON.parse(unknown.stdout).checks.pwsh.status,
         );
@@ -1019,19 +1051,11 @@ test.skipIf(process.platform !== 'win32')(
         fs.writeFileSync(path.join(fakeBin, 'node.cmd'), '@echo off\r\necho v24.9.0\r\n');
         fs.writeFileSync(path.join(fakeBin, 'dsh.cmd'), '@echo off\r\necho dsh 0.2.2-rc.5\r\n');
         fs.writeFileSync(path.join(fakeBin, 'agy.cmd'), '@echo off\r\necho agy 1.5.25\r\n');
-        const after = await runPs(
-            {
-                SystemRoot: process.env.SystemRoot || 'C:\\Windows',
-                PATH: fakeBin + ';' + path.join(process.env.SystemRoot || 'C:\\Windows', 'System32'),
-                ProgramFiles: fakePrograms,
-                LOCALAPPDATA: path.join(dir, 'local'),
-                USERPROFILE: path.join(dir, 'user'),
-                TEMP: dir,
-                TMP: dir,
-            },
-            ['-Target', 'all'],
-        );
-        expect(after.code).toBe(0);
+        const after = await runPs({ PATH: fakeBin + ';' + path.join(sysRoot, 'System32') }, [
+            '-Target',
+            'all',
+        ]);
+        expect(after.code, after.detail).toBe(0);
         const afterJson = JSON.parse(after.stdout);
         expect(afterJson.checks.dsh.node).toMatchObject({ status: 'ok', version: '24.9.0' });
         expect(afterJson.checks.dsh.cli).toMatchObject({ status: 'installed', version: '0.2.2-rc.5' });
@@ -1039,6 +1063,30 @@ test.skipIf(process.platform !== 'win32')(
         // Still never marks live connection verified.
         expect(afterJson.checks.dsh.liveConnection).toBe('not_verified');
         expect(afterJson.checks.agy.liveConnection).toBe('not_verified');
+
+        // PowerShell package shims on PATH still work, including their normal
+        // module-loading policy. No real executable or account is needed.
+        const wrappers = path.join(dir, 'PS shims');
+        fs.mkdirSync(wrappers);
+        fs.writeFileSync(
+            path.join(wrappers, 'dsh.ps1'),
+            [
+                "if ($PSModuleAutoLoadingPreference -eq 'None') { throw 'Leaked discovery policy' }",
+                "'dsh 0.2.2-rc.5'",
+            ].join('\r\n'),
+        );
+        const shim = await runPs({ PATH: wrappers + ';' + fakeBin + ';' + path.join(sysRoot, 'System32') }, [
+            '-Target',
+            'dsh',
+        ]);
+        expect(shim.code, shim.detail).toBe(0);
+        const shimCli = JSON.parse(shim.stdout).checks.dsh.cli;
+        expect(path.basename(shimCli.path)).toBe('dsh.ps1');
+        expect(shimCli).toMatchObject({
+            status: 'installed',
+            version: '0.2.2-rc.5',
+        });
+        expect(fs.existsSync(imported)).toBe(false);
     },
 );
 

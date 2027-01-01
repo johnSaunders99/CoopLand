@@ -36,7 +36,7 @@ import { check, id, uuid, text, validOptions } from './store';
 import { checkStart } from './task-preflight';
 import type { Service } from './service';
 import { fake } from './providers/wire';
-import { writeConflicts } from './task-scope';
+import { scopePaths, writeConflicts } from './task-scope';
 import { taskAccess } from './task-tools';
 
 // Identify the configuration, not the account. Never open a credential file.
@@ -276,7 +276,7 @@ export class TaskRecovery {
                 reasonCode: scopeReason(q),
                 attempt: q.attempt,
                 turn: q.turn,
-                paths: q.paths,
+                paths: scopePaths(q, t, this.s),
                 reason: q.reason,
                 conflicts: q.conflicts.map(label => ({ name: label, relation: relation(a, label) })),
                 owners: q.owners.map(id => {

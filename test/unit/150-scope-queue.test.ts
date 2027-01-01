@@ -136,6 +136,19 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
+test('coordinator wakes name the exact extra folder by its visible position, not its private root', () => {
+    const second = path.join(extra, 'home', 'fixture-opaque', 'other');
+    fs.mkdirSync(second, { recursive: true });
+    s.setExtraFolders(s.project(root), [extra, second]);
+    open();
+    const p = request([path.join(second, 'src', 'parser.ts')]);
+    const q = submit(p);
+    expect(q.paths).toEqual(['extra[2]/src/parser.ts']);
+    const [wake] = coordinatorRuns();
+    expect(wake.text).toContain(q.paths[0]);
+    expect(wake.text).not.toContain('fixture-opaque');
+});
+
 test('future downstream reservations stay advisories, wake the coordinator once, and never create attempts', async () => {
     const { a } = open(
         { permission: 'full' },

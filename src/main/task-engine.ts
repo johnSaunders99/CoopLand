@@ -230,7 +230,7 @@ export class TaskEngine {
     handoff(t: Task, a: Assignment, full = false) {
         if (full) return this.reviews.handoff(t, a, true);
         this.scope.refresh(t);
-        return [this.reviews.handoff(t, a), this.continuation(t, a), scopeNotes(t, a)]
+        return [this.reviews.handoff(t, a), this.continuation(t, a), scopeNotes(t, a, false, this.s)]
             .filter(Boolean)
             .join('\n\n');
     }
@@ -400,7 +400,7 @@ export class TaskEngine {
         const attemptID = uuid();
         const cli = options?.mode === 'plan' ? 'read' : (options?.permission ?? a.permission);
         const carry = (kind === 'continue' || kind === 'resume') && cli === a.permission;
-        const context = scopeNotes(t, a, !carry && !!prev);
+        const context = scopeNotes(t, a, !carry && !!prev, this.s);
         let prompt = reuse
             ? [
                   handoff,

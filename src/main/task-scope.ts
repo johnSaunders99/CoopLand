@@ -43,6 +43,26 @@ const inside = (dir: string, file: string) => {
     const relative = path.relative(dir, file);
     return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
 };
+// A non-existent name cannot prove that a volume distinguishes case. Use
+// possible aliases only to refuse overlaps, never to grant access or ownership.
+function sameEntry(a: string, b: string) {
+    if (fold(a) === fold(b)) return true;
+    if (a.normalize().toLowerCase() !== b.normalize().toLowerCase()) return false;
+    try {
+        const x = fs.lstatSync(a, { bigint: true, throwIfNoEntry: false });
+        const y = fs.lstatSync(b, { bigint: true, throwIfNoEntry: false });
+        return !x || !y || (x.dev === y.dev && x.ino === y.ino);
+    } catch {
+        return true;
+    }
+}
+function possibleInside(dir: string, file: string) {
+    if (inside(dir, file)) return true;
+    const depth = dir.split(path.sep).length;
+    const parts = file.split(path.sep);
+    return depth <= parts.length && sameEntry(dir, parts.slice(0, depth).join(path.sep));
+}
+const intersects = (a: string, b: string) => possibleInside(a, b) || possibleInside(b, a);
 const stale = () => tr('cardPlan.stale');
 const live = (q: ScopeRequest) => ['pending', 'approved', 'preauthorized', 'forwarded'].includes(q.state);
 const unsafe = /(?:^|\/)(?:\.git|\.cache|\.ssh|\.gnupg|\.env(?:\.[^/]*)?|\.npmrc|\.codex|\.claude)(?:\/|$)/i;
@@ -174,18 +194,44 @@ export function inScope(a: Assignment, name: string) {
     );
 }
 
+// Only the registered prefix can contain a home-directory marker. Keep the
+// rest of the privacy check (including secrets in the root itself) intact.
+const registeredPrefix = (root: string) => root.replace(/\/(?:Users|home)(?=\/[^/]+)/gi, '/~');
+
+// The worker already has the ordered extra folders. Keep absolute paths in
+// local bindings, not in receipts, coordinator events or continuation notes.
+export function scopePaths(q: ScopeRequest, t: Task, s?: Service) {
+    let dirs: string[] | undefined;
+    return q.paths.map(name => {
+        if (!/\/(?:Users|home)\/[^/]+\//i.test(name)) return name;
+        try {
+            dirs ??= s?.extraDirs(t).map(p => p.replaceAll('\\', '/')) ?? [];
+            const target = taskPath(name, true, dirs);
+            const index = target.extra ? dirs.indexOf(target.extra) : -1;
+            if (target.extra && index >= 0 && registeredPrefix(target.extra) !== target.extra) {
+                const tail = target.path.slice(target.extra.length);
+                if (publicText(tail) === tail) return 'extra[' + (index + 1) + ']' + tail;
+            }
+        } catch {
+            // A revoked root is not a reason to re-expose its original path.
+        }
+        return '[redacted]';
+    });
+}
+
 function exactFile(s: Service, t: Task, a: Assignment, name: string, scratch = false, candidate?: string) {
     const bad = tr('scope.invalidFile');
     check(
         typeof name === 'string' &&
             name.length <= 4096 &&
-            publicText(name) === name &&
             !/(?:^|[\\/])\.\.?(?:[\\/]|$)|[\u202a-\u202e\u2066-\u2069]/.test(name),
         bad,
     );
     const target = taskPath(name, true, taskExtras(s, t));
     const root = target.extra ?? s.tasks.root(t, a);
     const rel = target.path.slice(target.extra?.length ?? 0).replace(/^\//, '');
+    const checkedName = target.extra ? registeredPrefix(target.extra) + '/' + rel : name;
+    check(publicText(checkedName) === checkedName, bad);
     if (candidate) {
         check(!target.extra && rel === name.replaceAll('\\', '/') && rel.startsWith(candidate + '/'), bad);
         const tail = rel.slice(candidate.length + 1);
@@ -230,7 +276,7 @@ function files(s: Service, t: Task, a: Assignment, paths: string[], candidate?: 
     try {
         check(Array.isArray(paths) && paths.length > 0 && paths.length <= 12);
         const checked = paths.map(p => exactFile(s, t, a, p, false, candidate));
-        check(new Set(checked.map(p => fold(p.absolute))).size === checked.length);
+        check(checked.every((p, i) => !checked.slice(0, i).some(x => sameEntry(x.absolute, p.absolute))));
         return checked;
     } catch {
         throw Error(tr('scope.invalidFile'));
@@ -331,7 +377,7 @@ function peers(
             if (!project) continue;
             const root = s.tasks.root(other, b);
             const roots = [root, ...taskExtras(s, other)];
-            if (!roots.some(dir => targets.some(p => inside(dir, p) || inside(p, dir)))) continue;
+            if (!roots.some(dir => targets.some(p => intersects(dir, p)))) continue;
             try {
                 const base = b.writeScope.map(p => boundary(s, other, b, p));
                 const covers = base.length > 0 && targets.every(p => base.some(dir => inside(dir, p)));
@@ -350,7 +396,7 @@ function peers(
                 const scopes = base.length
                     ? [...base, ...[...b.deliverables, ...grants].map(p => boundary(s, other, b, p))]
                     : roots;
-                if (!targets.some(p => scopes.some(dir => inside(dir, p) || inside(p, dir)))) continue;
+                if (!targets.some(p => scopes.some(dir => intersects(dir, p)))) continue;
             } catch {
                 if (owner || !busy) continue; // An unverifiable active writer is not clearance.
             }
@@ -461,7 +507,7 @@ function inspect(s: Service, th: Thread, paths: string[], owner?: string, candid
     const targets = checked.map(p => p.absolute);
     const existing = a.writeScope.map(p => boundary(s, t, a, p));
     check(
-        targets.every(p => !existing.some(dir => inside(dir, p))),
+        targets.every(p => !existing.some(dir => possibleInside(dir, p))),
         tr('scope.invalidFile'),
     );
     return {
@@ -472,7 +518,7 @@ function inspect(s: Service, th: Thread, paths: string[], owner?: string, candid
     };
 }
 
-function result(q: ScopeRequest) {
+function scopeResult(q: ScopeRequest, t: Task, s: Service) {
     return {
         request: q.id,
         attempt: q.attempt,
@@ -481,7 +527,7 @@ function result(q: ScopeRequest) {
         ...(q.lastDecision && { lastDecision: q.lastDecision }),
         state: q.state,
         approved: q.state === 'approved',
-        paths: q.paths,
+        paths: scopePaths(q, t, s),
         expiresAt: q.expiresAt,
         conflictCount: q.conflicts.length,
         automatic: !!q.automatic,
@@ -680,6 +726,7 @@ export class TaskScope {
         );
         const { t, a, r } = assignmentIdentity(this.s, th);
         const { reason, requestId, minutes, paths } = input;
+        const result = (q: ScopeRequest) => scopeResult(q, t, this.s);
         check(publicText(reason) === reason && publicText(requestId) === requestId, 'Remove private data');
         const key = fingerprint(th.id, requestId);
         const digest = fingerprint(key, JSON.stringify([actor, paths, reason, minutes]));
@@ -771,14 +818,12 @@ export class TaskScope {
             !info.conflicts.length;
         // Once the user must decide a request, an older preauthorization
         // must not override a later denial by retrying with a shorter TTL.
-        const consume = policy && info.paths.some(p => policy.paths.some(x => fold(x) === fold(p)));
+        const root = this.s.tasks.root(t, a);
+        const overlaps = (q: ScopeRequest) =>
+            info.paths.some(p => q.paths.some(x => sameEntry(path.resolve(root, x), path.resolve(root, p))));
+        const consume = policy && overlaps(policy);
         check(
-            !rows.some(
-                q =>
-                    q.assignment === a.id &&
-                    q.state === 'approved' &&
-                    info.paths.some(p => q.paths.some(x => fold(x) === fold(p))),
-            ),
+            !rows.some(q => q.assignment === a.id && q.state === 'approved' && overlaps(q)),
             tr('scope.invalidFile'),
         );
         const q: ScopeRequest = {
@@ -941,7 +986,7 @@ export class TaskScope {
             )
                 void this.s.steer(thread, turn, note).catch(() => {});
         };
-        const note = '[coopland:scope] ' + scopeNote(q);
+        const note = '[coopland:scope] ' + scopeNote(q, t, this.s);
         notify(q.thread, q.turn, note);
         if (q.owner) {
             const owner = t.assignments.find(a => a.id === q.owner);
@@ -1197,7 +1242,7 @@ export class TaskScope {
                                 q.revision === scopeRevision(owner),
                         )
                         .flatMap(q => q.paths.map(p => boundary(this.s, owner, b, p))) ?? [];
-                return granted.some(dir => own.some(p => inside(dir, p) || inside(p, dir)));
+                return granted.some(dir => own.some(p => intersects(dir, p)));
             };
             for (const other of this.s.db.state.tasks) {
                 if (other.phase !== 'active') continue;
@@ -1349,13 +1394,13 @@ export class TaskScope {
     }
 }
 
-function scopeNote(q: ScopeRequest) {
+function scopeNote(q: ScopeRequest, t: Task, s?: Service) {
     return [
         tr('scope.title'),
         q.id,
         tr('scope.' + q.state),
         scopeReason(q),
-        JSON.stringify(q.paths),
+        JSON.stringify(scopePaths(q, t, s)),
         new Date(q.expiresAt).toISOString(),
         q.state === 'forwarded' && JSON.stringify(q.reason),
     ]
@@ -1363,7 +1408,7 @@ function scopeNote(q: ScopeRequest) {
         .join(' · ');
 }
 
-export function scopeNotes(t: Task, a: Assignment, move = false) {
+export function scopeNotes(t: Task, a: Assignment, move = false, s?: Service) {
     return (t.scopeRequests ?? [])
         .filter(
             q =>
@@ -1380,6 +1425,6 @@ export function scopeNotes(t: Task, a: Assignment, move = false) {
                     (q.owner === a.id && q.state === 'forwarded')) &&
                 q.expiresAt > Date.now(),
         )
-        .map(scopeNote)
+        .map(q => scopeNote(q, t, s))
         .join('\n');
 }

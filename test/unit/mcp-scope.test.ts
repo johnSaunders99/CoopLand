@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { Service } from '../../src/main/service';
 import { Store, uuid } from '../../src/main/store';
+import { scopePaths } from '../../src/main/task-scope';
 import type { Endpoint } from '../../src/main/collab-mcp';
 import { current, fresh, type Task, type Assignment, type Input } from '../../src/shared/tasks';
 import { languages, setLanguage, tr } from '../../src/shared/i18n';
@@ -362,6 +363,71 @@ test('file authorization rejects traversal, directories, sibling prefixes, alias
     fs.symlinkSync(extra, path.join(root, 'shared'), 'junction');
     expect(() => decide('approve')).toThrow();
     expect(t.scopeRequests![0].state).toBe('invalid');
+});
+
+test.each(['Users', 'home'])('registered %s roots stay private in scope receipts and notices', async base => {
+    extra = path.join(extra, base, 'fixture-opaque', 'project');
+    fs.mkdirSync(extra, { recursive: true });
+    const id = open();
+    const e = (await s.collab.endpoint(id))!;
+    const steer = vi.fn(async (_run: unknown, _note: string) => {});
+    s.pool.set(island, { ...fake, steer });
+    const file = path.join(extra, 'src', 'fix.ts');
+    const p = request([file, 'relative.ts']);
+    for (const bad of [
+        path.join(extra + '-other', 'fix.ts'),
+        path.join(extra, '.git', 'HEAD'),
+        path.join(extra, 'src', 'home', 'fixture-member', 'file.ts'),
+        path.join(extra, 'src', 'clmcp_private.ts'),
+    ]) {
+        await expect(rpc(e, request([bad]))).rejects.toThrow(tr('scope.invalidFile'));
+    }
+    expect(t.scopeRequests).toBeUndefined();
+    const pending = await rpc(e, p);
+    const paths = ['extra[1]/src/fix.ts', 'relative.ts'];
+    expect(pending).toMatchObject({ approved: false, paths });
+    expect(t.scopeRequests![0].paths).toEqual([file.replaceAll('\\', '/'), 'relative.ts']);
+    decide('approve');
+    const approved = await rpc(e, p);
+    expect(approved).toMatchObject({ approved: true, paths });
+    const notice = steer.mock.calls[0][1];
+    const handoff = s.tasks.handoff(t, a);
+    const log = s.db.logs[id].filter(event => event.kind === 'steer').map(event => event.data.text);
+    expect(notice).toContain(paths[0]);
+    expect(handoff).toContain(paths[0]);
+    expect(log).toContain(notice);
+    expect(JSON.stringify([pending, approved, notice, handoff, log])).not.toContain('fixture-opaque');
+    await expect(rpc(e, request(paths, 'display-only'))).rejects.toThrow(tr('scope.invalidFile'));
+    s.setExtraFolders(t.project, []);
+    expect(t.scopeRequests![0].state).toBe('invalid');
+    expect(scopePaths(t.scopeRequests![0], t, s)).toEqual(['[redacted]', 'relative.ts']);
+    await expect(rpc(e, p)).rejects.toThrow('No current assignment or stale revision');
+});
+
+test('missing case variants conflict, but an existing distinct file on a sensitive volume is independent', () => {
+    open();
+    expect(() => submit(request(['SRC/d12/unknown.ts']))).toThrow();
+    expect(() => submit(request(['new/one.ts', 'New/ONE.ts']))).toThrow();
+    const names = ['case.ts', 'CASE.ts'];
+    fs.writeFileSync(path.join(root, names[0]), 'first');
+    if (fs.existsSync(path.join(root, names[1]))) {
+        expect(() => submit(request(names))).toThrow();
+    } else {
+        fs.writeFileSync(path.join(root, names[1]), 'second');
+        expect(submit(request(names))).toMatchObject({ paths: names, approved: false });
+    }
+});
+
+test('a case alias cannot spend an exact preauthorization or obtain an overlapping grant', () => {
+    open();
+    preauthorize(['shared/one.ts']);
+    expect(submit(request(['SHARED/one.ts']))).toMatchObject({ approved: false, automatic: false });
+    decide('reject');
+    expect(submit(request(['shared/one.ts'], 'exact'))).toMatchObject({ approved: false, automatic: false });
+    decide('approve');
+    expect(() => submit(request(['shared/ONE.ts'], 'duplicate'))).toThrow(tr('scope.invalidFile'));
+    const paths = ['src/home/file.ts', '/workspace/docs/fix.ts'];
+    expect(scopePaths({ ...t.scopeRequests![0], paths }, t, s)).toEqual(paths);
 });
 
 test('revoking an extra folder invalidates a grant even when registered again', () => {
