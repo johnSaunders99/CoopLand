@@ -42,8 +42,8 @@ if(mode==='pass'){console.log('all good');process.exit(0)}
 if(mode==='fail'){console.log('running 2 tests');console.error('\\x1b[31mFAIL\\x1b[0m src/a.test.ts > adds');process.exit(3)}
 if(mode==='slow'){setTimeout(()=>{console.log('slow done');process.exit(0)},Number(n)||10000)}
 if(mode==='long'){process.stdout.write('x'.repeat(9000)+'END',()=>process.exit(1))}`;
-function setup(minute?: string) {
-    if (minute) vi.stubEnv('COOPLAND_MINUTE_MS', minute);
+function setup(minute = '60000') {
+    vi.stubEnv('COOPLAND_MINUTE_MS', minute);
     vi.stubEnv('COOPLAND_COLLAB_DELAY', '300');
     vi.stubEnv('COOPLAND_SCENARIO', 'plain');
     const root = tempDir(path.resolve('.cache/test/verify-')),
@@ -168,24 +168,43 @@ test('verification queue: same-folder runs wait their turn and only the last rel
     expect(s.verifier['queues'].size).toBe(0);
 });
 
-test('24b: one verification per project at a time, and a command over its time limit is stopped', async () => {
-    const { s, db, project } = setup('100'),
-        [codex, claude] = db.settings.islands; // a minute lasts 100 ms here
+test('24b: one verification per project at a time across islands', async () => {
+    const { s, db, project, set } = setup(),
+        [codex, claude] = db.settings.islands;
     const a = s.thread(s.create(project, codex.id)),
         b = s.thread(s.create(project, claude.id));
-    s.verifier.configure(project, { command: 'node check.cjs slow 300', timeoutMin: 10 });
+    set('slow 300');
     s.verifier.manual(a.id);
+    // This must pass even when the command alone exceeds the old 1 s fixture
+    // budget. The project queue is being tested, not shell startup speed.
+    set('slow 1200');
     s.verifier.manual(b.id);
     await until(() => final(s, a.id).length && final(s, b.id).length);
+    for (const [thread, command] of [
+        [a.id, 'node check.cjs slow 300'],
+        [b.id, 'node check.cjs slow 1200'],
+    ]) {
+        expect(rows(s, thread).map(e => e.data.status)).toEqual(['queued', 'running', 'passed']);
+        expect(final(s, thread)[0]).toMatchObject({ command, status: 'passed', exitCode: 0 });
+    }
     expect(rows(s, b.id).find(e => e.data.status === 'running')!.at).toBeGreaterThanOrEqual(
         rows(s, a.id).at(-1)!.at,
     );
-    expect(final(s, b.id)[0].status).toBe('passed');
-    s.verifier.configure(project, { command: 'node check.cjs slow 20000', timeoutMin: 1 });
-    s.verifier.manual(a.id);
-    await until(() => final(s, a.id).length === 2);
-    expect(final(s, a.id)[1]).toMatchObject({ status: 'timeout', timeoutMin: 1 });
-    expect(final(s, a.id)[1].ms!).toBeLessThan(10000);
+});
+
+test('24b: a command over its time limit is stopped and releases the project', async () => {
+    // Only this negative case needs the fake clock: one minute is 100 ms.
+    const { s, db, project, set } = setup('100'),
+        thread = s.thread(s.create(project, db.settings.islands[0].id));
+    set('slow 20000', 1);
+    s.verifier.manual(thread.id);
+    await until(() => final(s, thread.id).length === 1);
+    const [result] = final(s, thread.id);
+    expect(result).toMatchObject({ status: 'timeout', timeoutMin: 1 });
+    expect(result.ms!).toBeLessThan(10000);
+    expect(result.output).not.toContain('slow done');
+    expect(s.verifier.live.size).toBe(0);
+    expect(s.verifier['queues'].size).toBe(0);
 });
 
 test('24b: a completed worker is verified before its report; a failure says so with the output, and wait_worker waits for it', async () => {
