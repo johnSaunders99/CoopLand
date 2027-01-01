@@ -9,6 +9,19 @@ import { uid, send, scenario as fallback, rows, listen, Tape, remember, recall }
 // Opt-in, isolated process census for the desktop lifecycle test. No production IPC.
 const traceRoot = process.env.COOPLAND_DATA,
     trace = traceRoot && join(traceRoot, 'fixture-claude-starts.jsonl');
+const routeTrace = traceRoot && join(traceRoot, 'fixture-claude-route.jsonl');
+if (routeTrace && fs.existsSync(routeTrace) && !process.argv.includes('--no-session-persistence')) {
+    const option = key =>
+        process.argv.includes(key) ? process.argv[process.argv.indexOf(key) + 1] : undefined;
+    fs.appendFileSync(
+        routeTrace,
+        JSON.stringify({
+            model: option('--model'),
+            effort: option('--effort'),
+            hasFastFlag: process.argv.some(x => /^--(?:fast|service-tier|speed)(?:=|$)/.test(x)),
+        }) + '\n',
+    );
+}
 if (trace && fs.existsSync(trace) && !process.argv.includes('--no-session-persistence')) {
     const prior = fs
         .readFileSync(trace, 'utf8')
@@ -30,9 +43,13 @@ if (trace && fs.existsSync(trace) && !process.argv.includes('--no-session-persis
         JSON.stringify({
             pid: process.pid,
             alive,
-            args: process.argv.includes('--resume')
-                ? ['--resume', process.argv[process.argv.indexOf('--resume') + 1]]
-                : [],
+            args: [
+                ...(process.argv.includes('--resume')
+                    ? ['--resume', process.argv[process.argv.indexOf('--resume') + 1]]
+                    : []),
+                // Extra project folders, in order.
+                ...process.argv.flatMap((v, i, all) => (v === '--add-dir' ? ['--add-dir', all[i + 1]] : [])),
+            ],
         }) + '\n',
     );
 }
@@ -270,7 +287,7 @@ function play(prompt) {
             return false;
         }
         if (m.type === 'result') {
-            const plan = finish(opt, process.cwd());
+            const plan = finish(opt, process.cwd(), 'south');
             if (plan)
                 send({ type: 'assistant', message: { id: 'plan', content: [{ type: 'text', text: plan }] } });
             cost += Math.max(

@@ -1,569 +1,288 @@
-import { ModelFields } from './model-fields';
-import { date } from '../shared/i18n/format';
-import { countText, tokens } from '../shared/i18n';
-import { useT } from './language';
-import { statusLabel } from '../shared/tasks';
-import { tr, listText, say, text as fieldText } from '../shared/i18n';
-import { Cap, Meter, permit } from './quota';
-import { amount, groupedUsage } from '../shared/quota';
-import { forecast, history, prediction, aggregate, costText } from '../shared/history';
-import React, { useState, useEffect } from 'react';
-import type { Snapshot } from '../shared/types';
-import { effortChoices, isAgy } from '../shared/agents';
+import { IssueBoard, IssueLines } from './task-issues';
+import { FileActivity, RoundDelivery } from './task-result';
+import { blockedByIssue } from '../shared/task-issues';
+import { GoalEditor, StageSummary, withdrawal } from './promote-thread';
+import { PlanDiff } from './task-plan-diff';
+import { Rework, originalThread } from './task-rework';
+import { TaskAccess, ScopeBoard } from './task-access';
+import { TaskAuthority } from './task-authority';
 import {
-    allDone,
+    needsCheck as hasInspection,
+    roundDelta,
     reported,
     done,
-    fresh,
     status,
     terminal,
     current,
+    blockers,
+    currentDecision,
+    statusLabel,
     signature,
-    validate,
-    warnings,
-    covers,
-    overlaps,
+    nextPlanOffer,
+    taskThreadLog,
+    parsePlan,
     type Task,
-    type Input,
-    type Assignment,
-    type Action,
     type Command,
 } from '../shared/tasks';
-import { workTime, addWork, plainLine, flatTables } from '../shared/worktime';
-import { duration } from '../shared/i18n/format';
+import { roundView, type RoundScope } from './round-view';
+import { Icon, HintBox, StatusBadge, StatusDot, toneOfTask } from './status-badge';
+import { date, duration, tokenSummary } from '../shared/i18n/format';
+import { tokens, text as fieldText } from '../shared/i18n';
+import { useT } from './language';
+import { Tip } from './tip';
+import { canRetryDelivery } from '../shared/task-recovery';
+import { taskRemoval } from '../shared/task-removal';
+import { IslandWaits, RecoveryPanel, QueueBoard, needsDispatch, type RecoveryChoice } from './task-recovery';
+import { Meter } from './quota';
+import { amount } from '../shared/quota';
+import { history, prediction, aggregate, costText } from '../shared/history';
+import React, { useState, useEffect } from 'react';
+import type { Permission, Snapshot } from '../shared/types';
+import { boardCapacity, flowRounds } from '../shared/task-flow';
+import { unsettled } from '../shared/thread-lock';
+import { planAnchor } from '../shared/task-plan-blocks';
+import { workTime, addWork, plainLine } from '../shared/worktime';
 import { actionable } from '../shared/flow';
-import Markdown from 'react-markdown';
-import { assignmentUsage, tokenSum, combine, ledger, display, rate, fields, overview } from './ledger';
-import { Timeline, color } from './timeline';
+import { Markdown } from './markdown';
+import { tokenSum, combine, ledger, display, fields, overview } from './ledger';
+import { Timeline } from './timeline';
 import './tasks.css';
 import { ReceiptControls, ReceiptLabel, Reveal } from './flow';
-import { stampLabel } from '../shared/stamp-label';
-import { shownStatus, verifyState } from './verify';
-import { WorktreeCard } from './worktree-card';
-type Props = {
-    s: Snapshot;
-    open: (id: string, turn?: string) => void;
-    act: (fn: () => Promise<any>) => Promise<void>;
-};
-export function NewTask({
-    project,
-    s,
-    select,
-    act,
-}: {
-    project: string;
-    select: (id: string) => void;
-} & Pick<Props, 's' | 'act'>) {
-    const [title, T] = useState(''),
-        [goal, G] = useState(''),
-        [island, I] = useState('');
+import {
+    AccessSelect,
+    Capacity,
+    TaskDraft,
+    assignmentEffort,
+    useTaskDraft,
+    type TaskControls,
+} from './task-draft';
+import { DeliverablePills, Details, TaskCards, assignmentBoard, usageLabels } from './task-cards';
+
+export { NewTask, AssignmentEditor } from './task-draft';
+export { Inspection, UsageLines, UsageDetails } from './task-cards';
+
+function BoardTimeline(props: React.ComponentProps<typeof Timeline>) {
+    const tr = useT();
+    const [shown, show] = useState(false);
     return (
-        <form
-            className="taskpage"
-            onSubmit={e => {
-                e.preventDefault();
-                void act(async () => {
-                    const id = await window.coop.task({
-                        op: 'create',
-                        project,
-                        title,
-                        goal,
-                        island: island || undefined,
-                    });
-                    if (id) select(id);
-                });
-            }}
-        >
-            <small className="eyebrow">{tr('task.workspaceTaskBoard')}</small>
-            <h1>{tr('task.createANewTask')}</h1>
-            <p>{tr('task.defineTheGoalThenDecideWhatCan')}</p>
-            <section className="panel editor">
-                <label>
-                    {tr('task.taskTitle')}
-                    <input required maxLength={100} value={title} onChange={e => T(e.target.value)} />
-                </label>
-                <label>
-                    {tr('task.taskGoal')}
-                    <textarea required value={goal} onChange={e => G(e.target.value)} />
-                </label>
-                <label>
-                    {tr('task.coordinatorIsland')}
-                    <select value={island} onChange={e => I(e.target.value)}>
-                        <option value="">{tr('task.noCoordinator')}</option>
-                        {s.settings.islands.map(i => (
-                            <option key={i.id} value={i.id}>
-                                {i.name}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <button className="primary">{tr('task.createTask')}</button>
-            </section>
-        </form>
+        <details onToggle={e => show(e.currentTarget.open)}>
+            <summary>
+                <b>{tr('board.timeline')}</b>
+                <span>{tr('board.timelineHint')}</span>
+            </summary>
+            <Timeline {...props} visible={shown} />
+        </details>
     );
 }
-function Editor({
-    xs,
-    set,
-    t,
-    s,
-    skip,
-    pick,
-}: {
-    xs: Input[];
-    set: (x: Input[]) => void;
-    t: Task;
-    s: Snapshot;
-    skip?: Set<string>;
-    pick?: (key: string, on: boolean) => void;
-}) {
-    const change = (i: number, p: Partial<Input>) => set(xs.map((a, j) => (i === j ? { ...a, ...p } : a)));
-    // Worktrees need a git repository with a commit; elsewhere the choice is not shown.
-    const [git, setGit] = useState(false);
-    useEffect(() => {
-        let live = true;
-        window.coop.worktree.available(t.project).then(
-            v => {
-                if (live) setGit(v);
-            },
-            () => {},
-        );
-        return () => {
-            live = false;
-        };
-    }, [t.project]);
-    return (
-        <>
-            <div className="editcards">
-                {xs.map((a, i) => (
-                    <fieldset
-                        className={'editor panel' + (skip?.has(a.key) ? ' skipped' : '')}
-                        key={i}
-                        disabled={!!t.assignments.find(x => x.key === a.key)?.attempts.length}
-                    >
-                        <legend>
-                            {pick && (
-                                <label className="inline draft-pick">
-                                    <input
-                                        type="checkbox"
-                                        aria-label={tr('board.includeKey', { key: a.key || String(i + 1) })}
-                                        checked={!skip?.has(a.key)}
-                                        onChange={e => pick(a.key, e.target.checked)}
-                                    />
-                                </label>
-                            )}
-                            {tr('task.assignmentLegend', { key: a.key || i + 1 })}
-                        </legend>
-                        <div className="draft-identity">
-                            <label>
-                                {tr('task.key')}
-                                <input value={a.key} onChange={e => change(i, { key: e.target.value })} />
-                            </label>
-                            <label>
-                                {tr('task.title')}
-                                <input value={a.title} onChange={e => change(i, { title: e.target.value })} />
-                            </label>
-                        </div>
-                        <div className="draft-config">
-                            <label>
-                                {tr('chat.island')}
-                                <select
-                                    value={a.island}
-                                    onChange={e => {
-                                        const target = s.settings.islands.find(j => j.id === e.target.value)!;
-                                        change(i, {
-                                            island: target.id,
-                                            effort: effortChoices(target).includes(a.effort)
-                                                ? a.effort
-                                                : 'high',
-                                            ...(target.provider === 'acp' ? { permission: 'ask' } : {}),
-                                        });
-                                    }}
-                                >
-                                    {s.settings.islands.map(is => (
-                                        <option key={is.id} value={is.id}>
-                                            {is.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
-                            {s.settings.islands.some(j => j.id === a.island) && (
-                                <ModelFields
-                                    labels
-                                    s={s}
-                                    island={s.settings.islands.find(j => j.id === a.island)!}
-                                    model={a.model ?? ''}
-                                    effort={a.effort}
-                                    onChange={(model, effort) => change(i, { model, effort })}
-                                />
-                            )}
-                            <Cap
-                                label={tr('task.assignmentLimit')}
-                                value={a.budget}
-                                change={budget => change(i, { budget })}
-                            />
-                            <small>{forecast(s, a.island, a.effort, 'assignment')}</small>
-                            {s.settings.islands.find(j => j.id === a.island)?.provider !== 'acp' && (
-                                <label>
-                                    {tr('chat.permissions')}
-                                    <select
-                                        value={a.permission}
-                                        onChange={e =>
-                                            change(i, { permission: e.target.value as Input['permission'] })
-                                        }
-                                    >
-                                        <option value="read">{tr('chat.readOnly')}</option>
-                                        <option value="ask">{tr('chat.askEachTime')}</option>
-                                        <option value="full">{tr('chat.fullAccess')}</option>
-                                    </select>
-                                </label>
-                            )}
-                            <label>
-                                {tr('task.reviewMethod')}
-                                <select
-                                    value={a.gate}
-                                    onChange={e => change(i, { gate: e.target.value as Input['gate'] })}
-                                >
-                                    <option value="auto">{tr('inbox.automatic')}</option>
-                                    <option value="review">{tr('task.manualReview')}</option>
-                                </select>
-                            </label>
-                            {(git || a.isolate) && (
-                                <label className="inline wt-pick" title={tr('worktree.isolateHint')}>
-                                    <input
-                                        type="checkbox"
-                                        data-testid="isolate"
-                                        checked={!!a.isolate}
-                                        onChange={e => change(i, { isolate: e.target.checked || undefined })}
-                                    />
-                                    {tr('worktree.isolate')}
-                                </label>
-                            )}
-                        </div>
-                        <label>
-                            {tr('task.brief')}
-                            <textarea value={a.brief} onChange={e => change(i, { brief: e.target.value })} />
-                        </label>
-                        <div className="draft-paths">
-                            {(['writeScope', 'deliverables'] as const).map((k, j) => (
-                                <label key={k}>
-                                    {j
-                                        ? tr('task.deliverablesOnePerLine')
-                                        : tr('task.writablePathsOnePerLine')}
-                                    <textarea
-                                        value={a[k].join('\n')}
-                                        onChange={e => change(i, { [k]: e.target.value.split('\n') })}
-                                    />
-                                </label>
-                            ))}
-                        </div>
-                        <div>
-                            {tr('task.dependencies')}{' '}
-                            {xs
-                                .filter(x => x !== a)
-                                .map((x, n) => (
-                                    <label className="inline" key={n}>
-                                        <input
-                                            type="checkbox"
-                                            checked={a.dependsOn.includes(x.key)}
-                                            onChange={e =>
-                                                change(i, {
-                                                    dependsOn: e.target.checked
-                                                        ? [...a.dependsOn, x.key]
-                                                        : a.dependsOn.filter(d => d !== x.key),
-                                                })
-                                            }
-                                        />
-                                        {x.key}
-                                    </label>
-                                ))}
-                        </div>
-                        {[
-                            ...warnings(xs, a).map(m => say(s.settings.language, m)),
-                            ...s.state.tasks
-                                .filter(q => q.id !== t.id && q.project === t.project)
-                                .flatMap(q =>
-                                    q.assignments
-                                        .filter(b => current(b)?.status === 'running')
-                                        .flatMap(b =>
-                                            overlaps(a, b).map(p =>
-                                                tr('warning.overlap', {
-                                                    other: q.title + tr('engine.separator226') + b.key,
-                                                    path: p,
-                                                }),
-                                            ),
-                                        ),
-                                ),
-                        ].map((m, n) => (
-                            <small className="warning" key={n}>
-                                {m}
-                            </small>
-                        ))}
-                        <button onClick={() => set(xs.filter((_, j) => j !== i))}>
-                            {tr('task.deleteAssignment')}
-                        </button>
-                    </fieldset>
-                ))}
-            </div>
-            <button
-                onClick={() => {
-                    let i = 0,
-                        k: string;
-                    do {
-                        k = i < 26 ? String.fromCharCode(65 + i) : 'A' + i;
-                        i++;
-                    } while (xs.some(x => x.key === k));
-                    set([...xs, fresh(s.settings.islands[0].id, k)]);
-                }}
-            >
-                {tr('task.addAssignment')}
-            </button>
-        </>
+
+function TaskResults({
+    folded,
+    label,
+    children,
+}: React.PropsWithChildren<{ folded: boolean; label: string }>) {
+    const results = <div className="taskresult">{children}</div>;
+    return folded ? (
+        <details className="pending-results">
+            <summary>{label}</summary>
+            {results}
+        </details>
+    ) : (
+        results
     );
 }
-const actionLabels = () => ({
-    dispatch: tr('task.dispatch'),
-    stop: tr('inbox.stop'),
-    continue: tr('task.continueWork'),
-    revise: tr('task.requestChanges'),
-    redispatch: tr('task.redispatch'),
-    pass: tr('task.approve'),
-    override: tr('task.markAsDone'),
-});
-function Actions({
-    a,
-    t,
-    run,
-    open,
-}: {
-    a: Assignment;
-    t: Task;
-    run: (c: Command) => void;
-    open: Props['open'];
-}) {
-    const [confirm, C] = useState<Action>(),
-        [msg, M] = useState('');
-    const st = status(t, a),
-        r = current(a),
-        options: Action[] =
-            st === 'ready'
-                ? ['dispatch']
-                : st === 'running'
-                  ? ['stop']
-                  : st === 'review'
-                    ? ['pass', 'revise']
-                    : ['missing', 'failed', 'stopped'].includes(st)
-                      ? ['continue', 'redispatch', 'override']
-                      : [];
-    const go = (action: Action) => {
-        run({ op: 'action', task: t.id, assignment: a.id, action, message: msg });
-        C(undefined);
+
+// Both halves shrink with the available space. Keep the actual characters in
+// document order for selection, and the untouched path for reveal and hover.
+function PathLabel({ path }: { path: string }) {
+    const chars = Array.from(path);
+    const middle = Math.ceil(chars.length / 2);
+    return (
+        <code className="task-path" title={path}>
+            <span>{chars.slice(0, middle).join('')}</span>
+            <span>
+                <bdi dir="ltr">{chars.slice(middle).join('')}</bdi>
+            </span>
+        </code>
+    );
+}
+
+// A read-only index, not an importable plan. No provider options, budgets,
+// grants, writable scopes, prompts or executable commands cross this boundary.
+export function continuationPreview(t: Task, s: Snapshot) {
+    const linked = new Set(s.state.threads.filter(th => th.task === t.id).map(th => th.id));
+    if (t.coordinator?.thread) linked.add(t.coordinator.thread);
+    for (const a of t.assignments) for (const r of a.attempts) if (r.thread) linked.add(r.thread);
+    const receipts = (s.state.receipts ?? []).filter(
+        r => r.task === t.id || (!r.task && (linked.has(r.thread) || (!!r.source && linked.has(r.source)))),
+    );
+    const rows = flowRounds(t).flatMap(({ round, assignments }) =>
+        assignments.map(a => {
+            const decision = currentDecision(a);
+            const active = current(a);
+            const changed = !!active?.decisions?.length && !decision;
+            const attempts = a.attempts.map(r => ({
+                id: r.id,
+                turn: r.turns.at(-1),
+                version: r.reviewVersion,
+                receipts: receipts.filter(x => x.thread === r.thread || x.source === r.thread).map(x => x.id),
+            }));
+            const blocked = blockers(t, a);
+            const unmerged = a.worktree?.state === 'active';
+            return {
+                task: t.id,
+                round,
+                inferred: !a.round,
+                id: a.id,
+                key: a.key,
+                title: a.title,
+                dependencies: a.dependsOn,
+                attempts,
+                blocked,
+                unmerged,
+                changed,
+                note: !blockedByIssue(t, a.id) && decision?.action === 'pass' ? decision.note : undefined,
+                decision: blockedByIssue(t, a.id) ? undefined : decision?.action,
+                status: statusLabel(s.settings.language, t, a),
+                pending:
+                    blockedByIssue(t, a.id) ||
+                    !done(a) ||
+                    !!a.recovery ||
+                    unmerged ||
+                    !!blocked.length ||
+                    changed ||
+                    receipts.some(x => unsettled(x) && attempts.some(r => r.receipts.includes(x.id))),
+            };
+        }),
+    );
+    // An old "done" bit cannot close a chain with an unresolved prerequisite.
+    const pending = new Set(rows.filter(r => r.pending).map(r => r.key));
+    for (let n = -1; n !== pending.size;) {
+        n = pending.size;
+        for (const row of rows) if (row.dependencies.some(k => pending.has(k))) pending.add(row.key);
+    }
+    for (const row of rows) {
+        row.pending = pending.has(row.key);
+        row.blocked = [...new Set([...row.blocked, ...row.dependencies.filter(k => pending.has(k))])];
+    }
+    const thread = t.coordinator?.thread;
+    const offer = thread && nextPlanOffer(t, taskThreadLog(t, thread, s.logs[thread]));
+    const raw = t.draftOffer?.raw ?? (offer && offer.text);
+    const incoming = raw
+        ? roundDelta(parsePlan(raw, s.settings.islands).assignments, t.assignments).assignments
+        : [];
+    return {
+        task: t.id,
+        goal: t.goal,
+        history: rows.filter(r => !r.pending),
+        pending: rows.filter(r => r.pending),
+        next: [...incoming.map(a => a.key + ' · ' + a.title)],
+        receipts: receipts.map(r => ({
+            id: r.id,
+            turn: r.turn,
+            state: r.state,
+            resendOf: r.resendOf,
+            pending: unsettled(r),
+            review: t.reviewReceipts?.[r.resendOf ?? r.id],
+        })),
     };
-    return (
-        <div className="actions">
-            {r && <button onClick={() => open(r.thread)}>{tr('inbox.openThread')}</button>}
-            {options.map(k => (
-                <button
-                    key={k}
-                    onClick={() => {
-                        if (['override', 'continue', 'revise'].includes(k)) {
-                            M(k === 'continue' ? tr('engine.pleaseContinueThisAssignment') : '');
-                            C(k);
-                        } else go(k);
-                    }}
-                >
-                    {actionLabels()[k]}
-                </button>
-            ))}
-            {confirm && (
-                <div className="confirm">
-                    {confirm === 'override' ? (
-                        tr('task.startDependentAssignmentsEvenThoughConditionsAre')
-                    ) : (
-                        <textarea
-                            aria-label={tr('task.additionalMessage')}
-                            value={msg}
-                            onChange={e => M(e.target.value)}
-                        />
-                    )}
-                    <button disabled={confirm === 'revise' && !msg.trim()} onClick={() => go(confirm)}>
-                        {tr('task.confirm')}
-                        {actionLabels()[confirm]}
-                    </button>
-                    <button onClick={() => C(undefined)}>{tr('tray.cancel')}</button>
-                </div>
-            )}
-        </div>
-    );
 }
-const labels = () => [
-    tr('usage.input'),
-    tr('usage.cacheRead'),
-    tr('usage.cacheWrite'),
-    tr('usage.output'),
-    tr('usage.reasoning'),
-    tr('task.usdCliReported'),
-];
-export function UsageLines({ usage, now }: { usage: ReturnType<typeof assignmentUsage>; now: number }) {
-    const { latest, total, missing, ledgers, estimatedInput } = usage,
-        live = tokenSum(latest.live);
-    const extra = [
-        total.costUsd == null ? '' : 'US$ ' + total.costUsd.toFixed(4) + tr('task.cliReported'),
-        latest.ctx,
-        missing ? countText('count.excluded', missing) : '',
-        estimatedInput ? tr('usage.estimatedInput', { n: display(estimatedInput) }) : '',
-    ].filter(Boolean);
-    return (
-        <div className="usage-lines">
-            <small>
-                {tr('task.usageSummary', {
-                    live: (live != null && latest.estimated ? '≈' : '') + display(live),
-                    tokens: tokens(tokenSum(total), display(tokenSum(total))),
-                    rate: display(ledgers.reduce((n, l) => n + rate(l, now), 0)),
-                })}
-            </small>
-            {!!extra.length && <small>{extra.join(' · ')}</small>}
-        </div>
-    );
-}
-export function UsageDetails({ usage }: { usage: ReturnType<typeof assignmentUsage> }) {
-    const { latest, total } = usage;
-    return (
-        <div className="table-scroll">
-            <table aria-label={tr('task.usageDetails')}>
-                <thead>
-                    <tr>
-                        <th>{tr('task.usage')}</th>
-                        {labels().map(k => (
-                            <th scope="col" key={k}>
-                                {k}
-                            </th>
-                        ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {[latest.live, total].map((row, i) => (
-                        <tr key={i}>
-                            <th scope="row">{i ? tr('task.assignmentTotal') : tr('chat.thisTurn')}</th>
-                            {fields.map(k => (
-                                <td key={k}>
-                                    {!i && k !== 'costUsd' && latest.estimated && row[k] != null ? '≈' : ''}
-                                    {display(row[k], k === 'costUsd')}
-                                </td>
-                            ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
-    );
-}
-function Details({
-    a,
-    t,
-    s,
-    open,
-    close,
-}: {
-    a: Assignment;
-    t: Task;
-    s: Snapshot;
-    open: Props['open'];
-    close: () => void;
-}) {
-    const [files, F] = useState<boolean[]>([]);
-    const r = current(a);
-    useEffect(() => {
-        let valid = true;
-        window.coop
-            .files(t.id, a.id)
-            .then(v => {
-                if (valid) F(v);
-            })
-            .catch(() => {
-                if (valid) F([]);
-            });
-        return () => {
-            valid = false;
-        };
-    }, [a.id, r?.id, r?.status, t.id]);
-    return (
-        <section className="drawer panel" aria-label={tr('task.assignmentDetails')}>
-            <button onClick={close}>{tr('task.closeDetails')}</button>
-            <h2>
-                {a.key} · {a.title}
-            </h2>
-            <UsageDetails usage={assignmentUsage(a, s)} />
-            <h4>{tr('task.brief')}</h4>
-            <p>{a.brief}</p>
-            <h4>{tr('task.writablePaths')}</h4>
-            {a.writeScope.join(tr('punct.list')) || tr('task.unrestricted')}
-            <h4>{tr('task.deliverables')}</h4>
-            {a.deliverables.map((p, i) => (
-                <p key={i}>
-                    {files[i] == null
-                        ? tr('task.checking')
-                        : files[i]
-                          ? tr('task.present')
-                          : tr('task.missing')}{' '}
-                    · {p}
-                </p>
-            ))}
-            <h4>{tr('task.attemptHistory')}</h4>
-            {a.attempts.map(r => {
-                const l = ledger(s.logs[r.thread]),
-                    cs = combine(r.turns.map(id => l.turns.get(id) || {}));
-                return (
-                    <div className="attempt" key={r.id}>
-                        <b>
-                            {countText('count.attempt', r.n)} ·{' '}
-                            {
-                                {
-                                    relay: tr('inbox.relay'),
-                                    resume: tr('task.resume'),
-                                    dispatch: tr('task.dispatch'),
-                                    continue: tr('task.continueWork'),
-                                    revise: tr('task.requestChanges'),
-                                    redispatch: tr('task.redispatch'),
-                                }[r.kind]
-                            }
-                        </b>
+
+export function Continuation({ t, s }: { t: Task; s: Snapshot }) {
+    const tr = useT();
+    const preview = continuationPreview(t, s);
+    const list = (rows: typeof preview.history) => (
+        <ul>
+            {rows.map(row => (
+                <li key={row.id}>
+                    <b>
+                        {tr(row.inferred ? 'board.estimatedRound' : 'board.round', { n: row.round })} ·{' '}
+                        {row.key} · {row.title}
+                    </b>
+                    {' · '}
+                    {row.pending && (row.unmerged || row.changed || row.blocked.length)
+                        ? tr('promote.pending')
+                        : row.status}{' '}
+                    · {row.id}
+                    {row.unmerged && <p>{tr('insights.goal.criterion.worktree')}</p>}
+                    {row.changed && <p>{tr('review.changed')}</p>}
+                    {row.decision && <small> · {tr('review.' + row.decision)}</small>}
+                    {!!row.blocked.length && (
                         <p>
-                            {
-                                {
-                                    paused: tr('task.pausedForQuota'),
-                                    running: tr('engine.running'),
-                                    completed: tr('task.delivered'),
-                                    missing: tr('inbox.missingDeliverables'),
-                                    stopped: tr('inbox.stopped'),
-                                    failed: tr('inbox.failed'),
-                                    superseded: tr('task.superseded'),
-                                }[r.status]
-                            }{' '}
-                            · {tokens(tokenSum(cs), display(tokenSum(cs)))}
+                            {tr('plan.waitingFor')}
+                            {row.blocked.join(tr('punct.list'))}
                         </p>
-                        <small>
-                            {date(s.settings.language, r.startedAt, {
-                                dateStyle: 'short',
-                                timeStyle: 'medium',
-                            })}{' '}
-                            —{' '}
-                            {r.endedAt
-                                ? date(s.settings.language, r.endedAt, {
-                                      dateStyle: 'short',
-                                      timeStyle: 'medium',
-                                  })
-                                : tr('task.now')}
-                        </small>
-                        <button onClick={() => open(r.thread, r.startTurn)}>{tr('inbox.openThread')}</button>
-                    </div>
-                );
-            })}
+                    )}
+                    {row.note && <p>{tr('review.note', { note: row.note })}</p>}
+                    {row.attempts.map(r => (
+                        <div key={r.id}>
+                            <small>
+                                {[
+                                    r.id,
+                                    r.turn,
+                                    r.version && tr('review.version', { version: r.version }),
+                                    ...r.receipts,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                            </small>
+                        </div>
+                    ))}
+                </li>
+            ))}
+        </ul>
+    );
+    return (
+        <section className="panel" data-testid="continuation-preview" style={{ overflowWrap: 'anywhere' }}>
+            <h3>
+                {tr('collab.handoff')} · {tr('board.preview')}
+            </h3>
+            <p>
+                {preview.task} · {preview.goal}
+            </p>
+            <b>
+                {tr('promote.pending')} ({preview.pending.length})
+            </b>
+            {list(preview.pending)}
+            {!!preview.next.length && <b>{tr('task.assignmentDraft') + ' · ' + preview.next.length}</b>}
+            {preview.next.map((text, i) => (
+                <p key={i}>{text}</p>
+            ))}
+            {!!preview.receipts.length && (
+                <>
+                    <b>
+                        {tr('flow.delivery')} ({preview.receipts.filter(r => r.pending).length})
+                    </b>
+                    {preview.receipts.map(r => (
+                        <p key={r.id}>
+                            {tr('flow.' + r.state)} ·{' '}
+                            {[r.id, r.turn, r.resendOf, r.review].filter(Boolean).join(' · ')}
+                        </p>
+                    ))}
+                </>
+            )}
+            <details>
+                <summary>
+                    {tr('polish.archive')} · {tr('board.preview')} ({preview.history.length})
+                </summary>
+                {list(preview.history)}
+            </details>
         </section>
     );
 }
-import { threadWatch } from '../shared/watch';
-import { RequestForm } from './inbox';
+
+function FullBoard({ t, s }: { t: Task; s: Snapshot }) {
+    const tr = useT();
+    const [show, setShow] = useState(false);
+    return (
+        <>
+            <button type="button" aria-expanded={show} onClick={() => setShow(!show)}>
+                {show ? tr('tray.cancel') : tr('collab.handoff') + ' · ' + tr('board.preview')}
+            </button>
+            {show && <Continuation t={t} s={s} />}
+        </>
+    );
+}
+
 export function TaskPage({
     t,
     s,
@@ -572,50 +291,74 @@ export function TaskPage({
     act,
     leave,
     answer,
-}: Props & {
+    allThrough,
+    changeScope,
+    entry,
+    initialDetail = entry?.assignment,
+    initialEvidence = entry?.evidence,
+    login,
+}: TaskControls & {
     t: Task;
     now: number;
     leave: () => void;
     answer: (id: string) => void;
+    allThrough?: RoundScope;
+    changeScope?: (round?: RoundScope) => void;
+    entry?: { assignment?: string; evidence?: boolean };
+    initialDetail?: string;
+    initialEvidence?: boolean;
+    login?: (id: string) => void;
 }) {
     const tr = useT();
-    const [xs, X] = useState<Input[]>(t.draft?.assignments || []),
-        [edit, E] = useState(false),
-        [detail, D] = useState(''),
-        [del, Del] = useState(false);
+    const [goalDirty, setGoalDirty] = useState(false);
+    const [reworking, setReworking] = useState(false);
+
+    const project = s.state.projects.find(p => p.id === t.project),
+        extra = project?.extra ?? [];
+    const draft = useTaskDraft({ t, s, open, act, initialDetail, extra: project?.extra });
+    const {
+        writer,
+        flush,
+        dirty,
+        failed,
+        deciding,
+        decision,
+        xs,
+        staged,
+        edit,
+        setEditing: E,
+        selectedBlock,
+    } = draft;
+    const [detail, D] = useState(initialDetail ?? ''),
+        [localScope, setLocalScope] = useState<RoundScope>(),
+        [choice, choose] = useState<RecoveryChoice>(),
+        [confirmation, setConfirmation] = useState<string>();
+    const selected = React.useRef<HTMLButtonElement>(null);
     useEffect(() => {
-        X(t.draft?.assignments || []);
-    }, [t.draft?.raw, t.coordinator?.planning]);
-    const [dirty, Dirty] = useState(false);
-    useEffect(() => Dirty(false), [t.draft?.raw, t.coordinator?.planning]);
-    const cleaned = xs.map(a => ({
-        ...a,
-        writeScope: a.writeScope.filter(Boolean),
-        deliverables: a.deliverables.filter(Boolean),
-    }));
-    const issues = [
-        ...new Set([
-            ...validate(cleaned, s.settings.islands).map(m => say(s.settings.language, m)),
-            ...(!dirty && t.phase === 'draft'
-                ? listText(s.settings.language, t.draft ?? {}, 'problems')
-                : []),
-        ]),
-    ];
-    const run = (c: Command) =>
-        void act(async () => {
-            if (c.op === 'action' && ['dispatch', 'continue', 'revise', 'redispatch'].includes(c.action)) {
-                const a = t.assignments.find(a => a.id === c.assignment)!;
-                if (!(await permit(s, a.island, a.effort, 'assignment'))) return;
-            }
-            return window.coop.task(c);
+        // Opening the split pane can reflow the board from two columns to one.
+        if (detail) selected.current?.scrollIntoView({ block: 'center' });
+    }, [detail]);
+    useEffect(() => {
+        if (edit) {
+            D('');
+            setReworking(false);
+        }
+    }, [edit]);
+    // A plan the coordinator gave in its conversation after the first round: offered once, as the next round.
+    const coordLog = t.coordinator?.thread
+        ? taskThreadLog(t, t.coordinator.thread, s.logs[t.coordinator.thread])
+        : undefined;
+    const offerNext = React.useMemo(() => coordLog && nextPlanOffer(t, coordLog), [coordLog, t]);
+    const nextTurn = offerNext?.turn;
+    const openNext = () =>
+        nextTurn &&
+        decision(async revision => {
+            await window.coop.task({ op: 'stageRound', task: t.id, turn: nextTurn, revision });
+            E(undefined);
         });
-    const rows = history(s),
-        pending = (t.phase === 'draft' ? xs : t.assignments.filter(a => !done(a))).map(a =>
-            prediction(rows, a.island, a.effort, 'assignment'),
-        ),
-        sum = pending.reduce((n, x) => n + (x?.median ?? 0), 0);
-    const prefs = (p: Partial<Task>) =>
-        run({
+    const run = (c: Command) => act(() => window.coop.task(c));
+    const preferenceCommand = (p: Partial<Task> & { coordinatorPermission?: Permission }) =>
+        ({
             op: 'settings',
             task: t.id,
             title: t.title,
@@ -623,136 +366,281 @@ export function TaskPage({
             reportToCoordinator: t.reportToCoordinator,
             maxParallel: t.maxParallel,
             ...p,
-        } as Command);
+        }) as Command;
+    const prefs = (p: Partial<Task> & { coordinatorPermission?: Permission }) => run(preferenceCommand(p));
     const isDraft = t.phase === 'draft',
-        canDelete = isDraft || t.assignments.every(a => terminal(status(t, a)));
+        withdrawalCommand = withdrawal(t, s),
+        removal = taskRemoval(s, t),
+        pendingDelivery = removal.kind === 'blocked' && removal.reason === 'polish.pending',
+        cancelling = removal.kind === 'cancel',
+        removalKey =
+            removal.kind === 'blocked'
+                ? undefined
+                : cancelling
+                  ? JSON.stringify(removal.command)
+                  : withdrawalCommand
+                    ? JSON.stringify(withdrawalCommand)
+                    : t.id,
+        del = !!removalKey && confirmation === removalKey;
+    const [deleting, setDeleting] = useState(false);
+    useEffect(() => {
+        if (confirmation !== removalKey) setConfirmation(undefined);
+    }, [confirmation, removalKey]);
+    useEffect(() => {
+        if (t.halted || edit) choose(undefined);
+    }, [t.halted, edit]);
     const ended = t.assignments.length > 0 && t.assignments.every(a => terminal(status(t, a))),
-        summarizing = !!t.coordinator?.thread && ledger(s.logs[t.coordinator.thread]).busy;
-    // Ended but not all done: a stopped, failed or incomplete assignment waits for your choice instead of an automatic summary.
-    const unsummarized =
-        !isDraft &&
-        !t.halted &&
-        ended &&
-        !allDone(t) &&
-        t.reportToCoordinator &&
-        !!t.coordinator?.thread &&
-        !summarizing &&
-        !reported(t);
-    const stuck = t.assignments
-        .filter(a => status(t, a) !== 'done')
-        .map(a => a.key)
-        .join(tr('punct.list'));
-    const unhalt = () =>
-        void act(async () => {
-            for (const island of new Set(
-                t.assignments.filter(a => t.halted?.stopped.includes(a.id)).map(a => a.island),
-            )) {
-                const a = t.assignments.find(x => x.island === island)!;
-                if (!(await permit(s, island, a.effort, 'assignment'))) return;
-            }
-            await window.coop.task({ op: 'unhalt', task: t.id });
-        });
-    const save = async (approve = false) => {
-        await window.coop.task({
-            op: isDraft ? 'draft' : 'edit',
-            task: t.id,
-            assignments: approve && isDraft ? chosen : cleaned,
-        });
-        if (approve) await window.coop.task({ op: 'approve', task: t.id });
-        E(false);
-    };
-
+        coordinatorThread = t.coordinator?.thread,
+        // Use the live host set when available; a restored log may end with a stale start.
+        coordinatorBusy =
+            !!coordinatorThread &&
+            (s.busyThreads?.includes(coordinatorThread) ?? ledger(s.logs[coordinatorThread]).busy),
+        summarizing =
+            coordinatorBusy &&
+            !!t.reportTurn &&
+            ledger(s.logs[coordinatorThread]).busy &&
+            s.logs[coordinatorThread]
+                ?.filter(e => e.kind === 'turn.started' || e.kind === 'turn.ended')
+                .at(-1)?.turnId === t.reportTurn;
+    const unhalt = () => void act(() => window.coop.task({ op: 'unhalt', task: t.id }));
     const lang = s.settings.language;
-    const coordName = s.settings.islands.find(i => i.id === t.coordinator?.island)?.name ?? '';
-    // Draft: assignments you unchecked are left out when you approve. Checking one also checks what it depends on;
-    // unchecking one also unchecks what depends on it, so the approved set never waits on a missing key.
-    const [skip, Skip] = useState<Set<string>>(new Set());
-    useEffect(() => Skip(new Set()), [t.draft?.raw, t.coordinator?.planning]);
-    const pick = (key: string, on: boolean) => {
-        const next = new Set(skip),
-            seen = new Set<string>();
-        const walk = (k: string) => {
-            if (seen.has(k)) return;
-            seen.add(k);
-            if (on) {
-                next.delete(k);
-                xs.find(x => x.key === k)?.dependsOn.forEach(walk);
-            } else {
-                next.add(k);
-                xs.filter(x => x.dependsOn.includes(k)).forEach(x => walk(x.key));
-            }
-        };
-        walk(key);
-        Skip(next);
+    const coordIsland = s.settings.islands.find(i => i.id === t.coordinator?.island),
+        coordName = coordIsland?.name ?? '';
+    const nextParsed = offerNext && parsePlan(offerNext.text, s.settings.islands, extra);
+    const nextRound = nextParsed && roundDelta(nextParsed.assignments, t.assignments);
+    const fullBoard = !boardCapacity(t).remaining;
+    const scope = roundView(s, t, changeScope ? allThrough : localScope, detail);
+    const recordPage = React.useRef<HTMLDivElement>(null);
+    const selectRound = (next?: RoundScope) => {
+        (changeScope ?? setLocalScope)(next);
+        if (next === undefined && recordPage.current) recordPage.current.scrollTop = 0;
     };
-    const chosen = cleaned.filter(a => !skip.has(a.key));
-    const requestsOf = (a: Assignment) => {
-        const r = current(a);
-        return r
-            ? s.inbox.filter(
-                  i =>
-                      i.state === 'open' &&
-                      i.thread === r.thread &&
-                      ['approval', 'question'].includes(i.kind),
-              )
-            : [];
-    };
-    const works = new Map(
-        t.assignments.map(a => [
-            a.id,
-            addWork(a.attempts.map(r => workTime(s.logs[r.thread], r.turns, now))),
-        ]),
+    const latest = scope.latest?.round;
+    const [showing, show] = useState(initialEvidence || initialDetail ? latest : undefined);
+    const evidence = !!(
+        isDraft ||
+        edit ||
+        detail ||
+        (initialDetail && !scope.latest) ||
+        scope.all ||
+        scope.past ||
+        (showing !== undefined && showing === latest) ||
+        !scope.latest ||
+        goalDirty ||
+        dirty ||
+        failed
     );
-    const coordWork = t.coordinator?.thread
-        ? workTime(s.logs[t.coordinator.thread], undefined, now)
-        : undefined;
-    const total = addWork([...works.values(), ...(coordWork ? [coordWork] : [])]);
-    const doneCount = t.assignments.filter(a => status(t, a) === 'done').length;
-    const needsYou = t.assignments.filter(a => {
-        const st = status(t, a);
-        return (
-            requestsOf(a).length > 0 ||
-            ['review', 'missing', 'failed'].includes(st) ||
-            (st === 'stopped' && !t.halted)
-        );
-    });
-    const column = (a: Assignment) => {
-        const st = status(t, a);
-        return needsYou.includes(a)
-            ? 2
-            : terminal(st)
-              ? 3
-              : st === 'running' || st === 'paused' || st === 'verifying'
-                ? 1
-                : 0;
+    const priorRound = React.useRef(latest);
+    useEffect(() => {
+        if (priorRound.current === latest) return;
+        priorRound.current = latest;
+        D('');
+        show(undefined);
+        setReworking(false);
+        choose(undefined);
+    }, [latest]);
+    // A second navigation to the mounted board does not remount the draft
+    // writer or undo unsaved input. A plain board link returns to this round.
+    const lastEntry = React.useRef(entry);
+    useEffect(() => {
+        if (lastEntry.current === entry) return;
+        lastEntry.current = entry;
+        if (!entry || edit || dirty || failed || goalDirty || deciding || reworking) return;
+        D(entry.assignment ?? '');
+        show(entry.evidence || entry.assignment ? latest : undefined);
+        choose(undefined);
+        setConfirmation(undefined);
+    }, [entry]);
+    const more = (id?: string) => {
+        show(latest);
+        D(id ?? '');
     };
-    const [have, Have] = useState<Record<string, boolean[]>>({});
+    const back = () => {
+        D('');
+        setReworking(false);
+        selectRound(undefined);
+        show(undefined);
+    };
+    const roundHistory = React.useRef<HTMLDetailsElement>(null);
+    // Snapshots recreate arrays. Invalidate on path changes, not on every tick, and don't show
+    // the previous folder's result while waiting for the new file checks.
+    const fileScope = JSON.stringify([project?.path, extra, t.assignments.map(a => a.deliverables)]);
+    const [have, Have] = useState<{ scope: string; files: Record<string, boolean[]> }>();
     const sig = signature(t);
+    const trackedReviews = t.assignments.some(
+        a => (a.gate === 'review' || hasInspection(a)) && current(a)?.reviewVersion,
+    );
+    useEffect(() => {
+        if (!trackedReviews) return;
+        const check = () => run({ op: 'checkReviews', task: t.id });
+        check();
+        window.addEventListener('focus', check);
+        return () => window.removeEventListener('focus', check);
+    }, [t.id, trackedReviews, fileScope]);
     useEffect(() => {
         let alive = true;
-        if (!isDraft)
+        if (!isDraft && evidence && !edit)
             void Promise.all(
-                t.assignments.map(a =>
-                    window.coop
-                        .files(t.id, a.id)
-                        .then(v => [a.id, v] as const)
-                        .catch(() => [a.id, [] as boolean[]] as const),
-                ),
+                t.assignments
+                    .filter(a => a.deliverables.length)
+                    .map(a =>
+                        window.coop
+                            .files(t.id, a.id)
+                            .then(v => [a.id, v] as const)
+                            .catch(() => [a.id, [] as boolean[]] as const),
+                    ),
             ).then(v => {
-                if (alive) Have(Object.fromEntries(v));
+                if (alive) Have({ scope: fileScope, files: Object.fromEntries(v) });
             });
         return () => {
             alive = false;
         };
-    }, [t.id, sig, isDraft]);
-    const delivs = t.assignments.flatMap(a =>
-        a.deliverables.map((p, i) => ({
-            a,
-            p,
-            ok: have[a.id]?.[i],
-            thread: current(a)?.thread ?? t.coordinator?.thread,
-        })),
+    }, [t.id, sig, isDraft, fileScope, evidence, edit]);
+    const cards = (
+        board: ReturnType<typeof assignmentBoard>,
+        section?: React.ComponentProps<typeof TaskCards>['section'],
+    ) => (
+        <TaskCards
+            t={t}
+            s={s}
+            now={now}
+            open={open}
+            act={act}
+            run={run}
+            answer={answer}
+            locked={!!choice || deciding}
+            choose={choose}
+            projectPath={project?.path}
+            files={have?.scope === fileScope ? have.files : undefined}
+            board={board}
+            scope={scope}
+            detail={detail}
+            section={section}
+            select={section === 'manual' ? more : D}
+            selected={selected}
+            ended={ended}
+        />
     );
+    if (!evidence) {
+        const manual =
+            !t.autoDispatch &&
+            !t.halted &&
+            !staged &&
+            scope.latest?.assignments.some(a => status(t, a) === 'ready');
+        const coordinator = coordinatorThread ? () => open(coordinatorThread) : undefined;
+        const backLabel = tr(coordinator ? 'board.keepTalking' : 'delivery.back');
+        return (
+            <div className="task-split">
+                <div className="taskpage">
+                    <section className="delivery-front">
+                        <header className="delivery-head">
+                            <Tip text={backLabel}>
+                                <button
+                                    type="button"
+                                    className="flow-icon"
+                                    aria-label={backLabel}
+                                    data-testid="board-back"
+                                    onClick={coordinator ?? leave}
+                                >
+                                    <Icon name="back" />
+                                </button>
+                            </Tip>
+                            <h1>{t.title}</h1>
+                            {!t.halted &&
+                                (coordinatorBusy ||
+                                    t.assignments.some(a => current(a)?.status === 'running')) && (
+                                    <Tip text={tr('task.stopTaskHint')}>
+                                        <button
+                                            type="button"
+                                            data-testid="halt-task"
+                                            onClick={() => run({ op: 'halt', task: t.id })}
+                                        >
+                                            {tr('task.stopTask')}
+                                        </button>
+                                    </Tip>
+                                )}
+                            <Tip text={tr('delivery.more')}>
+                                <button
+                                    type="button"
+                                    className="flow-icon"
+                                    aria-label={tr('delivery.more')}
+                                    data-testid="board-more"
+                                    onClick={() => more()}
+                                >
+                                    <Icon name="more" />
+                                </button>
+                            </Tip>
+                        </header>
+                        <RoundDelivery
+                            t={t}
+                            s={s}
+                            more={more}
+                            inlineDispatch={!!manual}
+                            coordinator={coordinator}
+                            resume={unhalt}
+                            answer={answer}
+                            signIn={login}
+                            locked={deciding}
+                            plan={
+                                staged || t.draftOffer
+                                    ? () => E(true)
+                                    : nextTurn && nextRound?.assignments.length && !fullBoard
+                                      ? openNext
+                                      : undefined
+                            }
+                        />
+                        {manual && cards(assignmentBoard(s, t, now), 'manual')}
+                        <TaskAuthority compact t={t} s={s} blocked={deciding} />
+                    </section>
+                </div>
+            </div>
+        );
+    }
+    // Only build the history, cost and file projections when the board actually shows them.
+    const rows = history(s),
+        pending = (t.phase === 'draft' ? xs : t.assignments.filter(a => !done(a))).map(a =>
+            prediction(rows, a.island, assignmentEffort(s, a), 'assignment'),
+        ),
+        sum = pending.reduce((n, x) => n + (x?.median ?? 0), 0);
+    const all = overview(t, s).at(-1)!,
+        used = tokenSum(all.counts);
+    const board = assignmentBoard(s, t, now, used);
+    const { works, states, column } = board;
+    const coordWork = coordLog ? workTime(coordLog, undefined, now) : undefined;
+    const total = addWork([...works.values(), ...(coordWork ? [coordWork] : [])]);
+    const needsYou = board.needsYou.filter(a => scope.relevant.has(a));
+    const stuck = [...scope.relevant]
+        .filter(a => !done(a) || blockedByIssue(t, a.id))
+        .map(a => a.key)
+        .join(tr('punct.list'));
+    // Historical stops are still recorded, but are not a request for a decision.
+    const unsummarized =
+        !isDraft &&
+        !edit &&
+        !t.halted &&
+        ended &&
+        !!stuck &&
+        t.reportToCoordinator &&
+        !!coordinatorThread &&
+        !coordinatorBusy &&
+        !reported(t);
+    const rounds = scope.groups
+        .map(({ round, assignments }) => ({
+            round,
+            estimated: assignments.some(a => a.round == null),
+            files: assignments.flatMap(a =>
+                a.deliverables.map((p, i) => ({
+                    a,
+                    p,
+                    i,
+                    ok: have?.scope === fileScope ? have.files[a.id]?.[i] : undefined,
+                    thread: current(a)?.thread ?? t.coordinator?.thread,
+                })),
+            ),
+        }))
+        .filter(group => group.files.length);
+    const delivs = rounds.flatMap(group => group.files);
+    const scopedFiles = scope.all ? delivs : (rounds.find(g => g.round === scope.focus?.round)?.files ?? []);
     const summary =
         t.coordinator?.thread && t.reportTurn
             ? s.logs[t.coordinator.thread]
@@ -769,24 +657,46 @@ export function TaskPage({
     const when = (ms: number) =>
         date(lang, ms, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const start = total.start ?? t.approvedAt ?? t.createdAt,
-        quiet = ended && !summarizing && !t.halted;
+        quiet = ended && !coordinatorBusy && !t.halted;
+    const onlyHistory = ended && !stuck && t.assignments.some(a => !done(a));
     const phase = t.halted
         ? tr('inbox.stopped')
-        : summarizing
-          ? tr('board.summarizing')
+        : coordinatorBusy
+          ? tr(
+                t.coordinator?.planning
+                    ? 'task.coordinatorPlanning'
+                    : summarizing
+                      ? 'board.summarizing'
+                      : 'r6Board.reply',
+            )
           : !ended
-            ? tr('engine.running')
+            ? t.assignments.some(a => column(a) === 1)
+                ? tr('engine.running')
+                : needsYou.length
+                  ? tr('inbox.needsAttention')
+                  : tr('task.waiting')
             : reported(t)
               ? tr('board.summarized')
-              : allDone(t)
+              : !stuck
                 ? tr('board.allDone')
                 : tr('board.decide');
-    const tone =
-        t.halted || needsYou.length || (ended && !allDone(t)) ? 'wait' : !ended || summarizing ? 'run' : 'ok';
-    const all = overview(t, s).at(-1)!,
-        used = tokenSum(all.counts);
+    const taskStatus = toneOfTask({
+        halted: !!t.halted,
+        summarizing,
+        ended,
+        reported: reported(t),
+        waiting: !!needsYou.length || (ended && !!stuck),
+    });
+    const usageLine = tokenSummary(lang, used, value =>
+            tr('board.usageLine', { tokens: tokens(used, value) }),
+        ),
+        estimated = all.estimatedInput
+            ? tokenSummary(lang, all.estimatedInput, n => tr('usage.estimatedInput', { n }))
+            : undefined,
+        taskCost = costText(aggregate(rows.filter(r => r.task === t.id)));
     const settingsLine = [
         coordName && tr('board.coordinatorIs', { island: coordName }),
+        t.codexFast && 'Codex Fast',
         t.autoDispatch && tr('task.autoDispatch'),
         t.reportToCoordinator && t.coordinator && tr('task.sendToCoordinatorForSummary'),
         tr('board.parallel', { n: t.maxParallel }),
@@ -820,12 +730,40 @@ export function TaskPage({
                 {tr('task.coordinator')}
                 {coordName || tr('task.none')}
             </span>
+            {t.coordinator && coordIsland && (
+                <label>
+                    {tr('task.coordinatorAccess')}{' '}
+                    <AccessSelect
+                        island={coordIsland}
+                        value={t.coordinator.options.permission}
+                        onChange={p => prefs({ coordinatorPermission: p })}
+                        testid="coordinator-access"
+                    />
+                </label>
+            )}
             {(['autoDispatch', 'reportToCoordinator'] as const).map((k, i) => (
                 <label key={k}>
                     <input type="checkbox" checked={t[k]} onChange={e => prefs({ [k]: e.target.checked })} />
                     {[tr('task.autoDispatch'), tr('task.sendToCoordinatorForSummary')][i]}
                 </label>
             ))}
+            {(t.codexFast ||
+                s.settings.islands.some(i => i.provider === 'codex' && xs.some(a => a.island === i.id))) && (
+                <label className="fast-mode">
+                    <input
+                        data-testid="task-fast"
+                        disabled={deciding || failed || !!t.toolPlan?.assignment}
+                        type="checkbox"
+                        checked={!!t.codexFast}
+                        onChange={e => {
+                            const codexFast = e.target.checked;
+                            decision(() => window.coop.task(preferenceCommand({ codexFast })));
+                        }}
+                    />
+                    Codex Fast
+                    <small>{tr('fast.assignments')}</small>
+                </label>
+            )}
             <label>
                 {tr('task.parallelAssignmentLimit')}{' '}
                 <input
@@ -840,204 +778,27 @@ export function TaskPage({
             </label>
         </div>
     );
-    const card = (a: Assignment, row: boolean) => {
-        const st = status(t, a),
-            r = current(a),
-            usage = assignmentUsage(a, s),
-            { ledgers: ls, latest: l } = usage,
-            w = works.get(a.id)!;
-        const island = s.settings.islands.find(i => i.id === a.island);
-        const group =
-            island && isAgy(island)
-                ? groupedUsage(
-                      s.quota?.[a.island],
-                      a.model || island.model || s.models[a.island]?.find(m => m.default)?.model || '',
-                  )
-                : undefined;
-        const held = group?.blocked ?? s.quotaHolds?.includes(a.island);
-        const th = s.state.threads.find(x => x.id === r?.thread),
-            watch = th ? threadWatch(s, th, now) : undefined;
-        const requests = requestsOf(a);
-        const root =
-            s.state.projects
-                .find(p => p.id === t.project)!
-                .path.replace(/\\/g, '/')
-                .replace(/\/$/, '') + '/';
-        const outside = new Set(
-            ls
-                .flatMap(l => [...l.writes])
-                .map(p => {
-                    p = p.replace(/\\/g, '/');
-                    return p.toLowerCase().startsWith(root.toLowerCase()) ? p.slice(root.length) : p;
-                })
-                .filter(p => a.writeScope.length && !a.writeScope.some(x => covers(x, p))),
-        );
-        // A project without Git has no version to show; that note waits in the fold instead of on every card.
-        const quietStamp = !!r?.stamp && 'error' in r.stamp && r.stamp.error === 'notRepo';
-        const reply = terminal(st) || st === 'review' ? plainLine(w.reply) : '';
-        const time = w.turns
-            ? [
-                  tr('board.work', { time: duration(lang, w.work) }),
-                  w.turns > 1 ? tr('board.turns', { n: w.turns }) : '',
-                  w.approvals ? tr('board.waited', { time: duration(lang, w.wait), n: w.approvals }) : '',
-              ]
-                  .filter(Boolean)
-                  .join(' · ')
-            : '';
-        return (
-            <article
-                className={'workcard' + (row ? ' workrow' : '') + (requests.length ? ' asking' : '')}
-                data-key={a.key}
-                key={a.id}
-                style={!row && column(a) === 1 ? { borderTop: '4px solid ' + color(s, a.island) } : {}}
-                onClick={e => {
-                    if (
-                        r &&
-                        !(e.target as HTMLElement).closest(
-                            'button,input,textarea,select,label,summary,details,form,.confirm',
-                        )
-                    )
-                        open(r.thread);
-                }}
-            >
-                <div className="workhead">
-                    <span className="keychip">{a.key}</span>
-                    <small>{island?.name}</small>
-                    <b className="work-status">
-                        {st === 'ready' &&
-                        s.settings.budgetAction === 'stop' &&
-                        t.budget &&
-                        (used ?? 0) > t.budget
-                            ? tr('task.budgetExhausted')
-                            : st === 'ready' && held
-                              ? tr('task.waitingForQuotaReset')
-                              : statusLabel(lang, t, a)}
-                    </b>
-                </div>
-                <h3>{a.title}</h3>
-                {r?.stamp && !quietStamp && (
-                    <small className="version-stamp" title={tr('flow.scope')}>
-                        {stampLabel(lang, r.stamp)}
-                    </small>
-                )}
-                {st === 'running' && (
-                    <p className={'work-live' + (watch?.state === 'approval' ? ' warning' : '')}>
-                        {watch?.label ?? l.activity}
-                    </p>
-                )}
-                {reply && <p className="work-reply">{reply}</p>}
-                {!row && st === 'done' && a.deliverables.length > 0 && (
-                    <div className="pills">
-                        {a.deliverables.map(p => (
-                            <span className="pill" key={p}>
-                                {p.split(/[\\/]/).slice(-2).join('/')}
-                            </span>
-                        ))}
-                    </div>
-                )}
-                {requests.map(i =>
-                    i.kind === 'approval' ? (
-                        <RequestForm key={i.id} i={i} s={s} act={act} />
-                    ) : (
-                        <button key={i.id} onClick={() => answer(i.id)}>
-                            {tr('task.answer')}
-                        </button>
-                    ),
-                )}
-                {time && <small className="work-time">{time}</small>}
-                {r?.verify && (
-                    <small
-                        className={
-                            'verify-line verify-' +
-                            shownStatus(r.verify, !!s.verifying?.includes(r.verify.id))
-                        }
-                        data-testid="card-verify"
-                        title={r.verify.command}
-                    >
-                        {tr('verify.line', {
-                            state: verifyState(r.verify, !!s.verifying?.includes(r.verify.id)),
-                        })}
-                    </small>
-                )}
-                {r?.error && <p className="warning">{fieldText(lang, r, 'error')}</p>}
-                {[
-                    ...new Set([
-                        ...listText(lang, a, 'warnings'),
-                        ...[...outside].map(p => tr('task.wroteOutsideScope') + p),
-                    ]),
-                ].map(m => (
-                    <p className="warning" key={m}>
-                        {m}
-                    </p>
-                ))}
-                <Actions a={a} t={t} run={run} open={open} />
-                {(a.isolate || a.worktree) && <WorktreeCard t={t} a={a} s={s} />}
-                {a.allowCommands && a.allowCommands === r?.id && r.status === 'running' && (
-                    <p className="allow-on" data-testid="allow-on" title={tr('allow.hint')}>
-                        {tr('allow.on')}{' '}
-                        <button onClick={() => void act(() => window.coop.stopAllowing(t.id, a.id))}>
-                            {tr('allow.off')}
-                        </button>
-                    </p>
-                )}
-                <details className="card-more">
-                    <summary>{tr('board.usageSettings')}</summary>
-                    {r?.stamp && quietStamp && (
-                        <small className="version-stamp" title={tr('flow.scope')}>
-                            {stampLabel(lang, r.stamp)}
-                        </small>
-                    )}
-                    <small>{forecast(s, a.island, a.effort, 'assignment')}</small>
-                    <Meter used={tokenSum(usage.total)} cap={a.budget} />
-                    {r && (
-                        <label>
-                            {tr('task.adjustAssignmentLimit')}
-                            <input
-                                type="number"
-                                min="1000"
-                                max="100000000"
-                                key={String(a.budget)}
-                                defaultValue={a.budget ?? ''}
-                                placeholder={tr('chat.noLimit')}
-                                onBlur={e => {
-                                    const cap = e.target.value ? +e.target.value : null;
-                                    if (cap !== (a.budget ?? null))
-                                        run({ op: 'budget', task: t.id, assignment: a.id, cap });
-                                }}
-                            />
-                        </label>
-                    )}
-                    <small>
-                        {costText(
-                            aggregate(
-                                rows.filter(row => a.attempts.some(r => r.thread === row.thread)),
-                                s.settings.prices ?? [],
-                            ),
-                        )}
-                    </small>
-                    {r && <small>{countText('count.attempt', r.n)}</small>}
-                    <UsageLines usage={usage} now={now} />
-                    <button onClick={() => D(a.id)}>{tr('board.details')}</button>
-                </details>
-            </article>
-        );
-    };
-    const cols: [number, string][] = [
-        [0, tr('board.queue')],
-        [1, tr('engine.running')],
-        ...(needsYou.length ? [[2, tr('inbox.needsAttention')] as [number, string]] : []),
-        [3, tr('board.ended')],
-    ];
-
-    return (
-        <div className="taskpage">
-            <small className="eyebrow">
-                {tr('task.taskBoard')} {isDraft ? tr('task.planning') : tr('task.executionHistory')}
-            </small>
+    const assignment = detail && t.assignments.find(a => a.id === detail);
+    const completed = assignment && done(assignment) ? assignment : undefined;
+    const sourceThread = originalThread(s, t, completed);
+    const priority =
+        !isDraft &&
+        !edit &&
+        !reworking &&
+        !choice &&
+        needsYou.some(a => needsDispatch(t, a, states.get(a.id)!));
+    const management = (
+        <>
+            {(isDraft || edit) && (
+                <small className="eyebrow">
+                    {tr('task.taskBoard')} {isDraft ? tr('task.planning') : tr('task.executionHistory')}
+                </small>
+            )}
             <div className="taskhead">
                 <h1>
                     <input
                         aria-label={tr('task.taskTitle')}
+                        title={t.title}
                         key={t.title}
                         defaultValue={t.title}
                         onBlur={e => {
@@ -1045,163 +806,347 @@ export function TaskPage({
                         }}
                     />
                 </h1>
-                {!isDraft && !t.halted && (!ended || summarizing) && (
+                {removalKey && !del && (
                     <button
-                        data-testid="halt-task"
-                        title={tr('task.stopTaskHint')}
-                        onClick={() => run({ op: 'halt', task: t.id })}
+                        disabled={
+                            failed ||
+                            deciding ||
+                            !!choice ||
+                            deleting ||
+                            goalDirty ||
+                            (!!withdrawalCommand && dirty)
+                        }
+                        onClick={() => setConfirmation(removalKey)}
                     >
-                        {tr('task.stopTask')}
+                        {tr(
+                            cancelling
+                                ? 'removeTask.cancel'
+                                : withdrawalCommand
+                                  ? 'promote.undo'
+                                  : 'task.deleteTask',
+                        )}
                     </button>
                 )}
+                {!isDraft && !t.halted && (!ended || coordinatorBusy) && (
+                    <Tip text={tr('task.stopTaskHint')}>
+                        <button data-testid="halt-task" onClick={() => run({ op: 'halt', task: t.id })}>
+                            {tr('task.stopTask')}
+                        </button>
+                    </Tip>
+                )}
             </div>
-            <p className="taskgoal">{t.goal}</p>
-            {!isDraft && (
+            {removal.kind === 'blocked' && (t.halted || ended || pendingDelivery || withdrawalCommand) && (
+                <small>{tr(removal.reason)}</small>
+            )}
+            {del && removal.kind !== 'blocked' && (
+                <div className="actions">
+                    {withdrawalCommand
+                        ? tr('promote.loss')
+                        : cancelling
+                          ? tr('removeTask.impact')
+                          : tr('task.removeThisTaskButKeepItsThreads') + ' ' + tr('board.filesStay')}
+                    <button
+                        disabled={
+                            deleting || failed || deciding || goalDirty || (!!withdrawalCommand && dirty)
+                        }
+                        onClick={() => {
+                            setDeleting(true);
+                            void act(async () => {
+                                await writer.flush(t.planRevision ?? 0);
+                                const latest = await window.coop.snapshot();
+                                const task = latest.state.tasks.find(task => task.id === t.id);
+                                if (!task) throw Error(tr('cardPlan.stale'));
+                                const check = taskRemoval(latest, task);
+                                if (check.kind === 'blocked') throw Error(tr(check.reason));
+                                if (check.kind !== removal.kind) throw Error(tr('cardPlan.stale'));
+                                await window.coop.task(
+                                    cancelling
+                                        ? removal.command
+                                        : (withdrawalCommand ?? { op: 'delete', task: t.id }),
+                                );
+                                if (withdrawalCommand) open(withdrawalCommand.thread);
+                                else leave();
+                            }).finally(() => setDeleting(false));
+                        }}
+                    >
+                        {tr(
+                            cancelling
+                                ? 'removeTask.confirm'
+                                : withdrawalCommand
+                                  ? 'promote.undo'
+                                  : 'task.confirmDeletion',
+                        )}
+                    </button>
+                    <button disabled={deleting} onClick={() => setConfirmation(undefined)}>
+                        {tr('tray.cancel')}
+                    </button>
+                </div>
+            )}
+            {!isDraft && !edit && (
                 <div className="taskline" data-testid="taskline">
-                    <span className={'dot ' + tone} />
-                    <b>
-                        {tr('board.doneOf', { done: doneCount, total: t.assignments.length })} · {phase}
-                    </b>
-                    <span>
-                        {quiet && total.end
-                            ? tr('board.span', { from: when(start), to: when(total.end) })
-                            : tr('board.since', { from: when(start), time: duration(lang, now - start) })}
-                    </span>
-                    {total.turns > 0 && (
-                        <span>{tr('board.actualWork', { time: duration(lang, total.work) })}</span>
+                    <StatusDot {...taskStatus} />
+                    <b>{scope.currentProgress || phase}</b>
+                    {(scope.past || scope.all) && <small>{scope.progress}</small>}
+                    {!priority && !edit && !reworking && t.assignments.some(done) && (
+                        <button onClick={() => setReworking(true)}>{tr('rework.title')}</button>
                     )}
-                    {total.approvals > 0 && (
-                        <span className="muted">
-                            {tr('board.approvalWait', {
-                                time: duration(lang, total.wait),
-                                n: total.approvals,
-                            })}
+                    {scope.multiple && (
+                        <button data-testid="round-scope" onClick={() => selectRound(scope.next)}>
+                            {scope.toggle}
+                        </button>
+                    )}
+                    {!priority && scope.latest && !onlyHistory && (
+                        <span>
+                            {scope.multiple && tr('board.wholeTask') + ' · '}
+                            {phase}
                         </span>
                     )}
-                    {!ended && needsYou.length > 0 && (
-                        <span className="waitnote">{tr('board.needsYou', { n: needsYou.length })}</span>
+                    {!priority && !ended && needsYou.length > 0 && (
+                        <StatusBadge
+                            tone="wait"
+                            className="waitnote"
+                            label={tr('board.needsYou', { n: needsYou.length })}
+                        />
                     )}
-                    {!ended && delivs.length > 0 && (
+                    {!priority && !ended && scopedFiles.length > 0 && (
                         <span className="muted">
+                            {scope.multiple && !scope.all && scope.focus.label + ' · '}
                             {tr('board.deliveredOf', {
-                                done: delivs.filter(d => d.ok).length,
-                                total: delivs.length,
+                                done: scopedFiles.filter(d => d.ok).length,
+                                total: scopedFiles.length,
                             })}
                         </span>
                     )}
                 </div>
+            )}
+
+            {priority && cards(board, 'attention')}
+            <p className="taskgoal">{t.goal}</p>
+            <details className="task-goal-edit">
+                <summary>
+                    {tr('promote.edit')}
+                    {t.goalShortened && ' · ' + tr('promote.truncated')}
+                </summary>
+                <GoalEditor key={t.id} task={t} busy={setGoalDirty} />
+            </details>
+            {!isDraft && !edit && (
+                <StageSummary
+                    t={t}
+                    blocked={goalDirty || dirty || failed || deciding || removal.kind === 'blocked'}
+                    finish={run}
+                />
+            )}
+
+            {selectedBlock && !dirty && (
+                <div className="actions">
+                    <button
+                        onClick={() => open(selectedBlock.source.thread, planAnchor(selectedBlock.source))}
+                    >
+                        {selectedBlock.version &&
+                            tr('review.version', { version: selectedBlock.version }) + ' · '}
+                        {tr('cardPlan.source')}
+                    </button>
+                </div>
+            )}
+            {!isDraft && !edit && (
+                <TaskAuthority
+                    key={'authority:' + t.id}
+                    t={t}
+                    s={s}
+                    blocked={!!edit || dirty || goalDirty || failed || deciding}
+                />
+            )}
+            {fullBoard && <FullBoard key={t.id} t={t} s={s} />}
+            {!isDraft && !edit && <TaskAccess key={t.id} t={t} s={s} run={run} />}
+            {!isDraft && !edit && <IssueBoard key={'issues:' + t.id} t={t} run={run} />}
+            {!isDraft && !edit && <FileActivity t={t} s={s} select={D} />}
+            {!isDraft && !edit && <ScopeBoard key={'scope:' + t.id} t={t} s={s} run={run} />}
+            {!edit && (
+                <QueueBoard
+                    key={'queue:' + t.id}
+                    t={t}
+                    project={t.project}
+                    s={s}
+                    open={open}
+                    choose={choose}
+                />
             )}
             {receipt && actionable(receipt) && (
                 <ReceiptControls value={receipt} island={coordName} act={act} />
             )}
+            {s.state.receipts?.map(r => {
+                if (r.kind === 'report' || !actionable(r)) return null;
+                const th = s.state.threads.find(x => x.id === r.thread);
+                if (!th || th.task !== t.id) return null;
+                const a = t.assignments.find(a => a.id === th.assignment);
+                const name = s.settings.islands.find(i => i.id === th.island)?.name ?? th.island;
+                const canRetry = canRetryDelivery(t, th);
+                return (
+                    <div className="queue-line" key={r.id}>
+                        <strong>
+                            {a?.key} {name} · {tr('flow.' + r.kind)}
+                        </strong>
+                        {canRetry ? (
+                            <ReceiptControls value={r} island={name} act={act} />
+                        ) : (
+                            <ReceiptLabel value={r} />
+                        )}
+                        <button onClick={() => open(th.id, r.turn)}>{tr('inbox.openThread')}</button>
+                    </div>
+                );
+            })}
             {!isDraft && t.halted && (
-                <div className="taskstate halted" role="status" data-testid="halted-task">
+                <HintBox className="taskstate halted" tone="hold" role="status" data-testid="halted-task">
+                    <StatusBadge tone="hold" label={tr('inbox.stopped')} />
                     <span>{tr('task.haltedNote')}</span>
                     <button className="primary" onClick={unhalt}>
                         {tr('task.resumeTask')}
                     </button>
-                </div>
+                </HintBox>
             )}
             {unsummarized && (
-                <div className="taskstate" role="status" data-testid="unsummarized-task">
+                <HintBox className="taskstate" tone="wait" role="status" data-testid="unsummarized-task">
+                    <StatusBadge tone="wait" label={tr('board.decide')} />
                     <span>{tr('task.notSummarizedYet', { keys: stuck })}</span>
                     <button onClick={() => run({ op: 'report', task: t.id })}>
                         {tr('task.summarizeWhatIsThere')}
                     </button>
-                </div>
+                </HintBox>
+            )}
+            {!isDraft && !edit && (
+                <details
+                    ref={roundHistory}
+                    className="board-history"
+                    data-testid="round-log"
+                    key={scope.latest?.round}
+                >
+                    <summary>{tr('board3.history', { n: scope.groups.length })}</summary>
+                    <p className="board-timing">
+                        {tr('board.wholeTask')} ·{' '}
+                        {quiet && total.end
+                            ? tr('board.span', { from: when(start), to: when(total.end) })
+                            : tr('board.since', { from: when(start), time: duration(lang, now - start) })}
+                        {total.turns > 0 &&
+                            ' · ' + tr('board.actualWork', { time: duration(lang, total.work) })}
+                        {total.approvals > 0 &&
+                            ' · ' +
+                                tr('board.approvalWait', {
+                                    time: duration(lang, total.wait),
+                                    n: total.approvals,
+                                })}
+                    </p>
+                    <section className="round-log">
+                        {scope.groups.map(({ round, assignments, label, done, total }) => {
+                            const ids = new Set(
+                                assignments.flatMap(a => a.attempts.map(r => r.thread)).filter(Boolean),
+                            );
+                            const usage = [...ids].map(id => ledger(taskThreadLog(t, id, s.logs[id])));
+                            const counts = tokenSum(combine(usage.map(l => l.total)));
+                            const missing = usage.reduce((n, l) => n + l.missing, 0);
+                            const amount = tokenSummary(lang, counts, v => tokens(counts, v));
+                            return (
+                                <div className="round-entry" key={round}>
+                                    <details>
+                                        <summary>
+                                            <b>
+                                                {label} · {done}/{total}
+                                            </b>
+                                            <small title={amount.title}>
+                                                {tr('task.roundUsage')}
+                                                {tr('punct.colon')}
+                                                {amount.text}
+                                                {missing > 0 &&
+                                                    ' · ' + tr('relay.notReported') + ' ' + missing}
+                                            </small>
+                                        </summary>
+                                        {assignments.map(a => (
+                                            <p key={a.id}>
+                                                <button onClick={() => D(a.id)}>
+                                                    {a.key} · {a.title}
+                                                </button>{' '}
+                                                {states.get(a.id)!.label} ·{' '}
+                                                {plainLine(works.get(a.id)!.reply) || '—'}
+                                                {!scope.visible(a) && a.deliverables.length > 0 && (
+                                                    <DeliverablePills a={a} />
+                                                )}
+                                            </p>
+                                        ))}
+                                    </details>
+                                    {scope.multiple && (scope.all || scope.focus.round !== round) && (
+                                        <button
+                                            data-testid={'focus-round-' + round}
+                                            onClick={() => {
+                                                if (roundHistory.current) roundHistory.current.open = false;
+                                                selectRound(
+                                                    round === scope.latest.round
+                                                        ? undefined
+                                                        : { through: scope.latest.round, round },
+                                                );
+                                            }}
+                                        >
+                                            {tr('board3.focus', { n: round })}
+                                        </button>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </section>
+                </details>
             )}
             {(isDraft || edit) && prefsRow}
-            {isDraft || edit ? (
-                <>
-                    <h2>{isDraft ? tr('task.assignmentDraft') : tr('task.editAssignments')}</h2>
-                    {isDraft && t.coordinator && (
-                        <div className="actions">
-                            <button
-                                disabled={t.coordinator.planning}
-                                onClick={() => run({ op: 'plan', task: t.id })}
-                            >
-                                {t.coordinator.planning
-                                    ? tr('task.coordinatorPlanning')
-                                    : tr('task.askCoordinatorToPlan')}
-                            </button>
-                            {t.coordinator.thread && (
-                                <button
-                                    disabled={t.coordinator.planning}
-                                    onClick={() =>
-                                        void act(async () => {
-                                            if (dirty) await save();
-                                            await window.coop.task({ op: 'repair', task: t.id });
-                                        })
-                                    }
-                                >
-                                    {tr('task.askCoordinatorToRevise')}
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    {t.draft?.raw !== undefined && (
-                        <details>
-                            <summary>{tr('task.coordinatorResponse')}</summary>
-                            <pre>{t.draft.raw}</pre>
-                        </details>
-                    )}
-                    {isDraft && (
-                        <small className="draft-pick-hint" data-testid="split-cost">
-                            {tr('board.splitCost')}
-                            {xs.length > 1 ? ' ' + tr('board.includeHint') : ''}
-                        </small>
-                    )}
-                    <Editor
-                        xs={xs}
-                        set={v => {
-                            Dirty(true);
-                            X(v);
-                        }}
-                        t={t}
-                        s={s}
-                        skip={isDraft ? skip : undefined}
-                        pick={isDraft ? pick : undefined}
-                    />
-                    {[
-                        ...new Set([
-                            ...issues,
-                            ...(isDraft && !xs.length ? listText(lang, t.draft ?? {}, 'problems') : []),
-                        ]),
-                    ].map(m => (
-                        <p role="alert" key={m}>
-                            {m}
-                        </p>
-                    ))}
-                    <div className="actions">
+        </>
+    );
+    const page = (
+        <div
+            className="taskpage"
+            ref={recordPage}
+            data-reviewing={isDraft || edit || undefined}
+            onBlur={flush}
+        >
+            {!isDraft && !edit && scope.latest && (
+                <header className="delivery-head">
+                    <Tip text={tr('delivery.back')}>
                         <button
-                            disabled={t.coordinator?.planning || (!isDraft && !!issues.length)}
-                            onClick={() => act(() => save())}
+                            className="flow-icon"
+                            type="button"
+                            data-testid="evidence-back"
+                            aria-label={tr('delivery.back')}
+                            disabled={goalDirty || dirty || failed || deciding || !!choice}
+                            onClick={back}
                         >
-                            {tr('chat.save')}
-                            {isDraft ? tr('task.draft') : tr('task.changes')}
+                            <Icon name="back" />
                         </button>
-                        {isDraft ? (
-                            <button
-                                className="primary"
-                                disabled={!chosen.length || !!issues.length || t.coordinator?.planning}
-                                onClick={() => act(() => save(true))}
-                            >
-                                {tr('task.approveAndDispatch')}
-                                {skip.size
-                                    ? ' · ' + tr('board.countOf', { n: chosen.length, total: xs.length })
-                                    : ''}
-                            </button>
-                        ) : (
-                            <button onClick={() => E(false)}>{tr('tray.cancel')}</button>
-                        )}
-                    </div>
-                </>
+                    </Tip>
+                    <b>{tr('delivery.evidence')}</b>
+                </header>
+            )}
+            {!isDraft && !edit && management}
+            {isDraft || edit ? (
+                <TaskDraft
+                    options={management}
+                    draft={draft}
+                    latestRound={scope.latest?.round}
+                    coordinatorBusy={coordinatorBusy}
+                    summarizing={summarizing}
+                    goalDirty={goalDirty}
+                    pendingDelivery={pendingDelivery}
+                    withdrawable={!!withdrawalCommand}
+                />
             ) : (
                 <>
                     {(t.coordinator || delivs.length > 0) && (
-                        <div className="taskresult">
+                        <TaskResults
+                            folded={!ended && !summary && !coordinatorBusy}
+                            label={[
+                                t.coordinator && tr('board.summaryTitle'),
+                                delivs.length && tr('board.deliverables'),
+                            ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                        >
                             {t.coordinator && (
                                 <section className="panel tasksummary" data-testid="tasksummary">
+                                    <IssueLines t={t} />
                                     <h3>
                                         {tr('board.summaryTitle')}{' '}
                                         <small>
@@ -1215,25 +1160,21 @@ export function TaskPage({
                                         </small>
                                     </h3>
                                     {summary ? (
-                                        <div className="summary-preview">
-                                            <Markdown
-                                                skipHtml
-                                                components={{
-                                                    a: ({ children }: { children?: React.ReactNode }) => (
-                                                        <span>{children}</span>
-                                                    ),
-                                                    img: () => null,
-                                                }}
-                                            >
-                                                {flatTables(String(summary.data.text))}
-                                            </Markdown>
-                                        </div>
+                                        <Markdown
+                                            thread={t.coordinator.thread}
+                                            className="summary-preview"
+                                            text={String(summary.data.text)}
+                                        />
                                     ) : (
                                         <p className="muted">
-                                            {summarizing
-                                                ? tr('board.coordinatorBusy', { island: coordName })
+                                            {coordinatorBusy
+                                                ? summarizing
+                                                    ? tr('board.coordinatorBusy', { island: coordName })
+                                                    : tr('r6Board.reply')
                                                 : t.reportToCoordinator
-                                                  ? tr('board.coordinatorWaits', { island: coordName })
+                                                  ? onlyHistory
+                                                      ? scope.progress
+                                                      : tr('board.coordinatorWaits', { island: coordName })
                                                   : tr('board.noSummary')}
                                         </p>
                                     )}
@@ -1250,7 +1191,7 @@ export function TaskPage({
                                             <button onClick={() => open(t.coordinator!.thread!)}>
                                                 {tr('board.keepTalking')}
                                             </button>
-                                            {ended && !summarizing && (
+                                            {ended && !coordinatorBusy && (
                                                 <button onClick={() => run({ op: 'report', task: t.id })}>
                                                     {tr('task.sendToCoordinatorForSummary')}
                                                 </button>
@@ -1264,78 +1205,205 @@ export function TaskPage({
                                     <h3>
                                         {tr('board.deliverables')} <small>{tr('board.revealHint')}</small>
                                     </h3>
-                                    <ul>
-                                        {delivs.map(d => (
-                                            <li key={d.a.id + d.p} className={d.ok ? '' : 'todo'}>
-                                                <code title={d.p}>{d.p}</code>
-                                                <span className="keychip">{d.a.key}</span>
-                                                {d.ok ? (
-                                                    d.thread && <Reveal thread={d.thread} path={d.p} />
-                                                ) : (
-                                                    <small>{d.ok === false ? tr('board.notYet') : ''}</small>
-                                                )}
-                                            </li>
+                                    <div className="file-rounds">
+                                        {rounds.map(({ round, estimated, files }, index) => (
+                                            <details
+                                                key={round}
+                                                open={scope.past ? round === scope.focus.round : index === 0}
+                                                data-round={round}
+                                            >
+                                                <summary>
+                                                    {tr(estimated ? 'board.estimatedRound' : 'board.round', {
+                                                        n: round,
+                                                    })}
+                                                    <small>{files.length}</small>
+                                                </summary>
+                                                <ul>
+                                                    {files.map(d => (
+                                                        <li
+                                                            key={d.a.id + ':' + d.i + ':' + d.p}
+                                                            className={d.ok ? '' : 'todo'}
+                                                        >
+                                                            <PathLabel path={d.p} />
+                                                            <span className="keychip" title={d.a.key}>
+                                                                {d.a.key}
+                                                            </span>
+                                                            {d.ok ? (
+                                                                d.thread && (
+                                                                    <Reveal thread={d.thread} path={d.p} />
+                                                                )
+                                                            ) : (
+                                                                <small>
+                                                                    {d.ok === false ? tr('board.notYet') : ''}
+                                                                </small>
+                                                            )}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </details>
                                         ))}
-                                    </ul>
+                                    </div>
                                 </section>
                             )}
-                        </div>
+                        </TaskResults>
+                    )}
+                    {nextTurn && (
+                        <HintBox
+                            className="panel next-plan"
+                            tone="wait"
+                            role="status"
+                            data-testid="next-plan"
+                        >
+                            <StatusBadge tone="wait" label={tr('board.decide')} />
+                            <p>{tr('task.nextPlanFound')}</p>
+                            {nextRound && <Capacity t={t} added={nextRound.assignments.length} />}
+                            {nextParsed &&
+                                !nextParsed.assignments.length &&
+                                nextParsed.problems.map((m, n) => (
+                                    <p role="alert" key={n}>
+                                        {tr(m.code, m.args)}
+                                    </p>
+                                ))}
+                            {!!nextRound?.reused.length && (
+                                <p>{tr('task.reused', { keys: nextRound.reused.join(tr('punct.list')) })}</p>
+                            )}
+                            {nextRound && <PlanDiff current={[]} incoming={nextRound.assignments} s={s} />}
+                            <div className="actions">
+                                <button
+                                    className="primary"
+                                    disabled={
+                                        !nextRound?.assignments.length ||
+                                        !boardCapacity(t, nextRound.assignments.length).fits
+                                    }
+                                    onClick={openNext}
+                                >
+                                    {tr('task.nextPlanOpen')}
+                                </button>
+                                <button
+                                    onClick={() =>
+                                        decision(revision =>
+                                            window.coop.task({
+                                                op: 'skipPlan',
+                                                task: t.id,
+                                                turn: nextTurn,
+                                                revision,
+                                            }),
+                                        )
+                                    }
+                                >
+                                    {tr('task.nextPlanSkip')}
+                                </button>
+                            </div>
+                        </HintBox>
                     )}
                     <div className="heading">
                         <h2>
                             {tr('board.assignments')} <small>{tr('board.openHint')}</small>
                         </h2>
-                        <button
-                            onClick={() => {
-                                X(t.assignments);
-                                E(true);
-                            }}
-                        >
-                            {tr('task.editAssignments')}
+                        {t.assignments.some(done) && (
+                            <button
+                                data-testid="rework-open"
+                                aria-expanded={reworking}
+                                onClick={() => setReworking(!reworking)}
+                            >
+                                {tr('rework.title')}
+                                {completed && !reworking && ' · ' + completed.key}
+                            </button>
+                        )}
+                        {!reworking && sourceThread && (
+                            <button onClick={() => open(sourceThread.id, sourceThread.turn)}>
+                                {tr('rework.talk')} · {completed?.key}
+                            </button>
+                        )}
+                        {staged && (
+                            <StatusBadge
+                                tone="wait"
+                                label={tr(t.toolPlan?.assignment ? 'roundTool.pending' : 'task.pendingPlan')}
+                            />
+                        )}
+                        <button onClick={() => E(true)}>
+                            {tr(
+                                t.toolPlan?.assignment
+                                    ? 'board.move'
+                                    : staged
+                                      ? 'task.nextRoundTitle'
+                                      : 'task.editAssignments',
+                            )}
                         </button>
+                        {!staged && (
+                            <>
+                                <Capacity t={t} added={0} />
+                                <Tip text={tr('task.addAssignment')}>
+                                    <button
+                                        type="button"
+                                        className="flow-icon"
+                                        aria-label={tr('task.addAssignment')}
+                                        disabled={fullBoard}
+                                        onClick={draft.add}
+                                    >
+                                        <Icon name="plus" />
+                                    </button>
+                                </Tip>
+                            </>
+                        )}
                     </div>
-                    {ended ? (
-                        <div className="worklist">{t.assignments.map(a => card(a, true))}</div>
-                    ) : (
-                        <div className="board" style={{ '--cols': cols.length } as React.CSSProperties}>
-                            {cols.map(([j, label]) => {
-                                const xs = t.assignments.filter(a => column(a) === j);
-                                return (
-                                    <section key={j} className={j === 2 ? 'needs' : ''}>
-                                        <h4>
-                                            <span>{label}</span>
-                                            <span>{xs.length}</span>
-                                        </h4>
-                                        {xs.map(a => card(a, false))}
-                                    </section>
-                                );
-                            })}
-                        </div>
+                    {reworking && (
+                        <Rework
+                            key={t.id}
+                            initial={detail}
+                            t={t}
+                            s={s}
+                            open={open}
+                            files={have?.scope === fileScope ? have.files : undefined}
+                            blocked={
+                                staged
+                                    ? 'rework.pending'
+                                    : nextTurn || t.draftOffer
+                                      ? 'task.reviewDraft'
+                                      : pendingDelivery
+                                        ? 'polish.pending'
+                                        : goalDirty || deciding || failed || coordinatorBusy || choice
+                                          ? 'polish.busy'
+                                          : undefined
+                            }
+                            close={() => setReworking(false)}
+                            stage={command =>
+                                decision(async revision => {
+                                    if (revision !== command.revision) throw Error(tr('cardPlan.stale'));
+                                    await window.coop.task(command);
+                                    setReworking(false);
+                                    E(true);
+                                })
+                            }
+                        />
                     )}
+                    {choice ? (
+                        <RecoveryPanel
+                            key={JSON.stringify(choice)}
+                            s={s}
+                            t={t}
+                            choice={choice}
+                            close={() => choose(undefined)}
+                            open={open}
+                        />
+                    ) : (
+                        <IslandWaits s={s} t={t} states={states} choose={choose} />
+                    )}
+
+                    {cards(board, priority ? 'remaining' : undefined)}
                     <div className="taskmore">
                         <details>
                             <summary>
                                 <b>{tr('board.usage')}</b>
-                                <span>
-                                    {tr('board.usageLine', { tokens: tokens(used, display(used)) })}
-                                    {all.estimatedInput
-                                        ? ' · ' +
-                                          tr('usage.estimatedInput', { n: display(all.estimatedInput) })
-                                        : ''}
-                                    {costText(
-                                        aggregate(
-                                            rows.filter(r => r.task === t.id),
-                                            s.settings.prices ?? [],
-                                        ),
-                                    )
-                                        ? ' · ' +
-                                          costText(
-                                              aggregate(
-                                                  rows.filter(r => r.task === t.id),
-                                                  s.settings.prices ?? [],
-                                              ),
-                                          )
-                                        : ''}
+                                <span
+                                    title={
+                                        [usageLine.title, estimated?.title].filter(Boolean).join(' · ') ||
+                                        undefined
+                                    }
+                                >
+                                    {usageLine.text}
+                                    {estimated && ' · ' + estimated.text}
+                                    {taskCost && ' · ' + taskCost}
                                 </span>
                             </summary>
                             <section className="panel">
@@ -1347,7 +1415,7 @@ export function TaskPage({
                                             <tr>
                                                 {[
                                                     tr('chat.island'),
-                                                    ...labels(),
+                                                    ...usageLabels(),
                                                     tr('relay.notReported'),
                                                 ].map(k => (
                                                     <th key={k}>{k}</th>
@@ -1360,7 +1428,7 @@ export function TaskPage({
                                                     <th scope="row">{r.name}</th>
                                                     {fields.map(k => (
                                                         <td key={k}>
-                                                            {display(r.counts[k], k === 'costUsd')}
+                                                            {display(r.counts[k], k === 'costUsd' && 'total')}
                                                         </td>
                                                     ))}
                                                     <td>
@@ -1379,13 +1447,7 @@ export function TaskPage({
                                 </div>
                             </section>
                         </details>
-                        <details>
-                            <summary>
-                                <b>{tr('board.timeline')}</b>
-                                <span>{tr('board.timelineHint')}</span>
-                            </summary>
-                            <Timeline t={t} s={s} now={now} open={open} />
-                        </details>
+                        <BoardTimeline t={t} s={s} now={now} open={open} assignments={scope.assignments} />
                         <details>
                             <summary>
                                 <b>{tr('board.settings')}</b>
@@ -1397,31 +1459,24 @@ export function TaskPage({
                     </div>
                 </>
             )}
-            {t.reportError && <p role="alert">{fieldText(lang, t, 'reportError')}</p>}
-            {canDelete && <button onClick={() => Del(true)}>{tr('task.deleteTask')}</button>}
-            {del && (
-                <div>
-                    {tr('task.removeThisTaskButKeepItsThreads')}
-                    <button
-                        onClick={() =>
-                            act(async () => {
-                                await window.coop.task({ op: 'delete', task: t.id });
-                                leave();
-                            })
-                        }
-                    >
-                        {tr('task.confirmDeletion')}
-                    </button>
-                    <button onClick={() => Del(false)}>{tr('tray.cancel')}</button>
-                </div>
-            )}
-            {detail && t.assignments.some(a => a.id === detail) && (
+            {!edit && t.reportError && <p role="alert">{fieldText(lang, t, 'reportError')}</p>}
+        </div>
+    );
+    return (
+        <div className="task-split">
+            {page}
+            {assignment && (
                 <Details
-                    a={t.assignments.find(a => a.id === detail)!}
+                    key={assignment.id + fileScope}
+                    a={assignment}
                     t={t}
                     s={s}
+                    act={act}
                     open={open}
-                    close={() => D('')}
+                    close={() => {
+                        D('');
+                        selected.current?.focus();
+                    }}
                 />
             )}
         </div>

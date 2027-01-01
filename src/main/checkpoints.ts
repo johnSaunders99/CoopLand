@@ -109,7 +109,31 @@ export class Checkpoints {
         for (const [k, p] of this.plans) if (p.thread === thread) this.plans.delete(k);
     }
     pending() {
-        return [...this.queue.keys()];
+        return [...new Set([...this.queue.keys(), ...this.exclusive])];
+    }
+    // A restore/clear outlives its queued job until the outer finally releases the exclusive lock.
+    // Publish the unlocked workspace only once both protections are gone, including on failure.
+    private publishIdle(key: string) {
+        if (!this.s.closing && !this.queue.has(key) && !this.exclusive.has(key)) this.s.pushIndex();
+    }
+    // A project, or one of its assignments' worktrees, with a turn, running work or a checkpoint in progress.
+    projectBusy(project: string) {
+        const mine = (k: string) => k === project || k.startsWith(project + '-wt-');
+        return (
+            [...this.queue.keys()].some(mine) ||
+            [...this.s.active.values()].some(r => mine(this.key(r.thread))) ||
+            this.s.db.state.threads.some(
+                t => mine(this.key(t)) && this.s.work(t.id).some(w => w.status === 'running'),
+            )
+        );
+    }
+    // Deletes a removed project's shadow repositories: its own and its worktrees'. Never touches the project folder.
+    async dropProject(project: string) {
+        check(id(project));
+        const base = path.join(this.s.db.root, 'shadow');
+        for (const name of await fs.readdir(base).catch(() => [] as string[]))
+            if (name === project + '.git' || (name.startsWith(project + '-wt-') && name.endsWith('.git')))
+                await fs.rm(path.join(base, name), { recursive: true, force: true });
     }
     // Which folder a thread's turns change: the project folder, or its assignment's worktree. Queues, restores and
     // the "other conversations changed files meanwhile" notes go by this key, so two worktrees never hold each other up.
@@ -136,7 +160,7 @@ export class Checkpoints {
         return task.finally(() => {
             if (this.queue.get(p) === task) {
                 this.queue.delete(p);
-                if (!this.s.closing) this.s.pushIndex();
+                this.publishIdle(p);
             }
         });
     }
@@ -508,6 +532,7 @@ export class Checkpoints {
             });
         } finally {
             this.exclusive.delete(key);
+            this.publishIdle(key);
         }
     }
     async storage() {
@@ -611,6 +636,7 @@ export class Checkpoints {
             });
         } finally {
             this.exclusive.delete(p);
+            this.publishIdle(p);
         }
     }
 }

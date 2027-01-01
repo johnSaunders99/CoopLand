@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { Menu, type BrowserWindow, type MenuItem, type KeyboardEvent } from 'electron';
 import { afterEach, expect, test, vi } from 'vitest';
-import { DesktopShell } from '../../src/main/desktop-shell';
+import { DesktopShell, currentShortcut } from '../../src/main/desktop-shell';
 import type { Service } from '../../src/main/service';
 import type { InboxItem } from '../../src/shared/types';
 
@@ -144,3 +144,13 @@ test.skipIf(process.platform !== 'win32').each(['query-session-end', 'session-en
         }
     },
 );
+
+test('shortcut status requires this executable and this app folder, not just the notification ID', () => {
+    const exe = 'X:/preview/CoopLand.exe',
+        root = 'X:/preview/resources/app';
+    const link = { appUserModelId: 'CoopLand', target: exe, args: '"' + root + '"' };
+    expect(currentShortcut(link, exe.toUpperCase(), root)).toBe(true);
+    expect(currentShortcut(link, 'X:/old/CoopLand.exe', root)).toBe(false);
+    expect(currentShortcut(link, exe, 'X:/old/resources/app')).toBe(false);
+    expect(currentShortcut({ ...link, appUserModelId: 'Else' }, exe, root)).toBe(false);
+});

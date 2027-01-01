@@ -414,3 +414,78 @@ test('settings and floating window follow all five languages', async ({ desktop:
         await shot(p, 'settings-' + lang);
     }
 });
+
+test('compact mode persists across restart, docks flush to screen top, and flips request card below', async ({
+    desktop: d,
+}) => {
+    const dir = root(),
+        p = await d.open(dir, 'plain');
+    await enable(p, true);
+    const f = await floating(d);
+    const floatSize = () =>
+        d.application().evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()
+                .find(w => w.webContents.getURL().endsWith('#float'))!
+                .getSize(),
+        );
+    const fullSize = await floatSize();
+    await f.getByTestId('float-compact-toggle').click();
+    await expect(f.getByTestId('float-compact-bar')).toBeVisible();
+    await expect(f.locator('.float-surface')).toHaveAttribute('data-compact', 'true');
+    await expect.poll(async () => (await floatSize())[1]).toBeLessThan(fullSize[1]);
+    await expect.poll(async () => (await floatSize())[0]).toBeLessThan(fullSize[0]);
+    await shot(f, 'compact');
+
+    // Move compact bar flush to the top edge of the work area and persist.
+    const topPos = await d.application().evaluate(({ BrowserWindow, screen }) => {
+        const w = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('#float'))!;
+        const a = screen.getPrimaryDisplay().workArea;
+        w.setPosition(a.x + 80, a.y);
+        return w.getPosition();
+    });
+    await expect
+        .poll(() =>
+            p.evaluate(async () => {
+                const { x, y } = (await window.coop.snapshot()).settings.float;
+                return [x, y];
+            }),
+        )
+        .toEqual(topPos);
+
+    // Trigger an approval while docked at top: request card opens below the compact bar.
+    await p.evaluate(async () => {
+        const a = window.coop,
+            s = await a.snapshot(),
+            id = await a.create((await a.project())!, s.settings.islands[0].id);
+        await a.rename(id, 'Top compact approval');
+        await a.send(id, '[[fake:approval]]', { permission: 'ask', model: '', effort: 'low' });
+    });
+    await expect(f.getByTestId('float-card')).toBeVisible();
+    await expect(f.locator('.float-surface')).toHaveAttribute('data-card-side', 'below');
+    await shot(f, 'compact-top-card');
+
+    // Restart: compact mode and top position are both remembered.
+    await d.close();
+    await d.open(dir, 'plain');
+    await expect
+        .poll(
+            () =>
+                d
+                    .application()
+                    .windows()
+                    .find(w => w.url().endsWith('#float')) != null,
+        )
+        .toBe(true);
+    const f2 = d
+        .application()
+        .windows()
+        .find(w => w.url().endsWith('#float'))!;
+    await expect(f2.getByTestId('float-compact-bar')).toBeVisible();
+    await expect(f2.locator('.float-surface')).toHaveAttribute('data-compact', 'true');
+    expect((await floatPosition(d))[1]).toBe(topPos[1]);
+
+    // Expand back to full mode.
+    await f2.getByTestId('float-compact-toggle').click();
+    await expect(f2.locator('.float-tag').first()).toBeVisible();
+    await expect(f2.locator('.float-surface')).toHaveAttribute('data-compact', 'false');
+});

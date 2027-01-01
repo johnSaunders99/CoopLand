@@ -15,23 +15,33 @@ import {
     type Placement,
 } from '../shared/life';
 import type { Snapshot } from '../shared/types';
+import {
+    emptyTown,
+    emptyDiary,
+    homePlacements,
+    isTownData,
+    isTownDiary,
+    type TownData,
+    type TownDiary,
+} from '../shared/town';
 
 // F2: life.json beside settings.json holds what coins bought (purchases, affinity, placements) and announcements.
 // Coins earned are never stored: main recomputes them from history before every purchase.
 export const lifeFile = (root: string) => path.join(root, 'life.json');
+export const townFile = (root: string) => path.join(root, 'town.json');
+export const diaryFile = (root: string) => path.join(root, 'town-diary.json');
 const placed = new Map<string, Placement[]>();
-export function readLife(root: string): LifeData {
-    const file = lifeFile(root);
+function readLocal<T>(root: string, file: string, decode: (v: unknown) => T | undefined, empty: () => T): T {
     let data: string;
     try {
         data = fs.readFileSync(file, 'utf8');
     } catch (e) {
-        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return cleanLife({});
+        if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty();
         throw e;
     }
     try {
-        const v: unknown = JSON.parse(data);
-        if (v && typeof v === 'object' && !Array.isArray(v)) return cleanLife(v);
+        const value = decode(JSON.parse(data));
+        if (value) return value;
     } catch {
         /* set aside below */
     }
@@ -39,21 +49,45 @@ export function readLife(root: string): LifeData {
     let stamp = Date.now(),
         backup: string;
     do {
-        backup = path.join(root, `life.bad-${stamp++}.json`);
+        backup = path.join(root, `${path.basename(file, '.json')}.bad-${stamp++}.json`);
     } while (fs.existsSync(backup));
     fs.renameSync(file, backup);
-    return cleanLife({});
+    placed.delete(root);
+    return empty();
+}
+export function readLife(root: string): LifeData {
+    return readLocal(
+        root,
+        lifeFile(root),
+        v => (v && typeof v === 'object' && !Array.isArray(v) ? cleanLife(v) : undefined),
+        () => cleanLife({}),
+    );
 }
 export function saveLife(root: string, d: LifeData) {
     atomic(lifeFile(root), d);
-    placed.set(root, d.placements);
+    placed.delete(root);
+}
+export function readTownData(root: string): TownData {
+    return readLocal(root, townFile(root), v => (isTownData(v) ? v : undefined), emptyTown);
+}
+export function saveTownData(root: string, d: TownData) {
+    atomic(townFile(root), d);
+    placed.delete(root);
+}
+export function readDiary(root: string): TownDiary {
+    return readLocal(root, diaryFile(root), v => (isTownDiary(v) ? v : undefined), emptyDiary);
+}
+export function saveDiary(root: string, d: TownDiary) {
+    check(isTownDiary(d));
+    atomic(diaryFile(root), d);
+    placed.delete(root);
 }
 // For the snapshot index (the island drawing): kept in memory, so a frequent index push never reads the file.
 export function lifePlacements(root: string): Placement[] {
     let p = placed.get(root);
     if (!p) {
         try {
-            p = readLife(root).placements;
+            p = homePlacements(readLife(root), readTownData(root).positions, readDiary(root));
         } catch {
             p = [];
         }

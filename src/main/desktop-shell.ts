@@ -1,3 +1,4 @@
+import { inboxNow } from '../shared/task-result';
 import { workCounts } from '../shared/work';
 import { quotaBand, quotaPercent, type Band } from '../shared/island-art';
 import { trayTip } from '../shared/i18n';
@@ -9,6 +10,7 @@ import { islandPng } from './island-png';
 import { fake } from './providers/wire';
 import { NoticeQueue, seen, type Notice } from './inbox';
 import type { Service } from './service';
+import type { WindowRecovery } from './window-recovery';
 import type { Target } from '../shared/types';
 import { check } from './store';
 const clsid = '{F9575875-ACDE-4F30-A739-06B15421CEB3}';
@@ -18,6 +20,19 @@ function image(badge: boolean, dotOnly = false, band: Band = 'normal') {
     const img = nativeImage.createFromBuffer(islandPng(16, badge, dotOnly, band));
     img.addRepresentation({ scaleFactor: 2, buffer: islandPng(32, badge, dotOnly, band) });
     return img;
+}
+// A matching AppUserModelID alone does not identify this portable copy.
+export function currentShortcut(
+    link: { appUserModelId?: string; target: string; args?: string },
+    exe: string,
+    root: string,
+) {
+    const normalize = (p: string) => path.win32.normalize(p).toLowerCase();
+    return (
+        link.appUserModelId === 'CoopLand' &&
+        normalize(link.target) === normalize(exe) &&
+        link.args?.toLowerCase() === '"' + root.toLowerCase() + '"'
+    );
 }
 export class DesktopShell {
     private icons = [image(false), image(true), image(true, true)];
@@ -37,6 +52,7 @@ export class DesktopShell {
         private win: BrowserWindow,
         private focused: () => boolean,
         ignoresMouse = () => true,
+        private recovery?: WindowRecovery,
     ) {
         this.notices = new NoticeQueue(
             () => s.db.settings.notify,
@@ -116,13 +132,15 @@ export class DesktopShell {
             });
     }
     show(target?: Target) {
-        if (this.win.isMinimized()) this.win.restore();
-        this.win.show();
-        this.win.focus();
+        if (this.quitting) return;
         if (target?.type === 'thread') {
             const id = target.id;
             if (!this.s.db.state.threads.some(t => t.id === id)) target = { type: 'inbox' };
         }
+        if (this.recovery) return this.recovery.show(target);
+        if (this.win.isMinimized()) this.win.restore();
+        this.win.show();
+        this.win.focus();
         if (target && target.type !== 'other') this.win.webContents.send('coop:update', { navigate: target });
     }
     private async requestQuit() {
@@ -162,9 +180,20 @@ export class DesktopShell {
         app.quit();
     }
     update() {
+        const inbox = this.s.monitor.box.items;
+        const current = inboxNow({
+            inbox,
+            state: this.s.db.state,
+            work: this.s.db.work,
+            busyThreads: [...this.s.active.keys()],
+        });
         if (this.notices.pending.length)
-            this.notices.pending = this.notices.pending.filter(i => this.s.monitor.box.items.includes(i));
-        const n = this.s.monitor.box.items.filter(i => i.state === 'open').length,
+            this.notices.pending = this.notices.pending.filter(
+                i =>
+                    current.includes(i) ||
+                    ((i.kind === 'done' || i.kind === 'taskDone') && inbox.includes(i)),
+            );
+        const n = current.length,
             m = this.s.active.size,
             d = this.s.db.settings.notify.dnd;
         if (d) this.notices.clear();
@@ -215,6 +244,13 @@ export class DesktopShell {
                             ...this.s.db.settings,
                             notify: { ...this.s.db.settings.notify, dnd: item.checked },
                         }),
+                },
+                {
+                    label: tr('window.check'),
+                    enabled: !!this.recovery,
+                    click: () => {
+                        if (!this.quitting) this.recovery?.show(undefined, true);
+                    },
                 },
                 { label: this.labels[4], click: () => this.requestQuit() },
             ]),
@@ -322,7 +358,7 @@ export class DesktopShell {
         let valid = false;
         if (exists)
             try {
-                valid = shell.readShortcutLink(file).appUserModelId === 'CoopLand';
+                valid = currentShortcut(shell.readShortcutLink(file), process.execPath, app.getAppPath());
             } catch {}
         return { exists, valid };
     }

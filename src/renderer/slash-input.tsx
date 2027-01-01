@@ -34,7 +34,11 @@ export function SlashInput({
     commands,
     local,
     feedback,
+    composition,
+    flush,
 }: {
+    composition?: (active: boolean) => void;
+    flush?: () => void;
     value: string;
     change: (text: string) => void;
     send: () => void;
@@ -132,9 +136,19 @@ export function SlashInput({
                     focus(true);
                     move(e.currentTarget.selectionStart);
                 }}
-                onBlur={() => focus(false)}
-                onCompositionStart={() => compose(true)}
-                onCompositionEnd={() => compose(false)}
+                onBlur={() => {
+                    focus(false);
+                    flush?.();
+                }}
+                onCompositionStart={() => {
+                    compose(true);
+                    composition?.(true);
+                }}
+                onCompositionEnd={e => {
+                    compose(false);
+                    if (composition && value !== e.currentTarget.value) change(e.currentTarget.value);
+                    composition?.(false);
+                }}
                 onSelect={e => move(e.currentTarget.selectionStart)}
                 onChange={e => {
                     select(0);

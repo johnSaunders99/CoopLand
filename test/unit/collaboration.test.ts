@@ -1,3 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WorkCard } from '../../src/renderer/work';
+import { acpEffort } from '../fixtures/effort-catalog';
 import fs from 'node:fs';
 import path from 'node:path';
 import { request } from 'node:http';
@@ -21,12 +25,16 @@ import { tokenSum } from '../../src/shared/ledger';
 import { Store, uuid } from '../../src/main/store';
 import { Service } from '../../src/main/service';
 import { workerPermission } from '../../src/main/collaboration';
+import { delegationAccess } from '../../src/shared/collab';
+import { workflowTargets } from '../../src/renderer/collaboration';
+import { workRecipients, supportsReadonly } from '../../src/shared/collab';
 import { tempDir } from '../fixtures/temp-dir';
 import type { Thread } from '../../src/shared/types';
 const services: Service[] = [];
 afterEach(() => {
     for (const s of services.splice(0)) s.close();
     vi.unstubAllEnvs();
+    vi.useRealTimers();
 });
 const until = async (f: () => unknown) => {
     for (let i = 0; i < 400 && !f(); i++) await new Promise(r => setTimeout(r, 15));
@@ -76,6 +84,30 @@ const reply = (s: Service, t: Thread) =>
         ?.slice()
         .reverse()
         .find(e => e.kind === 'message.done' && e.data.role === 'assistant')?.data.text;
+test('draft discussion cannot delegate through an already approved worker pair', async () => {
+    const { s, db, project, claude, codex } = setup();
+    s.settings({
+        ...db.settings,
+        collab: { ...s.collab.cfg, enabled: true, pairs: [claude.id + '>' + codex.id] },
+    });
+    const task = s.tasks.command({
+        op: 'create',
+        title: 'Plan',
+        goal: 'Discuss',
+        project,
+        island: claude.id,
+    }) as string;
+    const id = s.tasks.command({ op: 'discuss', task }) as string;
+    s.pool.set(id, { async send() {}, async stop() {}, close() {} });
+    await s.interactive(id, 'Discuss', s.thread(id).options);
+    const endpoint = await s.collab.endpoint(id)!;
+    const result = (await post(endpoint, args('start_worker', { island: codex.id, prompt: 'work' }))).body
+        .result;
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Approve the task');
+    expect(db.state.threads).toHaveLength(1);
+    s.active.get(id)!.n.end('completed');
+});
 test('loopback transport rejects forged identities, Origin (even empty), Host and GET; revoke one conversation', async () => {
     const m = new McpServer(
         () => tools,
@@ -107,8 +139,31 @@ test('loopback transport rejects forged identities, Origin (even empty), Host an
         m.close();
     }
 });
-test('all nine schemas reject unknown keys, missing fields and out-of-range values; first JSON object handles fences and nested strings', () => {
-    expect(tools).toHaveLength(9);
+test('all registered schemas reject unknown keys, missing fields and out-of-range values; first JSON object handles fences and nested strings', () => {
+    const expected = [
+        'list_islands',
+        'start_worker',
+        'send_worker',
+        'worker_status',
+        'wait_worker',
+        'worker_result',
+        'stop_worker',
+        'list_workers',
+        'read_source',
+        'list_tasks',
+        'task_status',
+        'task_health',
+        'task_deliverables',
+        'task_recovery_preview',
+        'desktop_status',
+        'create_task_draft',
+        'update_task_draft',
+        'submit_task_draft',
+        'append_task_round',
+        'update_assignment',
+        'request_scope',
+    ].map(name => 'coopland_' + name);
+    expect(tools.map(t => t.name).sort()).toEqual(expected.sort());
     for (const t of tools) {
         expect(() => validate(t.name, { extra: 1 })).toThrow();
         if (t.inputSchema.required.length) expect(() => validate(t.name, {})).toThrow();
@@ -164,7 +219,23 @@ test.each(['claude', 'codex', 'acp', 'dsh'] as const)(
         const t = s.thread(s.create(project, i.id));
         s.send(t.id, text('list_islands'), t.options);
         await until(() => !s.active.has(t.id));
-        expect(JSON.parse(reply(s, t))).toHaveLength(3);
+        const islands = JSON.parse(reply(s, t));
+        expect(islands).toHaveLength(3);
+        expect(islands.map((x: any) => x.supportsReadonly)).toEqual([true, true, false]);
+        expect(islands.every((x: any) => x.inheritedAccess === 'ask')).toBe(true);
+        expect(
+            islands.every((x: any) => x.waiting === 0 && x.workerSlots.limit === s.collab.cfg.maxWorkers),
+        ).toBe(true);
+        const task = s.tasks.command({ op: 'create', project, title: 'Check', goal: 'Private' }) as string;
+        s.send(t.id, text('task_status', { task, round: 'current', summary: true }), t.options);
+        await until(() => !s.active.has(t.id));
+        expect(JSON.parse(reply(s, t))).toMatchObject({
+            task,
+            phase: 'draft',
+            coordinator: false,
+            assignments: [],
+            matchedCount: 0,
+        });
         const ep = await s.collab.endpoint(t.id)!;
         expect(JSON.stringify(s.snapshot())).not.toContain(ep.token);
         const walk = (p: string) => {
@@ -252,7 +323,10 @@ test('deny, foreign worker, quota, depth, concurrent reservation, bounded wait a
     await until(() => !s.active.has(worker));
     // Finish the startup read before injecting the quota rejection.
     await s.limits.refresh(codex.id);
-    s.limits.update(codex.id, 'codex-read', { ordinaryUsageAllowed: false });
+    s.limits.update(codex.id, 'codex-read', {
+        ordinaryUsageAllowed: false,
+        rateLimits: { primary: { usedPercent: 100, resetsAt: Math.floor(Date.now() / 1000) + 600 } },
+    });
     expect((await call('start_worker', { island: codex.id, prompt: 'q' })).content[0].text).toMatch(/quota/);
     expect(db.state.threads).toHaveLength(2);
     expect(turn).toBeTruthy();
@@ -409,12 +483,22 @@ test('waiting Claude receives a context-only dsh result once, without a syntheti
     expect(result.status).toBe('completed');
     expect(result.tokens).toBeNull();
     expect(result.reply).toBeTruthy();
-    expect(s.work(parent.id).find(w => w.worker === result.worker)?.usage).toBeUndefined();
-    expect(parent.workerReports ?? []).toHaveLength(0);
-    const totals = aggregate(
-        history(s.snapshot()).filter(row => row.thread === result.worker),
-        [],
+    const worker = s.work(parent.id).find(w => w.worker === result.worker)!;
+    expect(worker.usage).toBeUndefined();
+    const card = renderToStaticMarkup(
+        createElement(WorkCard, {
+            s: s.snapshot(),
+            w: worker,
+            thread: parent.id,
+            provider: 'claude',
+            now: Date.now(),
+            openWorker: () => {},
+        }),
     );
+    expect(card.split('</summary>')[0]).toContain('· —');
+    expect(card).not.toMatch(/\b0 tokens?\b/i);
+    expect(parent.workerReports ?? []).toHaveLength(0);
+    const totals = aggregate(history(s.snapshot()).filter(row => row.thread === result.worker));
     expect(totals.missing).toBe(1);
     expect(tokenSum(totals.counts)).toBeUndefined();
     await new Promise(r => setTimeout(r, 160));
@@ -552,13 +636,75 @@ test('24a: an open worker delivery reads back as uncertain after a restart', () 
     expect(again.state.receipts![0].state).toBe('uncertain');
     expect(again.state.threads[0].workerReports).toHaveLength(1);
 });
-test('agy delegation polls only the effective family and lists default effort, including an unknown model', async () => {
+test('same-island workers use the exact DeepSeek route and recheck its availability after approval', async () => {
+    const { s, db, project, acp, codex, claude } = setup(),
+        pro = '["deepseek-account","deepseek-pro"]',
+        flash = '["deepseek-account","deepseek-flash"]',
+        other = '["deepseek-official","deepseek-flash"]',
+        dsh = { ...acp, preset: 'dsh', args: ['--profile', 'acp'], model: pro, effort: 'high' };
+    s.settings({ ...db.settings, islands: [codex, claude, dsh] });
+    const catalog = [
+        { model: pro, default: true, capabilities: acpEffort, efforts: ['high'] },
+        { model: flash, default: false, capabilities: acpEffort, efforts: ['low'] },
+        { model: other, default: false, capabilities: acpEffort, efforts: ['low'] },
+    ];
+    s.models[dsh.id] = catalog;
+    s.settings({ ...db.settings, islands: [codex, claude, { ...dsh, workerModel: flash }] });
+    const p = s.thread(s.create(project, dsh.id));
+    s.pool.set(s.key(p), { async send() {}, async stop() {}, close() {} });
+    await s.interactive(p.id, 'work', p.options);
+    const endpoint = await s.collab.endpoint(p.id)!,
+        start = async (model?: string) =>
+            (await post(endpoint, args('start_worker', { island: dsh.id, prompt: 'check', model }))).body
+                .result,
+        row = async () =>
+            JSON.parse((await post(endpoint, args('list_islands'))).body.result.content[0].text).find(
+                (i: any) => i.id === dsh.id,
+            );
+    expect(await row()).toMatchObject({
+        model: flash,
+        modelAvailable: true,
+        efforts: ['low'],
+        effort: '',
+        models: [{ default: false }, { default: true }, { default: false }],
+    });
+    const pending = start();
+    await until(() => s.active.get(p.id)?.approvals.size);
+    s.models[dsh.id] = catalog.filter(m => m.model !== flash);
+    s.decide(p.id, [...s.active.get(p.id)!.approvals.keys()][0], 'allow');
+    expect((await pending).isError).toBe(true);
+    expect(await row()).toMatchObject({ model: flash, modelAvailable: false, efforts: [] });
+    expect((await start()).isError).toBe(true);
+    expect(db.state.threads).toHaveLength(1);
+
+    s.settings({ ...db.settings, collab: { ...s.collab.cfg, pairs: [dsh.id + '>' + dsh.id] } });
+    const explicit = JSON.parse((await start(pro)).content[0].text).worker;
+    expect(s.thread(explicit).options).toMatchObject({ model: pro, effort: 'high' });
+    s.models[dsh.id] = catalog;
+    const worker = JSON.parse((await start()).content[0].text).worker;
+    expect(s.thread(worker).options).toMatchObject({ model: flash, effort: '' });
+    expect(p.options).toMatchObject({ model: pro, effort: 'high' });
+});
+test('agy delegation uses the worker model family and lists default effort, including an unknown model', async () => {
+    // The recorded fake ACP usage windows reset on Dec 7–13.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T13:00:00Z'));
     const { s, db, project, claude, acp } = setup(),
         p = s.thread(s.create(project, claude.id));
     s.settings({ ...db.settings, collab: { ...s.collab.cfg, pairs: [claude.id + '>' + acp.id] } });
-    s.models[acp.id] = [{ model: 'gemini-fixture', default: true, efforts: ['high'], defaultEffort: 'high' }];
+    s.models[acp.id] = [
+        {
+            model: 'gemini-fixture',
+            default: true,
+            capabilities: acpEffort,
+            efforts: ['high'],
+            defaultEffort: 'high',
+        },
+    ];
     s.db.settings.islands.find(i => i.id === acp.id)!.preset = 'antigravity';
     await s.limits.refresh(acp.id, true);
+    // Use a still-active family restriction, not the fixture's previous cycle.
+    s.limits.values[acp.id].windows.find(w => w.id === '3p-weekly')!.resetsAt = Date.now() + 600000;
     s.send(p.id, '[[fake:approval]]', p.options);
     await until(() => s.active.get(p.id)?.approvals.size);
     const e = await s.collab.endpoint(p.id)!,
@@ -570,6 +716,26 @@ test('agy delegation polls only the effective family and lists default effort, i
         quota: { blocked: false, blockedGroups: ['3p'] },
     });
     expect(row.quota.groups).toHaveLength(2);
+    s.models[acp.id].push({
+        model: 'claude-fixture',
+        default: false,
+        capabilities: acpEffort,
+        efforts: ['low'],
+        defaultEffort: 'low',
+    });
+    const target = s.island(acp.id);
+    target.workerModel = 'claude-fixture';
+    const blocked = JSON.parse((await call('list_islands')).content[0].text).find(
+        (x: any) => x.id === acp.id,
+    );
+    expect(blocked).toMatchObject({
+        model: 'claude-fixture',
+        defaultEffort: 'low',
+        efforts: ['low'],
+        quota: { blocked: true },
+    });
+    expect((await call('start_worker', { island: acp.id, prompt: 'hello' })).isError).toBe(true);
+    delete target.workerModel;
     expect(
         (await call('start_worker', { island: acp.id, prompt: 'hello', model: 'claude-fixture' })).isError,
     ).toBe(true);
@@ -581,7 +747,76 @@ test('agy delegation polls only the effective family and lists default effort, i
         true,
     );
 });
-// Columns: omitted, ask, readonly, full. ACP cannot honor a read-only ceiling, including on dsh.
+test('review slots require distinct read-only capable islands and never silently replace a chosen ACP reviewer', () => {
+    const [codex, claude] = defaults().islands;
+    const acp = { ...codex, id: uuid(), provider: 'acp' as const, preset: 'antigravity' };
+    const all = [acp, claude, codex];
+    expect(workflowTargets(all, 'panel', 'full')).toMatchObject({
+        first: claude,
+        second: codex,
+        blocked: undefined,
+    });
+    expect(workflowTargets(all, 'opinion', 'full', acp.id)).toMatchObject({
+        first: undefined,
+        blocked: 'collab.pickReviewer',
+    });
+    expect(workflowTargets(all, 'panel', 'ask', claude.id, acp.id).blocked).toBeTruthy();
+    expect(workflowTargets(all, 'panel', 'ask', claude.id, claude.id).blocked).toBeTruthy();
+    expect(workflowTargets([acp], 'opinion', 'ask').blocked).toBeTruthy();
+    expect(workflowTargets([acp, codex], 'panel', 'read').blocked).toBe('collab.needTwo');
+    expect(workflowTargets([codex, acp], 'until', 'ask')).toMatchObject({
+        first: acp,
+        second: codex,
+        blocked: undefined,
+    });
+    expect(workflowTargets(all, 'handoff', 'ask', acp.id).first).toBe(acp);
+    expect(workflowTargets(all, 'handoff', 'read').blocked).toBe('collab.readParent');
+    expect(workflowTargets(all, 'until', 'read').blocked).toBe('collab.readParent');
+    expect(workflowTargets(all, 'panel', 'read').blocked).toBeUndefined();
+    const settings = defaults();
+    settings.islands = [acp, claude, codex];
+    expect(supportsReadonly(acp)).toBe(false);
+    expect(workRecipients({ settings, models: {} }, 'reviewer', acp.id, codex.id).map(x => x.name)).toEqual([
+        acp.name,
+        codex.name,
+    ]);
+    expect(workRecipients({ settings, models: {} }, 'reviewer', acp.id, uuid())).toHaveLength(1);
+    expect(delegationAccess('acp', { permission: 'ask', mode: 'plan' })).toBe('ask');
+    expect(delegationAccess('claude', { permission: 'full' }, 'read')).toBe('read');
+});
+test('Codex Plan cannot lend saved full access through MCP, even to approved pairs or earlier workers', async () => {
+    const { s, db, project, codex, acp } = setup();
+    const p = s.thread(s.create(project, codex.id));
+    s.settings({
+        ...db.settings,
+        collab: { ...s.collab.cfg, pairs: [codex.id + '>' + codex.id, codex.id + '>' + acp.id] },
+    });
+    s.pool.set(codex.id, { async send() {}, async stop() {}, close() {} });
+    const old = s.createWorker(p, codex.id, { ...p.options, permission: 'full' }, 'old', uuid());
+    s.send(p.id, 'plan', { ...p.options, permission: 'full', mode: 'plan' });
+    const e = await s.collab.endpoint(p.id)!,
+        call = async (name: string, a: any = {}) => (await post(e, args(name, a))).body.result;
+    const rows = JSON.parse((await call('list_islands')).content[0].text);
+    expect(rows.map((x: any) => x.inheritedAccess)).toEqual(['readonly', 'readonly', null]);
+    const rejected = await call('start_worker', { island: acp.id, prompt: 'review', access: 'readonly' });
+    expect(rejected.isError).toBe(true);
+    expect(rejected.content[0].text).toContain('supportsReadonly');
+    expect((await call('start_worker', { island: acp.id, prompt: 'review' })).isError).toBe(true);
+    expect((await call('start_worker', { island: codex.id, prompt: 'write', access: 'full' })).isError).toBe(
+        true,
+    );
+    expect((await call('send_worker', { worker: old, prompt: 'write' })).isError).toBe(true);
+    expect(s.active.has(old)).toBe(false);
+    expect(db.state.threads).toHaveLength(2);
+    expect(s.active.get(p.id)?.approvals.size).toBe(0);
+    const child = JSON.parse(
+        (await call('start_worker', { island: codex.id, prompt: 'review' })).content[0].text,
+    );
+    expect(s.thread(child.worker)).toMatchObject({ workerAccess: 'read', options: { permission: 'read' } });
+    expect(s.active.get(p.id)!.options.permission).toBe('full');
+});
+// Columns: omitted, ask, readonly, full. ACP cannot honor a read-only ceiling, including on dsh; its full access
+// is Turbo, which dsh gets too.
 for (const island of [
     { provider: 'codex' },
     { provider: 'claude' },
@@ -592,7 +827,7 @@ for (const island of [
         read = island.provider === 'acp' ? /cannot guarantee read-only/ : 'read',
         denied = /full-access or Turbo parent/;
     const table = {
-        full: dsh ? ['ask', 'ask', read, denied] : ['full', 'full', read, 'full'],
+        full: ['full', 'full', read, 'full'],
         read: [read, read, read, denied],
         ask: ['ask', 'ask', read, denied],
     };

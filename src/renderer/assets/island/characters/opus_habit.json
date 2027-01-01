@@ -6,14 +6,12 @@
  ],
  "anchor": [
   24,
-  47.0
+  47
  ],
  "grid": [
   4,
   4
  ],
- "figureHeight": 41,
- "colors": 24,
  "anims": {
   "fish": [
    0,
@@ -47,5 +45,7 @@
    14,
    15
   ]
- }
+ },
+ "figureHeight": 43,
+ "colors": 24
 }

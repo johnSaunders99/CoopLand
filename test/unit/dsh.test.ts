@@ -1,4 +1,5 @@
 ﻿import React from 'react';
+import { acpEffort } from '../fixtures/effort-catalog';
 import { ledger, tokenSum } from '../../src/shared/ledger';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { UsagePage, QuotaNav } from '../../src/renderer/quota';
@@ -27,11 +28,17 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
 });
-test('legacy identity, startup read, refresh and quota band use the same rules without migrating settings', async () => {
+test('legacy identities keep their quota band and only refresh on demand without migrating settings', async () => {
     const dir = root();
     vi.stubEnv('COOPLAND_DATA', dir);
     const db = new Store(dir),
-        legacy = { ...db.settings.islands[0], provider: 'acp' as const, args: ['acp'], name: 'DeepSeek' },
+        legacy = {
+            ...db.settings.islands[0],
+            provider: 'acp' as const,
+            args: ['acp'],
+            name: 'DeepSeek',
+            model: 'gemini-4-carbon',
+        },
         custom = { ...legacy, id: uuid(), exe: path.join(dir, 'custom.exe') },
         dsh = { ...legacy, id: uuid(), preset: 'dsh', args: ['--profile', 'acp'] };
     expect(
@@ -45,26 +52,36 @@ test('legacy identity, startup read, refresh and quota band use the same rules w
         ].map(isAgy),
     ).toEqual([true, true, false, false, false, false]);
     db.configure({ ...db.settings, islands: [legacy, custom, dsh] });
-    const reader = vi
-        .spyOn(usage, 'readAgy')
-        .mockResolvedValue([
-            { name: 'Test', buckets: [{ id: 'sample', window: '5h', remaining_fraction: 0.15 }] },
-        ]);
+    const reader = vi.spyOn(usage, 'readAgy').mockResolvedValue([
+        {
+            name: 'Test',
+            buckets: [
+                {
+                    id: 'gemini-5h',
+                    window: '5h',
+                    remaining_fraction: 0.15,
+                    reset_time: new Date(Date.now() + 3600000).toISOString(),
+                },
+            ],
+        },
+    ]);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     svc = new Service(db, () => {});
     await vi.advanceTimersByTimeAsync(30000);
+    expect(reader).not.toHaveBeenCalled();
+    await svc.quota(legacy.id, 'refresh');
     expect(reader).toHaveBeenCalledTimes(1);
     expect(reader.mock.calls[0][0].id).toBe(legacy.id);
-    await svc.limits.refresh(legacy.id, true);
+    await svc.quota(legacy.id, 'refresh');
     expect(reader).toHaveBeenCalledTimes(2);
     const q = svc.limits.values[legacy.id];
     expect(quotaBand(quotaPercent(legacy, q))).toBe('yellow');
     expect(quotaPercent(custom, q)).toBe(0);
     const s = svc.snapshot(),
         cards = renderToStaticMarkup(React.createElement(UsagePage, { s }));
-    expect(cards).toContain('85%');
-    expect(cards).toContain(t('zh-TW', 'dsh.quota'));
-    expect(renderToStaticMarkup(React.createElement(QuotaNav, { s, open: () => {} }))).toContain('85%');
+    expect(cards).toContain('15%');
+    expect(cards).toContain(t('zh-TW', 'r61Meter.notConnected'));
+    expect(renderToStaticMarkup(React.createElement(QuotaNav, { s, open: () => {} }))).toContain('15%');
     const scan = {
         dsh: { state: 'installed' },
         claude: { state: 'installed' },
@@ -120,10 +137,20 @@ test('Harness catalog launches validated shim and diagnoses only an old Node on 
 test('assignment effort is validated against its destination, not every ACP island', () => {
     const a = { ...fresh('one'), title: 'Sample', brief: 'Sample' };
     const valid = (preset: string, effort: string) =>
-        validate([{ ...a, effort }], [{ id: 'one', provider: 'acp', preset }]);
+        validate([{ ...a, effort }], [{ id: 'one', provider: 'acp', preset }], [], undefined, {
+            one: [
+                {
+                    model: preset === 'dsh' ? acct : 'fixture',
+                    default: true,
+                    efforts: preset === 'dsh' ? ['off', 'medium', 'max'] : ['low'],
+                    capabilities: acpEffort,
+                },
+            ],
+        });
     expect(valid('dsh', 'off')).toEqual([]);
     expect(valid('dsh', 'max')).toEqual([]);
-    expect(valid('dsh', 'medium')).not.toEqual([]);
+    expect(valid('dsh', 'medium')).toEqual([]);
+    expect(valid('dsh', 'xhigh')).not.toEqual([]);
     expect(valid('kiro', 'off')).not.toEqual([]);
 });
 const acct = '["deepseek-account","deepseek-flash"]',
@@ -171,6 +198,14 @@ test.each(['dsh', 'dsh-nokey'])('replays isolated recorded ACP messages: %s', as
         );
         return db.logs[th.id].filter(e => e.turnId === id);
     };
+    s.models[i.id] = [
+        {
+            model: scenario === 'dsh' ? acct : official,
+            default: true,
+            efforts: ['off', 'max'],
+            capabilities: acpEffort,
+        },
+    ];
     const events = await send('off');
     expect(th.options.model).toBe(scenario === 'dsh' ? acct : official);
     expect(new Store(dir).state.threads[0].options.model).toBe(th.options.model);

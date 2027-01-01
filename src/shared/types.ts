@@ -1,22 +1,57 @@
 import { tr } from './i18n';
-import type { Task, Command } from './tasks';
+import type { Task, Command, SummaryRequest, TaskSummary } from './tasks';
 export type Provider = 'codex' | 'claude' | 'acp';
 export type Permission = 'read' | 'ask' | 'full';
 export type Decision = 'allow' | 'session' | 'deny';
 export interface Options {
+    // An explicit per-chat speed request, independent of reasoning effort and access.
+    fast?: true;
     mode?: string;
     budget?: number | null;
     model: string;
     effort: string;
     permission: Permission;
 }
+// Keep the requested access separate from the selected island's effective permission.
+// ACP Turbo answers approval requests; it is not consent to unrestricted native access.
+export type RelayAccess = Permission | 'turbo';
+export interface RelayDraft {
+    text: string;
+    appendix: string;
+    island: string;
+    access: RelayAccess;
+    options: Options;
+}
+export function relayOptions(access: RelayAccess, target: Island, supported: readonly string[]): Options {
+    // A destination without read-only support is ineligible, never an upgrade to ask.
+    const full = access === 'full' || (access === 'turbo' && target.provider === 'acp');
+    return {
+        permission: access === 'read' ? 'read' : full && supported.includes('full') ? 'full' : 'ask',
+        model: target.model,
+        effort: target.effort,
+        budget: target.turnBudget?.[target.effort] ?? null,
+    };
+}
+// A pasted draft or a note added after its paths must not leave a second copy in the editable body.
+export function relayBody(text: string, appendix: string) {
+    return appendix ? text.replaceAll(appendix, '').replaceAll(appendix.trimStart(), '') : text;
+}
 export interface Island {
+    proxyMode?: import('./cli-proxy').ProxyMode;
+    // New chats only. ACP uses defaultMode (including Turbo) instead.
+    defaultPermission?: Permission;
     defaultMode?: string;
+    // Absent until the first roster edit. The owner is first; dispatch still uses model/workerModel.
+    residents?: import('./residents').Resident[];
+    // Full catalog ID for new CoopLand workers.
+    workerModel?: string;
     // Codex only. false: its workers run without the user's own Codex memory. Absent means on.
     workerMemory?: boolean;
     purpose?: string;
     preset?: string;
     character?: string;
+    // Absent: provider mark. Otherwise the resident or a local 48px PNG thumbnail.
+    sidebarIcon?: string;
     theme?: string;
     room?: string;
     id: string;
@@ -58,10 +93,92 @@ export interface Project {
     name: string;
     // 24b: set only from Settings › Projects (IPC projectVerify), never by an agent tool.
     verify?: import('./verify').VerifyConfig;
+    // Extra folders the AI may read and write as part of the project (IPC projectExtra only).
+    extra?: string[];
 }
 export const firstThreadTitle = (prompt: string) => Array.from(prompt.trim()).slice(0, 40).join('');
+export interface ExternalActions {
+    list: boolean;
+    view: boolean;
+    resume: boolean;
+    fork: boolean;
+    handoff: true;
+}
+export type ExternalMode = 'resume' | 'fork';
+export interface ExternalRow {
+    id: string;
+    title: string;
+    cwd: string;
+    updatedAt?: number;
+    model?: string;
+    activity: 'idle' | 'active' | 'approval' | 'input' | 'unknown';
+    linked?: { id: string; archived: boolean; busy: boolean };
+}
+export interface ExternalPage {
+    actions: ExternalActions;
+    version?: string;
+    rows: ExternalRow[];
+    more: boolean;
+}
+export interface ExternalHistory {
+    messages: { role: 'user' | 'assistant'; text: string }[];
+    clipped: boolean;
+}
+export interface ExternalChoice {
+    mode: ExternalMode;
+    remoteId: string;
+    confirmed: true;
+    model?: string;
+}
+// Only the main process supplies provider identity, cwd, cursor, history and the new binding.
+export interface ExternalApi {
+    open(ticket: string, project: string, island: string): Promise<ExternalPage>;
+    more(ticket: string): Promise<ExternalPage>;
+    identify(ticket: string, session: string): Promise<ExternalPage>;
+    view(ticket: string, session: string): Promise<ExternalHistory>;
+    attach(ticket: string, choice: ExternalChoice): Promise<Thread>;
+    handoff(project: string, source: string, destination: string): Promise<Thread>;
+    cancel(ticket: string): Promise<void>;
+}
+export interface ExternalOrigin {
+    provider: Provider;
+    preset?: string;
+    island: string;
+    // Configuration fingerprints, never a credential or account identifier.
+    identity: string;
+    binding: string;
+    remoteId?: string;
+    forkedFromId?: string;
+    attachMode: ExternalMode | 'handoff';
+    sourceTitle: string;
+    sourceUpdatedAt?: number;
+    sourceCwd: string;
+    sourceModel?: string;
+    actualModel?: string;
+    attachedAt: number;
+    historyMode: 'unavailable' | 'replayed' | 'truncated';
+    checkpointStartSeq: 1;
+    usageBaselineState: 'unknown' | 'captured' | 'not_applicable';
+    originBaselineTokens?: Counts;
+}
 export interface Thread {
+    externalOrigin?: ExternalOrigin;
+    // Existing MCP draft receipts. Submission is not approval.
+    taskRequests?: {
+        key: string;
+        digest: string;
+        task: string;
+        revision: number;
+        submitted: boolean;
+        // Only active-board operations carry a decision. Never store raw request IDs or plan text.
+        assignment?: string;
+        state?: 'pending_confirmation' | 'applied' | 'cancelled' | 'modified';
+    }[];
+    delegationId?: string;
+    council?: { id: string; origin: string };
     delegatedFrom?: { thread: string; turn: string; depth: number };
+    // The extra-folder list this conversation was last told (Codex and ACP), so it is told again only on a change.
+    extraTold?: string;
     workerEndedTurn?: string;
     workerAccess?: Permission;
     // Ordinary commands for this delegated thread only, until stopped or archived.
@@ -70,6 +187,8 @@ export interface Thread {
     workerReports?: WorkerReport[];
     workerQueue?: string[];
     archivedAt?: number;
+    // Sidebar preference only. A newer attempt on the same thread must not inherit it.
+    hiddenAttempt?: string;
     id: string;
     project: string;
     island: string;
@@ -84,6 +203,7 @@ export interface Thread {
     codexPlan?: true;
     options: Options;
     resumeHold?: { turn: string; reason: 'unknown' | 'attempts' | 'blocked' };
+    resetOnce?: { turn: string; at: number; state: 'armed' | 'checking' | 'queued'; timed?: true };
     autoResume?: boolean;
     relayFrom?: { thread: string; turn: string };
     relayTo?: string;
@@ -91,6 +211,8 @@ export interface Thread {
     lastCostUsd?: number;
 }
 export interface State {
+    // Opaque source -> hold generation. No credentials or paths.
+    loginHolds?: Record<string, string>;
     pendingRemoval?: string; // Old stores record the first outstanding deletion here.
     morePendingRemovals?: string[];
     receipts?: import('./flow').Receipt[];
@@ -138,6 +260,8 @@ export type Kind =
 export interface Event {
     folded?: number[];
     foldedCount?: number;
+    // In-memory only. Interior live estimates of a closed turn (see log-memory).
+    estimateSamples?: number[];
     seq: number;
     at: number;
     threadId: string;
@@ -146,7 +270,45 @@ export interface Event {
     data: Record<string, any>;
 }
 export type Emit = (kind: Kind, data: Event['data']) => void;
+// Evidence, not permission. Absent fields mean unknown (including pre-capability caches).
+export type CapabilityState = 'available' | 'unsupported' | 'unknown' | 'failed' | 'stale';
+export type CapabilitySource =
+    | 'codex-model-list'
+    | 'claude-initialize'
+    | 'agy-models'
+    | 'acp-initialize'
+    | 'acp-config'
+    | 'acp-variant'
+    | 'grok-models'
+    | 'acp-combinations'
+    | 'provider-event'
+    | 'cli-flag';
+export interface CapabilityEvidence {
+    reason?: 'unrecognized';
+    state: CapabilityState;
+    source?: CapabilitySource;
+    at?: number;
+}
+export type ProviderFeature =
+    | 'model'
+    | 'effort'
+    | 'tools'
+    | 'cancel'
+    | 'resume'
+    | 'permission'
+    | 'mcp'
+    | 'images'
+    | 'plan'
+    | 'usage'
+    | 'context'
+    | 'cost'
+    | 'limits';
+export type ProviderCapabilities = Partial<Record<ProviderFeature, CapabilityEvidence>>;
 export interface AcpInfo {
+    capabilities?: ProviderCapabilities;
+    // A live handshake, never authorization for a later picker connection.
+    sessionCapabilities?: Record<'list' | 'resume' | 'fork' | 'load' | 'close', boolean>;
+    images?: boolean;
     version?: string;
     tier?: string;
     cached?: boolean;
@@ -155,6 +317,22 @@ export interface AcpInfo {
     models: Snapshot['models'][string];
 }
 export interface Snapshot {
+    environments?: Record<string, import('./task-preflight').Environment>;
+    /** Timings only, supplied once to the main window. Never saved or sent to providers. */
+    startup?: {
+        journals: number;
+        readMs: number;
+        historyMs: number;
+        cleanupMs: number;
+        storeMs: number;
+        serviceMs: number;
+    };
+    externalSessions?: true;
+    // Volatile local grants, never restored from a saved thread or its journal.
+    acpSessions?: Record<string, AcpInfo>;
+    acpCommandThreads?: string[];
+    lastContact?: Record<string, number>;
+    councils?: import('./council').Council[];
     // Absent until discovery. An empty list is a real reply, not a reason to offer fallback commands.
     slashCommands?: Record<string, import('./slash').SlashCommand[]>;
     // Always present in Service snapshots; optional for older snapshots and offline projections.
@@ -162,20 +340,28 @@ export interface Snapshot {
     removedUsage?: import('./history').TurnRow[];
     islandFirstSeen?: Record<string, number>;
     acp?: Record<string, AcpInfo>;
+    // Live turn reservations and preparations in this process. A journal alone cannot indicate a lock.
+    busyThreads?: string[];
     checkpointQueue?: string[];
     checkpointRevision?: number;
     state: State;
     settings: Settings;
     quota?: Record<string, import('./quota').Quota>;
     quotaHolds?: string[];
+    quotaWakeups?: import('./quota').QuotaWakeup[];
+    quotaWakeDisabled?: string[];
+    timedResumeIslands?: string[];
+    loginBlocked?: string[];
+    delegationQueue?: import('./task-recovery').QueueEntry[];
     activeServers?: string[];
     inbox: InboxItem[];
     minuteMs: number;
     waits: Record<string, number>;
     logs: Record<string, Event[]>;
-    modelStatus?: Record<string, { at?: number; failed?: boolean; loading?: boolean }>;
+    modelStatus?: Record<string, { at?: number; failed?: boolean; loading?: boolean; loadingModel?: string }>;
     // Verification ids queued or running in this App session. A stored running row without its id here was interrupted.
     verifying?: string[];
+    verifyingThreads?: string[];
     // 24c: the CLI version each island last reported (handshake or the settings check), by island id.
     cliVersions?: Record<string, import('./cli-versions').SeenVersion>;
     // Codex collaboration modes per island (plan, default), from collaborationMode/list; none on an older Codex.
@@ -185,6 +371,14 @@ export interface Snapshot {
     models: Record<
         string,
         {
+            agentId?: string;
+            capabilities?: ProviderCapabilities;
+            // Isolated ACP discovery is a candidate, never proof of a live selection.
+            acpCatalog?: true;
+            acpCatalogVersion?: string;
+            resolvedModel?: string;
+            fastTier?: 'priority' | 'fast';
+            images?: boolean;
             description?: string;
             group?: string;
             groupName?: string;
@@ -196,9 +390,15 @@ export interface Snapshot {
         }[]
     >;
 }
+// Main document only. Not a partial Snapshot: recover every journal before
+// applying queued updates or handing the data to any projection.
+export type BootSnapshot = Omit<Snapshot, 'logs'> & {
+    journals: Record<string, (Event | number | string | undefined | Event['data'])[]>;
+};
 export type Update =
+    | { stream: Event[] }
     | { float: 'shown' | 'hidden' }
-    | { clock: number }
+    | { clock: number; lastContact?: Record<string, number> }
     | { navigate: Target }
     | {
           event: Event;
@@ -242,60 +442,130 @@ export interface StorageAPI {
     clearCache(): Promise<StorageInfo>;
     reveal(): Promise<void>;
 }
+// Windows only: the PowerShell 7 that Codex and Claude Code will pick up, or null when only Windows PowerShell 5.1 is there.
+export interface ShellInfo {
+    pwsh: { path: string; version?: string } | null;
+}
+export type WindowStage =
+    'entry' | 'snapshot' | 'slow' | 'snapshot-failed' | 'rendering' | 'ready' | 'render-failed';
+export interface RoundProducts {
+    round: number;
+    items: { key: string; path: string; assignment: string; size: number }[];
+    unavailable: string[];
+}
+
 export interface Api {
+    /** Optional for offline pages and the float. Never sends workspace contents. */
+    windowStage?(stage: WindowStage): Promise<void>;
+    external: ExternalApi;
     /** The operating system of the main process, e.g. 'win32' or 'darwin'. */
     platform: string;
-    steer(thread: string, turn: string, text: string): Promise<void>;
+    steer(thread: string, turn: string, text: string, replyTo?: number): Promise<void>;
     workAction(thread: string, id: string, action: 'stop' | 'output' | 'dismiss'): Promise<string>;
     workProcesses(thread: string): Promise<import('./work').WorkProcess[]>;
     receipt(id: string, action: import('./flow').ReceiptAction): Promise<void>;
     reveal(thread: string, fullPath: string): Promise<{ revealed: 'file' | 'parent' }>;
     floatOpen(target: FloatTarget): Promise<void>;
     floatHit(inside: boolean): Promise<void>;
+    onFloatPoint?(fn: (point: { x: number; y: number } | null) => void): () => void;
     floatDrag(active: boolean): Promise<void>;
     checkpoints: import('./checkpoints').CheckpointAPI;
     /** Read-only project view: file tree, one file's text, and the lines a conversation changed. */
     projectView: import('./project-view').ProjectViewAPI;
+    attachmentPath(file: File): string;
     worktree: import('./tasks').WorktreeAPI;
     storage: StorageAPI;
     /** The user's own day notes in the work chronicle: local only, never part of a snapshot. */
     journal: import('./journal').JournalAPI;
     /** F2 life page: purchases, affinity and announcements. Main recomputes the balance from history before a purchase. */
     life: import('./life').LifeAPI;
+    town: import('./town').TownAPI;
+    tea: import('./tea').TeaAPI;
     /** F1 group chat: local only, never part of a snapshot, a work prompt or a report. */
     group: import('./group-chat').GroupChatAPI;
     continueBudget(id: string, cap: number): Promise<void>;
-    quota(island: string, action: 'refresh'): Promise<void>;
-    relayDraft(thread: string): Promise<{ text: string; island: string; options: Options }>;
+    quota(island: string, action: import('./quota').QuotaAction): Promise<void>;
+    relayDraft(thread: string): Promise<RelayDraft>;
     relay(thread: string, island: string, text: string, options: Options): Promise<string>;
-    resume(thread: string, opts: { auto?: boolean; now?: true }): Promise<void>;
+    resume(
+        thread: string,
+        opts: { auto?: boolean; now?: true; resetOnce?: { turn: string; at: number | null } },
+    ): Promise<void>;
     answer(thread: string, request: string, answers: Record<string, string> | null): Promise<void>;
     inbox(id: string, action: 'wait' | 'dismiss'): Promise<void>;
     viewing(target: Target): Promise<void>;
     shortcut(action: 'create' | 'remove' | 'status' | 'test'): Promise<{ exists: boolean; valid: boolean }>;
-    task(command: Command): Promise<string | void>;
+    taskAuthority?(command: import('./tasks').PanelCommand): Promise<import('./tasks').PanelStatus>;
+    task<C extends Command | import('./task-recovery').QueueCommand>(
+        command: C,
+    ): Promise<
+        C extends import('./task-recovery').QueueCommand
+            ? import('./task-recovery').QueueResults[C['action']]
+            : string | void
+    >;
+    previewRecovery(
+        request: import('./task-recovery').RecoveryRequest,
+    ): Promise<import('./task-recovery').RecoveryPreview>;
+    confirmRecovery(request: import('./task-recovery').RecoveryConfirmation): Promise<string[]>;
+    taskSummary(request: SummaryRequest): Promise<TaskSummary>;
+    cancelTaskSummary(request: string): Promise<void>;
+    council(command: import('./council').CouncilCommand): Promise<string | void>;
     files(task: string, assignment: string): Promise<boolean[]>;
+    roundProducts(task: string): Promise<RoundProducts>;
+    revealProduct(task: string, key: string): Promise<boolean>;
     refreshModels(id: string, force: boolean): Promise<void>;
+    refreshRouteModels?(id: string, model: string): Promise<void>;
+    refreshThreadModels(thread: string, model: string): Promise<boolean>;
     /** 24b: run the project's verification command now for this conversation. */
     verify(thread: string): Promise<void>;
     projectVerify(project: string, value: import('./verify').VerifyConfig | null): Promise<void>;
     snapshot(): Promise<Snapshot>;
+    bootSnapshot?(): Promise<BootSnapshot>;
     project(): Promise<string | null>;
     create(project: string, island: string, options?: Options): Promise<string>;
     archive(thread: string, archived: boolean): Promise<void>;
+    setThreadInSidebar(thread: string, visible: boolean): Promise<void>;
     remove(thread: string): Promise<void>;
+    // Removes the project, its conversations, tasks and checkpoint records from CoopLand; the folder's files stay.
+    removeProject(project: string): Promise<void>;
+    openProjectFolder(project: string): Promise<void>;
+    // null on macOS and Linux, where the CLIs' shells need nothing from CoopLand.
+    shellInfo(): Promise<ShellInfo | null>;
+    projectExtra(project: string, folders: string[]): Promise<void>;
+    // A plan the coordinator gave after the first round, renamed to fit the task; nothing is stored until you approve.
+    taskNextPlan(
+        task: string,
+    ): Promise<{ turn: string; assignments: import('./tasks').Input[]; problems: string[] }>;
+    // A folder chosen in the system dialog, or null when cancelled.
+    pickFolder(): Promise<string | null>;
     rename(thread: string, title: string): Promise<void>;
-    send(thread: string, text: string, options: Options): Promise<void>;
+    // Local admission is not a delivery receipt. Match the terminal event by draftId.
+    sendDraft?(
+        thread: string,
+        text: string,
+        options: Options,
+        images: import('./attachments').ChatImage[] | undefined,
+        draftId: string,
+    ): Promise<string | null>;
+    send(
+        thread: string,
+        text: string,
+        options: Options,
+        images?: import('./attachments').ChatImage[],
+    ): Promise<void>;
+    chatImages(thread: string, turn: string): Promise<import('./attachments').ChatImage[]>;
     stop(thread: string): Promise<void>;
     // Stops the turn only while it is still the running one.
     stopTurn(thread: string, turn: string): Promise<void>;
     decide(thread: string, id: string, decision: Decision): Promise<void>;
     allowCommands(thread: string, request: string): Promise<void>;
+    acpCommands(thread: string, ticket: string | null): Promise<void>;
     stopAllowing(task: string, assignment: string): Promise<void>;
     stopWorkerCommands(thread: string): Promise<void>;
     settings(value: Settings): Promise<void>;
     copyAgentCommand(id: string): Promise<void>;
     islandExecutable(id: string): Promise<string>;
+    proxySource(mode: import('./cli-proxy').ProxyMode): Promise<import('./cli-proxy').ProxySource>;
     copyDshWeb(): Promise<void>;
     agentCatalog(): Promise<Record<string, import('./agents').AgentStatus>>;
     revealEndpoint(id: string): Promise<void>;
@@ -304,7 +574,9 @@ export interface Api {
     detect(island: Island): Promise<string>;
     watch(fn: (update: Update) => void): () => void;
 }
+// Fixed keys in the saved budget and quiet-time tables, not a list of allowed model capabilities.
 export const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+export type ModelList = Snapshot['models'][string];
 export const categories: Record<string, string> = {
     limit: 'kind.quota',
     auth: 'kind.signIn',
@@ -323,7 +595,10 @@ export const estimate = (s: string) => {
     return Math.ceil(a / 4) + w;
 };
 
-export type Target = { type: 'thread' | 'task'; id: string } | { type: 'inbox' | 'other' };
+export type Target =
+    | { type: 'thread'; id: string }
+    | { type: 'task'; id: string; assignment?: string; evidence?: boolean }
+    | { type: 'inbox' | 'other' };
 export interface Question {
     question: string;
     header: string;
@@ -335,6 +610,7 @@ export const removalPending = (s: State, id: string) =>
 export const pendingRemovals = (s: State) =>
     s.pendingRemoval ? [s.pendingRemoval, ...(s.morePendingRemovals ?? [])] : [];
 export const kindLabels = {
+    council: 'council.title',
     merge: 'worktree.awaitingMerge',
     removal: 'polish.removalFailed',
     ledgerRecovery: 'polish.ledgerDamaged',
@@ -355,6 +631,8 @@ export const kindLabels = {
     taskDone: 'kind.taskEnded',
 };
 export interface InboxItem {
+    delegationId?: string;
+    deferred?: boolean;
     receipt?: string;
     titleMsg?: import('./i18n').Msg;
     detailMsg?: import('./i18n').Msg;

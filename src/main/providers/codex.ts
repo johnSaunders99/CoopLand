@@ -1,14 +1,37 @@
-﻿import { codexModels, codexModes } from '../model-probe';
-import { codexThreadConfig, tools } from '../collab-mcp';
+import { effortChoices } from '../../shared/agents';
+import { codexModels, codexModes, type Models } from '../model-probe';
+import { modelRefusesImages } from './image-input';
+import { imageUrl } from '../../shared/attachments';
+import {
+    boardReadRequest,
+    boardReadTool,
+    codexThreadConfig,
+    registeredTools,
+    taskPermission,
+} from '../collab-mcp';
+import { CodexBoardChannel } from './codex-board';
 import { version } from '../../../package.json';
-import { tr, fields, msg } from '../../shared/i18n';
+import { tr, fields, msg, MessageError } from '../../shared/i18n';
 import { Wire } from './wire';
 import { approval, type Hooks, type Run, type ProviderAdapter } from './types';
+import { staleNativeWork } from '../../shared/work-order';
+import { workName, workTitle } from '../../shared/work-title';
 import type { WorkItem, WorkProcess } from '../../shared/work';
 import { plus, zero, type Counts, type Question } from '../../shared/types';
 import { Normalizer, codexCounts, codexRate, mergeRate } from './normalize';
 import type { SandboxMode } from './codex/protocol/SandboxMode';
 import { codexAgentVersion } from '../../shared/cli-versions';
+import { extraNotice } from '../../shared/extra';
+import { CodexMeter } from '../external/codex-meter';
+import {
+    checkCodexAccess,
+    checkCodexThread,
+    codexSessions,
+    nativeLink,
+    requireSession,
+    sessionError,
+    validRemote,
+} from '../external/guards';
 const policies = {
     read: ['read-only', 'on-request'],
     ask: ['workspace-write', 'untrusted'],
@@ -34,9 +57,20 @@ export function codexWorkerCommand(raw: string, actions: unknown) {
 }
 
 export class Codex implements ProviderAdapter {
+    private meters = new WeakMap<Run, CodexMeter>();
+    private boardChannels = new WeakMap<Run, CodexBoardChannel>();
+    private readonly endpoints = new Map<string, () => void>();
     private children = new Map<
         string,
-        { r: Run; w: WorkItem; n: Normalizer; turn?: string; base: Counts; total?: Counts }
+        {
+            r: Run;
+            w: WorkItem;
+            n: Normalizer;
+            turn?: string;
+            priorTurns?: Set<string>;
+            base: Counts;
+            total?: Counts;
+        }
     >();
 
     private commands = new Map<string, { r: Run; w: WorkItem; n: Normalizer; remote: string }>();
@@ -60,7 +94,7 @@ export class Codex implements ProviderAdapter {
                 type: 'subagent',
                 origin,
                 turnId: r.localTurn!,
-                title: item.prompt || id,
+                title: '',
                 background: true,
                 startedAt: at,
                 status: 'running',
@@ -97,7 +131,7 @@ export class Codex implements ProviderAdapter {
         if (item.tool === 'spawnAgent') {
             Object.assign(c.w, {
                 origin,
-                title: item.prompt || c.w.title,
+                title: workName(c.w, item.name, item.description, c.w.title, item.prompt) ?? '',
                 model: item.model ?? undefined,
                 effort: item.reasoningEffort ?? undefined,
             });
@@ -108,6 +142,9 @@ export class Codex implements ProviderAdapter {
         for (const { n, w } of this.commands.values()) n.flushOutput(w.id);
     }
     private lose() {
+        this.boardChannels = new WeakMap();
+        for (const revoke of this.endpoints.values()) revoke();
+        this.endpoints.clear();
         this.flushOutputs();
         for (const { r, w } of [...this.commands.values(), ...this.children.values()])
             if (w.status === 'running' && (w.background || w.type === 'subagent'))
@@ -228,7 +265,13 @@ export class Codex implements ProviderAdapter {
         for (const [key, c] of this.commands)
             if (c.w.id === id && c.r.thread.id === thread) this.commands.delete(key);
     }
-    forget(id: string) {
+    forget(id: string, externalRemote?: string) {
+        this.endpoints.get(id)?.();
+        this.endpoints.delete(id);
+        if (externalRemote && this.byRemote.get(externalRemote) === id && this.wire && !this.wire.dead)
+            void this.wire
+                .rpc('external', 'thread/unsubscribe', { threadId: externalRemote })
+                .catch(() => {});
         for (const [cid, c] of this.children) if (c.r.thread.id === id) this.children.delete(cid);
         this.loaded.delete(id);
         this.models.delete(id);
@@ -249,7 +292,13 @@ export class Codex implements ProviderAdapter {
     constructor(private h: Hooks) {}
     private islandId = '';
     private mainId = 'codex';
+    private sessionCapable = false;
     private models = new Map<string, string>();
+    private catalog?: Promise<Models>;
+    // Manual refresh on a live server must also update the capabilities used by send().
+    refreshCatalog(wire: Wire, rows: Models) {
+        if (this.wire === wire && !wire.dead) this.catalog = Promise.resolve(rows);
+    }
     open(island: Run['island'], cwd: string, id: string) {
         if (this.wire && !this.wire.dead) return this.ready!;
         this.islandId = island.id;
@@ -263,7 +312,14 @@ export class Codex implements ProviderAdapter {
             cwd,
             id,
             (owner, dir, m) => {
-                if (dir === 'in' && m?.result?.thread?.id) this.byRemote.set(m.result.thread.id, owner);
+                if (this.wire !== w) return;
+                if (owner === 'external') return;
+                const r = this.live.get(owner);
+                if (dir === 'in' && r && this.meters.has(r)) {
+                    // Wire calls raw synchronously, before notifications in the same stdout chunk.
+                    if (validRemote(m?.result?.turn?.id)) r.remoteTurn = m.result.turn.id;
+                } else if (dir === 'in' && m?.result?.thread?.id && !r?.collab?.board)
+                    this.byRemote.set(m.result.thread.id, owner);
                 if (
                     owner !== 'models' &&
                     owner !== 'quota' &&
@@ -274,8 +330,11 @@ export class Codex implements ProviderAdapter {
                     this.h.raw(owner, dir, m);
             },
             m => this.byRemote.get(m.params?.threadId || m.params?.thread?.id),
-            m => this.message(m),
+            m => {
+                if (this.wire === w) this.message(m);
+            },
             s => {
+                if (this.wire !== w) return;
                 for (const t of this.live.values()) t.n.end('failed', s, 'crash');
                 this.lose();
                 this.live.clear();
@@ -288,13 +347,17 @@ export class Codex implements ProviderAdapter {
                 capabilities: { experimentalApi: true, requestAttestation: false },
             });
             const cli = codexAgentVersion(init?.userAgent);
+            this.sessionCapable = codexSessions(cli);
             if (cli) this.h.version?.(island.id, cli);
             w.write(id, { method: 'initialized' });
 
             this.modes = await codexModes(w, id);
-            void codexModels(w, id)
-                .then(rows => this.h.models(island.id, rows, this.modes))
-                .catch(() => {});
+            this.catalog = codexModels(w, id)
+                .then(rows => {
+                    this.h.models(island.id, rows, this.modes);
+                    return rows;
+                })
+                .catch(() => []);
         })()
             .catch(e => {
                 w.close();
@@ -305,7 +368,7 @@ export class Codex implements ProviderAdapter {
             });
         return this.ready;
     }
-    read(island: Run['island'], cwd: string) {
+    read(island: Run['island'], cwd: string, onQuota?: (id: string, source: 'codex-read', raw: any) => void) {
         if (this.reading) return this.reading;
         let expired = false,
             timer: NodeJS.Timeout;
@@ -317,7 +380,7 @@ export class Codex implements ProviderAdapter {
             });
             if (expired) return;
             this.mainId = v.rateLimits?.limitId ?? 'codex';
-            this.h.quota?.(island.id, 'codex-read', v);
+            (onQuota ?? this.h.quota)?.(island.id, 'codex-read', v);
             this.rates = {};
             this.rate(v.rateLimits);
         };
@@ -350,15 +413,59 @@ export class Codex implements ProviderAdapter {
             item = p.item ?? {},
             at = m.emittedAtMs ?? Date.now();
         let child = this.children.get(p.threadId);
+        if (child && method === 'thread/name/updated') {
+            const title = workName(child.w, p.threadName);
+            if (title && title !== child.w.title) {
+                child.w.title = title;
+                child.r.n.emit('work.updated', { ...child.w });
+            }
+            return;
+        }
         if (method === 'turn/started' && p.turn?.rootTurnId && p.turn.rootTurnId !== p.turn.id) {
             const root = [...this.live.values()].find(v => v.remoteTurn === p.turn.rootTurnId);
             if (root) child = this.child(p.threadId, root, child?.w.origin ?? p.threadId, {}, at);
+        }
+        // Ignore a previous child turn before settling any current commands.
+        if (child && (method === 'turn/started' || method === 'turn/completed')) {
+            const turn = p.turn.id;
+
+            if (child.priorTurns?.has(turn)) return;
+            if (child.turn && turn !== child.turn) {
+                if (method !== 'turn/started') return;
+                (child.priorTurns ??= new Set()).add(child.turn);
+                child.w.workAttempt = (child.w.workAttempt ?? 0) + 1;
+                delete child.w.summary;
+                delete child.w.activity;
+                delete child.w.controlError;
+            } else if (child.turn === turn && child.w.status !== 'running' && method === 'turn/started')
+                return;
         }
         const key = this.commandKey(p),
             command = this.commands.get(key),
             local = child?.r.thread.id ?? this.byRemote.get(p.threadId) ?? '',
             active = this.live.get(local),
             r = command?.r ?? child?.r ?? active;
+        if (r && !child && !command && this.meters.get(r)?.accepts(m) === false) {
+            if (m.id != null && m.method)
+                this.wire!.write(local, {
+                    id: m.id,
+                    error: { code: -32601, message: 'Unsupported request' },
+                });
+            return;
+        }
+        const board = active && active === r && !child && !command && this.boardChannels.get(active);
+        if (method === 'item/tool/call' && m.id != null && p.tool === boardReadTool.name) {
+            const wire = this.wire!;
+            CodexBoardChannel.reply(wire, local || wire.first, m, board || undefined);
+            return;
+        }
+        if (
+            board &&
+            m.id == null &&
+            (method === 'item/started' || method === 'item/completed') &&
+            board.observe(this.wire!, m)
+        )
+            return;
         if (method === 'mcpServer/elicitation/request' && m.id != null) {
             const meta = p._meta,
                 schema = p.requestedSchema,
@@ -404,7 +511,12 @@ export class Codex implements ProviderAdapter {
                 return;
             }
             if (server === 'coopland') {
-                reply(!!r.collab && tools.some(t => t.name === tool));
+                reply(
+                    !!r.collab &&
+                        registeredTools.some(t => t.name === tool) &&
+                        !(child && (taskPermission(tool) || tool === boardReadRequest.name)) &&
+                        (r.collab.allows?.(tool) ?? true),
+                );
                 return;
             }
             if (r.thread.workerAccess === 'read') {
@@ -433,8 +545,11 @@ export class Codex implements ProviderAdapter {
         }
         if (r && item.type === 'collabAgentToolCall')
             for (const cid of item.receiverThreadIds ?? []) {
+                const previous = this.children.get(cid)?.w.title;
                 const c = this.child(cid, r, item.id, item, item.startedAtMs ?? at, child?.w.id),
                     state = item.agentsStates?.[cid];
+                if (item.tool === 'spawnAgent' && !c.w.title)
+                    c.w.title = workName(c.w, (child?.n ?? r.n).spawnPrompt(item.id)) ?? '';
                 if (state) {
                     const status = (
                         {
@@ -446,6 +561,11 @@ export class Codex implements ProviderAdapter {
                             running: 'running',
                         } as const
                     )[state.status as 'running'];
+                    if (status && staleNativeWork(c.w, { ...c.w, status })) {
+                        // A late spawn may supply the name but cannot revive the child.
+                        if (c.w.title !== previous) c.r.n.emit('work.updated', { ...c.w });
+                        continue;
+                    }
                     if (status) {
                         c.w.status = status;
                         if (status !== 'running') c.w.endedAt ??= at;
@@ -455,13 +575,15 @@ export class Codex implements ProviderAdapter {
                 c.r.n.emit('work.updated', { ...c.w });
             }
         if (r && method === 'item/started' && item.type === 'commandExecution') {
+            const commandText = (child?.n ?? r.n).approvalTarget({ ...item, itemId: item.id });
             const w: WorkItem = {
                 id: item.id,
                 type: 'command',
                 origin: item.id,
                 parent: child?.w.id,
                 turnId: r.localTurn!,
-                title: (child?.n ?? r.n).approvalTarget({ ...item, itemId: item.id }),
+                title: workName(item, item.description, commandText) ?? '',
+                ...(commandText !== item.id ? { command: commandText } : {}),
                 background: false,
                 status: 'running',
                 startedAt: at,
@@ -523,6 +645,12 @@ export class Codex implements ProviderAdapter {
             }
             if (method === 'turn/started' || method === 'turn/completed') {
                 const ended = method === 'turn/completed';
+                if (
+                    ended &&
+                    child.turn === p.turn.id &&
+                    (child.w.status === 'completed' || child.w.status === 'stopped')
+                )
+                    return;
                 child.turn = p.turn.id;
                 Object.assign(child.w, {
                     status: !ended
@@ -609,7 +737,9 @@ export class Codex implements ProviderAdapter {
                 approval(
                     r,
                     `${r.localTurn}:${m.id}`,
-                    child ? `${child.w.title} · ${child.n.approvalTarget(p)}` : r.n.approvalTarget(p),
+                    child
+                        ? `${workTitle(local, child.w)} · ${child.n.approvalTarget(p)}`
+                        : r.n.approvalTarget(p),
                     p.reason || msg('provider.providerAsksYouToConfirmThisOperation'),
                     d => (
                         d !== 'deny' && this.awaiting.delete(key),
@@ -638,6 +768,9 @@ export class Codex implements ProviderAdapter {
                               ...(typeof p.cwd === 'string' ? { cwd: p.cwd } : {}),
                           }
                         : undefined,
+                    m.method === 'item/fileChange/requestApproval'
+                        ? { ...(child?.n ?? r.n).approvalFiles(p), ...(child && { incomplete: true }) }
+                        : undefined,
                 );
             } else
                 this.wire!.write(local, {
@@ -653,20 +786,36 @@ export class Codex implements ProviderAdapter {
             else if (r.inputs.delete(k)) r.n.emit('input.resolved', { id: k, skipped: true, by: 'provider' });
         }
         r.n.codex(m, r.compact);
-        if (m.method === 'thread/tokenUsage/updated' && r.n.lastTotal) {
-            r.thread.baseline = r.n.lastTotal;
-            this.h.save();
+        if (m.method === 'thread/tokenUsage/updated' && r.n.lastTotal && !this.meters.has(r)) {
+            if (this.h.saveBaseline) this.h.saveBaseline(r.thread, r.n.lastTotal);
+            else {
+                r.thread.baseline = r.n.lastTotal;
+                this.h.save();
+            }
         }
-        if (r.n.ended && this.live.get(local) === r) this.live.delete(local);
+        if (r.n.ended && this.live.get(local) === r) {
+            this.boardChannels.delete(r);
+            this.live.delete(local);
+        }
+    }
+    private checkEffort(r: Run, rows: Models | undefined, model: string | undefined) {
+        if (r.compact || !r.options.effort) return;
+        // Some servers resolve the implicit thread default to an unlisted ID.
+        // Use only native compatibility levels there, never another model's menu.
+        const unlisted = !r.options.model && model && !rows?.some(m => m.model === model);
+        if (!effortChoices(r.island, unlisted ? undefined : rows, model ?? '').includes(r.options.effort))
+            throw new MessageError(msg('relay.selectedModelDoesNotSupportThisEffort'));
     }
     async send(r: Run) {
         const id = r.thread.id;
+        const linked = nativeLink(r.thread);
+        const meter = linked && new CodexMeter(r, this.h.save);
+        if (meter) this.meters.set(r, meter);
         this.live.set(id, r);
         try {
             const starting = !this.wire || this.wire.dead || this.initializing;
             if (starting) r.n.emit('activity', { ...fields('label', msg('provider.startingCodex')) });
             await this.open(r.island, r.cwd, id);
-            if (starting) void (this.h.refresh?.(r.island.id) ?? this.read(r.island, r.cwd)).catch(() => {});
             if (starting && !r.n.ended)
                 r.n.emit('activity', { ...fields('label', msg('provider.waitingForResponse')) });
             // Plan mode only reads: a read-only sandbox that never asks to step outside it.
@@ -676,21 +825,87 @@ export class Codex implements ProviderAdapter {
                     ? (['read-only', 'never'] as const)
                     : policies[r.options.permission];
             if (r.getMcp) r.collab = await r.getMcp();
+            if (r.collab?.revoke) this.endpoints.set(id, r.collab.revoke);
             if (r.cancel || r.n.ended) {
+                if (r.cancel) r.collab?.revoke?.();
                 r.n.end('interrupted');
                 if (this.live.get(id) === r) this.live.delete(id);
                 return;
             }
-            const conf = JSON.stringify([sandbox, r.options.model, r.collab?.token]);
+            const conf = JSON.stringify([sandbox, r.options.model, r.collab?.token, r.collab?.catalog]);
+            if (linked) {
+                requireSession(this.sessionCapable, 'external.unavailable');
+                const remote = r.thread.remote;
+                requireSession(validRemote(remote));
+                const bound = this.byRemote.get(remote);
+                requireSession(!bound || bound === id, 'external.linked');
+                const current = await w
+                    .rpc('external', 'thread/read', { threadId: remote, includeTurns: false })
+                    .catch(e => {
+                        throw sessionError(e);
+                    });
+                checkCodexThread(current?.thread, remote, linked.sourceCwd);
+                if (r.cancel || r.n.ended) {
+                    this.live.delete(id);
+                    return r.n.end('interrupted');
+                }
+                this.byRemote.set(remote, id);
+            }
             if (this.loaded.get(id) !== conf) {
-                const res = await w.rpc(id, r.thread.remote ? 'thread/resume' : 'thread/start', {
-                    ...(r.thread.remote ? { threadId: r.thread.remote } : { ephemeral: false }),
+                const previous = r.thread.remote;
+                const params = {
+                    ...(previous ? { threadId: previous } : { ephemeral: false }),
                     ...codexThreadConfig(r.thread, r.collab, r.island),
-                    cwd: r.cwd,
+                    cwd: linked?.sourceCwd ?? r.cwd,
+                    ...(linked ? { excludeTurns: true, approvalsReviewer: 'user' } : {}),
                     sandbox,
                     approvalPolicy,
                     ...(r.options.model ? { model: r.options.model } : {}),
-                });
+                };
+                // Dynamic tools are persisted at creation. Do not invent a resume override.
+                const offer = !previous && !linked && r.collab?.board;
+                const res = await w
+                    .rpc(
+                        id,
+                        previous ? 'thread/resume' : 'thread/start',
+                        offer ? { ...params, dynamicTools: [boardReadTool] } : params,
+                    )
+                    .catch(e => {
+                        // Only an explicit parameter rejection before any turn, never
+                        // a timeout, ambiguous transport error or failed turn/start.
+                        if (
+                            offer &&
+                            e.code === -32602 &&
+                            /unknown field .?dynamicTools\b/i.test(e.message) &&
+                            this.wire === w &&
+                            this.live.get(id) === r &&
+                            !r.cancel &&
+                            !r.n.ended
+                        )
+                            return w.rpc(id, 'thread/start', params);
+                        throw linked ? sessionError(e) : e;
+                    });
+                if (r.collab?.board) {
+                    const remote = res?.thread?.id;
+                    const bound = this.byRemote.get(remote);
+                    requireSession(
+                        validRemote(remote) &&
+                            (!previous || previous === remote) &&
+                            (!bound || bound === id) &&
+                            !res.thread.parentThreadId &&
+                            !this.children.has(remote),
+                    );
+                }
+                if (linked) {
+                    checkCodexThread(res?.thread, r.thread.remote!, linked.sourceCwd);
+                    checkCodexAccess(res, linked.sourceCwd, approvalPolicy, sandbox);
+                    requireSession(!r.options.model || r.options.model === res.model, 'external.wrongModel');
+                    requireSession(
+                        typeof res.model === 'string' && res.model.length <= 150,
+                        'external.wrongModel',
+                    );
+                    linked.actualModel = res.model;
+                }
                 r.thread.remote = res.thread.id;
                 this.byRemote.set(res.thread.id, id);
                 this.loaded.set(id, conf);
@@ -698,15 +913,30 @@ export class Codex implements ProviderAdapter {
                 this.h.save();
                 r.n.emit('instructions', { sources: res.instructionSources || [] });
             }
+            const reported = this.models.get(id);
+            const mismatch = r.options.model && reported && reported !== r.options.model;
+            if (r.thread.council && mismatch) throw Error(tr('tea.model'));
+            const model = r.options.model || reported;
+            if (!r.compact && r.options.effort) this.checkEffort(r, await this.catalog, model);
+            // Only opt-in requests wait for the wire's catalog, not an old on-disk model list.
+            const wantsFast = !r.compact && (r.options.fast || r.preferFast);
+            const tier =
+                wantsFast && !mismatch
+                    ? (await this.catalog)?.find(m => (model ? m.model === model : m.default))?.fastTier
+                    : undefined;
+            if (wantsFast && r.options.fast && !tier) throw new MessageError(msg('fast.unavailable'));
+            if (r.images?.length && (r.compact || modelRefusesImages((await this.catalog) ?? [], model)))
+                throw new MessageError(msg('attach.unsupported'));
             if (r.cancel) {
                 r.n.end('interrupted');
                 this.live.delete(id);
                 return;
             }
             r.n.emit('rateLimit', codexRate(r.island.id, this.rates));
-            const model = r.options.model || this.models.get(id);
-            if (model) r.n.emit('model', { name: model });
+            if (reported) r.n.emit('model', { name: reported });
+            r.beforePrompt?.();
             if (r.compact) {
+                meter?.begin();
                 await w.rpc(id, 'thread/compact/start', { threadId: r.thread.remote }, success => {
                     if (success) r.accepted?.();
                 });
@@ -727,12 +957,22 @@ export class Codex implements ProviderAdapter {
                           },
                       }
                     : {};
+            // Told once per conversation, and again when the project's extra-folder list changes.
+            const extra = extraNotice(r.extraDirs ?? [], r.thread.extraTold);
+            if (extra) {
+                if (extra.signature) r.thread.extraTold = extra.signature;
+                else delete r.thread.extraTold;
+                this.h.save();
+            }
+            meter?.begin();
+            const remote = r.thread.remote;
             const res = await w.rpc(
                 id,
                 'turn/start',
                 {
                     threadId: r.thread.remote,
                     approvalPolicy,
+                    ...(tier ? { serviceTierForTurn: tier } : {}),
                     ...mode,
                     sandboxPolicy:
                         sandbox === 'danger-full-access'
@@ -741,19 +981,45 @@ export class Codex implements ProviderAdapter {
                               ? { type: 'readOnly', networkAccess: false }
                               : {
                                     type: 'workspaceWrite',
-                                    writableRoots: [r.cwd],
+                                    writableRoots: [r.cwd, ...(r.extraDirs ?? [])],
                                     networkAccess: false,
                                     excludeTmpdirEnvVar: true,
                                     excludeSlashTmp: true,
                                 },
-                    input: [{ type: 'text', text: r.text, text_elements: [] }],
+                    input: [
+                        ...(extra ? [{ type: 'text', text: extra.text, text_elements: [] }] : []),
+                        ...(r.collab?.board
+                            ? [{ type: 'text', text: tr('collab.boardHint'), text_elements: [] }]
+                            : []),
+                        { type: 'text', text: r.text, text_elements: [] },
+                        ...(r.images ?? []).map(image => ({ type: 'image', url: imageUrl(image) })),
+                    ],
                     ...(r.options.effort ? { effort: r.options.effort } : {}),
                     ...(r.options.model ? { model: r.options.model } : {}),
                 },
-                success => {
-                    if (success) r.accepted?.();
+                (success, result) => {
+                    // Bind synchronously, before a tool event in the same stdout chunk.
+                    const turn = (result as { turn?: { id?: string } } | undefined)?.turn?.id;
+                    if (
+                        success &&
+                        this.wire === w &&
+                        this.live.get(id) === r &&
+                        r.collab?.board &&
+                        !linked &&
+                        !r.cancel &&
+                        !r.n.ended &&
+                        validRemote(remote) &&
+                        remote === r.thread.remote &&
+                        this.byRemote.get(remote) === id &&
+                        validRemote(turn)
+                    ) {
+                        r.remoteTurn = turn;
+                        this.boardChannels.set(r, new CodexBoardChannel(r, w, remote, turn, r.collab.board));
+                    }
+                    if (success && (!linked || r.remoteTurn)) r.accepted?.();
                 },
             );
+            if (linked) requireSession(validRemote(res?.turn?.id));
             r.remoteTurn = res.turn.id;
             if (mode.collaborationMode) {
                 if (plan) r.thread.codexPlan = true;
@@ -762,7 +1028,10 @@ export class Codex implements ProviderAdapter {
             }
             if (r.cancel && !r.n.ended) await this.stop(r);
         } catch (e) {
-            this.live.delete(id);
+            if (this.live.get(id) === r) {
+                if (r.collab?.board) r.collab.revoke?.();
+                this.live.delete(id);
+            }
             throw e;
         }
     }
@@ -817,11 +1086,13 @@ export class Codex implements ProviderAdapter {
         r.n.emit('input.requested', {
             id: key,
             questions,
-            ...(child ? { workId: child.w.id, workTitle: child.w.title } : {}),
+            ...(child ? { workId: child.w.id, workTitle: workTitle(local, child.w) } : {}),
         });
     }
     async stop(r: Run) {
         r.cancel = true;
+        this.boardChannels.delete(r);
+        if (this.live.get(r.thread.id) === r && r.collab?.board) r.collab.revoke?.();
         if (r.remoteTurn && !r.n.ended)
             await (r.interrupting ??= this.wire!.rpc(r.thread.id, 'turn/interrupt', {
                 threadId: r.thread.remote,

@@ -1,25 +1,37 @@
+import { attachmentContext, checkedFiles, forgetGroupImages, readImages, saveImages } from './chat-images';
+import {
+    audience,
+    recipient,
+    type Recipient,
+    type ChatImage,
+    type DiscussionFiles,
+} from '../shared/attachments';
+import { collabDefaults } from '../shared/collab';
+import { tr } from '../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
-import { atomic, check, uuid } from './store';
-import { command, stopTree } from './providers/wire';
-import { codexCounts } from './providers/normalize';
-import { codexChatThread, mcpName } from './codex-chat-config';
-import { acpChatOpening, acpChatThinking, dshChatPatch } from './acp-chat-config';
-import { modelForDsh } from './providers/acp';
-export { codexChatConfig, codexChatNote, codexChatThread } from './codex-chat-config';
-import { version } from '../../package.json';
+import { atomic, check, sameCatalog, uuid } from './store';
+import { dshChatPatch } from './acp-chat-config';
 import { readLife } from './life';
 import { history } from '../shared/history';
-import { characterName } from '../renderer/islands/names';
 import type { Island, Snapshot } from '../shared/types';
+import { isAgy, modelEfforts, modelEntry } from '../shared/agents';
+import { isDsh } from '../shared/island-art';
+import { agyGroup } from '../shared/quota';
+import { applicable } from '../shared/reset-once';
+import { residentRole } from '../shared/residents';
 import type { Lang } from '../shared/i18n';
 import {
     cleanGroups,
-    members,
-    memberStatus,
-    pickReplies,
+    groupMembers,
+    isMemberKey,
+    memberLimit,
+    parseMemberKey,
+    replyPlan,
+    replyWarning,
+    textAudience,
+    seatStatus,
+    speakerNameLookup,
     personaFor,
     systemPrompt,
     turnPrompt,
@@ -36,17 +48,47 @@ import {
     type ChatMessage,
     type ChatUsage,
     type Group,
+    type GroupDelivery,
     type GroupChatData,
     type GroupView,
     type Member,
     type MemberSession,
+    type SeatStop,
     type WorldEvent,
 } from '../shared/group-chat';
+import {
+    budgetEffort,
+    chatArgs,
+    chatEffort,
+    codexMcpNames,
+    limited,
+    runAcpChat,
+    runChat,
+    runCodexChat,
+    type ChatTurn,
+    type GroupGuard,
+    type SeatBlock,
+} from './chat-cli';
+export {
+    chatArgs,
+    chatEffort,
+    chatEnv,
+    codexMcpNames,
+    runAcpChat,
+    runChat,
+    runCodexChat,
+    type ChatTurn,
+} from './chat-cli';
+export { codexChatConfig, codexChatNote, codexChatThread } from './codex-chat-config';
 
 // F1 群聊島: group-chat.json beside settings.json. Only this module and the IPC in index.ts touch it; no work prompt,
 // report, relay or log reads it. Members run in their own folder, never a project, with no tools and no CLI memory.
 export const groupChatFile = (root: string) => path.join(root, 'group-chat.json');
 export const chatFolder = (root: string) => path.join(root, 'group-chat');
+export const acpChatFolder = (root: string, island: string) =>
+    path.join(chatFolder(root), 'acp', island.replace(/[^\w-]/g, '_'));
+export const dshPatchFile = (root: string, member: string) =>
+    path.join(chatFolder(root), 'dsh', member.replace(/[^\w-]/g, '_') + '.json');
 export function readGroups(root: string): GroupChatData {
     const file = groupChatFile(root);
     let data: string;
@@ -71,613 +113,6 @@ export function readGroups(root: string): GroupChatData {
     return cleanGroups({});
 }
 
-// Claude Code as a chat member: the persona replaces the work system prompt, no tools, safe mode (no CLAUDE.md,
-// skills, hooks or MCP), auto memory off for this process only. The chat itself goes over stdin, never argv.
-// Chat needs no deep thinking: a member answers at its model's lowest thinking level, or the CLI's default
-// when the model offers none (Haiku) or is not known yet.
-export const chatEffort = (offered: readonly string[] | undefined) =>
-    ['none', 'minimal', 'low'].find(e => offered?.includes(e));
-export const chatArgs = (o: { system: string; model?: string; resume?: string; effort?: string }) => [
-    '-p',
-    '--input-format',
-    'stream-json',
-    '--output-format',
-    'stream-json',
-    '--verbose',
-    '--system-prompt',
-    o.system,
-    '--tools',
-    '',
-    '--safe-mode',
-    ...(o.model ? ['--model', o.model] : []),
-    ...(o.effort ? ['--effort', o.effort] : []),
-    ...(o.resume ? ['--resume', o.resume] : []),
-];
-export const chatEnv = { CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' };
-export interface ChatTurn {
-    text: string;
-    session?: string;
-    usage: ChatUsage;
-    limit: boolean;
-    error?: string;
-}
-const noUsage = (): ChatUsage => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
-const n = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? (v as number) : 0);
-export function runChat(
-    island: Island,
-    args: string[],
-    cwd: string,
-    prompt: string,
-    o: {
-        resume?: string;
-        quota?: (info: unknown) => void;
-        live?: { stop?: () => void };
-        timeoutMs?: number;
-    } = {},
-): Promise<ChatTurn> {
-    return new Promise(resolve => {
-        let session: string | undefined,
-            text = '',
-            usage: ChatUsage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
-            done = false,
-            rejected = false,
-            stderr = '';
-        let cmd: ReturnType<typeof command>;
-        try {
-            cmd = command(island, args, 'chat', chatEnv);
-        } catch (e) {
-            resolve({ text, usage, limit: false, error: (e as Error).message });
-            return;
-        }
-        const child = spawn(cmd.exe, cmd.args, {
-            cwd: fs.realpathSync.native(cwd),
-            env: cmd.env,
-            shell: false,
-            windowsHide: true,
-            detached: process.platform !== 'win32',
-            stdio: 'pipe',
-        });
-        const finish = (r: Partial<ChatTurn>) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            try {
-                child.stdin.end();
-            } catch {
-                /* already closed */
-            }
-            setTimeout(() => stopTree(child), 1500).unref?.();
-            resolve({ text, session, usage, limit: false, ...r });
-        };
-        const timer = setTimeout(() => {
-            stopTree(child);
-            finish({ error: 'timeout' });
-        }, o.timeoutMs ?? 180000);
-        if (o.live)
-            o.live.stop = () => {
-                stopTree(child);
-                finish({ error: 'stopped' });
-            };
-        child.on('error', e => finish({ error: e.message }));
-        child.on('close', code =>
-            finish({ error: `exit ${code}${stderr ? ': ' + stderr : ''}`, limit: rejected }),
-        );
-        child.stdin.on('error', () => {});
-        createInterface({ input: child.stderr }).on('line', l => {
-            if (l.trim()) stderr = l.slice(-300);
-        });
-        createInterface({ input: child.stdout }).on('line', l => {
-            let m: any;
-            try {
-                m = JSON.parse(l);
-            } catch {
-                return;
-            }
-            if (m?.type === 'system' && m.subtype === 'init' && typeof m.session_id === 'string')
-                session = m.session_id;
-            else if (m?.type === 'rate_limit_event') {
-                if (m.rate_limit_info?.status === 'rejected') rejected = true;
-                o.quota?.(m.rate_limit_info);
-            } else if (
-                m?.type === 'assistant' &&
-                !m.parent_tool_use_id &&
-                Array.isArray(m.message?.content)
-            ) {
-                const t = m.message.content
-                    .filter((b: any) => b?.type === 'text' && typeof b.text === 'string')
-                    .map((b: any) => b.text)
-                    .join('');
-                if (t) text = t;
-            } else if (m?.type === 'result') {
-                if (typeof m.session_id === 'string') session = m.session_id;
-                const u = m.usage ?? {};
-                usage = {
-                    input: n(u.input_tokens),
-                    cacheRead: n(u.cache_read_input_tokens),
-                    cacheWrite: n(u.cache_creation_input_tokens),
-                    output: n(u.output_tokens),
-                };
-                if (m.is_error || m.subtype !== 'success') {
-                    const detail = JSON.stringify([m.result ?? null, m.errors ?? null]).slice(0, 300);
-                    finish({
-                        error: detail,
-                        limit: rejected || /usage limit|rate.?limit|quota/i.test(detail),
-                    });
-                } else finish({ text: typeof m.result === 'string' && m.result.trim() ? m.result : text });
-            }
-        });
-        child.stdin.write(
-            JSON.stringify({
-                type: 'user',
-                message: { role: 'user', content: [{ type: 'text', text: prompt }] },
-                parent_tool_use_id: null,
-                session_id: o.resume ?? '',
-            }) + '\n',
-        );
-    });
-}
-
-// Codex as a chat member (12/11): one app-server per reply, its thread resumed by id; the thread settings are in
-// codex-chat-config.ts.
-const declined = (method: string) => /approval/i.test(method);
-const failed = (e: unknown) => JSON.stringify(e).slice(0, 300);
-const limited = (detail: string) => /usageLimitExceeded|rate.?limit|quota/i.test(detail);
-// One Codex app-server in the chat folder. Every request from Codex is turned down: the chat has nothing to approve or
-// answer. MCP servers that report a startup status are collected by name, with their latest status.
-function appServer(island: Island, cwd: string, on: (m: any) => void) {
-    const cmd = command(island, ['app-server'], 'chat'),
-        folder = fs.realpathSync.native(cwd);
-    const child = spawn(cmd.exe, cmd.args, {
-        cwd: folder,
-        env: cmd.env,
-        shell: false,
-        windowsHide: true,
-        detached: process.platform !== 'win32',
-        stdio: 'pipe',
-    });
-    const pending = new Map<number, (m: any) => void>(),
-        mcp = new Map<string, string>();
-    let next = 0,
-        stderr = '';
-    const write = (m: object) => {
-        try {
-            child.stdin.write(JSON.stringify(m) + '\n');
-        } catch {
-            /* closed */
-        }
-    };
-    const rpc = (method: string, params: object) =>
-        new Promise<any>(r => {
-            const id = ++next;
-            pending.set(id, r);
-            write({ id, method, params });
-        });
-    child.stdin.on('error', () => {});
-    createInterface({ input: child.stderr }).on('line', l => {
-        if (l.trim()) stderr = l.slice(-300);
-    });
-    createInterface({ input: child.stdout }).on('line', l => {
-        let m: any;
-        try {
-            m = JSON.parse(l);
-        } catch {
-            return;
-        }
-        if (m?.id != null && !m.method) {
-            const r = pending.get(m.id);
-            pending.delete(m.id);
-            r?.(m);
-            return;
-        }
-        if (m?.id != null && typeof m.method === 'string') {
-            write(
-                declined(m.method)
-                    ? { id: m.id, result: { decision: 'decline' } }
-                    : { id: m.id, error: { code: -32601, message: 'Not available in group chat' } },
-            );
-            return;
-        }
-        if (m?.method === 'mcpServer/startupStatus/updated' && mcpName(m.params?.name))
-            mcp.set(m.params.name, String(m.params.status ?? ''));
-        on(m);
-    });
-    const init = async () => {
-        const r = await rpc('initialize', {
-            clientInfo: { name: 'coopland', title: 'CoopLand', version },
-            capabilities: { experimentalApi: false, requestAttestation: false },
-        });
-        if (!r.error) write({ method: 'initialized' });
-        return r;
-    };
-    return { child, folder, rpc, init, mcp, stderr: () => stderr };
-}
-// The MCP servers a chat thread would start, from the user's Codex config. Read once per island while the app runs: an
-// ephemeral thread, no turn, no tokens. Those names are then switched off for the chat (see codex-chat-config.ts).
-export function codexMcpNames(
-    island: Island,
-    cwd: string,
-    system: string,
-    quietMs = 1000,
-): Promise<string[]> {
-    return new Promise(resolve => {
-        let s: ReturnType<typeof appServer>,
-            done = false;
-        const finish = () => {
-            if (done) return;
-            done = true;
-            clearTimeout(cap);
-            clearInterval(poll);
-            stopTree(s.child);
-            resolve([...s.mcp.keys()]);
-        };
-        const cap = setTimeout(() => finish(), 15000);
-        let poll: ReturnType<typeof setInterval> | undefined;
-        try {
-            s = appServer(island, cwd, () => {});
-        } catch {
-            clearTimeout(cap);
-            resolve([]);
-            return;
-        }
-        s.child.on('error', finish);
-        s.child.on('close', finish);
-        void (async () => {
-            if ((await s.init()).error) return finish();
-            if (
-                (await s.rpc('thread/start', codexChatThread({ system, cwd: s.folder, ephemeral: true })))
-                    .error
-            )
-                return finish();
-            // Statuses come right after the thread starts; wait for a quiet moment with none still starting.
-            const since = Date.now();
-            poll = setInterval(() => {
-                if (Date.now() - since >= quietMs && ![...s.mcp.values()].includes('starting')) finish();
-            }, 100);
-        })().catch(finish);
-    });
-}
-export function runCodexChat(
-    island: Island,
-    o: { system: string; model?: string; resume?: string; mcpOff?: string[]; effort?: string },
-    cwd: string,
-    prompt: string,
-    x: { live?: { stop?: () => void }; timeoutMs?: number } = {},
-): Promise<ChatTurn & { mcp: string[] }> {
-    return new Promise(resolve => {
-        let session = o.resume,
-            text = '',
-            usage: ChatUsage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
-            done = false;
-        let s: ReturnType<typeof appServer>;
-        const finish = (r: Partial<ChatTurn>) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            try {
-                s.child.stdin.end();
-            } catch {
-                /* already closed */
-            }
-            // A moment to write the thread to disk, so the next reply can resume it.
-            setTimeout(() => stopTree(s.child), 1500).unref?.();
-            // Servers that still started (added to the Codex config since they were read) are switched off next time.
-            resolve({
-                text,
-                session,
-                usage,
-                limit: false,
-                ...r,
-                mcp: [...s.mcp.keys()].filter(n => !o.mcpOff?.includes(n)),
-            });
-        };
-        const timer = setTimeout(() => {
-            stopTree(s.child);
-            finish({ error: 'timeout' });
-        }, x.timeoutMs ?? 180000);
-        try {
-            s = appServer(island, cwd, m => {
-                const p = m?.params ?? {};
-                if (
-                    m?.method === 'item/completed' &&
-                    p.item?.type === 'agentMessage' &&
-                    typeof p.item.text === 'string' &&
-                    p.item.text.trim()
-                )
-                    text = p.item.text;
-                else if (m?.method === 'thread/tokenUsage/updated' && p.tokenUsage?.last) {
-                    const c = codexCounts(p.tokenUsage.last);
-                    usage = {
-                        input: c.input,
-                        cacheRead: c.cacheRead || 0,
-                        cacheWrite: c.cacheWrite || 0,
-                        output: c.output + (c.reasoning || 0),
-                    };
-                } else if (m?.method === 'turn/completed') {
-                    const t = p.turn ?? {};
-                    if (t.status === 'completed') {
-                        finish({});
-                        return;
-                    }
-                    const detail = failed(t.error ?? t.status);
-                    finish({
-                        error: detail,
-                        limit: t.error?.codexErrorInfo === 'usageLimitExceeded' || limited(detail),
-                    });
-                }
-            });
-        } catch (e) {
-            clearTimeout(timer);
-            resolve({ text, usage, limit: false, error: (e as Error).message, mcp: [] });
-            return;
-        }
-        if (x.live)
-            x.live.stop = () => {
-                stopTree(s.child);
-                finish({ error: 'stopped' });
-            };
-        s.child.on('error', e => finish({ error: e.message }));
-        s.child.on('close', code => finish({ error: `exit ${code}${s.stderr() ? ': ' + s.stderr() : ''}` }));
-        void (async () => {
-            const init = await s.init();
-            if (init.error) return finish({ error: failed(init.error) });
-            const start = await s.rpc(
-                o.resume ? 'thread/resume' : 'thread/start',
-                codexChatThread({ ...o, cwd: s.folder }),
-            );
-            if (start.error) return finish({ error: failed(start.error) });
-            session = start.result?.thread?.id ?? session;
-            const turn = await s.rpc('turn/start', {
-                threadId: session,
-                input: [{ type: 'text', text: prompt, text_elements: [] }],
-                approvalPolicy: 'never',
-                sandboxPolicy: { type: 'readOnly', networkAccess: false },
-                ...(o.effort ? { effort: o.effort } : {}),
-            });
-            if (turn.error) {
-                const detail = failed(turn.error);
-                finish({ error: detail, limit: limited(detail) });
-            }
-        })().catch(e => finish({ error: String(e?.message ?? e) }));
-    });
-}
-
-// ACP islands as chat members (12/11): Antigravity, DeepSeek Harness and any other ACP agent. One process per reply,
-// the session resumed (or loaded) by id. DeepSeek gets the chat patch (persona as its system prompt, tools off); the
-// others get the persona at the top of the session's first message. For all of them: an empty folder of their own, no
-// MCP servers, no file or terminal access from CoopLand, every permission request turned down, and a reply that starts
-// a tool is cancelled and reported as failed instead of shown.
-export const acpChatFolder = (root: string, island: string) =>
-    path.join(chatFolder(root), 'acp', island.replace(/[^\w-]/g, '_'));
-export const dshPatchFile = (root: string, member: string) =>
-    path.join(chatFolder(root), 'dsh', member.replace(/[^\w-]/g, '_') + '.json');
-const flatOptions = (o: any) =>
-    Array.isArray(o?.options)
-        ? o.options
-              .flatMap((x: any) =>
-                  Array.isArray(x?.options) ? x.options.map((c: any) => ({ ...c, group: x.group })) : [x],
-              )
-              .filter((x: any) => typeof x?.value === 'string')
-        : [];
-export function runAcpChat(
-    island: Island,
-    o: { system: string; model?: string; resume?: string; patch?: string },
-    cwd: string,
-    prompt: string,
-    x: { live?: { stop?: () => void }; timeoutMs?: number } = {},
-): Promise<ChatTurn> {
-    return new Promise(resolve => {
-        let session = o.resume,
-            text = '',
-            usage = noUsage(),
-            done = false,
-            prompting = false,
-            used = 0,
-            stderr = '',
-            next = 0;
-        const dsh = island.preset === 'dsh',
-            pending = new Map<number, (m: any) => void>();
-        let child: import('node:child_process').ChildProcessWithoutNullStreams;
-        const write = (m: object) => {
-            try {
-                child.stdin.write(JSON.stringify(m) + '\n');
-            } catch {
-                /* closed */
-            }
-        };
-        const rpc = (method: string, params: object) =>
-            new Promise<any>(r => {
-                const id = ++next;
-                pending.set(id, r);
-                write({ jsonrpc: '2.0', id, method, params });
-            });
-        const cancel = () => {
-            if (session) write({ jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: session } });
-        };
-        const finish = (r: Partial<ChatTurn>) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            try {
-                child.stdin.end();
-            } catch {
-                /* already closed */
-            }
-            // A moment to save the session, so the next reply can resume it.
-            setTimeout(() => stopTree(child), 1500).unref?.();
-            // DeepSeek reports no tokens, only the context size of each model call: shown as an estimate of the input.
-            if (dsh && !usage.input && used) usage = { ...usage, input: used, estimated: true };
-            resolve({ text, session, usage, limit: false, ...r });
-        };
-        const toolStop = (what: string) => {
-            cancel();
-            finish({ text: '', error: 'tool: ' + what.slice(0, 120) });
-        };
-        const timer = setTimeout(() => {
-            stopTree(child);
-            finish({ error: 'timeout' });
-        }, x.timeoutMs ?? 180000);
-        try {
-            const args = [...island.args, ...(o.patch ? ['--patch', o.patch] : [])],
-                cmd = command(island, args, 'chat');
-            child = spawn(cmd.exe, cmd.args, {
-                cwd: fs.realpathSync.native(cwd),
-                env: cmd.env,
-                shell: false,
-                windowsHide: true,
-                detached: process.platform !== 'win32',
-                stdio: 'pipe',
-            });
-        } catch (e) {
-            clearTimeout(timer);
-            resolve({ text, usage, limit: false, error: (e as Error).message });
-            return;
-        }
-        if (x.live)
-            x.live.stop = () => {
-                cancel();
-                stopTree(child);
-                finish({ error: 'stopped' });
-            };
-        child.on('error', e => finish({ error: e.message }));
-        child.on('close', code => finish({ error: `exit ${code}${stderr ? ': ' + stderr : ''}` }));
-        child.stdin.on('error', () => {});
-        createInterface({ input: child.stderr }).on('line', l => {
-            if (l.trim()) stderr = l.slice(-300);
-        });
-        createInterface({ input: child.stdout }).on('line', l => {
-            let m: any;
-            try {
-                m = JSON.parse(l);
-            } catch {
-                return;
-            }
-            if (m?.id != null && !m.method) {
-                const r = pending.get(m.id);
-                pending.delete(m.id);
-                r?.(m);
-                return;
-            }
-            if (m?.id != null && typeof m.method === 'string') {
-                // Nothing to approve in a chat: decline, and stop a reply that wanted a tool.
-                if (m.method === 'session/request_permission') {
-                    const no = (m.params?.options ?? []).find(
-                        (v: any) => v?.kind === 'reject_once' || v?.kind === 'reject_always',
-                    );
-                    write({
-                        jsonrpc: '2.0',
-                        id: m.id,
-                        result: {
-                            outcome: no
-                                ? { outcome: 'selected', optionId: no.optionId }
-                                : { outcome: 'cancelled' },
-                        },
-                    });
-                    if (prompting)
-                        toolStop(
-                            String(m.params?.toolCall?.title ?? m.params?.toolCall?.kind ?? 'permission'),
-                        );
-                } else
-                    write({
-                        jsonrpc: '2.0',
-                        id: m.id,
-                        error: { code: -32601, message: 'Not available in group chat' },
-                    });
-                return;
-            }
-            const u = m?.method === 'session/update' ? m.params?.update : undefined;
-            // A loaded session replays its history first; only what comes after this reply's prompt counts.
-            if (!u || !prompting) return;
-            if (
-                u.sessionUpdate === 'agent_message_chunk' &&
-                u.content?.type === 'text' &&
-                typeof u.content.text === 'string'
-            )
-                text += u.content.text;
-            else if (u.sessionUpdate === 'tool_call' && !acpChatThinking(u.kind))
-                toolStop(String(u.title ?? u.kind ?? 'tool'));
-            else if (u.sessionUpdate === 'usage_update' && Number.isSafeInteger(u.used))
-                used = Math.max(used, u.used);
-        });
-        void (async () => {
-            const init = await rpc('initialize', {
-                protocolVersion: 1,
-                clientInfo: { name: 'coopland', title: 'CoopLand', version },
-                clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-            });
-            if (init.error) return finish({ error: failed(init.error) });
-            const caps = init.result?.agentCapabilities ?? {},
-                folder = fs.realpathSync.native(cwd),
-                conn = { cwd: folder, mcpServers: [] };
-            let v: any;
-            if (o.resume) {
-                const r = caps.sessionCapabilities?.resume
-                    ? await rpc('session/resume', { sessionId: o.resume, ...conn })
-                    : caps.loadSession
-                      ? await rpc('session/load', { sessionId: o.resume, ...conn })
-                      : { error: 'no resume' };
-                if (r.error) return finish({ error: failed(r.error) });
-                v = r.result ?? {};
-            } else {
-                const r = await rpc('session/new', conn);
-                if (r.error || typeof r.result?.sessionId !== 'string')
-                    return finish({ error: failed(r.error ?? 'no session') });
-                v = r.result;
-                session = v.sessionId;
-            }
-            // The member's model: dsh needs its account route; others switch only to a model the agent offers.
-            const field = (Array.isArray(v.configOptions) ? v.configOptions : []).find(
-                    (c: any) => c?.category === 'model',
-                ),
-                choices = flatOptions(field);
-            const want = dsh ? modelForDsh(o.model ?? '', choices, field?.currentValue) : o.model;
-            if (field && want && want !== field.currentValue && choices.some((c: any) => c.value === want)) {
-                const r = await rpc('session/set_config_option', {
-                    sessionId: session,
-                    configId: field.id,
-                    value: want,
-                });
-                if (r.error) return finish({ error: failed(r.error) });
-            }
-            // The lowest thinking level the agent offers; a refusal keeps its default rather than failing the reply.
-            const thought = (Array.isArray(v.configOptions) ? v.configOptions : []).find(
-                    (c: any) => c?.category === 'thought_level',
-                ),
-                level = chatEffort(flatOptions(thought).map((c: any) => c.value));
-            if (thought && level && level !== thought.currentValue)
-                await rpc('session/set_config_option', {
-                    sessionId: session,
-                    configId: thought.id,
-                    value: level,
-                });
-            if (done) return;
-            prompting = true;
-            const r = await rpc('session/prompt', {
-                sessionId: session,
-                prompt: [
-                    { type: 'text', text: o.resume || o.patch ? prompt : acpChatOpening(o.system, prompt) },
-                ],
-            });
-            if (done) return;
-            if (r.error) {
-                const detail = failed(r.error);
-                return finish({ error: detail, limit: limited(detail) });
-            }
-            const q = r.result?.usage;
-            if (q)
-                usage = {
-                    input: n(q.inputTokens),
-                    cacheRead: n(q.cachedReadTokens),
-                    cacheWrite: n(q.cachedWriteTokens),
-                    output: n(q.outputTokens),
-                };
-            const stop = r.result?.stopReason;
-            if (stop && stop !== 'end_turn')
-                return finish({ error: 'stop: ' + String(stop).slice(0, 60), limit: limited(String(stop)) });
-            finish({});
-        })().catch(e => finish({ error: String(e?.message ?? e) }));
-    });
-}
-
 // Share as PNG: only a PNG made in the renderer, written where the user picks.
 export function pngBytes(dataUrl: unknown) {
     check(
@@ -696,21 +131,52 @@ export const pngName = (title: unknown) =>
         .slice(0, 60) || 'CoopLand';
 
 type Deps = {
-    snapshot: () => Pick<Snapshot, 'settings' | 'quota' | 'state' | 'logs' | 'removedUsage'> &
-        Partial<Pick<Snapshot, 'models'>>;
+    snapshot: () => Pick<Snapshot, 'settings' | 'quota' | 'quotaHolds' | 'state' | 'logs' | 'removedUsage'> &
+        Partial<Pick<Snapshot, 'models' | 'acp'>>;
     quota?: (island: string, info: unknown) => void;
     push?: (v: GroupView) => void;
     now?: () => number;
 };
-type Live = { stop?: () => void; cancel?: boolean };
+type Live = { stop?: () => void; cancel?: boolean; images?: ChatImage[]; group: GroupGuard; strict: boolean };
+type Seat = { member: Member; row: Recipient; seq: number; live?: Live };
+type Round = {
+    id: string;
+    g: Group;
+    history: Group;
+    lang: Lang;
+    chatter: boolean;
+    named: boolean;
+    nameOf: ReturnType<typeof speakerNameLookup>;
+    world: WorldEvent[];
+    personas: GroupChatData['personas'];
+    files?: DiscussionFiles;
+    independent: boolean;
+    seats: Map<string, Seat>;
+    limited: Set<string>;
+    partial: boolean;
+    resolve: (delivered: boolean) => void;
+};
+type Outcome =
+    | {
+          notice: SeatBlock | 'failed' | 'modelUnavailable' | 'effortUnavailable' | 'image';
+          detail?: string;
+          limit?: boolean;
+      }
+    | { text: string; usage: ChatUsage; session: MemberSession };
+const quotaKey = ({ member, row }: Seat) => {
+    const group = isAgy(member.island) && agyGroup(row.model);
+    return group ? member.island.id + '/' + group : member.island.id;
+};
 const str = (v: unknown, max: number): v is string =>
     typeof v === 'string' && !!v.trim() && v.length <= max && !v.includes('\0');
 export class GroupChat {
     data: GroupChatData;
-    private typing: Record<string, string> = {};
-    private live = new Map<string, Live>();
+    private live = new Map<string, Round>();
+    private closed = false;
+    private unsaved = false;
+    private expiredImages: [string, string][] = [];
     // The round started last, for tests.
-    round?: Promise<void>;
+    round?: Promise<boolean>;
     constructor(
         readonly root: string,
         private deps: Deps,
@@ -721,10 +187,46 @@ export class GroupChat {
         return this.deps.now?.() ?? Date.now();
     }
     view(): GroupView {
-        return { ...this.data, typing: { ...this.typing } };
+        const rounds = Object.fromEntries(
+            [...this.live].map(([id, r]) => [
+                id,
+                {
+                    id: r.id,
+                    pending: [...r.seats.values()].map(({ member: m, seq }) => ({
+                        member: m.id,
+                        character: m.character,
+                        name: m.name,
+                        seq,
+                    })),
+                },
+            ]),
+        );
+        const speakers = Object.fromEntries(
+            [...this.live].map(([id, r]) => [
+                id,
+                [...r.seats.values()].filter(s => s.live).map(s => s.member.id),
+            ]),
+        );
+        return {
+            ...this.data,
+            ...(this.unsaved && { unsaved: true as const }),
+            rounds,
+            speakers,
+            typing: Object.fromEntries(
+                Object.entries(speakers)
+                    .filter(([, ids]) => ids.length)
+                    .map(([id, ids]) => [id, ids[0]]),
+            ),
+        };
+    }
+    private persist() {
+        atomic(groupChatFile(this.root), this.data);
+        this.unsaved = false;
+        // Never remove the image of a message that is still in the durable log.
+        for (const [id, message] of this.expiredImages.splice(0)) forgetGroupImages(this.root, id, message);
     }
     private save() {
-        atomic(groupChatFile(this.root), this.data);
+        this.persist();
         this.deps.push?.(this.view());
     }
     group(id: unknown): Group {
@@ -735,7 +237,11 @@ export class GroupChat {
     busy(id: string) {
         return this.live.has(id);
     }
-    create(title: unknown) {
+    create(input: unknown) {
+        check(!!input && typeof input === 'object' && !Array.isArray(input));
+        const { title, members = [], ...rest } = input as { title?: unknown; members?: unknown };
+        check(!Object.keys(rest).length);
+        check(Array.isArray(members) && members.length <= memberLimit && members.every(isMemberKey));
         check(
             typeof title === 'string' &&
                 title.length <= titleMax &&
@@ -750,6 +256,7 @@ export class GroupChat {
             pins: [],
             messages: [],
             sessions: {},
+            members: [...new Set(members)],
         };
         this.data.groups.push(g);
         this.save();
@@ -766,6 +273,8 @@ export class GroupChat {
         this.stop(g.id);
         this.data.groups = this.data.groups.filter(x => x !== g);
         this.save();
+        for (const m of g.messages)
+            if (m.kind === 'user' && m.images) forgetGroupImages(this.root, g.id, m.id);
     }
     pin(id: unknown, message: unknown, pinned: unknown) {
         const g = this.group(id);
@@ -779,10 +288,51 @@ export class GroupChat {
     }
     config(v: unknown) {
         check(!!v && typeof v === 'object' && !Array.isArray(v));
-        const { sleepyPct, personas, family, ...rest } = v as {
+        if ('replyOptions' in v) {
+            const options = v.replyOptions;
+            check(
+                Object.keys(v).length === 1 &&
+                    options &&
+                    typeof options === 'object' &&
+                    !Array.isArray(options),
+            );
+            const { id, shortContext, lowCost, ...rest } = options as Record<string, unknown>;
+            check(
+                !Object.keys(rest).length &&
+                    (shortContext !== undefined || lowCost !== undefined) &&
+                    (shortContext === undefined || typeof shortContext === 'boolean') &&
+                    (lowCost === undefined || typeof lowCost === 'boolean'),
+            );
+            const g = this.group(id);
+            const previous = { shortContext: g.shortContext, lowCost: g.lowCost };
+            const apply = (short?: boolean, cheap?: boolean) => {
+                if (short) g.shortContext = true;
+                else delete g.shortContext;
+                if (cheap) g.lowCost = true;
+                else delete g.lowCost;
+            };
+            apply(shortContext ?? previous.shortContext, lowCost ?? previous.lowCost);
+            try {
+                this.persist();
+            } catch (error) {
+                // A rejected save must not silently apply a different policy to the next message.
+                apply(previous.shortContext, previous.lowCost);
+                throw error;
+            }
+            this.deps.push?.(this.view());
+            return;
+        }
+        const {
+            sleepyPct,
+            personas,
+            family,
+            groupMembers: gm,
+            ...rest
+        } = v as {
             sleepyPct?: unknown;
             personas?: unknown;
             family?: unknown;
+            groupMembers?: unknown;
         };
         check(!Object.keys(rest).length);
         if (sleepyPct !== undefined) {
@@ -827,36 +377,134 @@ export class GroupChat {
                     .filter(([, list]) => list.length),
             );
         }
+        if (gm !== undefined) {
+            check(!!gm && typeof gm === 'object' && !Array.isArray(gm));
+            const entries = Object.entries(gm as Record<string, unknown>);
+            check(
+                entries.length <= groupCap &&
+                    entries.every(
+                        ([k, list]) =>
+                            !!k &&
+                            k.length <= 80 &&
+                            !k.includes('\0') &&
+                            Array.isArray(list) &&
+                            list.length <= memberLimit &&
+                            list.every(isMemberKey),
+                    ),
+            );
+            for (const [gid, list] of entries) {
+                const g = this.data.groups.find(x => x.id === gid);
+                if (g) g.members = [...new Set(list as string[])];
+            }
+        }
         this.save();
     }
-    send(id: unknown, text: unknown) {
+    images(id: unknown, message: unknown) {
+        const g = this.group(id),
+            m = g.messages.find(m => m.id === message);
+        check(m?.kind === 'user' && m.images?.length);
+        return readImages(this.root, g.id, m.id, true);
+    }
+    send(id: unknown, text: unknown, ...delivery: [] | [GroupDelivery]) {
         const g = this.group(id);
-        check(str(text, textMax) && !this.busy(g.id));
-        this.add(g, { kind: 'user', text: text.trim() });
-        this.save();
-        this.round = this.run(g, text.trim());
+        check(!this.closed && str(text, textMax) && !this.busy(g.id));
+        const route = this.plan(g, text.trim());
+        const { plan, lang } = route;
+        // group.send IPC always has exactly three arguments (including an
+        // explicit undefined). Two-argument calls are synchronous in-process
+        // invitations only. Never log a blocked draft as future group context.
+        if (!delivery.length) {
+            check(!plan.issue || plan.steps.length, replyWarning(lang, plan));
+            this.round = this.run(g, plan.issue ? null : text.trim(), route);
+            return;
+        }
+        check(this.data.noticeSeen);
+        check(plan.recipients.length && !plan.issue, replyWarning(lang, plan));
+        const [payload] = delivery;
+        const files = typeof payload === 'string' ? undefined : checkedFiles(payload);
+        const confirm = typeof payload === 'string' ? payload : payload.confirm;
+        const pictures = !!files?.images.length;
+        const expected = files ? audience(plan.recipients, pictures) : textAudience(plan.recipients);
+        check(confirm === expected, tr('group.reviewChanged'));
+        check(!pictures || plan.rows.some(row => row.images !== false), tr('attach.unsupported'));
+        if (files) {
+            const reserve = caps.world + caps.pins + caps.earlier + caps.fresh + 1000;
+            check(
+                attachmentContext(files.files, true).length + reserve <= 200000,
+                tr('thread.messageIsEmptyOrTooLong'),
+            );
+        }
+        this.round = this.run(g, text.trim(), route, files);
+        if (files) return this.round;
     }
     // 讓大家聊聊: the user asks one member to open a topic. One call per press.
     chatter(id: unknown) {
         const g = this.group(id);
-        check(!this.busy(g.id));
+        check(!this.closed && !this.busy(g.id));
         this.round = this.run(g, null);
     }
-    stop(id: unknown) {
-        const l = typeof id === 'string' ? this.live.get(id) : undefined;
-        if (l) {
-            l.cancel = true;
-            l.stop?.();
+    stop(target: unknown) {
+        // Keep the original one-argument IPC. New controls bind to a round so delayed clicks are harmless.
+        let round: Round | undefined,
+            member: string | null = null;
+        if (typeof target === 'string') round = this.live.get(target);
+        else {
+            check(target && typeof target === 'object' && !Array.isArray(target));
+            const { id, round: token, member: key, ...rest } = target as SeatStop;
+            check(
+                !Object.keys(rest).length &&
+                    str(id, 80) &&
+                    str(token, 80) &&
+                    (key === null || isMemberKey(key)),
+            );
+            round = this.live.get(id);
+            if (round?.id !== token) return;
+            member = key;
         }
+        if (!round || (member !== null && !round.seats.has(member))) return;
+        for (const [id, seat] of round.seats) {
+            if (member !== null && member !== id) continue;
+            round.seats.delete(id);
+            if (seat.live) {
+                seat.live.cancel = true;
+                seat.live.stop?.();
+            }
+            if (member !== null)
+                this.add(
+                    round.g,
+                    {
+                        kind: 'notice',
+                        notice: 'stopped',
+                        island: id,
+                        character: seat.member.character,
+                    },
+                    uuid(),
+                    seat.seq,
+                );
+        }
+        round.partial = true;
+        this.advance(round, member !== null);
     }
     close() {
+        this.closed = true;
         for (const id of [...this.live.keys()]) this.stop(id);
     }
-    private add(g: Group, m: Omit<ChatMessage, 'id' | 'seq' | 'at'> | ChatMessage) {
-        const full = { ...m, id: uuid(), seq: g.seq++, at: this.now() } as ChatMessage;
-        g.messages.push(full);
+    private add(
+        g: Group,
+        m: Omit<ChatMessage, 'id' | 'seq' | 'at'> | ChatMessage,
+        id = uuid(),
+        seq = g.seq++,
+    ) {
+        const full = { ...m, id, seq, at: this.now() } as ChatMessage;
+        // Slots are reserved in mention order. A fast seat can be read, pinned and saved
+        // immediately without moving to another slot when a slower reply comes in.
+        let at = g.messages.length;
+        while (at && g.messages[at - 1].seq > seq) at--;
+        g.messages.splice(at, 0, full);
         if (g.messages.length > messageCap) {
-            const gone = new Set(g.messages.splice(0, g.messages.length - messageCap).map(x => x.id));
+            const expired = g.messages.splice(0, g.messages.length - messageCap);
+            for (const m of expired) if (m.kind === 'user' && m.images) this.expiredImages.push([g.id, m.id]);
+            const gone = new Set(expired.map(x => x.id));
             g.pins = g.pins.filter(p => !gone.has(p));
         }
         return full;
@@ -876,48 +524,235 @@ export class GroupChat {
         }
         return worldEvents({ announcements, rows, islands: s.settings.islands, now: this.now(), lang });
     }
-    private async run(g: Group, text: string | null) {
-        const live: Live = {};
-        this.live.set(g.id, live);
-        try {
-            const snap = this.deps.snapshot(),
-                lang = snap.settings.language,
-                who = { family: this.data.family, models: snap.models },
-                list = members(snap.settings.islands, lang, false, who);
-            const plan = pickReplies(g, text, list, i =>
-                memberStatus(i, snap.quota?.[i.id], this.data.sleepyPct ?? sleepyDefault),
+    private plan(g: Group, text: string | null) {
+        const snap = this.deps.snapshot(),
+            lang = snap.settings.language,
+            list = groupMembers(snap.settings.islands, lang, g, this.data, snap.models);
+        const plan = replyPlan(
+            { ...snap, models: snap.models ?? {} },
+            g,
+            text,
+            list,
+            this.data.sleepyPct ?? sleepyDefault,
+        );
+        return { snap, lang, list, plan };
+    }
+    private run(
+        g: Group,
+        text: string | null,
+        { snap, lang, list, plan } = this.plan(g, text),
+        files?: DiscussionFiles,
+    ) {
+        const before = { messages: g.messages.slice(), pins: g.pins, seq: g.seq };
+        const expired = this.expiredImages.length;
+        const message = uuid();
+        if (text !== null) {
+            if (files?.images.length) saveImages(this.root, g.id, message, files.images, true);
+            this.add(
+                g,
+                {
+                    kind: 'user',
+                    text,
+                    ...(files?.images.length && { images: files.images.map(i => i.name) }),
+                    ...(files?.files.length && { files: files.files.map(i => i.name) }),
+                },
+                message,
             );
-            if (plan.none) {
-                this.add(g, { kind: 'notice', notice: plan.none });
-                return;
-            }
-            const world = this.world(snap, lang),
-                everyone = members(snap.settings.islands, lang, true, who);
-            const nameOf = (character: string, id: string) =>
-                everyone.find(m => m.id === id && m.character === character)?.name ??
-                characterName(lang, character) ??
-                character;
-            for (const step of plan.steps) {
-                if (live.cancel) break;
-                const m = list.find(x => x.id === step.island)!;
-                if (step.notice) {
-                    this.add(g, {
-                        kind: 'notice',
-                        notice: step.notice,
-                        island: m.id,
-                        character: m.character,
-                        pct: step.pct,
-                    });
-                    this.save();
-                    if (step.notice === 'asleep') continue;
-                }
-                await this.speak(g, m, { world, chatter: text === null, lang, live, nameOf });
-            }
-        } finally {
-            this.live.delete(g.id);
-            delete this.typing[g.id];
-            this.save();
         }
+        // Freeze the conversation before adding even local notices. No later reply, edit to a
+        // persona, pin or group preference can change the input of an already invited seat.
+        const history = { ...g, pins: [...g.pins], messages: [...g.messages], sessions: { ...g.sessions } };
+        const members = new Map(structuredClone(list).map(m => [m.id, m]));
+        const seats = new Map<string, Seat>();
+        if (plan.none) this.add(g, { kind: 'notice', notice: plan.none });
+        for (const step of plan.steps) {
+            const member = members.get(step.island)!;
+            if (step.notice) {
+                this.add(g, {
+                    kind: 'notice',
+                    notice: step.notice,
+                    island: member.id,
+                    character: member.character,
+                    pct: step.pct,
+                });
+                if (step.notice !== 'yawn') continue;
+            }
+            const row = plan.rows.find(r => r.key === member.id)!;
+            seats.set(member.id, { member, row, seq: g.seq++ });
+        }
+        // Admission is synchronous, before any process starts. A failed write must not
+        // leave a live slot, a hidden prompt for the next turn or a lost draft.
+        try {
+            this.persist();
+        } catch (error) {
+            Object.assign(g, before);
+            this.expiredImages.length = expired;
+            if (files?.images.length) forgetGroupImages(this.root, g.id, message);
+            throw error;
+        }
+        if (!seats.size) {
+            this.deps.push?.(this.view());
+            return Promise.resolve(false);
+        }
+        return new Promise<boolean>(resolve => {
+            const round: Round = {
+                id: uuid(),
+                g,
+                history,
+                lang,
+                seats,
+                files,
+                resolve,
+                chatter: text === null,
+                named: !!plan.named,
+                nameOf: speakerNameLookup(snap.settings.islands, lang, list, snap.models),
+                world: history.shortContext ? [] : this.world(snap, lang),
+                personas: this.data.personas,
+                independent: seats.size > 1,
+                limited: new Set(),
+                partial: false,
+            };
+            this.live.set(g.id, round);
+            this.advance(round, false);
+        });
+    }
+
+    // One pool across open groups. Only borrow the numeric ceiling, never work approvals,
+    // task reservations or tea sessions. Keep the shared ACP folder/patch exclusive per island.
+    private advance(round: Round, changed: boolean) {
+        const done = !round.seats.size;
+        if (done) this.live.delete(round.g.id);
+        const start: [Round, Seat, Live][] = [];
+        if (!this.closed && this.live.size) {
+            const cap = this.deps.snapshot().settings.collab?.maxWorkers ?? collabDefaults.maxWorkers;
+            let free = Number.isInteger(cap) ? Math.max(1, Math.min(cap, 32)) : 1;
+            const held = new Set<string>();
+            for (const r of this.live.values())
+                for (const { member, live } of r.seats.values()) {
+                    if (!live) continue;
+                    free--;
+                    if (member.island.provider === 'acp') held.add(member.island.id);
+                }
+            for (const r of this.live.values()) {
+                for (const seat of r.seats.values()) {
+                    if (free <= 0) break;
+                    const {
+                        member: { island },
+                        row,
+                    } = seat;
+                    if (seat.live || held.has(island.id)) continue;
+                    const { shortContext, lowCost } = r.history;
+                    const live: Live = {
+                        group: {
+                            shortContext,
+                            lowCost,
+                            model: row.model,
+                            check: () => this.blocked(r, seat),
+                        },
+                        strict: !!r.files,
+                        images: row.images === false ? undefined : r.files?.images,
+                    };
+                    if (island.provider === 'acp') held.add(island.id);
+                    free--;
+                    seat.live = live;
+                    start.push([r, seat, live]);
+                }
+            }
+        }
+        if (changed) {
+            try {
+                this.persist();
+            } catch {
+                // A reply has already run. Keep it in memory, signal the problem, and
+                // let the next normal write persist it. Never rerun a paid request.
+                this.unsaved = true;
+            }
+        }
+        this.deps.push?.(this.view());
+        if (done) round.resolve(!round.partial);
+        for (const [r, seat, live] of start) {
+            if (live.cancel) continue;
+            void this.speak(r, seat, live).then(
+                result => this.finish(r, seat, result),
+                () => this.finish(r, seat, { notice: 'failed' }),
+            );
+        }
+    }
+
+    // Revalidate the original key, not the mention text or rotation: never pick a replacement.
+    private blocked(round: Round, seat: Seat, state?: ReturnType<Deps['snapshot']>): SeatBlock | undefined {
+        const { member: m, row } = seat;
+        if (seat.live?.cancel) return 'changed';
+        if (round.limited.has(m.island.id) || round.limited.has(quotaKey(seat))) return 'asleep';
+        const snap = state ?? this.deps.snapshot(),
+            source = { ...snap, models: snap.models ?? {} };
+        const current = groupMembers(snap.settings.islands, round.lang, round.g, this.data, snap.models).find(
+            other => other.id === m.id,
+        );
+        const role = parseMemberKey(m.id).character;
+        if (
+            !current ||
+            current.modelUnavailable ||
+            current.character !== m.character ||
+            residentRole(m.island, role)?.role !== residentRole(current.island, role)?.role ||
+            !sameCatalog(m.island, current.island) ||
+            m.island.proxyMode !== current.island.proxyMode ||
+            m.island.name !== current.island.name
+        )
+            return 'changed';
+        const actual = recipient(
+            source,
+            current.island,
+            current.model ?? current.island.model,
+            current.id,
+            current.name,
+        );
+        const pictures = !!round.files?.images.length;
+        if (audience([row], pictures) !== audience([actual], pictures)) return 'changed';
+        const status = seatStatus(source, current.island, this.data.sleepyPct, row.model);
+        if (status.asleep) return 'asleep';
+        if (status.sleepy && !round.named) return 'resting';
+    }
+
+    private finish(round: Round, seat: Seat, result: Outcome) {
+        const { member: m, seq } = seat;
+        // stop/remove may already have released the slot and started a different round.
+        if (!round.seats.delete(m.id)) return;
+        const identity = { island: m.id, character: m.character };
+        if ('notice' in result) {
+            round.partial = true;
+            // The provider may reject before a fresh quota snapshot arrives. Spare still
+            // pending invitations in this bucket, even if they came from a different group.
+            if (result.limit) {
+                // Claude may have already published a model-specific weekly window. In
+                // that case seatStatus handles the exact scope, not an island-wide ban.
+                const q = m.island.provider === 'claude' && this.deps.snapshot().quota?.[m.island.id];
+                if (!q || q.rejectedReset || !applicable(q, seat.row.model).length) {
+                    const key = quotaKey(seat);
+                    for (const open of this.live.values()) open.limited.add(key);
+                }
+            }
+            this.add(
+                round.g,
+                {
+                    kind: 'notice',
+                    ...identity,
+                    notice: result.notice,
+                    ...(result.detail && { detail: result.detail }),
+                },
+                uuid(),
+                seq,
+            );
+        } else {
+            this.add(
+                round.g,
+                { kind: 'member', ...identity, text: result.text, usage: result.usage },
+                uuid(),
+                seq,
+            );
+            round.g.sessions[m.id] = result.session;
+        }
+        this.advance(round, true);
     }
     // MCP server names per Codex island, read before its first reply while the app runs (see codexMcpNames).
     private codexMcp = new Map<string, string[]>();
@@ -930,8 +765,8 @@ export class GroupChat {
     ): Promise<ChatTurn> {
         let off = this.codexMcp.get(island.id);
         if (!off) {
-            off = await codexMcpNames(island, cwd, o.system);
-            this.codexMcp.set(island.id, off);
+            off = await codexMcpNames(island, cwd, o.system, 1000, live);
+            if (!live.cancel) this.codexMcp.set(island.id, off);
         }
         if (live.cancel)
             return {
@@ -940,8 +775,14 @@ export class GroupChat {
                 limit: false,
                 error: 'stopped',
             };
-        const r = await runCodexChat(island, { ...o, mcpOff: off }, cwd, text, { live });
-        if (r.mcp.length) this.codexMcp.set(island.id, [...off, ...r.mcp]);
+        const r = await runCodexChat(island, { ...o, mcpOff: off }, cwd, text, {
+            live,
+            group: live.group,
+            images: live.images,
+            strict: live.strict,
+        });
+        if (r.mcp.length && !live.cancel)
+            this.codexMcp.set(island.id, [...new Set([...(this.codexMcp.get(island.id) ?? off), ...r.mcp])]);
         return r;
     }
     // ACP members: their own empty folder per island; DeepSeek's patch file per member, rewritten before each reply so a
@@ -960,85 +801,101 @@ export class GroupChat {
             fs.mkdirSync(path.dirname(patch), { recursive: true });
             atomic(patch, JSON.parse(dshChatPatch(o.system)));
         }
-        return runAcpChat(m.island, { ...o, patch }, cwd, text, { live });
+        const key = parseMemberKey(m.id).character;
+        const expectedRole =
+            !m.island.residents && (key === 'deepseek_flash' || key === 'deepseek_pro')
+                ? m.character
+                : undefined;
+        return runAcpChat(m.island, { ...o, patch, expectedRole }, cwd, text, {
+            live,
+            group: live.group,
+            images: live.images,
+            strict: live.strict,
+        });
     }
-    private async speak(
-        g: Group,
-        m: Member,
-        o: {
-            world: WorldEvent[];
-            chatter: boolean;
-            lang: Lang;
-            live: Live;
-            nameOf: (character: string, island: string) => string;
-        },
-    ) {
-        this.typing[g.id] = m.id;
-        this.deps.push?.(this.view());
-        const model = m.model ?? (m.island.model || undefined);
-        // A member whose figure or model changed since its session began starts a new one (no Fable session for Opus).
-        let s: MemberSession | undefined = g.sessions[m.id];
-        if (s && (s.character !== m.character || (s.model ?? '') !== (model ?? ''))) s = undefined;
+    private async speak(round: Round, seat: Seat, live: Live): Promise<Outcome> {
+        const { history, files, lang, world, chatter, nameOf } = round;
+        const { member: m, row } = seat;
+        // Implicit dsh seats also check the account default in the live handshake.
+        const implicitDsh =
+            isDsh(m.island) &&
+            (m.island.residents
+                ? residentRole(m.island, parseMemberKey(m.id).character)?.model === ''
+                : !m.model && !m.island.model);
+        const model = implicitDsh ? undefined : row.model || undefined;
+        const sessionModel = row.model || undefined;
+        let s: MemberSession | undefined = history.sessions[m.id];
+        if (s && (s.character !== m.character || s.model !== sessionModel)) s = undefined;
         const cwd = chatFolder(this.root);
-        fs.mkdirSync(cwd, { recursive: true });
-        const system = systemPrompt(m.name, personaFor(m.character, this.data.personas), o.lang);
-        const offered = this.deps
-                .snapshot()
-                ?.models?.[m.island.id]?.find(x => (model ? x.model === model : x.default))?.efforts,
-            effort = chatEffort(offered);
-        for (let attempt = 0; attempt < 2; attempt++) {
-            const fresh = attempt > 0 || needsRestart(s),
-                p = turnPrompt({ g, me: m, fresh, world: o.world, chatter: o.chatter, nameOf: o.nameOf });
-            const resume = fresh ? undefined : s?.session;
-            const r =
-                m.island.provider === 'codex'
-                    ? await this.codexTurn(m.island, { system, model, resume, effort }, cwd, p.text, o.live)
-                    : m.island.provider === 'acp'
-                      ? await this.acpTurn(m, { system, model, resume }, p.text, o.live)
-                      : await runChat(m.island, chatArgs({ system, model, resume, effort }), cwd, p.text, {
-                            resume,
-                            live: o.live,
-                            quota: info => this.deps.quota?.(m.island.id, info),
-                        });
-            if (o.live.cancel) return;
-            if (r.limit) {
-                this.add(g, { kind: 'notice', notice: 'asleep', island: m.id, character: m.character });
-                return;
+        const system = systemPrompt(m.name, personaFor(m.character, round.personas), lang);
+        const context = files ? attachmentContext(files.files, !!files.images.length && !live.images) : '';
+        let resume = history.shortContext || needsRestart(s) ? undefined : s?.session;
+        for (;;) {
+            const snap = this.deps.snapshot();
+            const blocked = this.blocked(round, seat, snap);
+            if (blocked) return { notice: blocked };
+            const entry = modelEntry(m.island, snap.models?.[m.island.id], model);
+            const efforts = entry && modelEfforts(m.island, entry);
+            const effort = history.lowCost ? budgetEffort(efforts) : chatEffort(efforts);
+            fs.mkdirSync(cwd, { recursive: true });
+            const p = turnPrompt({ g: history, me: m, fresh: !resume, world, chatter, nameOf });
+            if (context) p.text += '\n\n' + context;
+            check(p.text.length <= 200000, tr('thread.messageIsEmptyOrTooLong'));
+            let r: ChatTurn;
+            if (m.island.provider === 'codex') {
+                r = await this.codexTurn(m.island, { system, model, resume, effort }, cwd, p.text, live);
+            } else if (m.island.provider === 'acp') {
+                r = await this.acpTurn(m, { system, model, resume }, p.text, live);
+            } else {
+                const args = chatArgs({ system, model, resume, effort });
+                if (history.shortContext) args.push('--no-session-persistence');
+                r = await runChat(m.island, args, cwd, p.text, {
+                    resume,
+                    live,
+                    images: live.images,
+                    quota: info => {
+                        const current = this.deps.snapshot().settings.islands.find(i => i.id === m.island.id);
+                        if (sameCatalog(m.island, current)) this.deps.quota?.(m.island.id, info);
+                    },
+                });
             }
-            // A resumed session that fails (gone, moved data folder) is started again once from the layers.
+            if (live.cancel) return { notice: 'failed' };
+            if (r.blocked) return { notice: r.blocked };
+            if (r.limit || (r.error && !r.error.startsWith('tool:') && limited(r.error)))
+                return { notice: 'asleep', limit: true };
+            if (r.modelUnavailable)
+                return {
+                    notice:
+                        r.choiceFailure?.code === 'provider.acpEffort'
+                            ? 'effortUnavailable'
+                            : 'modelUnavailable',
+                };
             if (r.error || !r.text.trim()) {
-                if (resume && !attempt) {
-                    s = undefined;
+                // Only the original plain chat can retry a lost session. Never resend a file,
+                // a denied tool request, or an opt-in single-attempt reply.
+                if (resume && !files && !history.lowCost && !r.error?.startsWith('tool:')) {
+                    resume = undefined;
                     continue;
                 }
-                this.add(g, {
-                    kind: 'notice',
-                    notice: 'failed',
-                    island: m.id,
-                    character: m.character,
-                    ...(r.error ? { detail: r.error.slice(0, 400) } : {}),
-                });
-                return;
+                return {
+                    notice: r.error === 'image' ? 'image' : 'failed',
+                    detail: r.error && (files ? tr('share.failed') : r.error.slice(0, 400)),
+                };
             }
-            const reply = this.add(g, {
-                kind: 'member',
-                island: m.id,
-                character: m.character,
+            return {
                 text: r.text.trim().slice(0, textMax * 4),
                 usage: r.usage,
-            });
-            g.sessions[m.id] = {
-                ...(r.session ? { session: r.session } : {}),
-                character: m.character,
-                ...(model ? { model } : {}),
-                turns: (fresh ? 0 : s!.turns) + 1,
-                chars: (fresh ? 0 : s!.chars) + p.text.length + r.text.length,
-                seen: reply.seq,
-                pinKey: pinKey(g),
-                worldAt: p.worldAt,
+                session: {
+                    ...(!history.shortContext && r.session ? { session: r.session } : {}),
+                    character: m.character,
+                    ...(sessionModel ? { model: sessionModel } : {}),
+                    turns: (resume ? s!.turns : 0) + 1,
+                    chars: (resume ? s!.chars : 0) + p.text.length + r.text.length,
+                    seen: round.independent ? p.seen : seat.seq,
+                    pinKey: pinKey(history),
+                    worldAt: p.worldAt,
+                },
             };
-            this.save();
-            return;
         }
     }
 }

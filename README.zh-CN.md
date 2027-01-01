@@ -12,15 +12,15 @@
 
 - **智能体都在一处。** 直接使用你已经安装并登录的 CLI。码屿负责启动它们、展示它们的工作，从不保存你的密钥。
 - **岛与岛协同工作。** 智能体可以把任务交给另一座岛，等结果回来再继续。每次委派都需要你批准。
-- **Token 花在哪里一目了然。** 每个回合、每项分工、每座岛的 Token 实时显示，还有额度和用量账本。
+- **Token 花在哪里一目了然。** 在用量账本中按回合、分工和岛查看 Token 消耗。只有服务商返回额度数据时，才会显示读数。
 - **需要你时及时提醒。** 审批、提问和疑似卡住都会汇总到收件箱，并弹出系统通知。
 
 ## 快速开始
 
 1. 使用 Windows 10／11 **x64**，或 macOS 12 及以上的 Apple 芯片或 Intel Mac（预览版）。至少安装并登录一个智能体：Claude Code、Codex（ChatGPT 桌面应用自带的 CLI）、Antigravity 或 DeepSeek Harness。
-2. 从[最新发布页](https://github.com/johnSaunders99/CoopLand/releases/latest)下载对应系统的 zip，并与发布说明核对 SHA-256。
-   - **Windows：**把 `CoopLand-1.4.0-win-x64.zip` **完整解压**后打开 `CoopLand.exe`。程序未签名，首次打开时 SmartScreen 可能会提示。
-   - **macOS：**解压 `CoopLand-1.4.0-mac-arm64.zip`（Apple 芯片）或 `CoopLand-1.4.0-mac-x64.zip`（Intel），打开 `CoopLand.app`。应用未签名，也未经公证：先打开一次，再到**系统设置 › 隐私与安全性**点击**仍要打开**。码屿会从登录 shell 读取 `PATH`，因此能找到用 Homebrew、npm 或官方安装脚本安装的 CLI。
+2. 从[1.5.0 发布页](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0)下载对应系统的 zip，并与发布说明核对 SHA-256。如果从旧版升级，请先退出码屿，备份整个数据文件夹后再打开新版。
+   - **Windows：**把 `CoopLand-1.5.0-win-x64.zip` **完整解压**后打开 `CoopLand.exe`。程序未签名，首次打开时 SmartScreen 可能会提示。
+   - **macOS：**解压 `CoopLand-1.5.0-mac-arm64.zip`（Apple 芯片）或 `CoopLand-1.5.0-mac-x64.zip`（Intel），打开 `CoopLand.app`。macOS 预览版只做了临时签名，没有 Apple Developer ID 签名，也未经公证。首次打开时，macOS 可能会阻止应用运行。码屿会从登录 shell 读取 `PATH`，因此能找到用 Homebrew、npm 或官方安装脚本安装的 CLI。
 3. 首次打开时，码屿会检查本机安装了哪些智能体，只运行 `--version`。勾选需要的，每个都会变成一座岛。
 4. 点击一座岛，打开它的房间，就能在旁边聊天。第一条消息会请你选择项目文件夹。如果找不到 CLI，可以在“岛屿设置”里指定可执行文件。
 
@@ -72,7 +72,7 @@
 - 码屿不读取、不保存、不提取密钥或登录凭据，也不修改任何 CLI 自己的配置文件。通过 Claude Code 接入的 DeepSeek、GLM、Kimi 岛各有一份独立的配置文件，密钥由你自己粘贴进去，码屿不会读取。
 - 岛际协作使用的本地服务只监听 127.0.0.1，也只响应码屿自己的对话。
 - 码屿对项目的 Git 仓库只读不写。只有在你确认还原时，才会改动你选定的工作文件。
-- 完整支持 Windows x64。macOS 版是预览版：只在 GitHub 的 macOS 构建机上测试过，还没有在真实的 Mac 上试过。两个版本都没有签名，也不会自动更新。用 AI Pro 方案登录 Antigravity 可能存在服务条款风险，应用内有提示。
+- 完整支持 Windows x64。macOS 版是预览版：只在 GitHub 的 macOS 构建机上测试过，还没有在真实的 Mac 上试过。两个版本都不会自动更新。用 AI Pro 方案登录 Antigravity 可能存在服务条款风险，应用内有提示。
 
 ## 从源码构建
 
@@ -82,6 +82,6 @@
 
 ## 美术和许可
 
-码屿采用 [MIT 许可](LICENSE)。浮岛和角色参考 [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) 的风格，由 GPT Image 生成，再做像素化后期处理。详见[美术署名和 MIT 条款](src/renderer/assets/island/CREDITS.md)。
+码屿的源代码采用 [MIT 许可](LICENSE)。部分角色美术素材仅限非商业用途，部分改编作品须按相同条件共享。各项素材的使用条款及 [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) 等来源的署名，详见[美术来源与许可](src/renderer/assets/island/CREDITS.md)。
 
 > 角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫

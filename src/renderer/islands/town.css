@@ -1,0 +1,323 @@
+.town-page {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    container-type: inline-size;
+    background: var(--paper);
+    --town-gap: clamp(12px, 2cqw, 28px);
+}
+.town-heading,
+.town-switch,
+.town-switch label,
+.town-people,
+.town-places,
+.town-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.town-heading {
+    padding: 12px var(--town-gap);
+    border-bottom: 1px solid var(--line);
+    background: var(--card);
+}
+.town-heading h1 {
+    font-size: 1.2rem;
+    margin-inline-end: auto;
+}
+.town-switch label {
+    color: var(--muted);
+    font-size: 0.88rem;
+}
+.town-switch select {
+    max-width: min(18rem, 52cqw);
+}
+.town-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(19rem, 28%, 24rem);
+    align-items: start;
+    gap: var(--town-gap);
+    padding: var(--town-gap);
+    max-width: 1520px;
+    margin: auto;
+}
+.town-world,
+.town-book {
+    min-width: 0;
+}
+.town-water {
+    position: relative;
+    display: grid;
+    place-items: center;
+    background-color: #849fbc;
+    background-image: radial-gradient(ellipse at 50% 30%, #b7d7de99, transparent 80%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    padding: clamp(8px, 1.5cqw, 24px);
+}
+.town-water canvas {
+    display: block;
+    image-rendering: pixelated;
+    width: 100%;
+    max-width: 1152px;
+    height: auto;
+    aspect-ratio: 8/5;
+}
+.town-water p {
+    position: absolute;
+    max-width: 90%;
+    background: var(--card);
+    padding: 8px 16px;
+    border-radius: 8px;
+}
+.town-places {
+    margin-block: 12px;
+}
+.town-places button {
+    flex: 1 1 max-content;
+    min-height: 2.5rem;
+}
+.town-places b {
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+}
+.town-people button,
+.town-shelf li {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    text-align: start;
+    overflow-wrap: anywhere;
+}
+.town-people button {
+    background: var(--card);
+    padding: 4px 12px 4px 6px;
+}
+.town-people .working {
+    border-color: var(--accent);
+}
+.town-page small {
+    color: var(--muted);
+    display: block;
+    font-size: 0.84rem;
+}
+.town-book {
+    display: grid;
+    gap: 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+    overflow-wrap: anywhere;
+    grid-template-columns: minmax(0, 1fr);
+}
+.town-tabs {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+}
+.town-tabs button {
+    flex: 1 1 auto;
+    white-space: normal;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: 0.92rem;
+}
+.town-note {
+    color: var(--muted);
+    font-size: 0.92rem;
+}
+.town-book [role='alert'] {
+    color: var(--alert);
+}
+.town-slots {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+.town-slots.indoor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.town-interior {
+    position: relative;
+    background: var(--side);
+    border-radius: var(--r-md);
+    width: min(100%, 36rem);
+    justify-self: center;
+}
+.town-interior img {
+    display: block;
+    width: 100%;
+    image-rendering: pixelated;
+}
+.town-interior img + img,
+.town-interior > span {
+    position: absolute;
+}
+.town-interior > span {
+    border-radius: 4px;
+    outline: 2px dashed var(--paper);
+    box-shadow: 0 0 0 3px var(--ink);
+}
+.town-select {
+    display: flex;
+    gap: 6px;
+    font-weight: 600;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.town-select select {
+    font-weight: 400;
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 8rem;
+    text-overflow: ellipsis;
+}
+.town-friend {
+    padding: 8px 12px;
+    background: var(--active);
+    border-radius: var(--r-md);
+    font-size: 0.92rem;
+}
+.town-slots button {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    padding: 6px 3px;
+    white-space: normal;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.town-slots .life-thumb-box {
+    align-items: center;
+    font-size: 1.25rem;
+}
+.town-slots button[aria-pressed='true'],
+.town-tabs button[aria-pressed='true'],
+.town-places button[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--active);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.town-shelf,
+.town-pages {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+.town-shelf li {
+    padding-block: 8px;
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+}
+.town-shelf li > span:not(.life-thumb-box) {
+    flex: 1 1 5rem;
+}
+.town-shelf .life-thumb-box {
+    width: 3rem;
+    align-items: center;
+}
+.town-shelf button {
+    padding: 5px 9px;
+    white-space: normal;
+}
+.town-pages li {
+    padding: 4px 0 18px;
+}
+.town-pages li + li {
+    border-top: 1px dashed var(--line);
+    padding-top: 16px;
+}
+.town-pages time {
+    font-size: 0.9rem;
+    color: var(--accent);
+    font-weight: 600;
+}
+.town-vignette {
+    margin: 8px 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    background: linear-gradient(#b9d9dd 0 65%, #adc95e 65%);
+    padding: 10px;
+    border-radius: 8px;
+    flex-wrap: wrap;
+}
+.town-vignette .avatar:last-child {
+    transform: scaleX(-1);
+}
+.town-vignette .avatar {
+    animation: none;
+}
+.town-vignette .life-thumb-box {
+    margin: 0 -6px;
+}
+@container (min-width: 781px) {
+    .town-world[data-fits] {
+        position: sticky;
+        top: 12px;
+    }
+}
+@container (max-width: 780px) {
+    .town-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .town-heading {
+        padding: 10px 12px;
+    }
+    .town-water {
+        padding: 4px;
+    }
+}
+.town-festivals {
+    display: grid;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+}
+.town-festivals label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 24px;
+    overflow-wrap: anywhere;
+}
+.town-festivals label:first-child {
+    font-weight: 600;
+}
+.town-festivals label + label {
+    padding-inline-start: 20px;
+    font-size: 0.92rem;
+}
+.town-festivals label span {
+    flex: 1;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 8px;
+}
+.town-festivals label small {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+}
+.town-festivals input {
+    accent-color: var(--accent);
+}
+.town-caption {
+    font-size: 0.92rem;
+    margin-block: 10px;
+    padding-inline-start: 10px;
+    border-inline-start: 3px solid var(--accent);
+    overflow-wrap: anywhere;
+}
+.town-chapter + .town-chapter {
+    margin-top: 12px;
+}
+.town-vignette > img {
+    image-rendering: pixelated;
+}

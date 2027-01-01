@@ -1,6 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ModeSwitch } from '../../src/renderer/mode-controls';
+import { SettingsPane } from '../../src/renderer/settings';
+import { islandOptions } from '../../src/shared/agents';
 import { Service } from '../../src/main/service';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +10,7 @@ import { expect, test } from 'vitest';
 import { Store, defaults, validSettings } from '../../src/main/store';
 import { tempDir } from '../fixtures/temp-dir';
 import {
+    catalogIsland,
     choices,
     featured,
     islandPreset,
@@ -161,6 +164,7 @@ test('new thread publishes and saves chosen options before the first turn', () =
         const project = svc.project(dir),
             island = db.settings.islands[1].id,
             options = { model: 'fixture', effort: 'low', permission: 'read' as const, budget: 18000 };
+        svc.models[island] = [{ model: options.model, default: false, efforts: ['low'] }];
         const id = svc.create(project, island, options);
         expect(svc.snapshot().state.threads.find(th => th.id === id)?.options).toEqual(options);
         expect(new Store(dir).state.threads.find(th => th.id === id)?.options).toEqual(options);
@@ -180,6 +184,167 @@ test('new thread publishes and saves chosen options before the first turn', () =
             effort: '',
             permission: 'ask',
         });
+    } finally {
+        svc.close();
+    }
+});
+
+test('island settings open on the chosen provider with new-chat access before appearance', () => {
+    const s = snapshot();
+    const [codex, claude] = s.settings.islands;
+    codex.defaultPermission = 'full';
+    claude.defaultPermission = 'read';
+    const acp = {
+        ...claude,
+        id: 'a',
+        provider: 'acp' as const,
+        defaultPermission: undefined,
+        defaultMode: 'turbo',
+    };
+    s.settings.islands.push(acp);
+    for (const i of s.settings.islands) {
+        const html = renderToStaticMarkup(
+            React.createElement(SettingsPane, {
+                snapshot: s,
+                initial: s.settings,
+                islandId: i.id,
+                api: {} as import('../../src/shared/types').Api,
+                done: () => {},
+            }),
+        );
+        const field = html.slice(html.indexOf('island-defaults'), html.indexOf('island-command'));
+        expect(field).toContain(`value="${i.defaultPermission ?? 'turbo'}" selected=""`);
+        expect(field).toContain('model-picker');
+        expect(field.includes('value="turbo"')).toBe(i === acp);
+        expect(field.includes('value="read"')).toBe(i !== acp);
+    }
+});
+
+test('sidebar icons stay local to each island and out of legacy settings', async () => {
+    const dir = tempDir(path.resolve('.cache/test/modes-'));
+    const db = new Store(dir),
+        cfg = structuredClone(db.settings);
+    const i = cfg.islands[0];
+    i.sidebarIcon = 'resident';
+    db.configure(cfg);
+    expect(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).not.toContain('sidebarIcon');
+    const [first, second] = new Store(dir).settings.islands;
+    expect(first.sidebarIcon).toBe('resident');
+    expect(second.sidebarIcon).toBeUndefined();
+    const created = await catalogIsland(featured[3], 'en', undefined, async () => ({ id: 'ep', home: '' }));
+    expect({ ...first, ...created }.sidebarIcon).toBeUndefined();
+    for (const invalid of [
+        'https://example.invalid/icon',
+        'data:image/svg+xml;base64,AA==',
+        'data:image/png;base64,AA==',
+        'x'.repeat(17000),
+    ]) {
+        i.sidebarIcon = invalid;
+        expect(() => db.configure(cfg)).toThrow();
+    }
+    delete i.sidebarIcon;
+    db.configure(cfg);
+    expect(new Store(dir).settings.islands[0].sidebarIcon).toBeUndefined();
+});
+
+test('worker model selector keeps the two DSH routes distinct, including after restart', async () => {
+    const dir = tempDir(path.resolve('.cache/test/modes-'));
+    const s = snapshot();
+    const i = s.settings.islands[0];
+    const pro = '["deepseek-account","deepseek-v4-pro"]';
+    const flash = '["deepseek-account","deepseek-flash"]';
+    Object.assign(i, {
+        provider: 'acp',
+        preset: 'dsh',
+        args: ['--profile', 'acp'],
+        model: pro,
+        character: '',
+    });
+    s.models[i.id] = [pro, flash].map((model, n) => ({
+        model,
+        name: n ? 'Flash' : 'Pro',
+        group: 'deepseek-account',
+        efforts: [],
+        default: !n,
+    }));
+    const db = new Store(dir);
+    db.configure(s.settings, s.models);
+    const svc = new Service(db, () => {});
+    try {
+        svc.models[i.id] = s.models[i.id];
+        const cfg = structuredClone(db.settings);
+        cfg.islands[0].workerModel = flash;
+        svc.settings(cfg);
+        const html = renderToStaticMarkup(
+            React.createElement(SettingsPane, {
+                snapshot: svc.snapshot(),
+                initial: cfg,
+                islandId: i.id,
+                api: {} as import('../../src/shared/types').Api,
+                done: () => {},
+            }),
+        );
+        const selected = (id: string) => html.split('data-testid="' + id + '"')[1].split('</select>')[0];
+        expect(selected('model-picker')).toContain('selected="">Pro</option>');
+        expect(selected('worker-model-picker')).toContain('selected="">Flash</option>');
+        expect(html).toContain('appearance-resident-deepseek_pro');
+        expect(html).toContain('appearance-resident-deepseek"');
+        expect(html).not.toContain('appearance-resident-deepseek_s');
+        expect(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).not.toContain('workerModel');
+        expect(new Store(dir).settings.islands[0]).toMatchObject({ model: pro, workerModel: flash });
+        const made = await catalogIsland(featured[3], 'en', undefined, async () => ({ id: 'ep', home: '' }));
+        expect({ ...cfg.islands[0], ...made }.workerModel).toBeUndefined();
+        const changed = structuredClone(cfg);
+        changed.islands[0].workerModel = 'unlisted';
+        expect(() => svc.settings(changed)).toThrow();
+        svc.models[i.id] = s.models[i.id].slice(0, 1);
+        const stale = structuredClone(cfg);
+        stale.islands[0].name = 'Reef';
+        stale.islands[0].character = 'deepseek_pro';
+        svc.settings(stale);
+        expect(new Store(dir).settings.islands[0]).toMatchObject({
+            workerModel: flash,
+            character: 'deepseek_pro',
+        });
+        expect(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).not.toContain('deepseek_pro');
+        const reset = structuredClone(stale);
+        delete reset.islands[0].workerModel;
+        reset.islands[0].character = '';
+        svc.settings(reset);
+        expect(new Store(dir).settings.islands[0].workerModel).toBeUndefined();
+        expect(new Store(dir).settings.islands[0].model).toBe(pro);
+    } finally {
+        svc.close();
+    }
+});
+
+test('native permission defaults survive restart without granting access to old chats or new islands', async () => {
+    const dir = tempDir(path.resolve('.cache/test/modes-'));
+    const db = new Store(dir);
+    const svc = new Service(db, () => {});
+    try {
+        const project = svc.project(dir);
+        const cfg = structuredClone(db.settings);
+        const [codex, claude] = cfg.islands;
+        const old = svc.thread(svc.create(project, codex.id));
+        codex.defaultPermission = 'full';
+        claude.defaultPermission = 'read';
+        svc.settings(cfg);
+        expect(old.options.permission).toBe('ask');
+        expect(svc.thread(svc.create(project, codex.id)).options.permission).toBe('full');
+        expect(svc.thread(svc.create(project, claude.id)).options.permission).toBe('read');
+        expect(svc.thread(svc.create(project, codex.id, old.options)).options.permission).toBe('ask');
+        expect(new Store(dir).settings.islands.map(i => islandOptions(i).permission)).toEqual([
+            'full',
+            'read',
+        ]);
+        expect(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).not.toContain('defaultPermission');
+        const made = await catalogIsland(featured[3], 'en', undefined, async () => ({ id: 'ep', home: '' }));
+        expect(islandOptions({ ...codex, ...made }).permission).toBe('ask');
+        const invalid = { ...codex, provider: 'acp' as const, args: ['acp'] };
+        expect(() => validSettings({ ...cfg, islands: [invalid] })).toThrow();
+        svc.settings({ ...cfg, islands: cfg.islands.map(i => ({ ...i, defaultPermission: undefined })) });
+        expect(new Store(dir).settings.islands.map(i => islandOptions(i).permission)).toEqual(['ask', 'ask']);
     } finally {
         svc.close();
     }

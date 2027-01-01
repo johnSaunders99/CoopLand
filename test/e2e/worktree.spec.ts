@@ -60,6 +60,7 @@ test('separate worktree: the change waits for your merge, undo puts it back, rem
             await api.task({ op: 'approve', task: id });
         });
         await p.getByRole('button', { name: /● 隔離工作/ }).click();
+        await p.getByTestId('board-more').click();
         const card = p.locator('.workcard[data-key="A"]').getByTestId('worktree-card');
         await expect(card.getByTestId('worktree-merge')).toBeEnabled({ timeout: 60000 });
         expect(fs.readFileSync(path.join(cwd, 'README.md'), 'utf8')).toBe(readme);
@@ -75,6 +76,7 @@ test('separate worktree: the change waits for your merge, undo puts it back, rem
         expect(fs.readFileSync(path.join(cwd, 'README.md'), 'utf8')).toBe(readme);
         p.once('dialog', d => void d.accept());
         await card.getByTestId('worktree-remove').click();
+        await p.getByTestId('ended-toggle').click();
         await expect(p.locator('.workcard[data-key="A"]')).toContainText(t('zh-TW', 'worktree.removedNote'));
         expect(fs.readFileSync(path.join(cwd, 'node_modules', 'pkg', 'index.js'), 'utf8')).toBe('keep');
         expect(fixtureGit(cwd, 'worktree', 'list').toString().trim().split('\n')).toHaveLength(1);

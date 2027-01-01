@@ -1,0 +1,100 @@
+.task-access,
+.task-access-count,
+.task-access-modes,
+.task-access-options,
+.task-access-dialog label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+}
+.task-access {
+    padding-inline: var(--sp-2);
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    gap: var(--sp-3) var(--sp-5);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.task-access-count b {
+    color: var(--ink);
+}
+.task-access > button {
+    margin-inline-start: auto;
+}
+.task-access-dialog[open] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-5);
+    padding: clamp(12px, 3vh, 24px);
+    width: min(42rem, 94vw);
+    max-height: 92vh;
+    overflow: auto;
+    font-size: var(--fs-md);
+}
+.task-access-dialog h2 {
+    margin: 0;
+    font-size: var(--fs-lg);
+}
+.task-access-dialog small {
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+}
+.task-access-dialog .task-access-options {
+    column-gap: var(--sp-6);
+}
+.task-access-list {
+    border-block: 1px solid var(--line);
+    overflow: auto;
+    overscroll-behavior: contain;
+    min-height: min(6em, 25vh);
+}
+.task-access-dialog .task-access-row {
+    gap: var(--sp-4);
+    padding: var(--sp-4);
+}
+.task-access-row + .task-access-row {
+    border-top: 1px solid var(--line);
+}
+.task-access-options label:has(:enabled),
+.task-access-row:has(:enabled),
+.task-access-row:has(:enabled) .tag {
+    cursor: pointer;
+}
+.task-access-row:has(:enabled):hover {
+    background: var(--state-hover);
+}
+.task-access-row:has(:checked) {
+    background: var(--active);
+}
+.task-access-row:has(:disabled) {
+    color: var(--muted);
+}
+.task-access-name {
+    flex: 1 1 12em;
+    min-width: 0;
+}
+.task-access-name b {
+    margin-inline-end: var(--sp-2);
+}
+.task-access-modes {
+    margin-inline-start: auto;
+}
+.task-access-dialog .tag {
+    max-width: 100%;
+    height: auto;
+    min-height: 20px;
+    line-height: var(--lh-ui);
+    white-space: normal;
+}
+.task-access-dialog .actions {
+    justify-content: flex-end;
+}
+.task-access-dialog .actions label {
+    margin-inline-end: auto;
+    max-width: 100%;
+}
+.task-access-dialog .actions select {
+    max-width: 100%;
+}

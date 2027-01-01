@@ -13,7 +13,7 @@ import { summary } from '../../src/main/relay';
 import { fresh, signature, type Assignment } from '../../src/shared/tasks';
 import { legacySignature } from '../../src/shared/i18n/legacy';
 import { pickLanguage } from '../../src/shared/i18n/system';
-import { compact, num, date, duration, locale } from '../../src/shared/i18n/format';
+import { compact, num, date, duration, locale, tokenSummary } from '../../src/shared/i18n/format';
 import { t, tn, say, text, msg, fields, languages, setLanguage, type Lang } from '../../src/shared/i18n';
 const root = () => tempDir(path.resolve('.cache/test/i18n-')),
     stored = (dir: string, file: string) => JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
@@ -102,6 +102,30 @@ test('format: localized numbers, compact thresholds, durations and 24-hour dates
     }
     expect(duration('zh-TW', 60001)).toBe('2 分');
     expect(duration('zh-TW', 90000000)).toBe('1 天 1 小時');
+});
+test('large token counts use local units and carry into the next unit when rounded', () => {
+    expect(compact('zh-TW', 99_999_949)).toBe('9999.99 萬');
+    expect(compact('zh-TW', 99_999_950)).toBe('1 億');
+    expect(compact('zh-TW', 123_456_789)).toBe('1.23 億');
+    expect(compact('zh-CN', 123_456_789)).toBe('1.23 \u4ebf');
+    expect(compact('zh-TW', 1_234_567_890_123)).toBe('1.23 兆');
+    expect(compact('ja', 123_456_789)).toBe('1.23億');
+    expect(compact('ko', 123_456_789)).toBe('1.23억');
+    expect(compact('en', 999_995)).toBe('1M');
+    expect(compact('en', 999_995_000)).toBe('1B');
+    expect(compact('en', 1_234_567_890)).toBe('1.23B');
+    for (const lang of ['fr', 'de', 'es'] as const) {
+        const fmt = new Intl.NumberFormat(locale(lang), { notation: 'compact', maximumFractionDigits: 2 });
+        expect(compact(lang, 1_234_567_890_123)).toBe(fmt.format(1_234_567_890_123));
+    }
+});
+test('token summaries keep small counts exact, preserve missing values and expose the full large count', () => {
+    expect(tokenSummary('zh-TW', undefined).text).toBe('—');
+    expect(tokenSummary('zh-TW', 12_345_678)).toEqual({ text: '12,345,678', title: undefined });
+    expect(tokenSummary('zh-TW', 123_456_789, value => '≈ ' + value)).toEqual({
+        text: '≈ 1.23 億',
+        title: '≈ 123,456,789',
+    });
 });
 test('legacy signatures: every M5 status, bad JSON and idempotence', () => {
     for (const [old, code] of Object.entries({

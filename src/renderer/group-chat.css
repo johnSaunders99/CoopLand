@@ -1,10 +1,20 @@
 .group-chat {
+    container: group / size;
     display: flex;
     flex: 1;
     min-width: 0;
     min-height: 0;
     flex-direction: column;
+    overflow: auto;
     background: var(--paper);
+}
+/* With the member picker and first-use notice open, scroll those lists, not the send row. */
+.group-roster {
+    display: contents;
+}
+.group-roster > *,
+.group-chat > :is(.group-notice, .group-error, .group-note) {
+    overflow: auto;
 }
 .group-head {
     display: flex;
@@ -26,6 +36,7 @@
 }
 .group-head select {
     width: 100%;
+    min-width: 0;
 }
 .group-rename {
     display: flex;
@@ -45,10 +56,24 @@
 }
 .group-members {
     display: flex;
+    flex: none;
+    max-height: 16vh;
     gap: 6px;
     flex-wrap: wrap;
     padding: 8px 16px;
     border-bottom: 1px solid var(--line);
+}
+.group-members > span,
+.group-member {
+    min-width: 0;
+    max-width: 100%;
+}
+.group-member > span:not(.avatar),
+.group-family label,
+.group-bubble,
+.group-line,
+.group-error {
+    overflow-wrap: anywhere;
 }
 .group-member {
     display: inline-flex;
@@ -58,37 +83,75 @@
     border-radius: 999px;
     font-size: 0.84rem;
 }
-.group-member small {
-    color: var(--muted);
-}
-.group-member[data-state='sleepy'] small,
-.group-member[data-state='asleep'] small {
-    color: var(--warn);
-}
 .group-member[data-state='later'] {
     opacity: 0.6;
 }
-.group-notice {
+.group-notice.hint-box {
     margin: 10px 16px 0;
-    padding: 10px 14px;
-    background: var(--card);
-    border: 1px solid color-mix(in srgb, var(--attn) 55%, var(--line));
-    box-shadow: inset 4px 0 0 var(--attn);
-    border-radius: 10px;
-    font-size: 0.88rem;
 }
 .group-notice ul {
     margin: 6px 0 8px;
     padding-inline-start: 1.2em;
 }
+/* Sending requires acknowledgement. Keep that button visible even with the picker open. */
+.group-notice:has(~ .group-compose) {
+    display: grid;
+    grid-template-columns: minmax(0, 20%) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding-block: 6px;
+    min-height: calc(2lh + 14px);
+    max-height: 32cqh;
+    overflow-wrap: anywhere;
+}
+.group-notice:has(~ .group-compose) ul {
+    align-self: stretch;
+    margin: 0;
+    overflow: auto;
+}
 .group-log {
     flex: 1;
-    min-height: 0;
+    min-height: 3rem;
     overflow: auto;
     padding: 12px 16px;
     display: flex;
     flex-direction: column;
     gap: 8px;
+}
+.group-pending {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 3px 6px;
+    border-radius: var(--r-lg);
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    background: var(--side);
+}
+.group-pending[data-active='true'] {
+    background: var(--tone-soft);
+    color: var(--ink);
+}
+.group-pending b {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.group-pending button {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 3px;
+    padding: 2px 6px;
+    font-size: inherit;
+}
+.group-pending button:hover,
+.group-pending button:focus-visible {
+    color: var(--tone-error);
 }
 .group-empty {
     margin: auto;
@@ -110,12 +173,11 @@
     padding: 7px 12px;
     background: var(--card);
     border: 1px solid var(--line);
-    border-radius: 4px 12px 12px 12px;
+    border-radius: 18px;
     box-shadow: var(--shadow);
 }
 .group-msg.mine .group-bubble {
     background: var(--active);
-    border-radius: 12px 4px 12px 12px;
 }
 .group-msg.pinned .group-bubble {
     border-color: var(--accent);
@@ -164,9 +226,14 @@
     text-align: center;
 }
 .group-line[data-notice='yawn'],
+.group-line[data-notice='resting'],
 .group-line[data-notice='asleep'] {
-    color: var(--warn);
-    background: var(--warnbg);
+    color: var(--ink);
+    background: var(--tone-soft);
+}
+.group-line .ic {
+    vertical-align: -2px;
+    margin-inline-end: 4px;
 }
 .group-typing,
 .group-error,
@@ -176,6 +243,7 @@
     color: var(--muted);
 }
 .group-error {
+    min-height: 1lh;
     color: var(--alert);
 }
 .group-note {
@@ -188,9 +256,22 @@
     padding: 8px 12px 12px;
     border-top: 1px solid var(--line);
 }
+.group-compose {
+    flex: none;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+}
 .group-compose textarea {
+    grid-column: 1 / -1;
+    min-width: 0;
     resize: none;
+    field-sizing: content;
     min-height: 3.2em;
+    max-height: clamp(3.2em, 20cqh, 9em);
+}
+.group-roster:has(> .group-family) ~ .group-compose textarea,
+.group-notice ~ .group-compose textarea {
+    max-height: 3.2em;
 }
 .group-compose .group-tools,
 .group-share-bar .group-tools {
@@ -242,7 +323,6 @@
     font-weight: 600;
 }
 .group-card textarea {
-    resize: vertical;
     font-size: 0.86rem;
 }
 .group-card button {
@@ -255,6 +335,9 @@
     gap: 6px;
     padding: 8px 16px;
     border-bottom: 1px solid var(--line);
+}
+.group-roster > .group-family {
+    min-height: min(4rem, 16cqh);
 }
 .group-settings .group-family {
     padding: 0;
@@ -273,6 +356,7 @@
 }
 .group-family label span {
     display: grid;
+    min-width: 0;
     line-height: 1.2;
 }
 .group-family small {
@@ -280,7 +364,6 @@
     font-size: 0.76rem;
 }
 .group-family [role='alert'] {
-    color: var(--warn);
     flex-basis: 100%;
 }
 .group-family-add {
@@ -293,4 +376,203 @@
 .group-family-none {
     padding: 6px 16px;
     color: var(--muted);
+}
+
+.group-compose .group-tools {
+    margin-inline-start: auto;
+}
+.group-compose:has(.discussion-files > :is(.draft-parts, small, button:not(.attach-open))) {
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+.group-compose .discussion-files:has(> :is(.draft-parts, small, button:not(.attach-open))) {
+    order: -1;
+    grid-column: 1 / -1;
+    max-height: 28cqh;
+    overflow: auto;
+}
+.group-compose .parts-rows {
+    max-height: 13vh;
+}
+.group-mode {
+    font-size: var(--fs-sm);
+    min-width: 0;
+    max-width: 100%;
+    justify-self: start;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+.group-mode[data-on='true'] {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--ink);
+}
+.group-options.m4dialog {
+    width: min(32rem, 92vw);
+    max-height: 92vh;
+    padding: min(24px, 2.8vh);
+    overflow-wrap: anywhere;
+}
+.group-options h2 {
+    margin: 0 0 6px;
+    font-size: 1.1rem;
+}
+.group-options p,
+.group-options small {
+    display: block;
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+}
+.m4dialog.group-options label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    margin-block: 12px;
+    border-radius: var(--r-lg);
+    border: 1px solid var(--line);
+    cursor: pointer;
+}
+.m4dialog.group-options label:has(:checked) {
+    border-color: var(--accent);
+    background: var(--active);
+}
+.group-options input {
+    flex: none;
+    accent-color: var(--accent);
+    margin: 0.25em 0 0;
+}
+.group-options .group-tools {
+    justify-content: flex-end;
+    margin-top: 16px;
+}
+.group-warning {
+    grid-column: 1 / -1;
+    color: var(--alert);
+    font-size: var(--fs-sm);
+    max-height: 3lh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+/* A specific mention error already explains why there are no file routes. */
+.group-compose:has(.group-warning) .file-routes:empty + small[role='alert'] {
+    display: none;
+}
+.group-review ol {
+    margin: 12px 0;
+    padding-inline-start: 2em;
+    max-height: 44vh;
+    overflow: auto;
+}
+.group-review li {
+    padding: 6px 0;
+    font-weight: 600;
+}
+.group-review li + li {
+    border-top: 1px solid var(--line);
+}
+.group-review code {
+    display: block;
+    margin-top: 3px;
+    font-family: inherit;
+    font-weight: normal;
+    font-size: var(--fs-sm);
+    white-space: pre-wrap;
+}
+/* In the stacked lounge the chat can be only 400px high. Give the log, draft
+   and Stop button priority; the roster and the actions stay keyboard-accessible. */
+@container group (height < 560px) {
+    .group-chat .group-head {
+        flex-wrap: nowrap;
+        align-items: center;
+        padding: 4px 10px;
+        gap: 6px;
+    }
+    .group-head > label {
+        flex: 1 0 10rem;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 6px;
+    }
+    .group-head > .group-tools {
+        min-width: 0;
+    }
+    .group-head .group-tools button {
+        font-size: var(--fs-sm);
+        padding-inline: 7px;
+    }
+    .group-members {
+        max-height: 52px;
+        padding: 4px 10px;
+    }
+    .group-roster > .group-family {
+        padding: 4px 10px;
+    }
+    .group-chat .group-notice:has(~ .group-compose) {
+        margin: 4px 10px 0;
+        max-height: 26cqh;
+        padding: 4px 8px;
+        gap: 6px;
+        min-height: calc(2lh + 10px);
+    }
+    .group-member > span:not(.avatar) {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+    }
+    .group-log {
+        padding: 6px 10px;
+    }
+    .group-compose textarea {
+        min-height: 2.25em;
+        max-height: 3.2em;
+    }
+    /* Target the one inactive action, not every descendant of a long log on every keystroke. */
+    .group-typing ~ .group-compose .group-chatter {
+        display: none;
+    }
+}
+@container group (height < 740px) {
+    .group-notice ~ .group-log:has(> .group-empty):has(~ .group-compose) {
+        display: none;
+    }
+    .group-notice ~ .group-compose {
+        margin-top: auto;
+    }
+    /* The attachment preview needs its own row. The roster and the picker can
+       share one instead, leaving the recipients, consent and Stop in view. */
+    .group-roster:has(.group-family):has(~ .group-compose .draft-parts) {
+        display: grid;
+        grid-template: minmax(0, 1fr) / minmax(0, 2fr) minmax(0, 3fr);
+        flex: 0 1 16cqh;
+        min-height: min(2.6rem, 12cqh);
+    }
+    .group-roster:has(~ .group-compose .draft-parts) > :is(.group-members, .group-family) {
+        min-height: 0;
+    }
+    .group-roster:has(~ .group-compose .draft-parts) > .group-family > small {
+        display: none;
+    }
+    .group-compose:has(.draft-parts) {
+        gap: 4px;
+        padding-block: 4px;
+    }
+    .group-compose:has(.draft-parts) textarea {
+        max-height: max(3.2em, 12cqh);
+    }
+    .group-compose .discussion-files:has(.draft-parts) {
+        display: grid;
+        grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
+    }
+    .group-compose .draft-parts {
+        grid-area: auto;
+    }
+    .group-compose :is(.parts-rows, .file-routes) {
+        max-height: 14cqh;
+    }
+    .group-compose
+        :is(.share-consent, .discussion-files > small, .discussion-files > button:not(.attach-open)) {
+        grid-column: 1 / -1;
+    }
 }

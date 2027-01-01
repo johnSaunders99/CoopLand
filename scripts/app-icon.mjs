@@ -1,8 +1,8 @@
-// Draws CoopLand's app icon from the app's own island art: Fable (Claude) and Astra (Codex) facing each other on
+// Draws CoopLand's app icon from the app's own island art: Classic Fable (Claude) and Astra (Codex) facing each other on
 // the dock island, on a warm rounded tile. Writes build/icon.png (256, the window icon), build/icon.ico
 // (Windows, 16–256) and build/icon.icns (macOS, 16–1024). Not resources/: electron-vite would leave files there
 // out of the build output instead of copying them. Plain Node, no packages: zlib for PNG.
-// The characters are based on meow-ai-arena; see src/renderer/assets/island/CREDITS.md.
+// For V2 character and island sources, see src/renderer/assets/island/CREDITS.md.
 // Usage: node scripts/app-icon.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -200,12 +200,12 @@ const dock = readPng(path.join(art, 'islands/dock.png')),
     ground = top + Math.round(db.h * 0.4);
 blit(icon, dock, db, Math.round((N - db.w) / 2), top);
 for (const [key, side] of [
-    ['fable', -1],
+    ['fable_classic', -1],
     ['astra', 1],
 ]) {
     const sheet = readPng(path.join(art, 'characters', key + '.png')),
         fb = box(sheet, 0, 0, 48, 48);
-    blit(icon, sheet, fb, N / 2 + side * 30 - fb.w, ground - fb.h * 2 + 6, 2, side < 0);
+    blit(icon, sheet, fb, N / 2 - 3 + side * 34 - fb.w, ground - fb.h * 2 + 6, 2, side < 0);
 }
 
 // Every size comes from the 192 grid enlarged 16× (3072) and averaged down, so all sizes match.

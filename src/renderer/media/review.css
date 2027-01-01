@@ -1,0 +1,323 @@
+.media-caption,
+.media-history,
+.media-head,
+.media-tools,
+.media-compose,
+.media-split,
+.media-review label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.media-history,
+.media-caption,
+.media-tools,
+.media-compose {
+    flex-wrap: wrap;
+}
+.media-caption,
+.media-history {
+    padding-block: 4px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    overflow-wrap: anywhere;
+}
+.media-caption {
+    width: 280px;
+    max-width: 100%;
+}
+.part .media-detail summary {
+    max-width: min(58ch, 100%);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.part .media-detail pre {
+    overflow-wrap: anywhere;
+}
+.media-history button,
+.media-caption button {
+    font-size: var(--fs-sm);
+    padding: 2px 8px;
+    color: var(--accent);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.media-review[open] {
+    width: min(96vw, 1440px);
+    height: 94vh;
+    max-height: 96vh;
+    max-width: 98vw;
+    margin: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--r-xl);
+    font-size: var(--fs-sm);
+    overflow: auto;
+    overflow-wrap: anywhere;
+    box-shadow: 0 18px 72px #0003;
+}
+.media-review::backdrop {
+    background: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+.media-review small {
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+    color: var(--muted);
+}
+.media-head strong {
+    font-size: var(--fs-base);
+}
+.media-head button {
+    margin-inline-start: auto;
+    flex: none;
+    font-size: var(--fs-lg);
+}
+.media-pickers {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.media-picker label {
+    font-weight: 600;
+}
+.media-picker select,
+.media-compose input,
+.media-split input {
+    flex: 1;
+    min-width: 0;
+}
+.media-picker select {
+    font-weight: 400;
+}
+.media-picker small {
+    display: block;
+    padding-top: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.media-tools output {
+    min-width: 5ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+.media-tools button {
+    padding: 3px 8px;
+}
+.media-split input {
+    padding: 0;
+    accent-color: var(--accent);
+}
+.media-tools button[aria-pressed='true'] {
+    background: var(--active);
+    color: var(--accent);
+    border-color: var(--accent);
+}
+.media-stage {
+    display: flex;
+    flex: 1 0 150px;
+    gap: 4px;
+    overflow: hidden;
+    background: var(--line);
+    border-radius: var(--r-md);
+    outline: 1px solid var(--line);
+    user-select: none;
+}
+.media-stage:focus-visible {
+    outline: 2px solid var(--accent);
+}
+.media-pane {
+    flex: none;
+    position: relative;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    background-color: var(--paper);
+    background-image: conic-gradient(
+        var(--tone-soft) 25%,
+        transparent 0 50%,
+        var(--tone-soft) 0 75%,
+        transparent 0
+    );
+    background-size: 20px 20px;
+}
+.media-pane:active {
+    cursor: grabbing;
+}
+.media-pane[data-select='true'] {
+    cursor: crosshair;
+}
+.media-pane canvas {
+    display: block;
+}
+.media-pane i,
+.media-pane span {
+    position: absolute;
+    pointer-events: none;
+    outline: 1px solid var(--ink);
+}
+.media-pane i {
+    inset-block: 0;
+    width: 2px;
+    background: var(--paper);
+}
+.media-pane span {
+    border: 2px solid var(--paper);
+    box-shadow: 0 0 0 100vmax #0003;
+}
+.media-info {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+}
+.media-info span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.media-info b {
+    flex: none;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.media-compose {
+    border-top: 1px solid var(--line);
+    padding-top: 9px;
+}
+.media-compose input {
+    flex-basis: 10em;
+}
+.media-compose select {
+    max-width: 100%;
+}
+.media-compose .media-add {
+    background: var(--accent);
+    color: var(--on);
+    border-color: transparent;
+}
+.media-review [role='alert'] {
+    color: var(--tone-error);
+}
+@media (max-width: 600px) {
+    .media-info {
+        display: block;
+    }
+    .media-info span {
+        white-space: normal;
+    }
+    .media-review[open] {
+        padding: 9px;
+        gap: 6px;
+    }
+    .media-head {
+        flex-wrap: wrap;
+    }
+    .media-head small {
+        order: 2;
+        width: 100%;
+    }
+    .media-compose input {
+        flex-basis: 60%;
+    }
+}
+
+.delivery-map {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+.arrival-strip:has(> span > button) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    flex: none;
+    padding: 6px 16px;
+    background: var(--side);
+    border-bottom: 1px solid var(--line);
+}
+.arrival-strip > span > button {
+    flex: none;
+    min-height: 28px;
+    max-width: min(32em, 100%);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--fs-sm);
+    border-radius: 999px;
+}
+
+.arrival-strip:not(:has(> span > button)) {
+    display: contents;
+}
+.arch-spot .arrival-badge {
+    position: absolute;
+    bottom: 21%;
+    right: 11%;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+}
+.arrival-badge[data-new='true']::after {
+    content: '';
+    position: absolute;
+    right: -1px;
+    top: -1px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--card);
+}
+.thread > .thread-result {
+    display: inline-flex;
+    flex: none;
+    color: var(--accent);
+}
+.arrival-preview select {
+    max-width: 100%;
+}
+.arrival-preview[open] {
+    display: grid;
+    gap: 10px;
+    margin: auto;
+    width: min(720px, 90vw);
+    max-height: 90vh;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    border-radius: var(--r-lg);
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    overflow-wrap: anywhere;
+}
+.arrival-preview::backdrop {
+    background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+.arrival-preview img {
+    width: 100%;
+    max-height: 54vh;
+    object-fit: contain;
+    background: var(--side);
+}
+.arrival-preview small {
+    color: var(--muted);
+}
+.media-compose button {
+    min-height: 30px;
+    white-space: normal;
+}

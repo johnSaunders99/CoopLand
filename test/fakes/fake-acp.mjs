@@ -4,7 +4,51 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { uid, rows, listen, send, scenario, remember, recall } from './tape.mjs';
 import { editFiles } from './task-turn.mjs';
+import { modelMenu } from './model-menu.mjs';
+// Record only the worker fixture's command, selected values and prompt, never MCP headers.
+const worker = scenario.startsWith('agy-worker');
+function received(row) {
+    fs.appendFileSync(path.join(process.env.COOPLAND_DATA, 'agy-worker.jsonl'), JSON.stringify(row) + '\n');
+}
+if (process.argv.includes('--no-auto-update')) {
+    const args = process.argv.slice(process.argv.indexOf('--no-auto-update'));
+    if (args.join(' ') === '--no-auto-update --version') {
+        console.log(scenario === 'grok-old' ? 'grok 1.2.3' : 'grok 2.0.25');
+        process.exit(0);
+    }
+    if (args.join(' ') === '--no-auto-update usage --json') {
+        if (scenario === 'grok-usage-error') {
+            console.error('private diagnostic');
+            process.exit(1);
+        }
+        console.log(
+            JSON.stringify({
+                usedPercent: 2,
+                resetsAt: '2027-01-27T10:16:11Z',
+                partialFailure: null,
+                period: null,
+                accountInfo: 'private field',
+                credits: { balance: '45' },
+            }),
+        );
+        process.exit(0);
+    }
+}
 if (process.argv.at(-1) === 'models') {
+    if (worker) {
+        received({ method: 'models' });
+        if (scenario === 'agy-worker-fail') process.exit(1);
+        console.log('Fetching available models...\r\n');
+        console.log('gemini-4-carbon-xhigh\tGemini 4 Carbon (XHigh)');
+        if (scenario === 'agy-worker-unreported') {
+            console.log('gemini-4-neon\tGemini 4 Neon (XHigh)');
+            process.exit(0);
+        }
+        if (scenario !== 'agy-worker-removed') console.log('gemini-4-neon-high\tGemini 4 Neon (High)');
+        if (!['agy-worker-removed', 'agy-worker-high'].includes(scenario))
+            console.log('gemini-4-neon-xhigh\tGemini 4 Neon (XHigh)');
+        process.exit(0);
+    }
     if (scenario === 'models-error') process.exit(1);
     console.log(
         'Fetching available models...\ngemini-4-carbon-low\tGemini 4 Carbon (Low)\ngemini-4-carbon-high\tGemini 4 Carbon (High)\ngemini-pro-orchestrator\tOrchestrator (Carbon)\nclaude-opus-5-5-low\tClaude Opus 5.5 (Low)',
@@ -12,6 +56,7 @@ if (process.argv.at(-1) === 'models') {
     process.exit(0);
 }
 if (process.argv.includes('usage') && process.argv.includes('--json')) {
+    if (worker) received({ method: 'usage' });
     if (scenario === 'usage-error') {
         console.error('Unsupported usage command');
         process.exit(1);
@@ -70,8 +115,67 @@ const out = m => send({ jsonrpc: '2.0', ...m }),
     err = (id, code, message) => out({ id, error: { code, message } });
 const update = (sid, update) => out({ method: 'session/update', params: { sessionId: sid, update } });
 function open(id, sid, cwd, existing, mcp) {
+    if (scenario === 'acp-config' || scenario === 'acp-legacy') {
+        if (!process.argv.includes('--stdio')) return err(id, -32602, 'Missing agent argument');
+        const config = [
+            {
+                id: 'routing',
+                category: 'model',
+                type: 'select',
+                currentValue: 'basic',
+                options: [
+                    {
+                        group: 'pool',
+                        name: 'Pool',
+                        options: [
+                            { value: 'basic', name: 'Basic' },
+                            { value: '["pool","v2:pro"]', name: 'Pro' },
+                        ],
+                    },
+                ],
+            },
+            {
+                id: 'reasoning_effort',
+                type: 'select',
+                currentValue: 'low',
+                options: [
+                    { value: 'low', name: 'Low' },
+                    { value: 'max', name: 'Max' },
+                ],
+            },
+            { id: 'other', type: 'boolean', currentValue: false },
+        ];
+        const modes = {
+            currentModeId: 'normal',
+            availableModes: [
+                { id: 'normal', name: 'Normal' },
+                { id: 'review', name: 'Review' },
+            ],
+        };
+        const models = {
+            currentModelId: 'basic',
+            availableModels: [
+                { modelId: 'basic', name: 'Basic' },
+                { modelId: 'pro', name: 'Pro' },
+            ],
+        };
+        sessions.set(sid, { cwd, config, modes, models });
+        remember('acp', sid, { turn: 0 });
+        // Some agents announce modern config before both new and resume, then only return legacy fields.
+        if (scenario === 'acp-config')
+            update(sid, { sessionUpdate: 'config_option_update', configOptions: config });
+        return result(id, {
+            sessionId: sid,
+            models,
+            modes,
+        });
+    }
     const original = structuredClone(plain.find(m => m.result?.sessionId).result);
     original.sessionId = sid;
+    if (scenario === 'agy-worker-narrow') {
+        const levels = original.configOptions.find(o => o.id === 'thought_level');
+        levels.options = levels.options.filter(o => o.value !== 'xhigh');
+    }
     const s = { cwd, mcp, config: original.configOptions, turn: existing?.turn || 0, mode: existing?.mode };
     sessions.set(sid, s);
     remember('acp', sid, { turn: s.turn, mode: s.mode });
@@ -244,9 +348,20 @@ function prompt(s, sid, id, text) {
     step();
 }
 listen(m => {
+    if (scenario.startsWith('menu-')) return modelMenu(m, scenario, out);
     const { id, method, params: p = {} } = m,
         sid = p.sessionId,
         s = sessions.get(sid);
+    if (worker)
+        received({
+            method,
+            sid,
+            configId: p.configId,
+            value: p.value,
+            prompt: p.prompt?.at(-1)?.text,
+            model: s?.config.find(o => o.id === 'model')?.currentValue,
+            effort: s?.config.find(o => o.id === 'thought_level')?.currentValue,
+        });
     if (m.jsonrpc !== '2.0') return err(id, -32600, 'Invalid Request');
     if (!method) {
         const wait = permissions.get(id);
@@ -266,10 +381,22 @@ listen(m => {
     switch (method) {
         case 'initialize': {
             const v = structuredClone(plain.find(m => m.result?.agentInfo).result);
+            if (scenario === 'acp-options') v.agentCapabilities.sessionCapabilities.options = {};
             if (scenario === 'old') v.agentInfo.version = '1.5.10';
             if (scenario === 'protocol') v.protocolVersion = 2;
             return result(id, v);
         }
+        case 'session/options':
+            return result(id, {
+                configOptions: [
+                    {
+                        id: 'model',
+                        type: 'select',
+                        currentValue: 'basic',
+                        options: [{ value: 'basic', name: 'Basic' }],
+                    },
+                ],
+            });
         case 'session/new':
             return scenario === 'auth'
                 ? err(id, -32000, 'Authentication required')
@@ -293,19 +420,43 @@ listen(m => {
                     update(sid, x.params.update);
             return open(id, sid, p.cwd, saved, p.mcpServers?.[0]);
         }
+        case 'session/close':
+            sessions.delete(sid);
+            return result(id, {});
+        case 'session/set_model':
+            if (!s?.models?.availableModels.some(x => x.modelId === p.modelId))
+                return err(id, -32602, 'Unknown legacy model');
+            s.models.currentModelId = p.modelId;
+            return result(id, {});
+        case 'session/set_mode':
+            if (!s?.modes?.availableModes.some(x => x.id === p.modeId))
+                return err(id, -32602, 'Unknown legacy mode');
+            s.modes.currentModeId = p.modeId;
+            update(sid, { sessionUpdate: 'current_mode_update', currentModeId: p.modeId });
+            return result(id, {});
         case 'session/set_config_option': {
             const o = s?.config.find(o => o.id === p.configId);
             if (
                 !o ||
-                !o.options.some(x => x.value === p.value) ||
+                !o.options?.flatMap(x => x.options ?? [x]).some(x => x.value === p.value) ||
                 (scenario === 'bad-level' && o.category === 'thought_level')
             )
                 return err(id, -32602, 'Thinking level is not offered');
-            o.currentValue = p.value;
+            if (scenario !== 'agy-worker-mismatch' || o.id !== 'thought_level') o.currentValue = p.value;
+            if (o.id === 'routing') {
+                s.config[1].id = 'depth';
+                s.config[1].category = 'thought_level';
+                update(sid, { sessionUpdate: 'config_option_update', configOptions: s.config });
+            }
             return result(id, { configOptions: s.config });
         }
         case 'session/prompt':
-            return s ? prompt(s, sid, id, p.prompt?.[0]?.text || '') : err(id, -32603, 'Unknown session');
+            if (scenario === 'acp-config' || scenario === 'acp-legacy')
+                return result(id, { stopReason: 'end_turn' });
+            // Every text block: CoopLand may put a note about extra folders before the user's text.
+            return s
+                ? prompt(s, sid, id, (p.prompt ?? []).map(b => b.text ?? '').join('\n'))
+                : err(id, -32603, 'Unknown session');
         case 'session/cancel':
             if (!s || s.mode === 'stuck-cancel') return;
             if (s.tool)

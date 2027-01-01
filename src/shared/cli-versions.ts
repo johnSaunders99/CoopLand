@@ -63,6 +63,6 @@ export function codexAgentVersion(userAgent: unknown) {
     return v && parseVersion(v) ? v : undefined;
 }
 // Whether the island's model list can say a model is unknown. Claude accepts full model ids that its list of aliases
-// leaves out, and other ACP agents have no list CoopLand reads.
+// leaves out, and other ACP agents may expose different selectors per session.
 export const listedModelsOnly = (i: Pick<Island, 'provider' | 'preset' | 'args' | 'exe'>) =>
     i.provider === 'codex' || isAgy(i);

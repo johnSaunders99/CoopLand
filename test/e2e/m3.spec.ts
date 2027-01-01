@@ -27,7 +27,7 @@ async function launch(d: Desktop, mode: string, provider = 'codex') {
     await p
         .getByLabel('島', { exact: true })
         .selectOption({ label: provider === 'claude' ? 'Claude 島' : 'Codex 島' });
-    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
     await send(p);
     return { p, root };
 }
@@ -75,10 +75,26 @@ test('收件匣批准，完成項目切回對話才結案', async ({ desktop }) 
     await inbox(p);
     await row(p, 'approval').getByRole('button', { name: '允許', exact: true }).click();
     await expect(row(p, 'approval', 'closed')).toHaveCount(1);
+    await p.getByTestId('inbox-history').locator(':scope > summary').click();
     await row(p, 'done').getByText('開啟對話').click();
     await expect(p.locator('.receipt')).toContainText('完成');
     await inbox(p);
     await expect(row(p, 'done', 'closed')).toHaveCount(1);
+});
+test('連續三回合留一張待看的完成卡，開啟後仍能看到三個回合', async ({ desktop }) => {
+    const { p } = await launch(desktop, 'plain');
+    const receipts = p.locator('.conversation .receipt');
+    await expect(receipts).toHaveCount(1);
+    for (const n of [2, 3]) {
+        await send(p, '測試回合 ' + n);
+        await expect(receipts).toHaveCount(n);
+    }
+    await inbox(p);
+    await expect(row(p, 'done')).toHaveCount(1);
+    await expect(row(p, 'done', 'closed')).toHaveCount(2);
+    await p.getByTestId('inbox-history').locator(':scope > summary').click();
+    await row(p, 'done').getByText('開啟對話').click();
+    await expect(receipts).toHaveCount(3);
 });
 test('對話與收件匣共用提問，選 Red 後最後回覆是 Red', async ({ desktop }) => {
     const { p } = await launch(desktop, 'ask', 'claude');
@@ -172,6 +188,9 @@ test('關窗保留回合、系統匣、勿擾及隔離捷徑', async ({ desktop 
     await inbox(p);
     const before = notices(root).length;
     await row(p, 'approval').getByRole('button', { name: '允許', exact: true }).click();
+    await expect(row(p, 'done')).toHaveCount(1);
+    await expect(row(p, 'done')).toBeHidden();
+    await p.getByTestId('inbox-history').locator(':scope > summary').click();
     await expect(row(p, 'done')).toBeVisible();
     await p.waitForTimeout(2200);
     expect(notices(root)).toHaveLength(before);

@@ -4,7 +4,7 @@ import { describe, test, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { watch } from '../../src/shared/watch';
+import { threadWatch, watch } from '../../src/shared/watch';
 import { quietDefaults, notifyDefaults, type Event, type InboxItem } from '../../src/shared/types';
 import { Store, validSettings, uuid, defaults } from '../../src/main/store';
 import { Service } from '../../src/main/service';
@@ -55,19 +55,27 @@ test('五級門檻、空白、所有事件與活動例外', () => {
         expect(watch([start], threshold * 10 - 1, 10, true, { effort }).state).toBe('quiet');
         expect(watch([start], threshold * 10, 10, true, { effort }).state).toBe('stuck');
     }
+    for (const e of [
+        ev('message.delta', 79, { text: 'a' }),
+        ev('message.done', 79, { role: 'assistant', text: 'done' }),
+        ev('reasoning.delta', 79, { count: 5 }),
+        ev('tool.started', 79, { id: 'a' }),
+        ev('tool.output', 79, { text: 'abc' }),
+        ev('tool.done', 79, { id: 'a' }),
+        ev('usage', 79, { output: 5 }),
+        ev('context', 79, { used: 1 }),
+    ])
+        expect(w([e], 80).state, e.kind).toBe('running');
     for (const k of [
-        'message.delta',
-        'message.done',
-        'reasoning.delta',
-        'tool.started',
-        'tool.output',
-        'tool.done',
         'usage',
         'context',
         'instructions',
         'error',
+        'message.delta',
+        'reasoning.delta',
+        'tool.output',
     ] as const)
-        expect(w([ev(k, 79)], 80).state, k).toBe('running');
+        expect(w([ev(k, 79)], 80).state, k).toBe('stuck');
     expect(w([ev('activity', 79, { label: '等待回應' })], 80).state).toBe('stuck');
     // A quota update is account news that reaches every conversation on the island, not this turn's progress.
     expect(w([ev('rateLimit', 79)], 80).state).toBe('stuck');
@@ -126,6 +134,91 @@ function fixture(focused = () => false) {
         items: () => s.monitor.box.items,
     };
 }
+test('連線心跳不算工作；背景進度按工具用量而非重複快照計算', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.stubEnv('COOPLAND_MINUTE_MS', '100');
+    const { s, t, begin, items } = fixture(),
+        r = begin();
+    const job = (total: number) =>
+        r.n.emit('work.updated', {
+            id: 'sub',
+            type: 'subagent',
+            turnId: r.localTurn,
+            status: 'running',
+            usage: { total },
+        });
+    job(1);
+    for (let at = 1100; at <= 1800; at += 100) {
+        vi.setSystemTime(at);
+        s.hooks.raw(t.id, 'in', { type: 'keep_alive' });
+        s.monitor.tick();
+    }
+    expect(threadWatch(s.snapshot(), t, Date.now())).toMatchObject({
+        state: 'stuck',
+        lastContactAt: 1800,
+        lastProgressAt: 1000,
+    });
+    job(2);
+    expect(items()[0].state).toBe('closed');
+    vi.setSystemTime(2600);
+    job(2);
+    s.monitor.tick();
+    expect(s.monitor.derived(t, Date.now())).toMatchObject({ state: 'stuck', lastProgressAt: 1800 });
+    r.n.end('interrupted');
+    expect(s.snapshot().lastContact).toEqual({});
+    s.close();
+});
+test('只有心跳仍會停滯；相同快照不關卡、不取消再等等、不重派或停止', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    vi.stubEnv('COOPLAND_MINUTE_MS', '100');
+    const { s, t, begin, items } = fixture(),
+        r = begin();
+    const provider = s.pool.get(s.key(t))!,
+        stop = vi.spyOn(provider, 'stop'),
+        send = vi.spyOn(provider, 'send');
+    const pulse = (at: number) => {
+        vi.setSystemTime(at);
+        r.n.emit('context', { used: 12 });
+        r.n.emit('usage', { output: 2, input: at });
+        r.n.emit('tool.updated', { id: 'x', output: 'unchanged' });
+        r.n.emit('work.updated', { id: 'child', status: 'running', activity: 'busy', startedAt: at });
+        r.n.emit('message.delta', { id: 'msg', text: '' });
+        r.n.emit('error', { category: 'network', willRetry: true });
+        s.monitor.tick();
+        return threadWatch(s.snapshot(), t, at);
+    };
+    expect(pulse(1000).state).toBe('running');
+    expect(pulse(1100).state).toBe('quiet');
+    for (let now = 1200; now < 1800; now += 50) pulse(now);
+    expect(pulse(1800)).toMatchObject({ state: 'stuck', lastProgressAt: 1000, lastContactAt: 1800 });
+    expect(items()[0].detail).toContain('未見進度');
+    pulse(1900);
+    expect(items()).toHaveLength(1);
+    s.monitor.action(items()[0].id, 'wait');
+    expect(pulse(2699).state).toBe('quiet');
+    expect(pulse(2700).state).toBe('stuck');
+    expect(items()[1].state).toBe('open');
+    r.n.emit('tool.updated', { id: 'x', output: 'new output' });
+    expect(items()[1].state).toBe('closed');
+    expect(pulse(3500).state).toBe('running'); // output changed again
+    expect(pulse(4300).state).toBe('stuck');
+    r.n.emit('input.requested', { id: 'q', questions: [{ question: 'Q' }] });
+    r.n.emit('approval.requested', { id: 'a', title: 'A' });
+    expect(pulse(5500).state).toBe('approval');
+    r.n.emit('approval.resolved', { id: 'a' });
+    expect(pulse(6500).state).toBe('question');
+    r.n.emit('input.resolved', { id: 'q' });
+    expect(pulse(6599).state).toBe('running');
+    expect(items().every(i => i.state !== 'open')).toBe(true);
+    expect(s.active.get(t.id)).toBe(r);
+    expect(stop).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    r.n.end('interrupted');
+    expect(threadWatch(s.snapshot(), t, 10000).state).toBe('stopped');
+    s.close();
+});
 test('可能卡住：狀態與收件匣顯示同一條指令，工具結束後回到安靜提示', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
@@ -408,6 +501,93 @@ test('分工狀態、草案與任務的建立和自動結案', () => {
     expect(deleted.closedBy).toBe('auto');
 });
 const entry = (key: string, kind: InboxItem['kind'] = 'done') => ({ key, kind, title: key, detail: '測試' });
+test('同串三回合只留最後一張未讀完成卡；重播與重開不再發通知', () => {
+    const { s, db, t, begin, items } = fixture();
+    const turns = Array.from({ length: 3 }, () => {
+        const r = begin();
+        r.n.end('completed');
+        return r.localTurn!;
+    });
+    expect(items().map(i => [i.turn, i.state, i.closedBy])).toEqual([
+        [turns[0], 'closed', 'auto'],
+        [turns[1], 'closed', 'auto'],
+        [turns[2], 'open', undefined],
+    ]);
+    s.monitor.event(t, turns[0], 'turn.ended', { status: 'completed' });
+    expect(
+        items()
+            .filter(i => i.state === 'open')
+            .map(i => i.turn),
+    ).toEqual([turns[2]]);
+    expect(db.logs[t.id].filter(e => e.kind === 'turn.ended')).toHaveLength(3);
+    s.close();
+    const created = vi.fn();
+    const reopened = new Inbox(db.root, created);
+    expect(reopened.items.filter(i => i.state === 'open').map(i => i.turn)).toEqual([turns[2]]);
+    expect(created).not.toHaveBeenCalled();
+});
+test('新完成卡取代排隊中的同串完成通知，正在查看時連舊通知也不彈', () => {
+    vi.useFakeTimers();
+    const emit = vi.fn();
+    const queue = new NoticeQueue(
+        () => notifyDefaults,
+        () => false,
+        emit,
+        () => {},
+    );
+    const box = new Inbox(scratch(), i => queue.add(i));
+    const done = (turn: string) => ({ ...entry('done:t:' + turn), thread: 't', turn });
+    box.add(done('1'));
+    box.add(done('2'));
+    expect(box.add(done('1'))).toBe(false);
+    vi.advanceTimersByTime(2000);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ keys: ['done:t:2'] }));
+    box.add(done('3'));
+    box.add(done('4'), true);
+    vi.advanceTimersByTime(2000);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(box.items.filter(i => i.state === 'open')).toHaveLength(0);
+    expect(box.items.at(-1)?.closedBy).toBe('user');
+});
+test('完成卡不取代其他對話、任務或其他種類的待辦', () => {
+    const box = new Inbox(scratch(), () => {});
+    for (const k of ['approval', 'question', 'limit', 'failed', 'delivery', 'taskDone'] as const)
+        box.add({ ...entry(k, k), thread: 't' });
+    box.add({ ...entry('other'), thread: 'other' });
+    box.add({ ...entry('task'), thread: 't', task: 'task' });
+    box.add({ ...entry('attempt'), thread: 't', attempt: 'attempt' });
+    box.add({ ...entry('old'), thread: 't' });
+    box.add({ ...entry('new'), thread: 't' });
+    expect(box.items.filter(i => i.state !== 'open').map(i => i.key)).toEqual(['old']);
+});
+test('舊版累積的完成卡按新增順序收起，最新已讀、其他串、退休鍵和重開狀態正確', () => {
+    const root = scratch();
+    const created = vi.fn();
+    const old = (thread: string, n: number): InboxItem => ({
+        ...entry('done:' + thread + ':' + n),
+        thread,
+        turn: String(n),
+        id: uuid(),
+        at: 1,
+        state: 'open',
+    });
+    const items = [
+        ...Array.from({ length: 692 }, (_, n) => old('t', n)),
+        old('other', 0),
+        old('viewed', 0),
+        { ...old('viewed', 1), state: 'closed', closedBy: 'user', closedAt: 1 },
+    ];
+    fs.writeFileSync(path.join(root, 'inbox.json'), JSON.stringify({ items, retired: [] }));
+    const box = new Inbox(root, created);
+    expect(box.items.filter(i => i.state === 'open').map(i => i.key)).toEqual(['done:t:691', 'done:other:0']);
+    expect(box.items).toHaveLength(502);
+    expect(box.items.some(i => i.key === 'done:t:0')).toBe(false);
+    const reopened = new Inbox(root, created);
+    expect(reopened.add(old('t', 0))).toBe(false);
+    expect(reopened.items).toEqual(box.items);
+    expect(created).not.toHaveBeenCalled();
+});
 test('收件匣重開不補發、未決失效、安靜和繞圈自動結案', () => {
     const root = scratch(),
         created = vi.fn(),

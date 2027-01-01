@@ -1,11 +1,13 @@
-import { claudeModels } from '../model-probe';
-import { claudeMcp, claudeWorkerEnv } from '../collab-mcp';
+import { claudeModels, type Models } from '../model-probe';
+import { modelRefusesImages } from './image-input';
+import { claudeMcp, claudeWorkerEnv, publicText, taskPermission } from '../collab-mcp';
+import { staleNativeWork } from '../../shared/work-order';
+import { workName, workTitle } from '../../shared/work-title';
 import { runningWork, visibleWork, type WorkItem } from '../../shared/work';
 import { plus, zero, type Counts } from '../../shared/types';
-import { priceFor } from '../../shared/history';
-import { clCounts } from './normalize';
-import { isEndpoint } from '../../shared/agents';
-import { tr, fields, msg } from '../../shared/i18n';
+import { category, clCounts } from './normalize';
+import { allowedLevel, isEndpoint, effortChoices } from '../../shared/agents';
+import { tr, fields, msg, MessageError } from '../../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
 import { homedir } from 'node:os';
@@ -14,6 +16,17 @@ import { safeClaudeRate, pathLabel } from './normalize';
 import { preview } from '../preview';
 import { Wire, fake } from './wire';
 import { approval, commandList, type Hooks, type Run, type ProviderAdapter } from './types';
+import { nativeLink, requireSession, sameFolder } from '../external/guards';
+import { id as sessionId, sameCatalog } from '../store';
+import { sameProxy } from '../../shared/cli-proxy';
+import { claudeReportRate, readingState } from '../../shared/quota';
+
+// Even a late response after a timeout must bypass the chat log and send ACK.
+const usagePrefix = 'coopland-usage:';
+function privateUsage(m: any) {
+    const id = m?.type === 'control_response' ? m.response?.request_id : m?.request_id;
+    return typeof id === 'string' && id.startsWith(usagePrefix);
+}
 function instructions(r: Run) {
     if (fake()) return [];
     const paths = [];
@@ -37,11 +50,108 @@ function instructions(r: Run) {
         }
     });
 }
+// Startup, quota and background updates can precede an image rejection.
+function imageAcknowledged(m: any) {
+    if (!m || m.parent_tool_use_id || m.request?.parent_tool_use_id || m.error || m.is_error) return false;
+    return (
+        m.type === 'stream_event' ||
+        m.type === 'control_request' ||
+        (m.type === 'assistant' && m.message?.model !== '<synthetic>') ||
+        (m.type === 'result' && m.subtype === 'success')
+    );
+}
 export class Claude implements ProviderAdapter {
     wire?: Wire;
     run?: Run;
     private awaitingAck?: Run;
+    private catalog: Models = [];
     private previous?: Run;
+    private usageAt?: number;
+    private cancelUsage?: () => void;
+
+    usageReady(i: Run['island']) {
+        const last = this.previous;
+        return !!(
+            last &&
+            i.provider === 'claude' &&
+            !isEndpoint(i) &&
+            last.island.id === i.id &&
+            sameCatalog(last.island, i) &&
+            sameProxy(last.island, i) &&
+            last.remoteTurn &&
+            last.remoteTurn === last.thread.remote &&
+            !this.run &&
+            !this.busy &&
+            !this.followup &&
+            !this.controls.size &&
+            !this.cancelUsage &&
+            readingState(undefined, this.usageAt, Date.now()) === 'available' &&
+            this.wire &&
+            !this.wire.pending.size &&
+            this.wire.checkAlive()
+        );
+    }
+
+    async readIdleUsage(i: Run['island'], signal: AbortSignal) {
+        const wire = this.wire,
+            at = this.usageAt,
+            previous = this.previous;
+        if (!wire || !at || !previous || signal.aborted || !this.usageReady(i)) return;
+        const key = usagePrefix + randomUUID();
+        let cancel!: () => void;
+        const cancelled = new Promise<undefined>(resolve => {
+            cancel = () => {
+                wire.pending.delete(key);
+                resolve(undefined);
+            };
+        });
+        this.cancelUsage = cancel;
+        signal.addEventListener('abort', cancel, { once: true });
+        const timer = setTimeout(cancel, 4000);
+        try {
+            const reply = await Promise.race([
+                cancelled,
+                wire.ask(
+                    previous.thread.id,
+                    { type: 'control_request', request_id: key, request: { subtype: 'get_usage' } },
+                    key,
+                ),
+            ]);
+            if (
+                reply?.subtype !== 'success' ||
+                !reply.response ||
+                signal.aborted ||
+                this.wire !== wire ||
+                this.previous !== previous ||
+                this.run ||
+                this.busy ||
+                this.followup ||
+                wire.dead ||
+                this.usageAt !== at
+            )
+                return;
+            return { at, body: reply.response as object };
+        } catch (error) {
+            // Don't hide a real loss of login behind "empty", or let a retired
+            // connection change the replacement account's status.
+            if (
+                !signal.aborted &&
+                this.wire === wire &&
+                this.previous === previous &&
+                !this.run &&
+                category(
+                    error instanceof Error ? [error.message, (error as { code?: unknown }).code] : error,
+                ) === 'auth'
+            )
+                throw error;
+            // Supplemental only: the separate query still returned no reading.
+            return;
+        } finally {
+            clearTimeout(timer);
+            signal.removeEventListener('abort', cancel);
+            if (this.cancelUsage === cancel) this.cancelUsage = undefined;
+        }
+    }
     // A result's modelUsage is session-cumulative (including children); usage is main-only.
     // Child message IDs repeat across split content blocks. Keep provisional counts until a result closes the interval.
     private interval = 0;
@@ -56,10 +166,12 @@ export class Claude implements ProviderAdapter {
         );
     }
     private reconcile(r: Run, m: any) {
+        // The CLI reports one interval cost. Keep it on the result, never price-split it across owners.
+        r.n.includesBackground = [...this.intervalMessages.keys()].some(owner => owner !== r);
         const models = Object.values(m.model_usage_since_last_result ?? {}) as any[];
         // A model aggregate can separate the main stream from all children, but not different child owners.
         if (
-            this.intervalMessages.size &&
+            this.intervalMessages.size === 1 &&
             m.usage &&
             models.length &&
             models.every(v =>
@@ -83,67 +195,30 @@ export class Claude implements ProviderAdapter {
                 residual = plus(sum, { ...main, output: main.output + main.reasoning }, -1);
             residual.reasoning = Math.min(residual.reasoning, residual.output);
             residual.output -= residual.reasoning;
-            const owner = this.intervalMessages.keys().next().value!,
-                key = `child:${this.interval}`;
-            if (this.intervalMessages.size > 1 && Number.isFinite(m.total_cost_usd)) {
-                for (const th of this.intervalMessages.keys()) if (th !== r) th.n.childUsage(key, zero());
-                r.n.includesBackground = true;
-                r.n.childUsage(key, residual);
-            } else if (this.intervalMessages.size > 1) {
-                /* No reported money to align; retain message attribution. */
-            } else if (owner !== r && Number.isFinite(m.total_cost_usd) && r.n.costBase !== null) {
-                const model = Object.keys(m.model_usage_since_last_result)[0],
-                    price =
-                        models.length === 1 ? priceFor(this.h.prices?.() ?? [], model, 'claude') : undefined;
-                const weight = (v: Counts) =>
-                    price
-                        ? v.input * price.input +
-                          v.cacheRead * price.cacheRead +
-                          v.cacheWrite * price.cacheWrite +
-                          (v.output + v.reasoning) * price.output
-                        : 0;
-                const total = weight(main) + weight(residual),
-                    period = m.total_cost_usd - (m.total_cost_usd < r.n.costBase ? 0 : r.n.costBase);
-                if (total > 0 && owner.n.hasFinalCost()) {
-                    const share = (period * weight(residual)) / total;
-                    owner.n.allocateCost(share);
-                    r.n.costShare = share;
-                    r.n.costEstimated = true;
-                    owner.n.childUsage(key, residual);
-                } else {
-                    owner.n.childUsage(key, zero());
-                    r.n.includesBackground = true;
-                    r.n.childUsage(key, residual);
-                }
-            } else owner.n.childUsage(key, residual);
-        } else if (
-            Number.isFinite(m.total_cost_usd) &&
-            [...this.intervalMessages.keys()].some(owner => owner !== r)
-        ) {
-            const key = `child:${this.interval}`;
-            let all = zero();
-            for (const [owner, messages] of this.intervalMessages) {
-                for (const value of messages.values()) all = plus(all, value);
-                if (owner !== r) owner.n.childUsage(key, zero());
-            }
-            r.n.includesBackground = true;
-            r.n.childUsage(key, all);
+            this.intervalMessages.keys().next().value!.n.childUsage(`child:${this.interval}`, residual);
         }
         this.intervalMessages.clear();
         this.interval++;
     }
-    private calls = new Map<string, { title: string; command?: string; parent?: string; model?: string }>();
+    private calls = new Map<string, { title?: string; command?: string; parent?: string; model?: string }>();
     private rememberCalls(r: Run, m: any) {
         if (m.type !== 'assistant' || !Array.isArray(m.message?.content)) return;
         for (const b of m.message.content)
             if (b.type === 'tool_use') {
                 this.owners.set(b.id, r);
+                const title = workName({ origin: b.id }, b.input?.description);
                 this.calls.set(b.id, {
-                    title: b.input?.description ?? b.input?.command ?? b.name,
+                    title,
                     command: b.input?.command,
                     parent: m.parent_tool_use_id ?? undefined,
                     ...(typeof b.input?.model === 'string' && b.input.model ? { model: b.input.model } : {}),
                 });
+                // Some tasks arrive before the complete tool input. Match only this launch.
+                if (title) {
+                    const job = [...this.jobs.values()].find(j => j.r === r && j.w.origin === b.id);
+                    if (job && job.w.status === 'running' && !job.w.title && workName(job.w, title))
+                        this.update(r, { ...job.w, title });
+                }
             }
     }
     private owners = new Map<string, Run>();
@@ -206,8 +281,11 @@ export class Claude implements ProviderAdapter {
                 clearTimeout(this.missing.get(task.task_id));
                 this.missing.delete(task.task_id);
                 const known = this.jobs.get(task.task_id);
-                if (known && !known.w.background) this.update(known.r, { ...known.w, background: true });
-                if (!known)
+                if (known) {
+                    const title = workName(known.w, task.name, task.description) ?? known.w.title;
+                    if (!known.w.background || title !== known.w.title)
+                        this.update(known.r, { ...known.w, background: true, title });
+                } else
                     this.task({ ...task, type: 'system', subtype: 'task_started', is_backgrounded: true }, r);
             }
             return true;
@@ -218,12 +296,8 @@ export class Claude implements ProviderAdapter {
         )
             return false;
         const old = this.jobs.get(m.task_id),
-            origin =
-                m.tool_use_id ??
-                old?.w.origin ??
-                [...this.calls]
-                    .reverse()
-                    .find(([id, c]) => this.owners.get(id) === r && c.title === m.description)?.[0],
+            // Descriptions are not unique. Only join a tool through a provider ID.
+            origin = m.tool_use_id ?? old?.w.origin,
             call = this.calls.get(origin);
         const parent =
             this.jobs.get(m.parent_task_id) ??
@@ -246,20 +320,33 @@ export class Claude implements ProviderAdapter {
             id: m.task_id,
             type: m.task_type === 'local_agent' || m.subagent_type ? 'subagent' : 'command',
             background: m.is_backgrounded ?? patch.is_backgrounded ?? false,
-            title: m.description ?? m.task_id,
+            title: '',
             startedAt: Date.parse(m.written_at) || Date.now(),
             turnId: owner.localTurn!,
             ...old?.w,
             origin: origin ?? m.task_id,
             status,
         };
+        if (old && staleNativeWork(old.w, w)) return true;
         if (parent || m.parent_task_id) w.parent = parent?.w.id ?? m.parent_task_id;
         if (call?.command) w.command = call.command;
         if (m.subagent_type) w.agentType = m.subagent_type;
         if (!w.model && call?.model && w.type === 'subagent') w.model = call.model;
         if (m.is_backgrounded != null || patch.is_backgrounded != null)
             w.background = m.is_backgrounded ?? patch.is_backgrounded;
-        if (w.type === 'command' && w.command) w.title = w.command;
+        // Progress describes the current action, not a rename. Keep the raw command for details.
+        w.title =
+            workName(
+                w,
+                patch.name,
+                patch.description,
+                m.name,
+                m.subtype !== 'task_progress' && m.description,
+                w.title,
+                call?.title,
+                w.command,
+                m.description,
+            ) ?? '';
         if (m.usage) w.usage = { total: m.usage.total_tokens, toolUses: m.usage.tool_uses };
         if (m.last_tool_name || m.subtype === 'task_progress') w.activity = m.last_tool_name ?? m.description;
         if (w.type === 'command' && typeof (m.output ?? patch.output) === 'string')
@@ -271,6 +358,7 @@ export class Claude implements ProviderAdapter {
         }
         if (Number.isInteger(m.exit_code ?? patch.exit_code)) w.exitCode = m.exit_code ?? patch.exit_code;
         if (status !== 'running') {
+            if (status === 'stopped' || status === 'completed') delete w.controlError;
             w.endedAt ??= patch.end_time ?? (Date.parse(m.written_at) || Date.now());
             clearTimeout(this.missing.get(w.id));
             this.missing.delete(w.id);
@@ -324,10 +412,19 @@ export class Claude implements ProviderAdapter {
     constructor(
         private h: Hooks,
         private closed: () => void = () => {},
+        private canBind: (thread: Run['thread'], remote: string) => boolean = () => true,
     ) {}
     async send(r: Run) {
+        this.cancelUsage?.();
+        this.usageAt = undefined;
         clearTimeout(this.timer);
         const id = r.thread.id;
+        if (r.options.effort && !allowedLevel(r.island, r.options.effort))
+            throw new MessageError(msg('relay.selectedModelDoesNotSupportThisEffort'));
+        const linked = nativeLink(r.thread);
+        const fork = linked?.attachMode === 'fork' && !r.thread.remote;
+        const source = fork ? linked.remoteId : r.thread.remote;
+        if (linked) requireSession(sessionId(source) && !isEndpoint(r.island));
         const endpoint = r.getMcp?.();
         if (endpoint) {
             r.collab = await endpoint;
@@ -341,8 +438,10 @@ export class Claude implements ProviderAdapter {
                 { ...r.options, budget: undefined },
                 r.island.exe,
                 r.island.home,
-                ...(r.collab ? [r.collab.token] : []),
+                ...(r.collab ? [r.collab.token, r.collab.catalog] : []),
                 ...(env ? [env] : []),
+                // A changed extra-folder list restarts Claude Code (resuming the session) so --add-dir takes effect.
+                ...(r.extraDirs?.length ? [r.extraDirs] : []),
             ]);
         if (this.busy && this.config !== config) throw Error(tr('work.wait'));
         if (this.config !== config) {
@@ -360,7 +459,7 @@ export class Claude implements ProviderAdapter {
         this.previous = this.run = r;
         const opts = r.options;
         this.config = config;
-        r.n.emit('instructions', { sources: instructions(r) });
+        r.n.emit('instructions', { sources: linked ? [] : instructions(r) });
         if (!this.wire || this.wire.dead) {
             const args = [
                 '-p',
@@ -391,7 +490,10 @@ export class Claude implements ProviderAdapter {
                     : []),
                 ...(opts.model ? ['--model', opts.model] : []),
                 ...(opts.effort ? ['--effort', opts.effort] : []),
-                ...(r.thread.remote ? ['--resume', r.thread.remote] : []),
+                ...(source ? ['--resume', source] : []),
+                ...(fork ? ['--fork-session'] : []),
+                // The project's extra folders: Claude Code treats them as working directories and names them itself.
+                ...(r.extraDirs ?? []).flatMap(d => ['--add-dir', d]),
             ];
             const w: Wire = new Wire(
                 r.island,
@@ -399,11 +501,17 @@ export class Claude implements ProviderAdapter {
                 r.cwd,
                 id,
                 (owner, dir, m) => {
+                    if (privateUsage(m)) return;
                     if (
                         dir === 'in' &&
                         this.wire === w &&
                         this.awaitingAck === this.run &&
-                        this.awaitingAck
+                        this.awaitingAck &&
+                        (!linked ||
+                            (!m.isReplay &&
+                                this.awaitingAck.remoteTurn &&
+                                m.session_id === this.awaitingAck.thread.remote)) &&
+                        ((!linked && !this.awaitingAck.images?.length) || imageAcknowledged(m))
                     ) {
                         this.awaitingAck.accepted?.();
                         this.awaitingAck = undefined;
@@ -413,7 +521,9 @@ export class Claude implements ProviderAdapter {
                         dir,
                         m?.type === 'rate_limit_event'
                             ? { type: m.type, rate_limit_info: safeClaudeRate(m.rate_limit_info) }
-                            : m,
+                            : m?.usage_report
+                              ? { ...m, usage_report: claudeReportRate(m.usage_report) ?? null }
+                              : m,
                     );
                 },
                 () => id,
@@ -432,7 +542,11 @@ export class Claude implements ProviderAdapter {
                                 willRetry: false,
                                 resume: true,
                             });
-                        this.run?.n.end('failed', s, 'crash');
+                        this.run?.n.end(
+                            'failed',
+                            linked && !this.run.remoteTurn ? msg('external.failed') : s,
+                            'crash',
+                        );
                         this.lost();
                         this.run = undefined;
                         this.wire = undefined;
@@ -450,19 +564,48 @@ export class Claude implements ProviderAdapter {
                 { type: 'control_request', request_id: key, request: { subtype: 'initialize', hooks: null } },
                 key,
             );
+            if (linked) {
+                requireSession(this.wire === w && !r.n.ended);
+                requireSession(
+                    r.options.permission === 'full' ||
+                        !['bypassPermissions', 'acceptEdits', 'auto'].includes(
+                            init.response?.current_permission_mode,
+                        ),
+                    'external.unsafeMode',
+                );
+            }
             const list = claudeModels(init.response?.models);
+            this.catalog = list;
             if (list.length) this.h.models(r.island.id, list);
         }
         // A session saved by an older build has no reliable cost checkpoint.
-        r.n.costBase = r.thread.lastCostUsd ?? (r.thread.remote ? null : 0);
+        r.n.costBase = r.thread.remote || linked ? (r.thread.lastCostUsd ?? null) : 0;
         if (r.cancel) {
             r.n.end('interrupted');
             this.close();
             return;
         }
+        if (opts.effort && !effortChoices(r.island, this.catalog, opts.model).includes(opts.effort))
+            throw new MessageError(msg('relay.selectedModelDoesNotSupportThisEffort'));
+        if (r.images?.length && modelRefusesImages(this.catalog, opts.model))
+            throw new MessageError(msg('attach.unsupported'));
+        r.beforePrompt?.();
+        if (linked && r.thread.lastCostUsd !== undefined) {
+            delete r.thread.lastCostUsd;
+            this.h.save();
+        }
         this.wire.write(id, {
             type: 'user',
-            message: { role: 'user', content: [{ type: 'text', text: r.text }] },
+            message: {
+                role: 'user',
+                content: [
+                    { type: 'text', text: r.text },
+                    ...(r.images ?? []).map(({ mime, data }) => ({
+                        type: 'image',
+                        source: { type: 'base64', media_type: mime, data },
+                    })),
+                ],
+            },
             parent_tool_use_id: null,
             session_id: r.thread.remote || '',
         });
@@ -523,7 +666,7 @@ export class Claude implements ProviderAdapter {
         const r = job?.r ?? this.run!,
             wire = this.wire!,
             context = {
-                ...(job ? { workId: job.w.id, workTitle: job.w.title } : {}),
+                ...(job ? { workId: job.w.id, workTitle: workTitle(r.thread.id, job.w) } : {}),
                 ...(q.tool_use_id ? { origin: q.tool_use_id } : {}),
             };
         const reply = (frame: any) => {
@@ -532,11 +675,31 @@ export class Claude implements ProviderAdapter {
         };
         if (q.subtype === 'can_use_tool') {
             // These calls already enforce caller ownership and delegation consent at the host.
+            const local =
+                typeof q.tool_name === 'string' && q.tool_name.startsWith('mcp__coopland__')
+                    ? q.tool_name.slice('mcp__coopland__'.length)
+                    : '';
+            if (
+                taskPermission(local) &&
+                (!r.collab || job || ref || m.agent_id || m.isReplay || r.collab.allows?.(local) === false)
+            ) {
+                reply({
+                    type: 'control_response',
+                    response: {
+                        subtype: 'success',
+                        request_id: key,
+                        response: { behavior: 'deny', message: tr('chat.readOnly') },
+                    },
+                });
+                return;
+            }
             if (
                 r.collab &&
-                /^mcp__coopland__coopland_(list_islands|start_worker|send_worker|worker_status|wait_worker|worker_result|stop_worker|list_workers|read_source)$/.test(
-                    q.tool_name,
-                )
+                (r.collab.allows?.(local) ?? true) &&
+                ((!job && !ref && !m.agent_id && !m.isReplay && taskPermission(local) === 'read') ||
+                    /^coopland_(list_islands|start_worker|send_worker|worker_status|wait_worker|worker_result|stop_worker|list_workers|read_source)$/.test(
+                        local,
+                    ))
             ) {
                 reply({
                     type: 'control_response',
@@ -669,6 +832,12 @@ export class Claude implements ProviderAdapter {
                 ['Bash', 'PowerShell'].includes(q.tool_name) && typeof q.input?.command === 'string'
                     ? { command: q.input.command }
                     : undefined,
+                ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(q.tool_name)
+                    ? {
+                          paths: typeof file === 'string' ? [file] : [],
+                          incomplete: !!(job || ref || m.agent_id || m.isReplay),
+                      }
+                    : undefined,
             );
         } else
             reply({
@@ -677,8 +846,49 @@ export class Claude implements ProviderAdapter {
             });
     }
     message(m: any) {
+        if (privateUsage(m)) return;
         let r = this.run ?? this.previous;
         if (!r) return;
+        const linked = nativeLink(r.thread);
+        if (linked) {
+            const foreignChild = m.parent_tool_use_id && !this.owners.has(m.parent_tool_use_id);
+            const unrelated =
+                !m.parent_tool_use_id &&
+                (!r.remoteTurn || (m.session_id && m.session_id !== r.thread.remote));
+            if (m.type === 'control_request' && (m.isReplay || foreignChild || unrelated)) {
+                this.wire?.write(r.thread.id, {
+                    type: 'control_response',
+                    response: {
+                        subtype: 'success',
+                        request_id: m.request_id,
+                        response: { behavior: 'deny', message: tr('work.refused') },
+                    },
+                });
+                return;
+            }
+            if (m.isReplay || foreignChild) return;
+        }
+        if (linked && !m.parent_tool_use_id) {
+            const init = m.type === 'system' && m.subtype === 'init';
+            const fork = linked.attachMode === 'fork' && !r.thread.remote;
+            const unexpected =
+                init &&
+                (!sessionId(m.session_id) ||
+                    (fork ? m.session_id === linked.remoteId : m.session_id !== r.thread.remote) ||
+                    !this.canBind(r.thread, m.session_id) ||
+                    (m.cwd !== undefined && !sameFolder(m.cwd, linked.sourceCwd)) ||
+                    (r.options.permission !== 'full' &&
+                        ['bypassPermissions', 'acceptEdits', 'auto'].includes(m.permissionMode)));
+            if (unexpected || (m.type === 'result' && (!r.remoteTurn || m.session_id !== r.thread.remote))) {
+                this.awaitingAck = undefined;
+                this.run = undefined;
+                this.previous = undefined;
+                this.close();
+                r.n.end('failed', msg('external.badSession'), 'protocol');
+                return;
+            }
+            if (!init && (!r.remoteTurn || (m.session_id && m.session_id !== r.thread.remote))) return;
+        }
         if (m.type === 'control_request') {
             this.control(m, r);
             return;
@@ -696,9 +906,23 @@ export class Claude implements ProviderAdapter {
         ) {
             for (const b of m.message.content) {
                 const owner = this.owners.get(b.tool_use_id) ?? this.owners.get(m.parent_tool_use_id) ?? r;
-                owner.n.claude({ ...m, message: { ...m.message, content: [b] } });
+                // A message has one structured result, which cannot identify several created tasks.
+                owner.n.claude(
+                    { ...m, message: { ...m.message, content: [b] } },
+                    false,
+                    m.message.content.length > 1,
+                );
             }
             return;
+        }
+        // A rate update belongs to the account, not the turn's token ledger.
+        // It may arrive after result or be attached to a child on this wire.
+        if (m.type === 'rate_limit_event') {
+            if (m.isReplay || m.is_replay || isEndpoint(r.island)) return;
+            if (!m.parent_tool_use_id && m.session_id && r.thread.remote && m.session_id !== r.thread.remote)
+                return;
+            this.h.quota?.(r.island.id, 'claude-event', m.rate_limit_info);
+            if (!this.run && !m.parent_tool_use_id) return;
         }
         if (m.parent_tool_use_id) {
             r = this.owners.get(m.parent_tool_use_id) ?? r;
@@ -726,6 +950,8 @@ export class Claude implements ProviderAdapter {
         }
         if (!this.run) {
             if (m.type !== 'system' || m.subtype !== 'init' || !this.h.auto) return;
+            this.cancelUsage?.();
+            this.usageAt = undefined;
             clearTimeout(this.timer);
             r = this.previous = this.run = this.h.auto(r);
             r.n.costBase = r.thread.lastCostUsd ?? null;
@@ -734,17 +960,12 @@ export class Claude implements ProviderAdapter {
         this.rememberCalls(r, m);
         let endpointAuth = false;
         if (isEndpoint(r.island)) {
-            if (m.type === 'rate_limit_event') return;
             if (m.type === 'result') {
                 m = { ...m, total_cost_usd: undefined };
-                if (
-                    (m.is_error || m.subtype !== 'success') &&
-                    /auth|unauthori[sz]ed|401|invalid.api.key/i.test(JSON.stringify([m.errors, m.result]))
-                )
+                if ((m.is_error || m.subtype !== 'success') && category([m.errors, m.result]) === 'auth')
                     endpointAuth = true;
             }
         }
-        if (m.type === 'rate_limit_event') this.h.quota?.(r.island.id, 'claude-event', m.rate_limit_info);
         if (m.type === 'system' && m.subtype === 'init') {
             const keep = new Set([...this.jobs.values()].filter(j => runningWork(j.w)).map(j => j.r));
             keep.add(r);
@@ -756,16 +977,70 @@ export class Claude implements ProviderAdapter {
             for (const [id, j] of this.jobs) if (!keep.has(j.r)) this.jobs.delete(id);
             if (Array.isArray(m.slash_commands))
                 this.h.commands?.(r.island.id, commandList(m.slash_commands, m.skills));
-            if (m.model) r.n.emit('model', { name: m.model });
+            if (m.model)
+                r.n.emit('model', {
+                    name: m.model,
+                    ...(allowedLevel(r.island, m.effort) && publicText(m.effort) === m.effort
+                        ? { effort: m.effort }
+                        : {}),
+                });
+            if (linked && typeof m.model === 'string') linked.actualModel = m.model;
             if (typeof m.claude_code_version === 'string')
                 this.h.version?.(r.island.id, m.claude_code_version);
-            r.remoteTurn = m.session_id;
-            r.thread.remote = m.session_id;
+            if (typeof m.session_id === 'string' && m.session_id) {
+                if (m.session_id !== r.thread.remote) {
+                    r.n.costBase = linked ? null : 0;
+                    delete r.thread.lastCostUsd;
+                }
+                r.remoteTurn = m.session_id;
+                r.thread.remote = m.session_id;
+            }
             this.h.save();
         }
-        if (m.type === 'result' && typeof m.total_cost_usd === 'number') {
+        // Main assistant usage, never cumulative modelUsage (which can include
+        // children). A speed capability or per_turn_effort_active is not a value.
+        if (r.thread.task && m.type === 'assistant' && !m.agent_id && !m.isReplay) {
+            const name = m.message?.model,
+                speed = m.message?.usage?.speed;
+            if (
+                typeof name === 'string' &&
+                name &&
+                name.length <= 150 &&
+                name !== '<synthetic>' &&
+                publicText(name) === name
+            )
+                r.n.emit('model', {
+                    name,
+                    source: 'claude-message',
+                    ...(speed === 'fast' || speed === 'standard' ? { fast: speed === 'fast' } : {}),
+                });
+        }
+        if (m.type === 'result' && Number.isFinite(m.total_cost_usd) && m.total_cost_usd >= 0) {
             r.thread.lastCostUsd = m.total_cost_usd;
             this.h.save();
+        } else if (linked && m.type === 'result') {
+            delete r.thread.lastCostUsd;
+            this.h.save();
+        }
+        if (
+            !m.isReplay &&
+            !m.is_replay &&
+            !m.agent_id &&
+            !isEndpoint(r.island) &&
+            r.remoteTurn &&
+            (!m.session_id || m.session_id === r.remoteTurn)
+        ) {
+            if (m.type === 'assistant' && m.usage_report && !m.is_error) {
+                const rate = claudeReportRate(m.usage_report);
+                if (rate) this.h.quota?.(r.island.id, 'claude-event', rate);
+            }
+            if (
+                m.type === 'result' &&
+                m.subtype === 'success' &&
+                !m.is_error &&
+                (m.usage?.output_tokens > 0 || m.usage?.input_tokens > 0)
+            )
+                this.usageAt = Date.now();
         }
         if (m.type === 'result') this.reconcile(r, m);
         r.n.claude(m, endpointAuth);
@@ -786,6 +1061,8 @@ export class Claude implements ProviderAdapter {
         );
     }
     private lost() {
+        this.cancelUsage?.();
+        this.usageAt = undefined;
         for (const key of this.controls.keys()) this.closeControl(key, false);
         this.finishHandoff();
         for (const timer of this.missing.values()) clearTimeout(timer);
@@ -825,7 +1102,10 @@ export async function readClaude(i: Run['island'], cwd: string, h: Hooks, signal
         'quota',
         () => {},
         () => undefined,
-        () => {},
+        m => {
+            if (m?.type === 'rate_limit_event' && !m.isReplay && !m.is_replay && !signal?.aborted)
+                h.quota?.(i.id, 'claude-event', m.rate_limit_info);
+        },
         () => {},
     );
     const ask = (subtype: string) => {
@@ -852,10 +1132,12 @@ export async function readClaude(i: Run['island'], cwd: string, h: Hooks, signal
                 return await ask('get_usage');
             })(),
             new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(Error(tr('provider.quotaReadTimedOut'))), 30000);
+                timer = setTimeout(() => reject(new MessageError(msg('provider.quotaReadTimedOut'))), 30000);
             }),
         ]);
-        h.quota?.(i.id, 'claude-usage', response.response);
+        // Wire normally resolves the success envelope. A flattened body
+        // is compatibility evidence only, never new permission to resume.
+        h.quota?.(i.id, 'claude-usage', response?.response ?? { response });
     } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', cancel);

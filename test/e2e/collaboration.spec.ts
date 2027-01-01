@@ -9,19 +9,20 @@ const button = (p: Page, k: string) => p.getByRole('button', { name: t('zh-TW', 
 function islands() {
     const root = dir(),
         s = defaults(),
-        [target, source] = s.islands;
+        [target, source] = s.islands,
+        guest = uuid();
     s.onboarded = true;
     s.checkpoints.enabled = false;
     s.islands.push({
         ...target,
-        id: uuid(),
+        id: guest,
         name: 'DeepSeek',
         provider: 'acp',
         preset: 'dsh',
         args: ['--profile', 'acp'],
     });
     fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify(s));
-    return { root, target, source };
+    return { root, target, source, guest };
 }
 const prompt =
     '[[coop-review]]\nReview each decision without editing.\nInclude the reasoning for the final recommendation.';
@@ -134,7 +135,13 @@ test('approve a worker from the parent, follow the nested sidebar, and return to
     await expect(child).toContainText('Check files');
     const a = (await group.locator('.thread-parent button.thread').boundingBox())!,
         b = (await child.boundingBox())!;
-    expect(b.x).toBeGreaterThan(a.x);
+    expect(b.x).toBe(a.x);
+    expect(b.width).toBe(a.width);
+    const parentIcon = (await group
+        .locator('.thread-parent button.thread .island-icon')
+        .first()
+        .boundingBox())!;
+    expect((await child.locator('.island-icon').first().boundingBox())!.x).toBeGreaterThan(parentIcon.x);
     expect(b.y).toBeGreaterThan(a.y);
     await p.screenshot({ path: '.cache/e2e/screens/27-parent-approval.png' });
     await request.getByRole('button', { name: t('zh-TW', 'inbox.allow'), exact: true }).click();
@@ -209,18 +216,81 @@ test('deny, allow a directed pair, then revoke it in settings', async ({ desktop
     await expect(button(p, 'collab.always')).toBeVisible();
     await button(p, 'inbox.deny').click();
 });
-test('four editable workflow drafts never send a turn', async ({ desktop }) => {
+test('discussion needs fresh consent for mixed seats and cancellation preserves the unsent draft', async ({
+    desktop,
+}) => {
     const { root, source } = islands(),
         p = await desktop.open(root, 'plain', true);
     await enterIsland(p, p.getByTestId('island-' + source.id));
-    const chat = p.getByTestId('island-chat');
-    for (const kind of ['handoff', 'opinion', 'panel', 'until']) {
-        await p.getByTestId('collab-menu').click();
-        await p.locator('.collab-choices select').first().selectOption(kind);
-        await button(p, 'collab.insert').click();
-        await expect(chat.locator('textarea')).toHaveValue(/Reply to the user in .+coopland_start_worker/);
-    }
-    expect((await p.evaluate(() => window.coop.snapshot())).state.threads).toHaveLength(0);
+    const box = p.getByTestId('island-chat').locator('textarea');
+    const question = 'Compare the two approaches without implementing either.';
+    await box.fill(question);
+    await button(p, 'modes.folder').click();
+    await expect(button(p, 'chat.send')).toBeEnabled();
+    await p.getByTestId('collab-menu').click();
+    await expect(p.getByTestId('promote-thread-open')).toBeDisabled();
+    await p.getByTestId('open-council').click();
+    const dialog = p.getByTestId('council-dialog'),
+        seats = dialog.getByTestId('council-island'),
+        consent = dialog.getByTestId('council-text-consent'),
+        start = dialog.getByTestId('council-start');
+    await expect(dialog.getByTestId('council-question')).toHaveValue(question);
+    await expect(seats).toHaveCount(2);
+    await expect(seats.first()).toHaveValue(source.id);
+    await seats.last().selectOption({ label: 'DeepSeek' });
+    await expect(consent).not.toBeChecked();
+    await expect(start).toBeDisabled();
+    await consent.check();
+    await expect(start).toBeEnabled();
+    await dialog.getByTestId('mode-compare').click();
+    await expect(consent).not.toBeChecked();
+    await expect(start).toBeDisabled();
+    await dialog.getByRole('button', { name: t('zh-TW', 'tray.cancel'), exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(box).toHaveValue(question);
+    const snap = await p.evaluate(() => window.coop.snapshot());
+    expect(snap.state.threads).toHaveLength(0);
+    expect(snap.state.tasks).toHaveLength(0);
+    expect(snap.councils).toEqual([]);
+});
+
+test('execution allows ACP implementation but reserves independent review for another read-only island', async ({
+    desktop,
+}) => {
+    const { root, source, target, guest } = islands(),
+        p = await desktop.open(root, 'plain', true);
+    await enterIsland(p, p.getByTestId('island-' + source.id));
+    const chat = p.getByTestId('island-chat'),
+        box = chat.locator('textarea');
+    await box.fill('Start the original discussion.');
+    await button(p, 'modes.folder').click();
+    await button(p, 'chat.send').click();
+    await expect(chat.locator('.receipt').last()).toContainText(t('zh-TW', 'chat.done'));
+    const before = await p.evaluate(() => window.coop.snapshot());
+    const goal = 'Check the recovery path.';
+    await box.fill(goal);
+    await p.getByTestId('collab-menu').click();
+    await p.getByTestId('promote-thread-open').click();
+    const form = p.getByTestId('promote-thread'),
+        impl = form.getByTestId('work-impl'),
+        review = form.getByTestId('work-reviewer');
+    await expect(form.getByLabel(t('zh-TW', 'task.taskGoal'))).toHaveValue(goal);
+    await impl.selectOption(guest);
+    await expect(impl).toHaveValue(guest);
+    await form.locator('input[name="inspection"][value="reviewer"]').check();
+    await expect(review.locator('option', { hasText: 'DeepSeek' })).toBeDisabled();
+    await review.selectOption(target.id);
+    await impl.selectOption(source.id);
+    await expect(review.locator('option[value="' + source.id + '"]')).toBeDisabled();
+    await expect(review.locator('option', { hasText: 'DeepSeek' })).toBeDisabled();
+    await expect(review).toHaveValue(target.id);
+    await form.getByRole('button', { name: t('zh-TW', 'tray.cancel'), exact: true }).click();
+    await expect(form).toBeHidden();
+    await expect(box).toHaveValue(goal);
+    const after = await p.evaluate(() => window.coop.snapshot());
+    expect(after.state.tasks).toHaveLength(0);
+    expect(after.state.threads.map(t => t.id)).toEqual([before.state.threads[0].id]);
+    expect(after.logs[before.state.threads[0].id].filter(e => e.kind === 'turn.started')).toHaveLength(1);
 });
 
 test('Codex MCP tools use the right approval boundary', async ({ desktop }) => {

@@ -12,15 +12,15 @@ CoopLand は、Claude Code、Codex、Antigravity、DeepSeek などのコーデ�
 
 - **エージェントを並べて使える。** すでにインストールしてサインイン済みの CLI をそのまま使います。CoopLand は CLI を起動して作業を表示するだけで、キーは保存しません。
 - **島どうしが協力する。** エージェントは別の島に仕事を頼み、結果を待ってから作業を続けられます。引き継ぎはすべてあなたが承認します。
-- **トークンの行き先がわかる。** ターン、分担、島ごとにトークン数をリアルタイムで表示し、クォータと使用量の台帳も確認できます。
+- **トークンの行き先がわかる。** 使用量の台帳で、ターン、分担、島ごとのトークン数を確認できます。クォータはプロバイダーが報告した場合にのみ表示されます。
 - **呼ばれたときにわかる。** 承認、質問、止まっている可能性のある作業は、1 つの受信箱とシステム通知で知らせます。
 
 ## はじめに
 
 1. Windows 10 または 11 の **x64**、または Apple シリコンか Intel の macOS 12 以降（プレビュー）を使います。Claude Code、Codex（ChatGPT デスクトップアプリに同梱の CLI）、Antigravity、DeepSeek Harness のうち、少なくとも 1 つをインストールしてサインインしてください。
-2. [最新リリース](https://github.com/johnSaunders99/CoopLand/releases/latest)からお使いのシステム用の zip をダウンロードし、SHA-256 をリリースノートと照合してください。
-   - **Windows：**`CoopLand-1.4.0-win-x64.zip` を**フォルダーごと**展開し、`CoopLand.exe` を開きます。実行ファイルは署名されていないため、初回起動時に SmartScreen が警告することがあります。
-   - **macOS：**`CoopLand-1.4.0-mac-arm64.zip`（Apple シリコン）または `CoopLand-1.4.0-mac-x64.zip`（Intel）を展開し、`CoopLand.app` を開きます。アプリは署名も公証もされていません。一度開いたあと、システム設定 › プライバシーとセキュリティで**このまま開く**をクリックしてください。CoopLand はログインシェルの `PATH` を読むので、Homebrew、npm、公式インストールスクリプトで入れた CLI も見つかります。
+2. [リリース 1.5.0](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0)からお使いのシステム用の zip をダウンロードし、SHA-256 をリリースノートと照合してください。アップグレードする場合は、CoopLand を終了してデータフォルダー全体をバックアップしてから、新しいバージョンを開いてください。
+   - **Windows：**`CoopLand-1.5.0-win-x64.zip` を**フォルダーごと**展開し、`CoopLand.exe` を開きます。実行ファイルは署名されていないため、初回起動時に SmartScreen が警告することがあります。
+   - **macOS：**`CoopLand-1.5.0-mac-arm64.zip`（Apple シリコン）または `CoopLand-1.5.0-mac-x64.zip`（Intel）を展開し、`CoopLand.app` を開きます。macOS プレビュー版はアドホック署名のみで、Apple Developer ID による署名や公証は受けていません。初回起動時に macOS が実行をブロックすることがあります。CoopLand はログインシェルの `PATH` を読むので、Homebrew、npm、公式インストールスクリプトで入れた CLI も見つかります。
 3. 初回起動時に、CoopLand はどのエージェントがインストールされているかを確認します。実行するのは `--version` だけです。使いたいものを選ぶと、それぞれが島になります。
 4. 島をクリックすると部屋が開き、その横で話せます。最初のメッセージでプロジェクトフォルダーを選びます。CLI が見つからない場合は、**島の設定**で実行ファイルを指定してください。
 
@@ -72,7 +72,7 @@ CoopLand は、Claude Code、Codex、Antigravity、DeepSeek などのコーデ�
 - CoopLand はキーやサインイン情報を読み取らず、保存も抽出もしません。また、CLI 自身の設定ファイルも変更しません。Claude Code 経由で動く DeepSeek、GLM、Kimi の島には、それぞれ専用の設定ファイルがあります。キーはあなたがそこに貼り付け、CoopLand はそれを読みません。
 - 島どうしの協力には、127.0.0.1 だけで待ち受け、CoopLand 自身の会話にだけ応答するローカルサーバーを使います。
 - CoopLand はプロジェクトの Git リポジトリを読みますが、書き込みはしません。復元で変わるのは、あなたが承認した作業ファイルだけです。
-- Windows x64 は正式にサポートしています。macOS 版はプレビューで、GitHub の macOS ビルドマシンではテスト済みですが、実機の Mac ではまだ試していません。どちらも署名されておらず、自動更新もしません。AI Pro プランで Antigravity にサインインする場合は、利用規約上のリスクについてアプリが警告します。
+- Windows x64 は正式にサポートしています。macOS 版はプレビューで、GitHub の macOS ビルドマシンではテスト済みですが、実機の Mac ではまだ試していません。どちらのバージョンも自動更新されません。AI Pro プランで Antigravity にサインインする場合は、利用規約上のリスクについてアプリが警告します。
 
 ## ソースからビルドする
 
@@ -82,6 +82,6 @@ Node.js 24 以降をインストールします。プロジェクトフォルダ
 
 ## アートとライセンス
 
-CoopLand は [MIT ライセンス](LICENSE)です。島とキャラクターは [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) のスタイルで GPT Image を使って生成し、ピクセルアートに後処理しました。[アートのクレジットと MIT 表記](src/renderer/assets/island/CREDITS.md)をご覧ください。
+CoopLand のソースコードは [MIT ライセンス](LICENSE)で公開しています。キャラクター画像の一部は非営利目的に限り使用でき、改変した作品を同じ条件で共有する必要があるものもあります。[meow-ai-arena](https://github.com/chen-006/meow-ai-arena) を含む各素材の出典は[クレジットと利用条件](src/renderer/assets/island/CREDITS.md)をご覧ください。
 
 > キャラクターデザインの参考：小叶子XIYZ（Bilibili）；アートと制作：喵了个猫了个咪了个猫

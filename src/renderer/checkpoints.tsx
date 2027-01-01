@@ -1,6 +1,7 @@
 import { countText } from '../shared/i18n';
 import { text, language } from '../shared/i18n';
 import { tr } from '../shared/i18n';
+import { Tip } from './tip';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     exclusions,
@@ -12,9 +13,10 @@ import {
     type Receipt,
     type Row,
 } from '../shared/checkpoints';
-import type { Snapshot, Thread } from '../shared/types';
+import type { Snapshot } from '../shared/types';
 import { ledger } from '../shared/ledger';
-import { workspaceKey } from '../shared/tasks';
+import type { ChangeProps } from './perf/changes';
+import { useT } from './language';
 import { byteSize } from '../shared/bytes';
 const storageSize = (mb: number) => (mb < 1 ? `${Math.round(mb * 1024)} KB` : `${mb.toFixed(1)} MB`);
 const display = (r: Row) => (r.oldPath ? `${r.oldPath} → ${r.path}` : r.path);
@@ -65,7 +67,9 @@ function FileRow({
                     {(patch ?? tr('checkpoint.loading')).split('\n').map((line, i) => (
                         <span
                             key={i}
-                            className={line[0] === '+' ? 'added' : line[0] === '-' ? 'removed' : ''}
+                            className={
+                                line[0] === '+' ? 'added diff-add' : line[0] === '-' ? 'removed diff-del' : ''
+                            }
                         >
                             {line + '\n'}
                         </span>
@@ -75,10 +79,22 @@ function FileRow({
         </div>
     );
 }
-export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: Thread; u: string }) {
-    const log = s.logs[t.id] ?? [],
-        points = log.filter(e => e.turnId === u && e.kind === 'checkpoint'),
-        records = log.filter(e => e.kind === 'restore' && e.data.turn === u);
+// Shared by the restore button, undo buttons and the open confirmation dialog.
+export function restoreBlock(busy: boolean, queued: boolean, diff?: Diff) {
+    if (busy) return tr('restore.aTurnIsStillRunningInThis');
+    if (queued) return tr('restore.aCheckpointOperationIsInProgressIn');
+    return diff?.reason || (!diff?.rows.some(r => r.restorable) ? tr('restore.noFilesToRestore') : '');
+}
+export function Changes({
+    api,
+    thread,
+    u,
+    turn: { last, after, off, records, undone },
+    busy,
+    queued,
+    revision,
+}: ChangeProps & { api: CheckpointAPI }) {
+    const tr = useT();
     const [diff, set] = useState<Diff>(),
         [expanded, expand] = useState(false),
         [plan, preview] = useState<Plan>(),
@@ -105,7 +121,7 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
         );
         obs.observe(el);
         return () => obs.disconnect();
-    }, []);
+    }, [off]);
     useEffect(() => {
         if (plan) {
             const el = modal.current;
@@ -113,14 +129,11 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
             return () => el?.close();
         }
     }, [plan]);
-    const last = points.at(-1)?.seq;
-    // Checkpoints switched off for this turn: nothing to show or restore.
-    const off = points.length > 0 && points.every(p => p.data.skipped === 'disabled') && !records.length;
     useEffect(() => {
         let alive = true;
         set(undefined);
-        if (visible && !off && points.some(p => p.data.phase === 'after'))
-            api.diff(t.id, u)
+        if (visible && !off && after)
+            api.diff(thread, u)
                 .then(v => {
                     if (alive) set(v);
                 })
@@ -130,23 +143,16 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
         return () => {
             alive = false;
         };
-    }, [t.id, u, last, visible, s.checkpointRevision]);
-    // Only turns in the same folder (the project folder, or this assignment's worktree) hold a restore up.
-    const key = workspaceKey(s.state, t),
-        busy = s.state.threads.some(x => workspaceKey(s.state, x) === key && ledger(s.logs[x.id]).busy),
-        blocked = busy
-            ? tr('restore.aTurnIsStillRunningInThis')
-            : s.checkpointQueue?.includes(key)
-              ? tr('restore.aCheckpointOperationIsInProgressIn')
-              : diff?.reason || (!diff?.rows.some(r => r.restorable) ? tr('restore.noFilesToRestore') : '');
+    }, [api, thread, u, last, after, off, visible, revision]);
+    const blocked = restoreBlock(busy, queued, diff);
     // Until the file list arrives the summary already says it is being collected: the restore row stays quiet
     // instead of claiming there is nothing to restore.
-    const loading = !diff && !busy && points.some(p => p.data.phase === 'after');
+    const loading = !diff && !busy && after;
     async function start(seq?: number) {
         work(true);
         msg('');
         try {
-            const p = await api.plan(t.id, u, seq);
+            const p = await api.plan(thread, u, seq);
             undo(seq);
             preview(p);
             choose(p.rows.filter(r => r.selected).map(r => r.path));
@@ -183,8 +189,7 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
                                   arrow: expanded ? '▾' : '▸',
                               })
                             : tr('checkpoint.noFileChanges')
-                        : points.some(p => p.data.phase === 'after') ||
-                            s.checkpointQueue?.includes(workspaceKey(s.state, t))
+                        : after || queued
                           ? tr('checkpoint.collectingFileChanges')
                           : tr('restore.noCompleteCheckpointForThisTurn'))}
             </button>
@@ -195,7 +200,12 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
                     {diff.rows.map(r => (
                         <div key={r.path}>
                             {r.byTurn && <small>{tr('checkpoint.tool')}</small>}
-                            <FileRow thread={t.id} turn={u} r={r} load={() => api.patch(t.id, u, r.path)} />
+                            <FileRow
+                                thread={thread}
+                                turn={u}
+                                r={r}
+                                load={() => api.patch(thread, u, r.path)}
+                            />
                         </div>
                     ))}
                 </div>
@@ -219,11 +229,11 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
                                 {!tool && <small>{tr('checkpoint.mayComeFromCommandsYouOrOther')}</small>}
                                 {rows.map(r => (
                                     <FileRow
-                                        thread={t.id}
+                                        thread={thread}
                                         turn={u}
                                         key={r.path}
                                         r={r}
-                                        load={() => api.patch(t.id, u, r.path)}
+                                        load={() => api.patch(thread, u, r.path)}
                                     />
                                 ))}
                             </div>
@@ -240,7 +250,7 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
             )}
             {records.map(e => {
                 const r = e.data as Receipt,
-                    used = records.some(x => x.data.of === e.seq);
+                    used = undone.has(e.seq);
                 return (
                     <div key={e.seq}>
                         <details>
@@ -337,7 +347,7 @@ export function Changes({ api, s, t, u }: { api: CheckpointAPI; s: Snapshot; t: 
                             onClick={async () => {
                                 work(true);
                                 try {
-                                    await api.restore(t.id, u, plan.safety, chosen);
+                                    await api.restore(thread, u, plan.safety, chosen);
                                 } catch (e) {
                                     msg(String(e));
                                 } finally {
@@ -399,15 +409,18 @@ export function CheckpointSettings({
                 />
                 {tr('checkpoint.createTurnCheckpoints')}
             </label>
-            <label title={tr('worktree.linksHint')}>
-                <input
-                    type="checkbox"
-                    data-testid="worktree-links"
-                    checked={c.worktreeLinks !== false}
-                    onChange={e => edit({ ...c, worktreeLinks: e.target.checked })}
-                />
-                {tr('worktree.links')}
-            </label>
+            <Tip text={tr('worktree.linksHint')}>
+                <label>
+                    <input
+                        type="checkbox"
+                        data-testid="worktree-links"
+                        aria-description={tr('worktree.linksHint')}
+                        checked={c.worktreeLinks !== false}
+                        onChange={e => edit({ ...c, worktreeLinks: e.target.checked })}
+                    />
+                    {tr('worktree.links')}
+                </label>
+            </Tip>
             <div className="form">
                 <label className="wide">
                     {tr('checkpoint.gitExecutablePath')}

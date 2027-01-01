@@ -8,7 +8,11 @@ const path = require('node:path');
 // Electron's own strings that would otherwise stay: its company, copyright and Squirrel installer marker.
 const DROP = ['CompanyName', 'SquirrelAwareVersion'];
 
-async function brandExe(exePath, icoPath, { name, version, description }) {
+async function brandExe(
+    exePath,
+    icoPath,
+    { name, version, description, copyrightYear = new Date().getFullYear() },
+) {
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Expected a version like 1.2.3, got ${version}`);
     const R = await require('resedit/cjs').load();
     const exe = R.NtExecutable.from(fs.readFileSync(exePath), { ignoreCert: true });
@@ -34,7 +38,7 @@ async function brandExe(exePath, icoPath, { name, version, description }) {
             OriginalFilename: file,
             FileVersion: version,
             ProductVersion: version,
-            LegalCopyright: `Copyright (c) ${new Date().getFullYear()} ${name} contributors. MIT License.`,
+            LegalCopyright: `Copyright (c) ${copyrightYear} ${name} contributors. MIT License.`,
             Comments: description,
         });
     }

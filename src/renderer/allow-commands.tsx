@@ -1,3 +1,5 @@
+import { ModeTag } from './status-badge';
+import { Tip } from './tip';
 import React from 'react';
 import { tr } from '../shared/i18n';
 import { commandTarget } from '../shared/tasks';
@@ -25,24 +27,53 @@ export function AllowCommands({
     disabled?: boolean;
 }) {
     if (data?.command !== 'yes' || data.allowUnavailable) return null;
+    if (data.acpTicket && !s.acpCommandThreads?.includes(thread))
+        return (
+            <Tip text={tr('allow.chatHint')}>
+                <button
+                    className="allow-commands"
+                    data-testid="allow-chat-commands"
+                    disabled={disabled}
+                    onClick={() => void run(() => window.coop.acpCommands(thread, data.acpTicket))}
+                >
+                    {tr('allow.chatButton')}
+                </button>
+            </Tip>
+        );
     const target = allowTarget(s, thread);
     if (!target || target.on) return null;
     const worker = target.kind === 'worker',
         inWorktree = !worker && target.a.worktree && target.a.worktree.state !== 'removed';
     return (
-        <button
-            className="allow-commands"
-            data-testid={worker ? 'allow-worker-commands' : 'allow-commands'}
-            disabled={disabled}
-            title={
+        <Tip
+            text={
                 worker
                     ? tr('allow.workerHint')
                     : tr('allow.hint') + (inWorktree ? ' ' + tr('allow.worktreeNote') : '')
             }
-            onClick={() => void run(() => window.coop.allowCommands(thread, request))}
         >
-            {worker ? tr('allow.workerButton') : tr('allow.button', { key: target.a.key })}
-        </button>
+            <button
+                className="allow-commands"
+                data-testid={worker ? 'allow-worker-commands' : 'allow-commands'}
+                disabled={disabled}
+                onClick={() => void run(() => window.coop.allowCommands(thread, request))}
+            >
+                {worker ? tr('allow.workerButton') : tr('allow.button', { key: target.a.key })}
+            </button>
+        </Tip>
+    );
+}
+
+export function ChatCommandStatus({ thread, run }: { thread: Thread; run: Run }) {
+    return (
+        <span className="worker-grant" data-testid="chat-grant">
+            <Tip text={tr('allow.chatHint')}>
+                <span>{tr('allow.chatOn')}</span>
+            </Tip>
+            <button onClick={() => void run(() => window.coop.acpCommands(thread.id, null))}>
+                {tr('allow.revoke')}
+            </button>
+        </span>
     );
 }
 
@@ -96,6 +127,7 @@ export function WorkerCommandStatus({ thread, run }: { thread: Thread; run: Run 
     if (!thread.delegatedFrom || !thread.allowCommands || thread.archivedAt) return null;
     return (
         <span className="worker-grant" data-testid="worker-grant">
+            <ModeTag mode="allow" />
             {tr('allow.workerOn')}
             <button onClick={() => void run(() => window.coop.stopWorkerCommands(thread.id))}>
                 {tr('inbox.stop')}

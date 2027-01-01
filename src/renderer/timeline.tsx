@@ -1,13 +1,12 @@
 import { countText } from '../shared/i18n';
 import { language as activeLang } from '../shared/i18n';
-import { locale, date } from '../shared/i18n/format';
+import { locale } from '../shared/i18n/format';
 import { tr } from '../shared/i18n';
 import React from 'react';
 import type { Task, Attempt } from '../shared/tasks';
-import { status, terminal } from '../shared/tasks';
+import { status, taskThreadLog, terminal } from '../shared/tasks';
 import type { Snapshot } from '../shared/types';
 import { cumulative, display, ledger } from './ledger';
-const time = (n: number) => date(activeLang(), n, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
 export const color = (s: Snapshot, i: string) =>
     'var(--isle-' +
     (Math.max(
@@ -24,29 +23,47 @@ export function Timeline({
     s,
     now,
     open,
+    assignments = t.assignments,
+    visible = true,
 }: {
     t: Task;
+    assignments?: Task['assignments'];
+    visible?: boolean;
     s: Snapshot;
     now: number;
     open: (id: string, turn?: string) => void;
 }) {
     const [expanded, setExpanded] = React.useState<Set<string>>(() => new Set());
     const baseId = React.useId();
+    // A closed <details> hides the SVG but React would still rebuild every historical point.
+    // Keep lane selection across toggles without retaining the chart or a stale snapshot.
+    if (!visible) return null;
+    const time = new Intl.DateTimeFormat(locale(activeLang()), {
+        hour: 'numeric',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+    }).format;
     const threads = s.state.threads.filter(th => th.task === t.id);
+    const log = (id: string) => taskThreadLog(t, id, s.logs[id]);
     const from = t.approvedAt ?? t.createdAt;
     const end = Math.max(
         from + 1,
         !t.assignments.length ||
             t.assignments.some(a => !terminal(status(t, a))) ||
-            threads.some(th => ledger(s.logs[th.id]).busy)
+            threads.some(th => ledger(log(th.id)).busy)
             ? now
             : 0,
         ...threads.map(
-            th => s.logs[th.id]?.filter(e => e.kind !== 'checkpoint' && e.kind !== 'restore').at(-1)?.at || 0,
+            th =>
+                log(th.id)
+                    .filter(e => e.kind !== 'checkpoint' && e.kind !== 'restore')
+                    .at(-1)?.at || 0,
         ),
     );
     const X = (n: number) => 140 + 620 * Math.max(0, Math.min(1, (n - from) / (end - from)));
-    const lanes = t.assignments.map(a => ({
+    // Filter lanes only: the time axis and cumulative usage still describe the entire task.
+    const lanes = assignments.map(a => ({
         id: a.id,
         name: a.key + ' ' + a.title,
         island: a.island,
@@ -64,7 +81,7 @@ export function Timeline({
                     thread: t.coordinator.thread,
                     turns: [
                         ...new Set(
-                            ledger(s.logs[t.coordinator.thread])
+                            ledger(log(t.coordinator.thread))
                                 .changes.filter(e => e.turnId)
                                 .map(e => e.turnId!),
                         ),
@@ -175,8 +192,9 @@ export function Timeline({
                                             </rect>
                                         )}
                                         {l.runs.map((r, i) => {
-                                            const ev = ledger(s.logs[r.thread]).changes.filter(e =>
-                                                r.turns.includes(e.turnId!),
+                                            const turns = new Set(r.turns);
+                                            const ev = ledger(log(r.thread)).changes.filter(e =>
+                                                turns.has(e.turnId!),
                                             );
                                             let start = 0,
                                                 turn = '',
@@ -197,10 +215,10 @@ export function Timeline({
                                                         width={Math.max(1, X(to) - X(start))}
                                                         height="12"
                                                         strokeDasharray={pending.size ? '2 2' : undefined}
-                                                        stroke={pending.size ? 'currentColor' : 'none'}
+                                                        stroke={pending.size ? 'var(--tone-wait)' : 'none'}
                                                         fill={
                                                             pending.size
-                                                                ? '#e5ae44'
+                                                                ? 'color-mix(in srgb, var(--tone-wait) 35%, transparent)'
                                                                 : seriesColor(
                                                                       l.wait ? l.island : 'coordinator',
                                                                   )

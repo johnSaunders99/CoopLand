@@ -6,6 +6,8 @@ import { atomic, uuid } from './store';
 import type { InboxItem, Target, Settings } from '../shared/types';
 import { kindLabels } from '../shared/types';
 export type Entry = Omit<InboxItem, 'at' | 'id' | 'state'>;
+const completionThread = (i: Entry) =>
+    i.kind === 'done' && !i.task && !i.assignment && !i.attempt ? i.thread : undefined;
 export function seen(i: Entry, target: Target) {
     return (
         (target.type === 'thread' &&
@@ -31,7 +33,17 @@ export class Inbox {
         this.items = data.items;
         for (const i of this.items) i.key = legacyInboxKey(i.key);
         this.retired = new Set((data.retired as string[]).map(legacyInboxKey));
-        for (const i of this.items.filter(i => i.state === 'open')) {
+        // Older inboxes can contain hundreds of completions per thread. Append order
+        // also resolves timestamp ties, and a later, already viewed turn counts too.
+        const latest = new Map<string, InboxItem>();
+        for (const i of this.items) {
+            const thread = completionThread(i);
+            if (thread) {
+                const prior = latest.get(thread);
+                if (prior?.state === 'open') this.finish(prior, 'auto');
+                latest.set(thread, i);
+            }
+            if (i.state !== 'open') continue;
             if (['approval', 'question'].includes(i.kind))
                 this.finish(i, 'auto', msg('tray.theTurnWasInterruptedOnRestartThis'));
             else if (['stuck', 'loop'].includes(i.kind)) this.finish(i, 'auto');
@@ -71,7 +83,13 @@ export class Inbox {
         return this.retired.has(key) || this.items.some(i => i.key === key);
     }
     add(e: Entry, viewed = false) {
-        if (this.retired.has(e.key) || this.items.some(i => i.key === e.key)) return false;
+        if (this.has(e.key)) return false;
+        // Only a new key can supersede a reminder. Close in place so NoticeQueue
+        // skips its pending reference, and persist both changes in the same save.
+        const thread = completionThread(e);
+        if (thread)
+            for (const prior of this.items)
+                if (prior.state === 'open' && completionThread(prior) === thread) this.finish(prior, 'auto');
         const i: InboxItem = { ...e, id: uuid(), at: Date.now(), state: 'open' };
         this.items.push(i);
         if (viewed) this.finish(i, 'user');
@@ -161,7 +179,9 @@ export class NoticeQueue {
         this.persist();
     }
     flush() {
-        const list = this.pending.filter(i => i.state === 'open' && i.notifiedAt === undefined);
+        const list = this.pending.filter(
+            i => i.state === 'open' && !i.deferred && i.notifiedAt === undefined,
+        );
         this.clear();
         if (!list.length || this.focused() || this.prefs().dnd) return;
         const i = list[0],

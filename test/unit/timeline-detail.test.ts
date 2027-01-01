@@ -52,3 +52,13 @@ test('calls merge per visible pixel, panning and zoom clamp to both boundaries',
     expect(viewport(full, 400, -9999, 10)).toEqual({ start: 0, end: 10000 });
     expect(viewport({ start: 0, end: 200 }, 400, 10, 1)).toEqual({ start: 0, end: 200 });
 });
+
+test('multiple threads use event time even if later work was registered first', () => {
+    const later = log.map(e => ({ ...e, threadId: 'later', at: e.at + 50000 }));
+    const detail = timelineDetail({ t: log, later }, [{ thread: 'later', turns: ['x'] }, ...runs], new Set());
+    expect(detail.turns.map(x => x.start)).toEqual([0, 50000, 90000]);
+    expect(detail.main.calls).toEqual([10, 50010, 90001]);
+    expect(detail.approvals.map(x => x.start)).toEqual([90, 50090]);
+    expect(detail.pauses.map(x => x.start)).toEqual([15089, 65089]);
+    expect(detail.agents.map(x => x.calls)).toEqual([[40], [50040]]);
+});

@@ -7,7 +7,7 @@ async function create(page: Page, provider: string) {
     await page
         .getByLabel('島', { exact: true })
         .selectOption({ label: provider === 'codex' ? 'Codex 島' : 'Claude 島' });
-    await page.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await page.getByRole('button', { name: '新對話', exact: true }).click();
 }
 async function send(page: Page) {
     await page.getByRole('textbox', { name: '訊息', exact: true }).fill('請執行測試');
@@ -60,7 +60,7 @@ for (const provider of ['codex', 'claude'])
                     await expect(cells.nth(1)).toHaveText('≈28,714');
                     await expect(cells.nth(3)).toHaveText(/^≈[\d,]+$/);
                     expect(Number((await cells.nth(3).innerText()).replace(/[≈,]/g, ''))).toBeGreaterThan(2);
-                    await expect(receipt).toContainText('US$ 0.18191');
+                    await expect(receipt).toContainText('US$ 0.1819');
                 } else {
                     // A stopped last turn carries 繼續 between its status and usage.
                     await expect(receipt).toHaveText('已停止 · 繼續 · CLI 未回報用量');
@@ -106,7 +106,7 @@ for (const provider of ['codex', 'claude'])
                     expect(costs[0]).toBeCloseTo(0.0832638, 9);
                     expect(costs[1]).toBeCloseTo(0.1633052, 9);
                     await expect(page.locator('.receipt').nth(1)).toContainText(
-                        'US$ ' + (costs[1] - costs[0]).toFixed(5),
+                        'US$ ' + Number((costs[1] - costs[0]).toFixed(4)),
                     );
                     expect(inits).toHaveLength(2);
                     expect(inits[1].msg.session_id).toBe(inits[0].msg.session_id);
@@ -121,7 +121,7 @@ test('草稿依對話串保留，成功送出只清除該串', async ({ desktop 
     const input = page.getByRole('textbox', { name: '訊息', exact: true });
     const threads = page.locator('button.thread');
     await input.fill('第一串的草稿');
-    await page.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await page.getByRole('button', { name: '新對話', exact: true }).click();
     await expect(input).toHaveValue('');
     await input.fill('第二串的草稿');
     await threads.nth(0).click();

@@ -1,4 +1,5 @@
 import type { Event, Snapshot } from './types';
+import { replayEstimates } from './log-memory';
 import type { Attempt } from './tasks';
 
 export type Span = { start: number; end: number }; // Infinity denotes an interval still running.
@@ -50,7 +51,7 @@ export function timelineDetail(
                 running = new Map<string, ToolSpan>();
             const key = (id: string) => JSON.stringify([thread, start.turnId, id]);
             let previous = start.at;
-            for (const e of events) {
+            for (const e of replayEstimates(events)) {
                 if (e.seq < start.seq) continue;
                 if (e.at - previous >= 15000) pauses.push({ start: previous, end: e.at });
                 previous = e.at;
@@ -88,7 +89,8 @@ export function timelineDetail(
         if (!tracks.has(owner)) tracks.set(owner, []);
         tracks.get(owner)!.push(tool);
     }
-    for (const c of calls) {
+    // Runs may come from different threads in registration order, not wall-clock order.
+    for (const c of calls.sort((a, b) => a.at - b.at)) {
         const owner = c.parent ?? '';
         if (!marks.has(owner)) marks.set(owner, []);
         marks.get(owner)!.push(c.at);
@@ -99,11 +101,12 @@ export function timelineDetail(
     };
     return {
         turns: turns.sort((a, b) => a.start - b.start),
-        pauses,
-        approvals,
+        pauses: pauses.sort((a, b) => a.start - b.start),
+        approvals: approvals.sort((a, b) => a.start - b.start),
         main: track(''),
         agents: tools
             .filter(t => t.data.type === 'agent')
+            .sort((a, b) => a.start - b.start)
             .map(t => ({ key: t.key, name: String(t.data.target), ...track(t.key) })),
     };
 }

@@ -12,15 +12,15 @@ CoopLand réunit Claude Code, Codex, Antigravity, DeepSeek et d’autres agents 
 
 - **Tous vos agents au même endroit.** Utilisez les CLI déjà installées et connectées. CoopLand les lance et affiche leur travail, sans jamais conserver vos clés.
 - **Des îles qui travaillent ensemble.** Un agent peut confier une tâche à une autre île, attendre le résultat et poursuivre. Vous approuvez chaque délégation.
-- **Voyez où partent les tokens.** Les tokens s’affichent en direct pour chaque tour, chaque affectation et chaque île, avec les quotas et un registre d’utilisation.
+- **Voyez où partent les tokens.** Le registre indique la consommation de tokens par tour, par affectation et par île. Les quotas ne s’affichent que si le fournisseur les communique.
 - **Sachez quand on a besoin de vous.** Approbations, questions et blocages probables arrivent dans une seule boîte de réception et en notifications système.
 
 ## Premiers pas
 
 1. Utilisez Windows 10 ou 11 **x64**, ou macOS 12 ou ultérieur sur puce Apple ou Intel (préversion). Installez au moins un agent et connectez-vous : Claude Code, Codex (la CLI fournie avec l’application de bureau ChatGPT), Antigravity ou DeepSeek Harness.
-2. Téléchargez le zip de votre système depuis la [dernière version](https://github.com/johnSaunders99/CoopLand/releases/latest) et comparez son SHA-256 avec les notes de version.
-   - **Windows :** extrayez **tout le dossier** de `CoopLand-1.4.0-win-x64.zip`, puis ouvrez `CoopLand.exe`. L’exécutable n’est pas signé : SmartScreen peut afficher un avertissement au premier lancement.
-   - **macOS :** décompressez `CoopLand-1.4.0-mac-arm64.zip` (puce Apple) ou `CoopLand-1.4.0-mac-x64.zip` (Intel), puis ouvrez `CoopLand.app`. L’app n’est ni signée ni notarisée : ouvrez-la une fois, puis cliquez sur **Ouvrir quand même** dans Réglages Système › Confidentialité et sécurité. CoopLand lit le `PATH` de votre shell de connexion et trouve donc les CLI installées avec Homebrew, npm ou les scripts d’installation officiels.
+2. Téléchargez le zip de votre système depuis la [version 1.5.0](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0) et comparez son SHA-256 avec les notes de version. Vous effectuez une mise à jour ? Quittez CoopLand et sauvegardez tout le dossier de données avant d’ouvrir la nouvelle version.
+   - **Windows :** extrayez **tout le dossier** de `CoopLand-1.5.0-win-x64.zip`, puis ouvrez `CoopLand.exe`. L’exécutable n’est pas signé : SmartScreen peut afficher un avertissement au premier lancement.
+   - **macOS :** décompressez `CoopLand-1.5.0-mac-arm64.zip` (puce Apple) ou `CoopLand-1.5.0-mac-x64.zip` (Intel), puis ouvrez `CoopLand.app`. La préversion macOS porte uniquement une signature ad hoc, sans Developer ID Apple ni notarisation. macOS peut bloquer le premier lancement. CoopLand lit le `PATH` de votre shell de connexion et trouve donc les CLI installées avec Homebrew, npm ou les scripts d’installation officiels.
 3. Au premier lancement, CoopLand vérifie quels agents sont installés en exécutant seulement `--version`. Cochez ceux que vous voulez : chacun devient une île.
 4. Cliquez sur une île pour ouvrir sa pièce et discuter à côté. Le premier message vous demande un dossier de projet. Si une CLI est introuvable, indiquez son exécutable dans **Réglages des îles**.
 
@@ -72,7 +72,7 @@ L’interface est disponible en chinois traditionnel, chinois simplifié, anglai
 - CoopLand ne lit, ne conserve et n’extrait aucune clé ni aucun identifiant de connexion, et ne modifie pas les fichiers de configuration des CLI. Les îles DeepSeek, GLM et Kimi qui passent par Claude Code ont chacune leur propre fichier de configuration. Vous y collez la clé, et CoopLand ne le lit jamais.
 - La coopération entre îles utilise un serveur local qui écoute uniquement sur 127.0.0.1 et ne répond qu’aux conversations de CoopLand.
 - CoopLand lit le dépôt Git du projet sans y écrire. Une restauration ne modifie que les fichiers de travail que vous approuvez.
-- Windows x64 est entièrement pris en charge. La version macOS est une préversion : elle a été testée sur les machines de build macOS de GitHub, pas encore sur un vrai Mac. Aucune des deux n’est signée, et elles ne se mettent pas à jour toutes seules. L’application signale un risque possible au regard des conditions d’utilisation lorsque vous vous connectez à Antigravity avec un abonnement AI Pro.
+- Windows x64 est entièrement pris en charge. La version macOS est une préversion : elle a été testée sur les machines de build macOS de GitHub, pas encore sur un vrai Mac. Aucune des deux versions ne se met à jour automatiquement. L’application signale un risque possible au regard des conditions d’utilisation lorsque vous vous connectez à Antigravity avec un abonnement AI Pro.
 
 ## Compiler depuis les sources
 
@@ -82,6 +82,6 @@ Pour le développement, `npm test` lance les tests unitaires, `npm run e2e` les 
 
 ## Illustrations et licence
 
-CoopLand est distribué sous [licence MIT](LICENSE). Les îles et les personnages ont été générés avec GPT Image dans le style de [meow-ai-arena](https://github.com/chen-006/meow-ai-arena), puis retravaillés en pixel art. Voir les [crédits des illustrations et la licence MIT](src/renderer/assets/island/CREDITS.md).
+Le code source de CoopLand est sous [licence MIT](LICENSE). Certaines illustrations de personnages sont réservées à un usage non commercial. Certaines adaptations doivent être partagées dans les mêmes conditions. Les [crédits et conditions d’utilisation des illustrations](src/renderer/assets/island/CREDITS.md) indiquent notamment les contributions de [meow-ai-arena](https://github.com/chen-006/meow-ai-arena).
 
 > Référence pour le design des personnages : 小叶子XIYZ (Bilibili) ; illustrations et réalisation : 喵了个猫了个咪了个猫.

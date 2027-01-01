@@ -1,14 +1,26 @@
 import { withMarkers } from '../shared/log-memory';
 import { text as fieldText, language, concat, msg as makeMsg, fields } from '../shared/i18n';
-import { tr } from '../shared/i18n';
+import { effortLabel, tr } from '../shared/i18n';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { Service } from './service';
-import type { Event, Options, Thread } from '../shared/types';
-import { current } from '../shared/tasks';
+import {
+    relayBody,
+    relayOptions,
+    type Event,
+    type Options,
+    type RelayAccess,
+    type RelayDraft,
+    type Thread,
+} from '../shared/types';
+import { current, planChoices, taskPath } from '../shared/tasks';
+import { runningWork } from '../shared/work';
+import { pendingDelivery } from '../shared/thread-lock';
 import { stamp } from '../shared/quota';
 import { check, text, validOptions } from './store';
 import { inspectFile } from './task-engine';
+import { assignmentHandoff } from './tasks-relay';
+import { inside, revealTarget } from './reveal';
 import { pathLabel } from './providers/normalize';
 import { plainModel } from '../shared/model-name';
 import { verifyReport } from './verify';
@@ -56,10 +68,34 @@ export function summary(
         >(),
         open = new Map<string, string>(),
         users: string[] = [],
+        unfinished: string[] = [],
         answers = new Map<string, string>(),
         steers = new Map<string, string>(),
         outputs = new Map<string, string>(),
         failed = new Map<string, { cmd: string; exit?: number }>();
+    // A recorded request is useful even if the turn didn't finish. Keep it
+    // apart from settled goals. A quota stop can follow a complete answer.
+    const pending = new Set<string>(),
+        complete = new Set<string>();
+    const accepted = new Set<string>();
+    if (!goal.length)
+        for (const e of rows) {
+            if (!e.turnId) continue;
+            if (e.kind === 'turn.started') pending.add(e.turnId);
+            if (e.kind === 'steer' && e.data.state === 'accepted') accepted.add(e.data.id);
+            if (
+                e.kind === 'message.done' &&
+                e.data.role === 'assistant' &&
+                !e.data.parent &&
+                e.data.text?.trim()
+            )
+                complete.add(e.turnId);
+            if (e.kind === 'turn.ended') {
+                if (e.data.status === 'completed' || (e.data.status === 'limit' && complete.has(e.turnId)))
+                    pending.delete(e.turnId);
+                else pending.add(e.turnId);
+            }
+        }
     let verify: Verification | undefined;
     let model = '',
         reason = tr('relay.userDecision'),
@@ -83,16 +119,23 @@ export function summary(
                         ? tr('relay.unexpectedExit')
                         : tr('relay.userDecision');
         }
-        if (e.kind === 'message.done' && d.role === 'user') users.push(d.text);
+        const requests = e.turnId && pending.has(e.turnId) ? unfinished : users;
+        if (e.kind === 'message.done' && d.role === 'user') requests.push(d.text);
         // Words you added while a turn ran: the corrections and limits most likely to be lost.
         if (e.kind === 'steer' && typeof d.text === 'string' && d.text.trim() && !steers.has(d.id)) {
             steers.set(d.id, d.text);
-            users.push(d.text);
+            (d.state && !accepted.has(d.id) ? unfinished : requests).push(d.text);
         }
         if (e.kind === 'verify' && finalVerify(d.status)) verify = d as Verification;
         if (e.kind === 'tool.output' && typeof d.text === 'string' && d.text)
             outputs.set(key, ((outputs.get(key) ?? '') + d.text).slice(-16000));
-        if (!d.parent && d.role === 'assistant' && ['message.done', 'message.delta'].includes(e.kind))
+        if (
+            !d.parent &&
+            d.role === 'assistant' &&
+            (goal.length
+                ? e.kind === 'message.done' || e.kind === 'message.delta'
+                : e.kind === 'message.done' && d.text?.trim())
+        )
             answers.set(key, (e.kind === 'message.done' ? '' : (answers.get(key) ?? '')) + d.text);
         if (e.kind === 'tool.started') {
             open.set(key, fieldText(language(), d, 'title') || d.target);
@@ -118,7 +161,7 @@ export function summary(
         tr('relay.previouslyHandledByIslandValue2EffortValue3', {
             island: island,
             value2: model || tr('relay.unknownModel'),
-            value3: t.options.effort || tr('relay.default'),
+            value3: effortLabel(t.options.effort) || tr('relay.default'),
             value4: at != null ? stamp(at) + ' ' : '',
             reason: reason,
         }),
@@ -137,6 +180,7 @@ export function summary(
               ]
             : userMessages(users),
     );
+    if (!goal.length) section(tr('r5Draft.unfinished'), userMessages(unfinished));
     const changed = [...mods]
             .sort((a, b) => b[1] - a[1])
             .slice(0, 50)
@@ -206,54 +250,104 @@ export function summary(
 }
 function context(s: Service, id: string) {
     const t = s.thread(id);
-    check(!t.role && !t.relayTo && !s.active.has(id), tr('relay.thisThreadCannotBeRelayedNow'));
+    check(
+        !t.council && !s.council.running(id) && !t.role && !t.relayTo,
+        tr('relay.thisThreadCannotBeRelayedNow'),
+    );
+    // Called for both preview and commit, before creating a recipient, an attempt or a receipt.
+    // Task ownership alone forbids deletion, not a handoff from the current assignment.
+    for (const owner of s.collab.relayFamily(t)) {
+        const work = s.work(owner.id).find(runningWork);
+        if (work || s.turnInFlight(owner) || s.collab.scheduledTurn(owner)) {
+            const name = work?.title || fieldText(language(), owner, 'title') || tr('thread.new');
+            throw Error(tr('relay.waitForWork', { name: clip(name, 100) }));
+        }
+        check(![...s.verifier.live.values()].some(v => v.thread === owner.id), tr('relay.waitForVerify'));
+        check(!pendingDelivery(s.db.state, owner.id), tr('polish.pending'));
+    }
+    check(!s.checkpoints.exclusive.has(place(s, t).key), tr('thread.aRestoreOrCleanupIsInProgress'));
     const task = t.task ? s.tasks.task(t.task) : undefined,
         a = task && t.assignment ? s.tasks.assignment(task, t.assignment) : undefined;
     if (a) check(current(a)?.thread === id, tr('relay.relayOnlyFromTheCurrentAssignment'));
-    return { t, task, a };
+    const i = s.island(t.island);
+    const permission = a?.permission ?? t.options.permission;
+    const access: RelayAccess =
+        t.workerAccess === 'read' || t.options.permission === 'read' || permission === 'read'
+            ? 'read'
+            : t.workerAccess === 'ask'
+              ? 'ask'
+              : permission === 'full' && i.provider === 'acp'
+                ? 'turbo'
+                : permission;
+    return { t, task, a, i, access };
 }
-export function relayDraft(s: Service, id: string) {
-    const { t, task, a } = context(s, id),
-        root = place(s, t).cwd || s.db.state.projects.find(p => p.id === t.project)!.path,
-        i = s.island(t.island),
+
+// Both the handoff preview and Reveal use the current thread's workspace and live project grants.
+export function threadFiles(s: Service, t: Thread) {
+    const project = s.db.state.projects.find(p => p.id === t.project)!,
+        root = place(s, t).cwd || project.path;
+    return {
+        root,
+        mtime(name: string) {
+            if (!inspectFile(root, name, 0, project.extra)) return;
+            // The file can disappear between inspection and reading its timestamp.
+            return fs.statSync(path.resolve(root, name), { throwIfNoEntry: false })?.mtimeMs;
+        },
+        reveal(file: string) {
+            check(typeof file === 'string' && file.length <= 4096, tr('flow.outside'));
+            if (!path.isAbsolute(file) || inside(root, file)) return revealTarget(root, file);
+            // Only an absolute, registered path can choose a different root. A replacement
+            // junction at the registration itself must not grant access to its new target.
+            const grant = taskPath(file, false, project.extra).extra;
+            check(
+                grant &&
+                    !path.relative(grant, fs.realpathSync.native(grant)) &&
+                    fs.statSync(grant).isDirectory(),
+                tr('flow.outside'),
+            );
+            return revealTarget(grant, file);
+        },
+    };
+}
+export function relayDraft(s: Service, id: string): RelayDraft {
+    const { t, task, a, i, access } = context(s, id),
+        files = threadFiles(s, t),
+        available = s.db.settings.islands.filter(
+            x => access !== 'read' || planChoices(x).permissions.includes('read'),
+        ),
         dest =
-            s.db.settings.islands.find(x => x.provider !== i.provider) ??
-            s.db.settings.islands.find(x => x.id !== i.id) ??
+            (access === 'turbo' ? available.find(x => x.id !== i.id && x.provider === 'acp') : undefined) ??
+            available.find(x => x.provider !== i.provider) ??
+            available.find(x => x.id !== i.id) ??
             i;
     const rows = a
         ? a.attempts.flatMap(r => (s.db.logs[r.thread] ?? []).filter(e => r.turns.includes(e.turnId!)))
         : (s.db.logs[id] ?? []);
+    const content = summary(
+        t,
+        i.name,
+        rows,
+        a ? [task!.goal, a.brief] : [],
+        (a?.deliverables ?? []).map(name => ({ name, mtime: files.mtime(name) })),
+        files.root,
+    );
+    const appendix = a ? assignmentHandoff(a, '') : '';
+    const body = relayBody(content, appendix);
     return {
-        text: summary(
-            t,
-            i.name,
-            rows,
-            a ? [task!.goal, a.brief] : [],
-            (a?.deliverables ?? []).map(name => ({
-                name,
-                mtime: inspectFile(root, name) ? fs.statSync(path.resolve(root, name)).mtimeMs : undefined,
-            })),
-            root,
-        ),
+        text: a ? assignmentHandoff(a, body) : body,
+        appendix,
+        access,
         island: dest.id,
-        options: {
-            effort: dest.effort,
-            model: dest.model,
-            permission: dest.provider === 'acp' ? ('ask' as const) : t.options.permission,
-            budget: dest.turnBudget?.[dest.effort] ?? null,
-        },
+        options: relayOptions(access, dest, planChoices(dest).permissions),
     };
 }
 export function relay(s: Service, id: string, island: string, msg: string, o: Options) {
-    const { t, task, a } = context(s, id);
+    const { t, task, a, access } = context(s, id);
     const destination = s.island(island);
-    validOptions(o, destination.provider, destination.preset);
+    validOptions(o, destination.provider, destination.preset, s.models[island], destination.model);
+    check(access !== 'read' || o.permission === 'read', tr('relay.readOnlyRequired'));
+    check(t.workerAccess !== 'ask' || o.permission !== 'full', tr('store.invalidTurnSettings'));
     check(text(msg, 200000) && msg.trim());
-    const model = s.models[island]?.find(x => (o.model ? x.model === o.model : x.default));
-    check(
-        !model?.efforts.length || !o.effort || model.efforts.includes(o.effort),
-        tr('relay.selectedModelDoesNotSupportThisEffort'),
-    );
     let next: string;
     if (a && task) {
         s.limits.preflight(task, a);
@@ -261,10 +355,20 @@ export function relay(s: Service, id: string, island: string, msg: string, o: Op
             task.assignments.filter(a => current(a)?.status === 'running').length < task.maxParallel,
             tr('relay.parallelTurnLimitReached'),
         );
+        // TaskEngine.launch attaches the approved appendix after all edits. Keep any notes
+        // added after it, and never change the source grant if launch rejects a stale path.
+        const body = relayBody(msg, assignmentHandoff(a, ''));
+        check(body.trim(), tr('thread.messageIsEmptyOrTooLong'));
+        const previous = { island: a.island, model: a.model, effort: a.effort, permission: a.permission };
         Object.assign(a, { island, model: o.model, effort: o.effort, permission: o.permission });
-        next = s.tasks.launch(task, a, 'relay', msg, o, 'relay', t);
+        try {
+            next = s.tasks.launch(task, a, 'relay', body, o, 'relay', t);
+        } catch (err) {
+            if (current(a)?.thread === id) Object.assign(a, previous);
+            throw err;
+        }
     } else {
-        next = s.create(t.project, island);
+        next = s.create(t.project, island, o);
         s.sendRelay(t, s.thread(next), msg, o);
     }
     const dest = s.thread(next);
@@ -300,12 +404,12 @@ export function sourceLog(s: Service, t: Thread, from: number, count: number) {
             key = `${e.turnId}:${d.id}`;
         if (e.kind === 'message.done' && d.role === 'user')
             entries.push({ kind: 'user', text: d.text ?? '' });
-        else if (e.kind === 'steer' && typeof d.text === 'string' && !at.has('steer:' + d.id))
-            put('steer:' + d.id, { kind: 'user', text: d.text });
+        else if (e.kind === 'steer' && typeof d.text === 'string')
+            put('steer:' + d.id, { kind: 'user', text: d.text, status: d.state });
         else if (
             !d.parent &&
             d.role === 'assistant' &&
-            (e.kind === 'message.delta' || e.kind === 'message.done')
+            (e.kind === 'message.done' || (t.assignment && e.kind === 'message.delta'))
         ) {
             const k = at.get('a:' + key);
             put('a:' + key, {
@@ -339,7 +443,7 @@ export function sourceLog(s: Service, t: Thread, from: number, count: number) {
         kind: x.kind,
         text: clip(x.text, x.kind === 'command' ? 1000 : 4000),
         ...(x.exit !== undefined ? { exitCode: x.exit } : {}),
-        ...(x.kind === 'command' && x.status ? { status: x.status } : {}),
+        ...(x.status ? { status: x.status } : {}),
         ...(x.output?.trim() ? { output: tail(x.output, 40, 2000) } : {}),
     });
     const page: ({ n: number } & ReturnType<typeof shown>)[] = [];

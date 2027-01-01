@@ -77,10 +77,17 @@
 }
 .life-shelf label {
     display: flex;
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 6px;
     font-size: 0.8rem;
     color: var(--muted);
+}
+.life-shelf select {
+    min-width: 0;
+    max-width: 100%;
 }
 .life-items {
     display: flex;
@@ -90,10 +97,27 @@
 }
 .life-items button {
     display: grid;
+    align-content: start;
     justify-items: center;
-    gap: 0;
-    min-width: 5.5rem;
-    padding: 5px 10px;
+    gap: 3px;
+    width: 8.25rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    padding: 8px;
+}
+.life-items button:disabled {
+    background: var(--side);
+    color: var(--muted);
+    opacity: 1;
+    border-style: dashed;
+}
+.life-items button[data-owned] {
+    color: var(--ink);
+    border-style: solid;
+}
+.life-shop {
+    overflow-wrap: anywhere;
 }
 .life-items button small {
     font-size: 0.75rem;
@@ -161,6 +185,71 @@
 .life-thumb {
     image-rendering: pixelated;
 }
-.life-items button:disabled .life-thumb {
-    opacity: 0.55;
+.town-store > .panel:not(.life-top, .life-shop),
+.town-store .life-week,
+.town-store .life-rules {
+    display: none;
+}
+.town-store .life-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+.town-store .town-rental {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+}
+.town-store .life-shop {
+    container-type: inline-size;
+}
+.town-store .life-items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-block: 10px 18px;
+}
+.town-store .life-items button {
+    width: 100%;
+    padding: 12px 8px;
+}
+.town-store .life-shelf h3 {
+    font-size: 1rem;
+}
+.town-store .life-shelf select {
+    max-width: min(24rem, 100%);
+    text-overflow: ellipsis;
+}
+@container (min-width: 36rem) {
+    .town-store .life-items {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .town-store .life-gifts {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+@container (min-width: 52rem) {
+    .town-store .life-gifts button {
+        grid-template-columns: 3.25rem minmax(0, 1fr);
+        justify-items: start;
+        text-align: start;
+        padding-inline: 14px;
+        column-gap: 12px;
+    }
+    .town-store .life-gifts .life-thumb-box {
+        grid-row: 1/4;
+        align-self: center;
+    }
+    .town-store .life-items:not(.life-gifts) {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+.town-rental small {
+    display: block;
+    color: var(--accent);
 }

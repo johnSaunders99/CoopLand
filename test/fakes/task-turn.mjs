@@ -18,7 +18,38 @@ export function options(prompt, fallback) {
     }
     return { mode: selected, deliver: marker.find(x => x.startsWith('deliver:'))?.slice(8), prompt };
 }
-export function finish(opt, cwd) {
+// Match the council's instructions and final answer contract, not pasted proposals or a
+// discussion about a fence. Keep distinct drafts without putting the CLI name in a blind review.
+function councilReply(prompt, variant) {
+    if (!prompt.startsWith('You are a read-only participant in a project discussion.')) return;
+    const tag = prompt.match(
+        /\nEnd with this fenced JSON block, replacing the example values:\n```coopland-(proposal|review|synthesis)\n[^\n]+\n```$/,
+    )?.[1];
+    if (!tag) return;
+    const block = value => ['```coopland-' + tag, JSON.stringify(value), '```'].join('\n');
+    const steps = ['Reproduce the interruption', 'Check the recovered state'];
+    if (tag === 'proposal') {
+        const suffix = prompt.includes('\nYour previous proposal:') ? ' (revised)' : '';
+        const summary = 'Proposal from fixture ' + variant + suffix;
+        return summary + '\n\n' + block({ summary, steps, risks: ['Pending delivery'], effort: 'One day' });
+    }
+    if (tag === 'synthesis')
+        return block({ summary: 'Combined fixture proposal', steps, disagreements: ['Retry policy'] });
+    const reviews = [...prompt.matchAll(/^Proposal ([A-Z]): /gm)].map(([, proposal]) => ({
+        proposal,
+        correctness: 4,
+        risk: 2,
+        effort: 3,
+        fit: 5,
+        strengths: ['Clear scope'],
+        risks: ['Race on recovery'],
+        objection: 'Add a restart test',
+    }));
+    return block({ reviews, recommend: 'A', why: 'Simple rollout' });
+}
+export function finish(opt, cwd, variant) {
+    const council = councilReply(opt.prompt, variant);
+    if (council) return council;
     if (opt.deliver) {
         const root = process.env.COOPLAND_DATA;
         if (!root || !cwd) throw Error('模擬交付物必須位於隔離資料夾');

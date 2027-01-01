@@ -1,66 +1,93 @@
-import { probeModels, mergeAgy, type Models } from './model-probe';
+import { probeAcp, probeModels, agyGroupInfo, mergeAgy, type Models } from './model-probe';
 import { Collaboration } from './collaboration';
-import { isAgy, islandOptions } from '../shared/agents';
-import { workCounts, type WorkItem } from '../shared/work';
-import { isEndpoint } from '../shared/agents';
-import { concat } from '../shared/i18n';
-import { firstThreadTitle, pendingRemovals, removalPending } from '../shared/types';
-import { tr, fields, msg, errorValue, MessageError } from '../shared/i18n';
-import fs from 'node:fs';
-import { Acp } from './providers/acp';
-import type { AcpInfo, WorkerReport } from '../shared/types';
-import { atomic } from './store';
-import { lifePlacements } from './life';
-import { Checkpoints } from './checkpoints';
-import type { Event, Kind } from '../shared/types';
-import { relay, relayDraft } from './relay';
-import { Limits } from './limits';
-import { commandTarget, current } from '../shared/tasks';
-import { validCap } from '../shared/quota';
-import { Monitor } from './monitor';
-import type { InboxItem } from '../shared/types';
-import path from 'node:path';
-import type { Update, Snapshot, Thread, Island, Settings, Decision, Options } from '../shared/types';
-import { Activity } from '../shared/activity';
-import { ledger } from '../shared/ledger';
-import { slashAction, type SlashCommand } from '../shared/slash';
+import { sameProxy } from '../shared/cli-proxy';
+import type { ChatImage } from '../shared/attachments';
+import { CouncilRunner } from './council';
 import {
+    catalogLifetime,
+    catalogStatus,
+    isAgy,
+    islandOptions,
+    isEndpoint,
+    lastKnownEfforts,
+    modelCapabilities,
+    modelEntry,
+    scopedAcp,
+    snapshotModels,
+    trackCatalog,
+} from '../shared/agents';
+import { workCounts, type WorkItem } from '../shared/work';
+import { workTitleMessage } from '../shared/work-title';
+import { priorTaskThread, threadMutationLock } from '../shared/thread-lock';
+import {
+    pendingRemovals,
+    removalPending,
+    type AcpInfo,
+    type Event,
+    type Kind,
+    type InboxItem,
+    type Update,
+    type Snapshot,
+    type Thread,
+    type Island,
+    type Settings,
+    type Decision,
+    type Options,
+} from '../shared/types';
+import { tr, fields, msg, MessageError } from '../shared/i18n';
+import fs from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import { Acp } from './providers/acp';
+import {
+    atomic,
     Store,
     uuid,
     check,
     id,
     text,
     validIsland,
+    sameCatalog,
     prepareSettings,
     canonicalIsland,
     validOptions,
 } from './store';
+import { lifePlacements } from './life';
+import { Checkpoints } from './checkpoints';
+import { relay, relayDraft } from './relay';
+import { assignmentIdentity } from './task-scope';
+import { assignmentContext, assignmentHandoff, reviewAppendix, withoutReviewAppendix } from './tasks-relay';
+import { Limits } from './limits';
+import { type Command, current } from '../shared/tasks';
+import { validCap } from '../shared/quota';
+import { Monitor } from './monitor';
+import path from 'node:path';
+import type { SlashCommand } from '../shared/slash';
 import { Codex } from './providers/codex';
 import { Claude } from './providers/claude';
-import { Normalizer, category } from './providers/normalize';
 import { commandList, type Run, type ProviderAdapter, type Hooks } from './providers/types';
 import { detect, fake } from './providers/wire';
 import { TaskEngine } from './task-engine';
-import { Deliveries, settle } from './receipts';
+import { canRetryDelivery, type QueueCommand, type QueueResults } from '../shared/task-recovery';
+import { setRoundAccess } from './task-access';
+import { TaskSummaries } from './task-summary';
+import { Deliveries, retain, settle } from './receipts';
 import { Verifier } from './verify';
-import { Worktrees, place } from './worktree';
-import { changesNodeModules, classify } from '../shared/approval-class';
+import { Worktrees } from './worktree';
 import { findVersion, parseVersion, type SeenVersion } from '../shared/cli-versions';
-import type { Receipt } from '../shared/flow';
-// A missing cap inherits the island setting; an explicit null means no cap.
-function turnOptions(i: Island, o: Options, models: Models = []): Options {
-    const model = o.model || i.model,
-        row = models.find(m => (model ? m.model === model : m.default));
-    const effort = o.effort || (!row || row.efforts.includes(i.effort) ? i.effort : '');
-    return {
-        ...o,
-        model,
-        effort,
-        budget: o.budget === undefined ? (i.turnBudget?.[effort] ?? null) : o.budget,
-    };
-}
+import { extraLimit } from '../shared/extra';
+import type { Receipt, ReceiptAction } from '../shared/flow';
+import { turnOptions } from './task-recovery';
+
+import { CommandPermissions } from './command-permissions';
+import { TurnDispatch } from './turn-dispatch';
+import { ExternalSessions } from './external/sessions';
+import { nativeLink } from './external/guards';
+import { TaskAuthority } from './task-authority';
+import { TaskOperations } from './task-operations';
+
 export class Service {
     collab = new Collaboration(this);
+    council: CouncilRunner;
     private retiring = new Map<string, Set<Promise<void>>>();
     deliveries = new Deliveries(this);
     revealed: string[] = [];
@@ -69,13 +96,71 @@ export class Service {
     limits: Limits;
     monitor: Monitor;
     tasks: TaskEngine;
+    readonly authority: TaskAuthority;
+    readonly operations: TaskOperations;
+    readonly summaries = new TaskSummaries(this);
     checkpoints = new Checkpoints(this);
     readonly preparing = new Map<string, AbortController>();
+    readonly external = new ExternalSessions(this);
+
+    private readonly permissions = new CommandPermissions(this);
+    private readonly turns = new TurnDispatch(this, {
+        journal: (thread, turn, kind, data) => this.journal(thread, turn, kind, data),
+        workIssue: (t, item) => this.workIssue(t, item),
+        revokeAcp: t => this.permissions.revokeAcp(t),
+        adapter: (key, t, i) => this.adapter(key, t, i),
+        busyWork: key => this.busyWork(key),
+        removeIdle: key => this.idleClaude.delete(key),
+        settleClaude: t => this.settleClaude(t),
+        retiring: island => this.retiring.get(island),
+    });
+    private journal(thread: string, turn: string | undefined, kind: Kind, data: Event['data']) {
+        if (kind === 'turn.ended') this.operations?.forget(thread, turn);
+        if (kind === 'turn.started') {
+            const run = this.active.get(thread);
+            if (run?.thread.council && run.localTurn === turn) this.council.bindPrompt(run);
+        }
+        // The in-memory log keeps only first/latest work snapshots. Preserve the
+        // time and sequence of real progress across identical running snapshots.
+        if (kind === 'work.updated' && data.status === 'running') {
+            const old = this.work(thread).find(w => w.id === data.id && w.turnId === turn) as
+                Event['data'] | undefined;
+            const advanced =
+                !old ||
+                old.status !== 'running' ||
+                (data.outputTail && data.outputTail !== old.outputTail) ||
+                data.usage?.total > (old.usage?.total ?? 0) ||
+                data.usage?.toolUses > (old.usage?.toolUses ?? 0);
+            data = {
+                ...data,
+                turnId: turn,
+                workProgress: advanced
+                    ? { at: Date.now(), seq: (this.db.logs[thread]?.at(-1)?.seq ?? 0) + 1 }
+                    : old.workProgress,
+            };
+        }
+        this.notify({ event: this.db.add(thread, turn, kind, data) });
+        if (kind === 'turn.ended' && !this.active.get(thread)?.backgroundAuto)
+            this.external.ended(thread, data.status === 'completed');
+        if (kind === 'work.updated' && data.status !== 'running')
+            queueMicrotask(() => this.tasks.workEnded(thread));
+    }
     record(t: string, u: string | undefined, k: Kind, d: Event['data']) {
-        if (!this.closing) this.notify({ event: this.db.add(t, u, k, d) });
+        if (this.closing) return;
+        this.journal(t, u, k, d);
+        if (u && k === 'work.updated' && this.monitor.progress(t, u, k)) this.pushIndex();
     }
     modelStatus: NonNullable<Snapshot['modelStatus']> = {};
-    private probes = new Map<string, { ctl: AbortController; done: Promise<void> }>();
+    private probes = new Map<
+        string,
+        {
+            ctl: AbortController;
+            done: Promise<void>;
+            selectedModel?: string;
+            passive?: boolean;
+        }
+    >();
+    private passiveReadAt = new Map<string, number>();
     private modelFile(id: string) {
         return path.join(this.db.root, 'models', id + '.json');
     }
@@ -95,9 +180,26 @@ export class Service {
         }
         this.pushIndex();
     }
+    private setCatalog(id: string, rows: Models, fromDisk = false) {
+        if (fromDisk && this.island(id).provider === 'acp') {
+            // Older caches copied the current selector to every row.
+            rows = rows.map(m =>
+                m.capabilities?.effort
+                    ? m
+                    : {
+                          ...m,
+                          capabilities: { ...m.capabilities, effort: { state: 'unknown' } },
+                      },
+            );
+        }
+        const catalog: Models = trackCatalog(rows, () =>
+            this.models[id] === catalog ? catalogStatus(this, id) : { withdrawn: true },
+        );
+        this.models[id] = catalog;
+    }
     private storeModels(id: string, list: Models, modes?: string[]) {
         if (this.closing || !list.length) return;
-        this.models[id] = list;
+        this.setCatalog(id, list);
         const at = Date.now();
         this.modelStatus[id] = { at };
         if (modes) this.codexModes[id] = modes;
@@ -107,24 +209,193 @@ export class Service {
         atomic(file, { at, list, ...(modes ? { modes } : {}) });
         this.pushIndex();
     }
-    refreshModels(id: string, force: boolean): Promise<void> {
+    private recentRoutes(island: Island) {
+        return island.preset === 'opencode'
+            ? (this.models[island.id] ?? [])
+                  .filter(row => row.acpCatalog && lastKnownEfforts(island, row).some(v => v !== 'default'))
+                  .sort((a, b) => (b.capabilities?.effort?.at ?? 0) - (a.capabilities?.effort?.at ?? 0))
+                  .map(row => row.model)
+            : [];
+    }
+    private directoryRows(island: Island, info: AcpInfo, selected?: string): Models {
+        const version = info.version;
+        const old = new Map(this.models[island.id]?.map(m => [m.model, m]));
+        return info.models.map(row => {
+            const prior = old.get(row.model);
+            const observed = row.capabilities?.effort;
+            // Most ACP replies list every model but give selectors only for the
+            // active route. A read of B must not erase or renew a previous read
+            // of A, including after its TTL. Explicit empties and malformed controls win.
+            const known = prior?.capabilities?.effort;
+            const previous =
+                version &&
+                (observed?.state === 'unknown' || observed?.state === 'failed') &&
+                !observed.reason &&
+                prior?.acpCatalog &&
+                prior.acpCatalogVersion === version &&
+                prior.agentId === row.agentId &&
+                known?.at &&
+                (known.state === 'unsupported' || lastKnownEfforts(island, prior).length)
+                    ? prior
+                    : undefined;
+            const unconfirmed = observed?.state === 'failed' || row.model === selected || observed?.source;
+            return {
+                ...row,
+                acpCatalog: true as const,
+                ...(version ? { acpCatalogVersion: version } : {}),
+                ...(previous && known
+                    ? {
+                          efforts: previous.efforts,
+                          defaultEffort: previous.defaultEffort,
+                          capabilities: {
+                              ...row.capabilities,
+                              effort:
+                                  unconfirmed && known.state !== 'unsupported'
+                                      ? { ...known, state: observed?.state === 'failed' ? 'failed' : 'stale' }
+                                      : known,
+                          },
+                      }
+                    : {}),
+            };
+        });
+    }
+    sessionMenu(t: Thread, options: Options, picker: boolean) {
+        const adapter = this.pool.get(t.island);
+        if (!(adapter instanceof Acp)) return;
+        const live = adapter.menuFor(t.id, t.remote, picker);
+        if (!live || !t.delegatedFrom || !options.effort || !options.model) return live;
+        const i = this.island(t.island);
+        if (!isAgy(i)) return live;
+        // After a long idle the connected menu itself can expire. Only a previously
+        // offered exact choice may then use the CLI preflight; never bypass a refusal.
+        // null distinguishes this from an absent session (no fallback to a sibling).
+        const row = modelEntry(i, live.models, options.model);
+        if (
+            row?.capabilities?.effort?.state === 'available' &&
+            row.efforts.includes(options.effort) &&
+            modelCapabilities(i, live.models, options.model).capabilities.effort?.state === 'stale'
+        )
+            return null;
+        return live;
+    }
+    async refreshThreadModels(thread: string, model: string) {
+        const t = this.thread(thread);
+        const island = this.island(t.island);
+        check(scopedAcp(island) && text(model, 150) && model.trim() && !model.includes('\0'));
+        const adapter = this.pool.get(t.island);
+        if (
+            this.closing ||
+            this.active.has(thread) ||
+            this.preparing.has(thread) ||
+            !(adapter instanceof Acp) ||
+            !t.remote
+        )
+            return false;
+        const ok = await adapter.refreshMenu(thread, t.remote, model, signal =>
+            probeAcp(island, this.db.root, signal, model, this.recentRoutes(island)).then(
+                ({ acp, grokState }) => ({
+                    ...acp,
+                    grokState,
+                }),
+            ),
+        );
+        if (!this.closing && this.pool.get(t.island) === adapter) this.pushIndex();
+        return ok;
+    }
+    refreshModels(id: string, force: boolean, selectedModel?: string): Promise<void> {
         check(typeof force === 'boolean');
         const i = this.island(id),
             state = this.modelStatus[id],
             pending = this.probes.get(id);
-        if (pending) return pending.done;
+        if (selectedModel !== undefined) {
+            check(
+                force &&
+                    scopedAcp(i) &&
+                    text(selectedModel, 150) &&
+                    selectedModel.trim() &&
+                    !selectedModel.includes('\0'),
+            );
+        }
+        if (pending) {
+            if (!force || (!pending.passive && selectedModel === pending.selectedModel)) return pending.done;
+            pending.ctl.abort();
+        }
+        const passive = !force && scopedAcp(i);
+        if (passive) {
+            // Reopening a stale independent catalog must not start a conversation.
+            // On peers without session/options the explicit action can still probe one route.
+            const now = Date.now();
+            const last = this.passiveReadAt.get(id);
+            if (
+                this.closing ||
+                catalogStatus(this, id)?.withdrawn ||
+                (last !== undefined && now >= last && now - last < 60_000) ||
+                !this.models[id]?.some(
+                    m =>
+                        m.acpCatalog &&
+                        (state?.failed ||
+                            now - (state?.at ?? 0) >= catalogLifetime ||
+                            now - (m.capabilities?.effort?.at ?? now) >= catalogLifetime),
+                )
+            )
+                return Promise.resolve();
+            this.passiveReadAt.set(id, now);
+        }
         if (
             this.closing ||
-            (i.provider === 'acp' && !isAgy(i)) ||
-            (!force && state?.at && Date.now() - state.at < 43200000)
+            (!force && !passive && i.provider === 'acp' && !isAgy(i)) ||
+            (!force &&
+                !passive &&
+                state?.at &&
+                state.at <= Date.now() &&
+                Date.now() - state.at < catalogLifetime)
         )
             return Promise.resolve();
         const ctl = new AbortController(),
-            timer = setTimeout(() => ctl.abort(), 30000);
-        this.modelStatus[id] = { ...state, loading: true, failed: false };
-        this.pushIndex();
+            timer = setTimeout(() => ctl.abort(), i.provider === 'acp' && !isAgy(i) ? 60000 : 30000);
+        if (!passive) {
+            this.modelStatus[id] = { ...state, loading: true, loadingModel: selectedModel };
+            this.pushIndex();
+        }
         const done = (async () => {
             try {
+                if (passive) {
+                    const before = this.acp[id];
+                    const { acp } = await probeAcp(i, this.db.root, ctl.signal, undefined, [], true);
+                    if (
+                        ctl.signal.aborted ||
+                        this.probes.get(id)?.ctl !== ctl ||
+                        this.modelStatus[id] !== state ||
+                        this.acp[id] !== before ||
+                        !acp.version ||
+                        acp.version !== before?.version
+                    )
+                        return;
+                    // An options reply may describe only its selected route. It is not
+                    // a full listing, so leave the rest of the directory untouched.
+                    const updates = new Map(acp.models.map(m => [m.model, m]));
+                    let changed = false;
+                    const models = this.models[id].map(m => {
+                        const update = updates.get(m.model);
+                        const effort = update?.capabilities?.effort;
+                        if (
+                            !update ||
+                            update.agentId !== m.agentId ||
+                            m.acpCatalogVersion !== acp.version ||
+                            (effort?.state !== 'available' && effort?.state !== 'unsupported')
+                        )
+                            return m;
+                        changed = true;
+                        return {
+                            ...m,
+                            efforts: update.efforts,
+                            defaultEffort: update.defaultEffort,
+                            capabilities: { ...m.capabilities, effort },
+                        };
+                    });
+                    if (changed) this.storeAcp(id, { ...before, models });
+                    return;
+                }
                 const c = this.pool.get(id),
                     live = c instanceof Codex && c.wire && !c.wire.dead ? c : undefined;
                 if (live)
@@ -137,21 +408,35 @@ export class Service {
                         ),
                     ]);
                 if (ctl.signal.aborted) throw Error('Model probe stopped');
-                const { rows, modes } = await probeModels(i, this.db.root, ctl.signal, live?.wire);
+                const wire = live?.wire;
+                const { rows, modes, acp }: Awaited<ReturnType<typeof probeModels>> = selectedModel
+                    ? await probeAcp(i, this.db.root, ctl.signal, selectedModel, this.recentRoutes(i))
+                    : await probeModels(i, this.db.root, ctl.signal, wire);
+                if (this.probes.get(id)?.ctl !== ctl || !this.modelStatus[id]?.loading) return;
+                if (ctl.signal.aborted) throw Error('Model probe stopped');
+                if (acp && (rows.length || acp.modes.length)) {
+                    if (scopedAcp(i)) acp.models = this.directoryRows(i, acp, selectedModel);
+                    this.storeAcp(id, acp);
+                } else if (acp && acp.images !== undefined) {
+                    // A handshake alone is not a replacement for the last usable model catalog.
+                    this.acp[id] = { ...(this.acp[id] ?? acp), images: acp.images, cached: false };
+                }
                 if (!rows.length) throw Error('Empty model list');
-                if (this.probes.get(id)?.ctl === ctl && !ctl.signal.aborted)
+                if (wire) live?.refreshCatalog(wire, rows);
+                if (!acp)
                     this.storeModels(id, isAgy(i) ? mergeAgy(rows, this.acp[id]?.models ?? []) : rows, modes);
             } catch {
-                if (!this.closing && this.probes.get(id)?.ctl === ctl) {
+                if (!this.closing && this.probes.get(id)?.ctl === ctl && this.modelStatus[id]?.loading) {
                     this.modelStatus[id] = { at: this.modelStatus[id]?.at, failed: true };
                     this.pushIndex();
+                    if (selectedModel) throw Error(tr('models.failed'));
                 }
             } finally {
                 clearTimeout(timer);
                 if (this.probes.get(id)?.ctl === ctl) this.probes.delete(id);
             }
         })();
-        this.probes.set(id, { ctl, done });
+        this.probes.set(id, { ctl, done, selectedModel, passive });
         return done;
     }
     models: Snapshot['models'] = {};
@@ -176,85 +461,83 @@ export class Service {
     acp: Record<string, AcpInfo> = {};
     active = new Map<string, Run>();
     pool = new Map<string, ProviderAdapter>();
-    // A warm Claude can start its own turn while the next user send is still taking its before-checkpoint.
-    // Reserve the send, but do not journal its start or write stdin until Claude yields the session.
-    private reservedClaude = new Map<string, { run: Run; wait?: Promise<void>; release?: () => void }>();
-    private beginAuto(previous: Run) {
-        const key = previous.thread.id,
-            slot = this.reservedClaude.get(key);
-        if (slot && this.active.get(key) === slot.run) {
-            this.active.delete(key);
-            slot.wait = new Promise<void>(resolve => (slot.release = resolve));
-        }
-        try {
-            this.send(key, '', previous.options, 'background', undefined, previous);
-            return this.active.get(key)!;
-        } catch (e) {
-            if (slot) {
-                this.active.set(key, slot.run);
-                slot.release?.();
-                slot.wait = undefined;
-            }
-            throw e;
-        }
-    }
-    private afterAuto = new Map<string, () => void>();
     work(key?: string) {
         return key ? (this.db.work[key] ?? []) : Object.values(this.db.work).flat();
     }
     private busyWork(key: string) {
         return workCounts(this.work(key).filter(w => !w.worker)).n > 0;
     }
+    turnInFlight(t: Thread) {
+        // Claude may start an auto-turn between a background completion and the next init frame.
+        const provider = this.pool.get(t.id);
+        return (
+            this.active.has(t.id) ||
+            this.preparing.has(t.id) ||
+            (provider instanceof Claude && !!provider.followup)
+        );
+    }
     private workIssue(t: Thread, w: Pick<WorkItem, 'id' | 'turnId' | 'title'>, declined = false) {
+        const job = declined ? this.work(t.id).find(i => i.id === w.id && i.turnId === w.turnId) : w;
         this.monitor.add({
             kind: 'failed',
             thread: t.id,
             turn: w.turnId,
             key: `work:${t.id}:${w.turnId}:${w.id}:${declined ? 'approval' : 'end'}`,
             ...this.monitor.titleFields(t),
-            ...fields('detail', msg(declined ? 'work.declined' : 'work.problem', { title: w.title })),
+            ...fields(
+                'detail',
+                msg(declined ? 'work.declined' : 'work.problem', { title: workTitleMessage(t.id, job ?? w) }),
+            ),
         });
         this.pushIndex();
     }
-    async interactive(key: string, prompt: string, o: Options) {
-        const provider = this.pool.get(key);
-        if (provider instanceof Claude && provider.followup) await provider.followup;
-        if (this.active.get(key)?.backgroundAuto) {
-            check(!this.afterAuto.has(key) && !this.reservedClaude.has(key), tr('work.queued'));
-            await new Promise<void>(resolve => this.afterAuto.set(key, resolve));
-        }
-        this.send(key, prompt, o, 'composer');
+    taskCommand<C extends QueueCommand>(command: C): QueueResults[C['action']];
+    taskCommand(command: Command): ReturnType<TaskEngine['command']>;
+    taskCommand(command: Command | QueueCommand) {
+        if (command?.op === 'queue') return this.tasks.recovery.queue(command);
+        // Permission changes belong to the board IPC, never the provider's task tools.
+        if (command?.op === 'setRoundAccess') return setRoundAccess(this, command);
+        return this.tasks.command(command);
     }
-    async steer(key: string, turn: string, value: string) {
-        const thread = this.thread(key);
-        check(id(turn) && text(value, 200000) && value.trim());
-        const action = slashAction(
-            this.island(thread.island).provider,
-            value,
-            this.codexModes[thread.island],
-        );
-        check(
-            action.kind === 'message' || action.kind === 'passthrough',
-            action.kind === 'error' ? action.message : tr('thread.turnHasNotEnded'),
-        );
-        const r = this.active.get(key),
-            a = this.pool.get(this.key(thread));
-        check(
-            r?.localTurn === turn ||
-                this.db.logs[key]?.some(e => e.turnId === turn && e.kind === 'turn.started'),
-            tr('thread.noActiveTurn'),
-        );
-        const data = { id: uuid(), text: value };
-        this.record(key, turn, 'steer', { ...data, state: 'sent' });
-        try {
-            check(r?.localTurn === turn && a?.steer, tr('thread.noActiveTurn'));
-            await a.steer(r, value);
-            this.record(key, turn, 'steer', { ...data, state: 'accepted' });
-            if (!r.n.ended) r.n.steer(value);
-        } catch (err) {
-            this.record(key, turn, 'steer', { ...data, state: 'failed', error: String(err) });
-            throw err;
+    receipt(id: string, action: ReceiptAction) {
+        // Reject stale replays before Deliveries reserves a new receipt.
+        if (action?.action === 'resend') {
+            const row = this.deliveries.rows.find(r => r.id === id);
+            if (row) {
+                const th = this.thread(row.thread);
+                const task = th.task && this.tasks.task(th.task);
+                if (task && row.kind !== 'report') {
+                    // A dialog may outlive its recipient, a handoff or a human decision.
+                    check(canRetryDelivery(task, th), tr('flow.unavailable'));
+                }
+                if (row.kind !== 'worker' && task && task.reviewReceipts?.[id])
+                    this.tasks.guardReviews(
+                        task,
+                        task.assignments.find(a => a.id === th.assignment),
+                        row,
+                    );
+            }
         }
+        return this.deliveries.action(id, action);
+    }
+
+    async sendDraft(key: string, prompt: string, o: Options, pictures: unknown, draftId: string) {
+        check(id(key) && id(draftId));
+        try {
+            await this.interactive(key, prompt, o, pictures, draftId);
+            return null;
+        } catch (error) {
+            return error instanceof Error ? error.message : String(error);
+        }
+    }
+    async interactive(key: string, prompt: string, o: Options, pictures?: unknown, draftId?: string) {
+        const send = () => this.turns.interactive(key, prompt, o, pictures, draftId);
+        if (pictures === undefined && this.thread(key).externalOrigin)
+            return this.external.interactive(key, send);
+        return send();
+    }
+    steer(key: string, turn: string, input: string | { text: string; replyTo: number }) {
+        return this.turns.steer(key, turn, input);
     }
     async workProcesses(key: string) {
         const t = this.thread(key),
@@ -302,44 +585,71 @@ export class Service {
         }
     }
     private idleClaude = new Map<string, string>(); // insertion order is last completion order
-    // The two grants differ in lifetime, never in which commands still need a decision.
+
     autoAllow(t: Thread, c: { command: string; cwd?: string }) {
-        if (!commandTarget(this.db.state, t)?.on) return false;
-        const root = place(this, t).cwd;
-        return !!root && classify(c.command, c.cwd || root, root) === 'other';
+        return this.permissions.autoAllow(t, c);
     }
-    // A worktree links the project's node_modules instead of copying it: installing there changes the project's own.
-    sharedModules(t: Thread, c: { command: string; cwd?: string }) {
-        return !!place(this, t).worktree?.w.linked?.includes('node_modules') && changesNodeModules(c.command);
+    // The project's extra folders that exist now; a folder that went missing is skipped, not an error.
+    extraDirs(t: Pick<Thread, 'project' | 'externalOrigin'>) {
+        if (t.externalOrigin) return [];
+        const p = this.db.state.projects.find(x => x.id === t.project);
+        return (p?.extra ?? []).filter(d => {
+            try {
+                return fs.statSync(d).isDirectory();
+            } catch {
+                return false;
+            }
+        });
     }
-    /** Resolve the live request first. An expired approval must not leave a grant behind. */
-    allowCommands(thread: string, request: string) {
-        const t = this.thread(thread),
-            target = commandTarget(this.db.state, t);
-        check(target, tr('allow.notAssignment'));
-        if (target.kind === 'worker')
-            check(
-                text(request, 256) && this.requestRun(thread, request)?.approvals.get(request)?.command,
-                tr('thread.approvalExpired'),
-            );
-        this.decide(thread, request, 'allow');
-        if (target.kind === 'assignment') target.a.allowCommands = target.attempt.id;
-        else t.allowCommands = true;
+    // Only the extra folders editor (IPC projectExtra); no agent tool reaches this.
+    setExtraFolders(key: string, folders: unknown) {
+        check(
+            id(key) &&
+                Array.isArray(folders) &&
+                folders.length <= extraLimit &&
+                folders.every(f => typeof f === 'string' && f.length <= 1000),
+            tr('extra.invalid'),
+        );
+        const p = this.db.state.projects.find(x => x.id === key);
+        check(p, tr('restore.projectNotFound'));
+        const fold = (s: string) => (process.platform === 'win32' ? s.toLowerCase() : s),
+            own = fold(fs.realpathSync.native(p.path)),
+            seen = new Set<string>(),
+            out: string[] = [];
+        for (const f of folders as string[]) {
+            check(path.isAbsolute(f), tr('extra.invalid'));
+            let real: string;
+            try {
+                real = fs.realpathSync.native(f);
+                check(fs.statSync(real).isDirectory(), tr('extra.invalid'));
+            } catch {
+                throw new MessageError(msg('extra.invalid'));
+            }
+            check(fold(real) !== own, tr('extra.same'));
+            if (seen.has(fold(real))) continue;
+            seen.add(fold(real));
+            out.push(real);
+        }
+        if (out.length) p.extra = out;
+        else delete p.extra;
         this.db.save();
         this.changed();
+    }
+
+    sharedModules(t: Thread, c: { command: string; cwd?: string }) {
+        return this.permissions.sharedModules(t, c);
+    }
+    allowCommands(thread: string, request: string) {
+        this.permissions.allowCommands(thread, request);
     }
     stopWorkerCommands(thread: string) {
-        const t = this.thread(thread);
-        check(t.delegatedFrom);
-        delete t.allowCommands;
-        this.db.save();
-        this.changed();
+        this.permissions.stopWorkerCommands(thread);
+    }
+    acpCommands(thread: string, ticket: string | null) {
+        this.permissions.acpCommands(thread, ticket);
     }
     stopAllowing(task: string, assignment: string) {
-        const a = this.tasks.assignment(this.tasks.task(task), assignment);
-        delete a.allowCommands;
-        this.db.save();
-        this.changed();
+        this.permissions.stopAllowing(task, assignment);
     }
     // Before a worktree is removed: idle CLI processes started inside it are closed (Windows keeps a process's folder locked).
     // One still in a turn or busy with background work keeps it, and the removal waits.
@@ -404,6 +714,19 @@ export class Service {
             old.close();
         }
     }
+    idleClaudeForUsage(id: string) {
+        for (const [thread, island] of [...this.idleClaude].reverse()) {
+            if (
+                island !== id ||
+                this.active.has(thread) ||
+                this.busyWork(thread) ||
+                this.preparing.has(thread)
+            )
+                continue;
+            const adapter = this.pool.get(thread);
+            if (adapter instanceof Claude && adapter.usageReady(this.island(id))) return adapter;
+        }
+    }
     hooks: Hooks;
     closing = false;
     // Shared session clock: opening a second renderer must not wake an island with no events.
@@ -419,7 +742,9 @@ export class Service {
         private notify: (u: Update) => void,
         focused = () => false,
         onNew: (i: InboxItem) => void = () => {},
+        mainFrame: () => object | null | undefined = () => undefined,
     ) {
+        this.council = new CouncilRunner(this);
         this.rememberIslands();
         for (const island of db.settings.islands) {
             if (island.provider !== 'codex') {
@@ -440,7 +765,7 @@ export class Service {
                     c.models.every(m => typeof m.model === 'string' && Array.isArray(m.efforts))
                 ) {
                     this.acp[island.id] = { ...c, cached: true };
-                    this.models[island.id] = c.models;
+                    this.setCatalog(island.id, c.models, true);
                 }
             } catch {
                 /* No usable discovery cache; the next real session supplies it. */
@@ -455,7 +780,7 @@ export class Service {
                     list.length &&
                     list.every(m => typeof m?.model === 'string' && Array.isArray(m.efforts))
                 ) {
-                    this.models[i.id] = list;
+                    this.setCatalog(i.id, list, true);
                     this.modelStatus[i.id] = { at };
                     if (
                         i.provider === 'codex' &&
@@ -479,8 +804,11 @@ export class Service {
         } catch {
             /* No versions seen yet. */
         }
+        db.restoreEfforts();
         this.limits = new Limits(this);
         this.tasks = new TaskEngine(this);
+        this.authority = new TaskAuthority(this, mainFrame);
+        this.operations = new TaskOperations(this, mainFrame);
         const ms = Number(process.env.COOPLAND_MINUTE_MS);
         this.monitor = new Monitor(
             this,
@@ -488,22 +816,47 @@ export class Service {
             focused,
             onNew,
         );
-        this.monitor.tasks();
+        for (const t of this.tasks.tasks) this.tasks.checkReviews(t);
         this.deliveries.syncInbox();
         this.hooks = {
             commands: (id, list) => this.storeCommands(id, list),
-            prices: () => db.settings.prices ?? [],
-            auto: prev => this.beginAuto(prev),
-            workIssue: (r, id) => this.workIssue(r.thread, { id, turnId: r.localTurn!, title: id }, true),
+            auto: prev => this.turns.beginAuto(prev),
+            workIssue: (r, id) => this.workIssue(r.thread, { id, turnId: r.localTurn!, title: '' }, true),
             serverChanged: () => {
                 if (!this.closing) this.pushIndex();
             },
-            refresh: id => this.limits.refresh(id, true),
             quota: this.limits.update,
-            raw: db.raw.bind(db),
+            raw: (thread, dir, frame) => {
+                if (dir === 'in' && this.active.has(thread)) this.monitor.lastContact[thread] = Date.now();
+                // A provider may include pre-link history even in a resume response.
+                if (
+                    this.external.enabled &&
+                    nativeLink(this.active.get(thread)?.thread ?? db.state.threads.find(x => x.id === thread))
+                )
+                    return;
+                db.raw(thread, dir, frame);
+            },
             save: () => {
                 db.save();
                 this.changed();
+            },
+            saveBaseline: (thread, total) => {
+                // The live meter reads usage events, not this restart counter. Keep the
+                // commit synchronous, but only republish for other visible changes.
+                const reconcile =
+                    this.monitor.hasStall ||
+                    db.state.tasks.some(t => t.scopeRequests?.length) ||
+                    this.collab.queue().length > 0;
+                const receipts = this.deliveries.rows;
+                if (!reconcile && isDeepStrictEqual(thread.baseline, total)) {
+                    // Even an unchanged counter can coincide with receipt expiry.
+                    if (!receipts.length) return;
+                    const ids = new Set(db.state.threads.map(t => t.id));
+                    if (retain(receipts, ids).length === receipts.length) return;
+                }
+                thread.baseline = total;
+                db.save();
+                if (reconcile || receipts.length !== this.deliveries.rows.length) this.changed();
             },
             models: (island, list, modes) => {
                 this.storeModels(island, list, modes);
@@ -513,8 +866,17 @@ export class Service {
         for (const t of db.state.threads)
             for (const w of this.work(t.id))
                 if (w.status === 'lost' || w.status === 'failed') this.workIssue(t, w);
+        this.council.recover();
         this.collab.recover();
         this.tasks.recoverVerify();
+        // Only confirmed, unconsumed entries survive. A running attempt is never a queue entry.
+        for (const t of this.tasks.tasks)
+            if (
+                this.tasks.recoverHandoffs(t) ||
+                t.assignments.some(a => a.recovery || this.limits.wakeup.released(a))
+            )
+                this.tasks.advance(t);
+        this.monitor.restored();
         const warning = db.ledgerRecovery;
         if (warning)
             this.monitor.add({
@@ -539,49 +901,111 @@ export class Service {
     private acpFile(id: string) {
         return path.join(this.db.root, 'acp', id + '.json');
     }
+    private storeAcp(id: string, info: AcpInfo) {
+        if (this.closing) return;
+        const previous = this.acp[id];
+        const { sessionCapabilities: _, ...cache } = info;
+        if (info.capabilities?.model?.state === 'stale' && this.modelStatus[id]?.loading)
+            this.modelStatus[id] = { at: this.modelStatus[id].at };
+        this.acp[id] = this.external.enabled ? info : cache;
+        if (info.version) this.storeVersion(id, info.version);
+        const file = this.acpFile(id);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        atomic(file, cache);
+        // Keep an independently discovered island catalog separate from a single
+        // session's selectors. A version change or withdrawal still invalidates it.
+        const island = this.island(id);
+        const independent =
+            previous?.capabilities?.model?.state !== 'stale' &&
+            (isAgy(island)
+                ? this.modelStatus[id]?.loading ||
+                  this.models[id]?.some(m => m.capabilities?.effort?.source === 'agy-models')
+                : scopedAcp(island) &&
+                  previous?.version === info.version &&
+                  this.models[id]?.some(m => m.acpCatalog) &&
+                  !info.models.some(m => m.acpCatalog));
+        if (!independent && info.models.length && previous?.models !== info.models)
+            this.hooks.models(id, isAgy(island) ? info.models.map(agyGroupInfo) : info.models);
+        else this.pushIndex();
+    }
     private acpAdapter(id: string) {
         return new Acp(
             this.hooks,
-            info => {
-                if (this.closing) return;
-                const previous = this.acp[id];
-                this.acp[id] = info;
-                if (info.version) this.storeVersion(id, info.version);
-                const file = this.acpFile(id);
-                fs.mkdirSync(path.dirname(file), { recursive: true });
-                atomic(file, info);
-                if (info.models.length && previous?.models !== info.models)
-                    this.hooks.models(
-                        id,
-                        isAgy(this.island(id)) ? mergeAgy(this.models[id] ?? [], info.models) : info.models,
-                    );
-            },
+            info => this.storeAcp(id, info),
             this.acp[id] || { defaults: {}, modes: [], models: [] },
+            () => {
+                const i = this.island(id);
+                if (i.preset !== 'opencode' || this.modelStatus[id]?.loading || this.modelStatus[id]?.failed)
+                    return;
+                return this.models[id]?.filter(m => m.acpCatalog);
+            },
         );
     }
-    index() {
+
+    private adapter(key: string, t: Thread, i: Island) {
+        if (t.externalOrigin) this.external.prepare(this.active.get(t.id)!);
+        let adapter = this.pool.get(key);
+        if (!adapter || (adapter instanceof Acp && !adapter.alive())) {
+            adapter =
+                i.provider === 'codex'
+                    ? new Codex(this.hooks)
+                    : i.provider === 'acp'
+                      ? this.acpAdapter(i.id)
+                      : new Claude(
+                            this.hooks,
+                            () => this.forgetClaude(t, adapter!),
+                            (th, remote) => this.external.canBind(th, remote),
+                        );
+            this.pool.set(key, adapter);
+        }
+        return adapter;
+    }
+    private threadActivity() {
         return {
+            busyThreads: [...new Set([...this.active.keys(), ...this.preparing.keys()])],
+            checkpointQueue: this.checkpoints.pending(),
+        };
+    }
+    index(includeWakeups = true) {
+        return {
+            ...(this.external.enabled ? { externalSessions: true as const } : {}),
             placements: lifePlacements(this.db.root),
             cliVersions: this.cliVersions,
             codexModes: this.codexModes,
             slashCommands: this.slashCommands,
             verifying: [...this.verifier.live.keys()],
+            verifyingThreads: [...this.verifier.live.values()].map(v => v.thread),
             modelStatus: this.modelStatus,
             islandFirstSeen: this.islandFirstSeen,
             acp: this.acp,
-            checkpointQueue: this.checkpoints.pending(),
+            acpSessions: Object.fromEntries(
+                Array.from(this.pool.values()).flatMap(a => (a instanceof Acp ? a.sessionMenus : [])),
+            ),
+            acpCommandThreads: Array.from(this.pool.values()).flatMap(a =>
+                a instanceof Acp ? a.commandThreads : [],
+            ),
+            ...this.threadActivity(),
             checkpointRevision: this.checkpoints.revision,
             quota: this.limits.values,
+            timedResumeIslands: [...this.db.timedResumeIslands],
+            ...(includeWakeups ? { quotaWakeups: this.limits.wakeup.groups() } : {}),
+            quotaWakeDisabled: this.db.settings.islands
+                .filter(i => this.db.quotaChecks[i.id]?.disabled)
+                .map(i => i.id),
+            loginBlocked: this.db.settings.islands.filter(i => this.tasks.recovery.held(i.id)).map(i => i.id),
             quotaHolds: this.db.settings.islands.filter(i => this.limits.held(i.id)).map(i => i.id),
             activeServers: [...this.pool]
                 .filter(([, a]) => (a instanceof Codex || a instanceof Acp) && a.wire && !a.wire.dead)
                 .map(([id]) => id),
             inbox: this.monitor.box.items,
+            delegationQueue: this.collab.queue(),
             waits: this.monitor.waits,
+            lastContact: { ...this.monitor.lastContact },
             minuteMs: this.monitor.minute,
             state: this.db.state,
             settings: this.db.settings,
-            models: this.models,
+            environments: this.authority.panel?.observations(),
+            models: snapshotModels(this),
         };
     }
     changed() {
@@ -589,18 +1013,37 @@ export class Service {
         this.pushIndex();
     }
     pushClock(clock: number) {
-        this.notify({ clock });
+        this.notify({
+            clock,
+            ...(this.monitor.hasStall ? { lastContact: { ...this.monitor.lastContact } } : {}),
+        });
     }
     private sentUsage?: Store['removedUsage'];
+    private sentCouncilRevision = 0;
+    private sentWakeups?: Snapshot['quotaWakeups'];
+    refreshWakeups() {
+        if (!isDeepStrictEqual(this.sentWakeups, this.limits.wakeup.groups())) this.pushIndex();
+    }
     pushIndex() {
         const index = this.index(),
             usage = this.db.removedUsage;
-        this.notify({ index: this.sentUsage === usage ? index : { ...index, removedUsage: usage } });
+        this.notify({
+            index: {
+                ...index,
+                ...(this.sentUsage === usage ? {} : { removedUsage: usage }),
+                ...(this.sentCouncilRevision === this.council.revision
+                    ? {}
+                    : { councils: this.council.items }),
+            },
+        });
+        this.sentCouncilRevision = this.council.revision;
         this.sentUsage = usage;
+        this.sentWakeups = index.quotaWakeups;
     }
-    snapshot() {
+    snapshot(includeWakeups = true) {
         return {
-            ...this.index(),
+            ...this.index(includeWakeups),
+            councils: this.council.items,
             work: this.db.work,
             removedUsage: this.db.removedUsage,
             logs: this.db.logs,
@@ -627,6 +1070,52 @@ export class Service {
         this.changed();
         return key;
     }
+    // Removes a project from CoopLand: its conversations, tasks and checkpoint records. The folder's files stay.
+    async removeProject(key: string) {
+        check(id(key));
+        const state = this.db.state,
+            p = state.projects.find(x => x.id === key);
+        check(p, tr('restore.projectNotFound'));
+        this.external.reset();
+        const threads = state.threads.filter(t => t.project === key),
+            tasks = state.tasks.filter(t => t.project === key),
+            running = new Set([...this.active.values()].map(r => r.thread.id));
+        check(
+            !threads.some(t => running.has(t.id) || this.work(t.id).some(w => w.status === 'running')) &&
+                tasks.every(t => t.phase === 'draft' || this.tasks.finished(t)) &&
+                !this.checkpoints.projectBusy(key),
+            tr('project.removeBusy'),
+        );
+        // An unmerged or merged worktree still has a branch and folder in the user's repository: remove it first.
+        check(
+            !tasks.some(t => t.assignments.some(a => a.worktree && a.worktree.state !== 'removed')),
+            tr('project.removeWorktree'),
+        );
+        // Preflight the whole batch before unlinking even the first task or conversation.
+        const activity = {
+            state,
+            work: this.db.work,
+            councils: this.council.items,
+            ...this.threadActivity(),
+        };
+        check(
+            tasks.every(t => this.tasks.removal(t).kind === 'delete') &&
+                threads.every(
+                    t =>
+                        !this.turnInFlight(t) &&
+                        !removalPending(state, t.id) &&
+                        !threadMutationLock(activity, { ...t, task: undefined }).why &&
+                        ![...this.verifier.live.values()].some(v => v.thread === t.id),
+                ),
+            tr('project.removeBusy'),
+        );
+        for (const t of tasks) this.tasks.command({ op: 'delete', task: t.id });
+        for (const t of threads) this.remove(t.id);
+        state.projects = state.projects.filter(x => x.id !== key);
+        this.db.save();
+        this.changed();
+        await this.checkpoints.dropProject(key);
+    }
     create(project: string, island: string, options?: Options) {
         return this.createThread(project, island, options);
     }
@@ -637,15 +1126,36 @@ export class Service {
             workerAccess: options.permission,
         });
     }
+    createCouncilThread(parent: Thread, id: string, island: string, options: Options, title: string) {
+        const discussion = this.island(island).provider === 'acp';
+        check(options.permission === (discussion ? 'ask' : 'read'));
+        if (discussion)
+            check(
+                this.council.items.some(
+                    c =>
+                        c.id === id &&
+                        c.origin === parent.id &&
+                        c.textOnly?.includes(island) &&
+                        !c.attachments,
+                ),
+                tr('council.acpConsent'),
+            );
+        return this.createThread(parent.project, island, options, {
+            title,
+            workerAccess: options.permission,
+            council: { id, origin: parent.id },
+            autoResume: false,
+        });
+    }
     private createThread(
         project: string,
         island: string,
         options?: Options,
-        worker?: Pick<Thread, 'title' | 'delegatedFrom' | 'workerAccess'>,
+        worker?: Pick<Thread, 'title' | 'delegatedFrom' | 'workerAccess' | 'council' | 'autoResume'>,
     ) {
         check(id(project) && this.db.state.projects.some(p => p.id === project));
         const i = this.island(island);
-        if (options !== undefined) validOptions(options, i.provider, i.preset);
+        if (options !== undefined) validOptions(options, i.provider, i.preset, this.models[i.id], i.model);
         const t: Thread = {
             id: uuid(),
             project,
@@ -653,7 +1163,7 @@ export class Service {
             title: '',
             options: options
                 ? turnOptions(i, options, this.models[i.id])
-                : islandOptions(i, this.acp[i.id]?.modes),
+                : islandOptions(i, this.acp[i.id]?.modes, this.models[i.id]),
         };
         if (worker) Object.assign(t, worker);
         this.db.state.threads.push(t);
@@ -671,36 +1181,62 @@ export class Service {
         this.db.save();
         this.changed();
     }
-    private mutableThread(key: string, retry = false) {
+    mutableThread(key: string, retry = false) {
         check(id(key), 'INVALID_THREAD_ID');
         const t = this.db.state.threads.find(x => x.id === key);
         check(t, 'THREAD_NOT_FOUND');
         check(retry || !removalPending(this.db.state, key), 'THREAD_REMOVAL_PENDING');
-        check(!t.task, 'TASK_THREAD: ' + tr('polish.task'));
-        const working = workCounts(this.work(key)).n;
-        check(!working, 'THREAD_BUSY: ' + tr('polish.work', { n: working }));
-        check(
-            !this.active.has(key) &&
-                !this.preparing.has(key) &&
-                !this.checkpoints.pending().includes(place(this, t).key) &&
-                !this.checkpoints.exclusive.has(place(this, t).key),
-            'THREAD_BUSY: ' + tr('polish.busy'),
+        // Re-check on the main process: a turn or receipt can arrive after the confirmation opened.
+        const { why, working } = threadMutationLock(
+            {
+                state: this.db.state,
+                work: this.db.work,
+                councils: this.council.items,
+                ...this.threadActivity(),
+            },
+            t,
         );
-        check(
-            !this.deliveries.rows.some(
-                r =>
-                    (r.thread === key || r.source === key) &&
-                    !['accepted', 'dismissed', 'resent'].includes(r.state),
-            ),
-            'DELIVERY_PENDING: ' + tr('polish.pending'),
-        );
+        if (why) {
+            const code =
+                why === 'polish.task'
+                    ? 'TASK_THREAD'
+                    : why === 'polish.pending'
+                      ? 'DELIVERY_PENDING'
+                      : 'THREAD_BUSY';
+            throw Error(code + ': ' + tr(why, { n: working }));
+        }
         return t;
+    }
+    setThreadInSidebar(key: string, visible: boolean) {
+        check(typeof visible === 'boolean');
+        const t = this.thread(key);
+        const row = priorTaskThread(
+            {
+                state: this.db.state,
+                work: this.db.work,
+                councils: this.council.items,
+                inbox: this.monitor.box.items,
+                verifyingThreads: [...this.verifier.live.values()].map(v => v.thread),
+                delegationQueue: this.collab.queue(),
+                ...this.threadActivity(),
+            },
+            t,
+        );
+        check(row, tr('polish.task'));
+        if (visible) delete t.hiddenAttempt;
+        else {
+            if (row.why) throw Error(tr(row.why, { n: row.working }));
+            t.hiddenAttempt = row.prior.id;
+        }
+        this.db.save();
+        this.pushIndex();
     }
     archive(key: string, archived: boolean) {
         check(typeof archived === 'boolean', 'INVALID_ARCHIVE_FLAG');
         const t = this.mutableThread(key);
         if (archived) {
             t.archivedAt ??= Date.now();
+            this.permissions.revokeAcp(t);
             delete t.allowCommands;
         } else delete t.archivedAt;
         this.db.save();
@@ -735,13 +1271,14 @@ export class Service {
     private finishRemoval(key: string) {
         const t = this.mutableThread(key, true),
             relates = (r: Receipt) => r.thread === key || r.source === key;
-        const turns = (this.db.logs[key] ?? []).map(e => e.turnId);
         this.collab.forget(key);
         delete t.allowCommands;
         this.db.purgeThread(t);
+        this.council.forget(t);
         this.idleClaude.delete(key);
         const shared = this.pool.get(t.island);
-        if (shared instanceof Codex || shared instanceof Acp) shared.forget(key);
+        if (shared instanceof Codex) shared.forget(key, nativeLink(t) ? t.remote : undefined);
+        else if (shared instanceof Acp) shared.forget(key);
         if (this.key(t) === key) {
             this.pool.get(key)?.close();
             this.pool.delete(key);
@@ -749,7 +1286,6 @@ export class Service {
         const receiptIds = new Set(this.deliveries.rows.filter(relates).map(r => r.id));
         this.checkpoints.forget(key);
         this.monitor.forget(key, receiptIds);
-        this.limits.forgetTurns(turns);
         const state = this.db.state;
         state.receipts = this.deliveries.rows.filter(r => !relates(r));
         state.threads = state.threads.filter(x => x.id !== key);
@@ -768,342 +1304,39 @@ export class Service {
         this.changed();
     }
     key(t: Thread) {
-        return this.island(t.island).provider !== 'claude' ? t.island : t.id;
+        const provider = this.island(t.island).provider;
+        return provider === 'claude' || (t.council && provider === 'acp') ? t.id : t.island;
+    }
+    // A lost thread field must not turn an assignment (even a former
+    // attempt) into an unrelated chat with access to private source logs.
+    assignmentThread(th: Thread) {
+        return !!(
+            th.assignment ||
+            (th.task && !th.role) ||
+            this.db.state.tasks.some(t => t.assignments.some(a => a.attempts.some(r => r.thread === th.id)))
+        );
     }
     send(
         key: string,
         prompt: string,
         o: Options,
-        origin?: 'resume' | 'relay' | 'background' | 'worker' | 'composer',
+        origin?:
+            | 'resume'
+            | 'relay'
+            | 'background'
+            | 'worker'
+            | 'composer'
+            | 'council'
+            | { coordinationGuard: () => void; auto?: 'resume' },
         receipt?: Receipt,
         previous?: Run,
+        pictures?: { images: ChatImage[]; finish?: (accepted: boolean) => void },
+        draftId?: string,
     ) {
-        const t = this.thread(key),
-            i = this.island(t.island);
-        validOptions(o, i.provider, i.preset);
-        const auto = origin === 'composer' ? undefined : origin;
-        let compact = false,
-            passthrough = false;
-        if (origin === 'composer') {
-            check(text(prompt, 200000), tr('thread.messageIsEmptyOrTooLong'));
-            const action = slashAction(i.provider, prompt, this.codexModes[i.id]);
-            if (action.kind === 'error') throw Error(action.message);
-            check(action.kind !== 'options' && action.kind !== 'clear');
-            compact = action.kind === 'compact';
-            passthrough = action.kind === 'passthrough';
-            if (compact) prompt = '/compact';
-            if (action.kind === 'plan') {
-                o = { ...o, mode: 'plan' };
-                prompt = action.text;
-            }
-        }
-        check(
-            !this.checkpoints.exclusive.has(place(this, t).key),
-            tr('thread.aRestoreOrCleanupIsInProgress'),
-        );
-        check(!this.active.has(key), tr('thread.turnHasNotEnded'));
-        if (auto !== 'background' && t.task && t.assignment) {
-            const task = this.tasks.task(t.task),
-                r = this.tasks.assignment(task, t.assignment).attempts.at(-1);
-            if (r?.thread === key && r.status !== 'running')
-                check(
-                    task.assignments.filter(a => a.attempts.at(-1)?.status === 'running').length <
-                        task.maxParallel,
-                    tr('relay.parallelTurnLimitReached'),
-                );
-        }
-        const reports: WorkerReport[] = [];
-        // Reports must wait for an actual prompt, not become CLI command arguments or vanish on compact.
-        if (auto !== 'background' && !receipt && !compact && !passthrough) {
-            for (const report of t.workerReports ?? []) {
-                if (typeof report !== 'string' && report.receipt) continue;
-                const note = typeof report === 'string' ? report : report.text;
-                const combined = prompt ? prompt + '\n\n' + note : note;
-                if (combined.length > 200000) break;
-                reports.push(report);
-                prompt = combined;
-            }
-        }
-        if (t.workerAccess && t.workerAccess !== 'full')
-            check(
-                o.permission !== 'full' &&
-                    (t.workerAccess !== 'read' || o.permission === 'read') &&
-                    (!o.mode || o.mode === 'default' || o.mode === 'plan'),
-            );
-        check(
-            auto === 'background' || (text(prompt, 200000) && prompt.trim()),
-            tr('thread.messageIsEmptyOrTooLong'),
-        );
-        if (auto !== 'background' && t.task) {
-            const task = this.tasks.task(t.task);
-            this.limits.preflight(
-                task,
-                task.assignments.find(a => a.id === t.assignment),
-            );
-        }
-        o = turnOptions(i, o, this.models[i.id]);
-        const model = this.models[i.id]?.find(m => (o.model ? m.model === o.model : m.default));
-        if (auto !== 'background' && model?.efforts.length && o.effort)
-            check(model.efforts.includes(o.effort), tr('relay.selectedModelDoesNotSupportThisEffort'));
-        const turn = receipt?.turn ?? uuid(),
-            act = new Activity(),
-            carried = this.deliveries.carry(t, turn, reports);
-        let last = '';
-        const cwd = place(this, t).cwd;
-        check(fs.existsSync(cwd), tr('worktree.folderMissing', { path: cwd }));
-        const overlap = path.relative(cwd, this.db.root),
-            dataInside =
-                !path.isAbsolute(overlap) && overlap !== '..' && !overlap.startsWith('..' + path.sep);
-        const skip = !this.db.settings.checkpoints.enabled
-            ? { skipped: 'disabled', ...fields('detail', msg('thread.checkpointsDisabled')) }
-            : dataInside
-              ? { skipped: 'error', ...fields('detail', msg('thread.cooplandSFolderCannotBeInsideThe')) }
-              : null;
-        const capture = (phase: 'before' | 'after', signal?: AbortSignal) =>
-            this.checkpoints
-                .capture(t, turn, phase, signal)
-                .then(p => this.record(key, turn, 'checkpoint', p));
-        const n = new Normalizer(
-            (kind, data) => {
-                if (this.closing) return;
-                if (kind === 'turn.started') {
-                    delete t.resumeHold;
-                    Object.assign(data, {
-                        effort: o.effort,
-                        kind:
-                            auto === 'background'
-                                ? 'auto'
-                                : (t.role ?? (t.assignment ? 'assignment' : 'chat')),
-                        ...(auto === 'background' ? { trigger: 'background' } : {}),
-                        task: t.task,
-                    });
-                    this.monitor.box.close(
-                        i => i.thread === key && i.kind === 'limit',
-                        auto === 'resume' ? 'auto' : 'user',
-                    );
-                }
-                if (kind === 'message.done' && data.role === 'user' && auto) data.auto = auto;
-                if (kind === 'turn.ended' && data.status === 'interrupted' && r.budget) {
-                    data.reason = 'budget';
-                    data.budget = r.budget;
-                }
-                if (kind === 'turn.ended' && data.status === 'limit') {
-                    if (isEndpoint(i) || i.provider === 'acp') {
-                        t.resumeHold = { turn, reason: 'unknown' };
-                        this.db.save();
-                    }
-                    if (!isAgy(i)) this.hooks.quota?.(i.id, 'turn-limit', { provider: i.provider });
-                }
-                if (
-                    kind === 'turn.ended' &&
-                    t.role === 'coordinator' &&
-                    t.task &&
-                    this.tasks.task(t.task).coordinator?.planning
-                )
-                    data.planning = true;
-                const write = (k: typeof kind, d: typeof data) =>
-                    this.notify({ event: this.db.add(key, turn, k, d) });
-                if (kind !== 'activity') write(kind, data);
-                if (kind === 'work.updated') {
-                    if (data.status === 'running') this.idleClaude.delete(key);
-                    else if (i.provider === 'claude') queueMicrotask(() => this.settleClaude(t));
-                    if (data.status === 'lost' || data.status === 'failed')
-                        this.workIssue(t, data as WorkItem);
-                    return;
-                }
-                if (kind === 'steer' || data.parent) return;
-                if (kind === 'usage') this.limits.usage(t, turn, data);
-                if (n.ended && (kind.startsWith('input.') || kind.startsWith('approval.'))) {
-                    if (this.monitor.event(t, turn, kind, data)) this.pushIndex();
-                    return;
-                }
-                if (n.ended && kind !== 'turn.ended') return;
-                const label = act.apply(kind, data);
-                const signature = JSON.stringify(label);
-                if (signature !== last) {
-                    last = signature;
-                    write('activity', fields('label', label));
-                }
-                if (kind === 'turn.ended') {
-                    if (receipt && settle(receipt)) {
-                        this.db.save();
-                        this.deliveries.syncInbox();
-                    }
-                    if (carried.map(settle).some(Boolean)) {
-                        this.db.save();
-                        this.deliveries.syncInbox();
-                    }
-                    this.active.delete(key);
-                    const slot = this.reservedClaude.get(key);
-                    if (r.backgroundAuto && slot?.wait) {
-                        this.active.set(key, slot.run);
-                        slot.release?.();
-                        slot.wait = undefined;
-                    }
-                    const next = this.afterAuto.get(key);
-                    this.afterAuto.delete(key);
-                    next?.();
-                    if (i.provider === 'claude') queueMicrotask(() => this.settleClaude(t));
-                    if (isAgy(i)) this.limits.afterTurn(i.id);
-                    if (skip) this.record(key, turn, 'checkpoint', { phase: 'after', ms: 0, ...skip });
-                    else
-                        r.afterPoint = this.checkpoints.capture(t, turn, 'after').then(data => {
-                            const at = Date.now();
-                            this.record(key, turn, 'checkpoint', data);
-                            return { data, at };
-                        });
-                }
-                const updated = this.monitor.event(t, turn, kind, data);
-                this.tasks.event(t, turn, kind, data);
-                if (kind === 'turn.ended') this.collab.ended(t, r.afterPoint);
-                else if (
-                    kind === 'usage' ||
-                    kind === 'approval.requested' ||
-                    kind === 'approval.resolved' ||
-                    kind === 'activity'
-                )
-                    this.collab.activity(t);
-                if (updated || kind === 'turn.started' || kind === 'turn.ended') this.pushIndex();
-            },
-            i.id,
-            t.baseline,
-            0,
-            cwd,
-        );
-        if (i.provider !== 'acp') n.previousContext(ledger(this.db.logs[key]).context);
-        const r: Run = {
-            compact,
-            autoAllow: c => this.autoAllow(t, c),
-            sharedModules: c => this.sharedModules(t, c),
-            backgroundAuto: auto === 'background',
-            thread: t,
-            cwd,
-            text: prompt,
-            localTurn: turn,
-            handoff: () => {
-                if (receipt?.state === 'queued') this.deliveries.change(receipt, 'sending');
-                for (const x of carried) if (x.state === 'queued') this.deliveries.change(x, 'sending');
-            },
-            accepted: () => {
-                if (receipt?.state === 'sending') this.deliveries.change(receipt, 'accepted');
-                this.deliveries.delivered(t, carried);
-            },
-            options: o,
-            island: i,
-            n,
-            cancel: false,
-            approvals: new Map(),
-            inputs: new Map(),
-        };
-        delete t.archivedAt;
-        t.options = o;
-        if (!t.title && t.role !== 'coordinator') t.title = firstThreadTitle(prompt);
-        this.db.save();
-        this.changed();
-        this.idleClaude.delete(key);
-        this.active.set(key, r);
-        if (auto === 'background') {
-            n.emit('turn.started', {});
-            if (!skip && previous?.afterPoint)
-                void previous.afterPoint.then(({ data, at }) => {
-                    if (data.commit)
-                        this.record(key, turn, 'checkpoint', {
-                            ...data,
-                            phase: 'before',
-                            sourceAt: at,
-                            ms: 0,
-                        });
-                });
-            return turn;
-        }
-        const warm = this.pool.get(key),
-            handoff = warm instanceof Claude ? warm.followup : undefined;
-        const reserve = !!handoff || (!skip && warm instanceof Claude && this.busyWork(key));
-        if (reserve) this.reservedClaude.set(key, { run: r });
-        else n.start(prompt);
-        const resumed = !!t.remote;
-        const admit = async () => {
-            const slot = this.reservedClaude.get(key)!;
-            if (handoff) await handoff;
-            while (slot.wait) await slot.wait;
-            this.reservedClaude.delete(key);
-            if (this.closing) return;
-            t.options = o;
-            this.db.save();
-            n.start(prompt);
-        };
-        const dispatch = async () => {
-            if (!skip) {
-                const ctl = new AbortController();
-                this.preparing.set(key, ctl);
-                if (!reserve) n.emit('activity', fields('label', msg('activity.checkpoint')));
-                let failure: unknown;
-                try {
-                    await capture('before', ctl.signal);
-                } catch (e) {
-                    failure = e;
-                } finally {
-                    this.preparing.delete(key);
-                }
-                if (reserve) await admit();
-                if (failure) throw failure;
-                if (this.closing || n.ended) return;
-                if (ctl.signal.aborted) {
-                    n.end('interrupted');
-                    return;
-                }
-                n.emit('activity', fields('label', msg('provider.waitingForResponse')));
-            } else {
-                if (reserve) await admit();
-                this.record(key, turn, 'checkpoint', { phase: 'before', ms: 0, ...skip });
-            }
-            if (!n.ended && !this.closing) {
-                const exits = i.provider === 'claude' ? this.retiring.get(i.id) : undefined;
-                if (exits?.size) {
-                    n.emit('activity', fields('label', msg('provider.connecting')));
-                    await Promise.all(exits);
-                }
-                r.getMcp = () =>
-                    this.closing || n.ended || r.cancel ? undefined : this.collab.endpoint(t.id);
-                if (this.closing || n.ended || r.cancel) return;
-                r.dispatching = true;
-                const key = this.key(t);
-                let adapter = this.pool.get(key);
-                if (!adapter || (adapter instanceof Acp && !adapter.alive())) {
-                    adapter =
-                        i.provider === 'codex'
-                            ? new Codex(this.hooks)
-                            : i.provider === 'acp'
-                              ? this.acpAdapter(i.id)
-                              : new Claude(this.hooks, () => this.forgetClaude(t, adapter!));
-                    this.pool.set(key, adapter);
-                }
-                r.handoff?.();
-                if (fake() && receipt && prompt.includes('[[fake:hold-ack]]')) {
-                    r.fixtureHold = true;
-                    return;
-                }
-                await adapter.send(r);
-            }
-        };
-        void dispatch().catch(e => {
-            if (i.provider === 'claude' && !this.busyWork(t.id) && this.active.get(t.id) === r)
-                this.pool.get(t.id)?.close();
-            if (!n.ended) {
-                if (resumed)
-                    n.emit('error', {
-                        category: 'protocol',
-                        ...fields(
-                            'message',
-                            concat(msg('provider.cannotStartATurnInTheOriginal'), e.message),
-                        ),
-                        willRetry: false,
-                        resume: true,
-                    });
-                n.end('failed', errorValue(e), category(e.message));
-            }
-        });
-        return turn;
+        const th = this.thread(key);
+        this.external.checkSend(th);
+        if (origin === 'composer' && this.assignmentThread(th)) assignmentIdentity(this, th);
+        return this.turns.send(key, prompt, o, origin, receipt, previous, pictures, draftId);
     }
     // A stuck or loop card stops only the turn it is about: pressed just after that turn ended, it must not stop the
     // next one, such as the turn a worker's report starts in its parent.
@@ -1111,72 +1344,18 @@ export class Service {
         check(this.active.get(key)?.localTurn === turn, tr('thread.noActiveTurn'));
         return this.stop(key);
     }
-    async stop(key: string) {
-        const t = this.thread(key),
-            r = this.active.get(key);
-        check(r, tr('thread.noActiveTurn'));
-        this.collab.expire(key);
-        if (r.fixtureHold) {
-            r.n.end('interrupted');
-            return;
-        }
-        const preparing = this.preparing.get(key);
-        if (preparing && !r.backgroundAuto) {
-            preparing.abort();
-            return;
-        }
-        if (!r.dispatching && !r.backgroundAuto) {
-            r.cancel = true;
-            r.n.end('interrupted');
-            return;
-        }
-        await this.pool.get(this.key(t))!.stop(r);
+
+    stop(key: string) {
+        return this.turns.stop(key);
     }
     retainsRequest(key: string, turn: string, id?: string) {
-        const p = this.pool.get(key);
-        return !!id && p instanceof Claude && p.retainsRequest(turn, id);
-    }
-    private requestRun(key: string, id: string) {
-        const p = this.pool.get(key);
-        return (p instanceof Claude ? p.requestOwner(id) : undefined) ?? this.active.get(key);
+        return this.permissions.retainsRequest(key, turn, id);
     }
     decide(key: string, request: string, d: Decision) {
-        this.thread(key);
-        check(text(request, 256) && ['allow', 'session', 'deny'].includes(d));
-        const answer = this.requestRun(key, request)?.approvals.get(request);
-        if (!answer) this.expireRequest(key, request, 'approval');
-        check(answer, tr('thread.approvalExpired'));
-        answer(d);
-    }
-    private expireRequest(thread: string, request: string, kind: 'approval' | 'question') {
-        const changed = this.monitor.box.close(
-            i => i.thread === thread && i.request === request && i.kind === kind,
-            'auto',
-            msg('thread.theTurnEndedThisRequestExpired'),
-        );
-        if (changed) this.pushIndex();
+        this.permissions.decide(key, request, d);
     }
     answer(key: string, request: string, answers: Record<string, string> | null) {
-        this.thread(key);
-        check(text(request, 256));
-        const input = this.requestRun(key, request)?.inputs.get(request);
-        if (!input) this.expireRequest(key, request, 'question');
-        check(input, tr('thread.questionExpired'));
-        if (answers !== null) {
-            check(
-                typeof answers === 'object' &&
-                    !Array.isArray(answers) &&
-                    Object.keys(answers).length === input.questions.length &&
-                    input.questions.every(
-                        q =>
-                            Object.hasOwn(answers, q.question) &&
-                            text(answers[q.question], 2000) &&
-                            answers[q.question].trim(),
-                    ),
-                tr('thread.answerEveryQuestionIn2000Characters'),
-            );
-        }
-        input.answer(answers);
+        this.permissions.answer(key, request, answers);
     }
     affectedWork(s: Settings) {
         return this.db.settings.islands.flatMap(prev => {
@@ -1197,11 +1376,18 @@ export class Service {
             JSON.stringify(
                 i && {
                     ...i,
+                    // These are copied at creation. A new owner or worker does not change a running provider.
+                    model: undefined,
+                    effort: undefined,
                     defaultMode: undefined,
+                    defaultPermission: undefined,
+                    workerModel: undefined,
+                    residents: undefined,
                     purpose: undefined,
                     quietMinutes: undefined,
                     turnBudget: undefined,
                     character: undefined,
+                    sidebarIcon: undefined,
                     theme: undefined,
                     room: undefined,
                 },
@@ -1209,7 +1395,7 @@ export class Service {
         return config(prev) !== config(next);
     }
     settings(s: Settings, confirmed: string[] = []) {
-        s = prepareSettings(this.db.root, s);
+        s = prepareSettings(this.db.root, s, this.models, this.db.settings);
         check(
             this.affectedWork(s).every(id => confirmed.includes(id)),
             tr('work.wait'),
@@ -1226,7 +1412,9 @@ export class Service {
                     !this.db.state.tasks.some(
                         t =>
                             t.coordinator?.island === prev.id ||
-                            t.assignments.some(a => a.island === prev.id),
+                            t.assignments.some(
+                                a => a.island === prev.id || a.recovery?.row.after.island === prev.id,
+                            ),
                     ),
                 tr('thread.aTaskIsUsingThisIsland'),
             );
@@ -1245,22 +1433,24 @@ export class Service {
             }
         }
         const previous = this.db.settings;
-        this.db.configure(s);
+        this.external.reset();
+        this.db.configure(s, this.models);
         if (s.collab?.enabled === false && previous.collab?.enabled !== false)
             for (const t of this.db.state.threads) this.collab.forget(t.id);
         this.rememberIslands();
         for (const prev of previous.islands) {
             const next = s.islands.find(i => i.id === prev.id);
-            if (
-                !next ||
-                next.provider !== prev.provider ||
-                next.preset !== prev.preset ||
-                next.home !== prev.home ||
-                next.exe !== prev.exe ||
-                JSON.stringify(next.args) !== JSON.stringify(prev.args)
-            ) {
+            const changedCatalog = !sameCatalog(prev, next);
+            // Discard an in-flight probe using the old route, but keep the last known catalog,
+            // worker model, usage and pending quota reminders when only the proxy changed.
+            if (changedCatalog || (next && !sameProxy(prev, next))) {
                 this.probes.get(prev.id)?.ctl.abort();
                 this.probes.delete(prev.id);
+                this.passiveReadAt.delete(prev.id);
+                if (this.modelStatus[prev.id]?.loading)
+                    this.modelStatus[prev.id] = { at: this.modelStatus[prev.id].at };
+            }
+            if (changedCatalog) {
                 delete this.models[prev.id];
                 delete this.codexModes[prev.id];
                 delete this.slashCommands[prev.id];
@@ -1275,6 +1465,7 @@ export class Service {
                     t => t.island === prev.id && this.limits.waiting(t),
                 )) {
                     t.autoResume = false;
+                    delete t.resetOnce;
                     t.resumeHold = { turn: this.limits.last(t)!.turnId!, reason: 'blocked' };
                     this.db.save();
                     const item = this.monitor.box.items.find(
@@ -1289,10 +1480,21 @@ export class Service {
         this.changed();
     }
     sendContinuation(t: Thread, prompt: string, o: Options, auto?: 'resume') {
+        // Assignment continuations always pass through TaskEngine.launch.
+        // A damaged link must not turn one into a free-standing chat.
+        check(!this.assignmentThread(t), tr('relay.relayOnlyFromTheCurrentAssignment'));
         const task = t.role === 'coordinator' && t.task ? this.tasks.task(t.task) : undefined,
             prev = this.limits.last(t),
             co = task?.coordinator,
             planning = co && task?.phase === 'draft' && prev?.data.planning;
+        // A paused planning turn or final summary has its own continuation contract.
+        // Active coordination must rebuild the open set, never replay an old instruction.
+        if (
+            task?.phase === 'active' &&
+            prev?.data.status === 'limit' &&
+            (!task.reportTurn || prev.turnId !== task.reportTurn)
+        )
+            return this.tasks.recovery.continueCoordinator(task, t.id, o, auto);
         if (planning) co.planning = true;
         try {
             const turn = this.send(t.id, prompt, o, auto);
@@ -1340,29 +1542,94 @@ export class Service {
         this.monitor.box.close(i => i === item, 'user');
         this.changed();
     }
-    quota(id: string, action: string) {
-        check(action === 'refresh');
-        return this.limits.refresh(id, false, true).then(() => {});
+    quota(id: string, action: import('../shared/quota').QuotaAction) {
+        if (action === 'refresh') return this.limits.manualRefresh(id);
+        this.limits.wakeup.configure(id, action);
+        return Promise.resolve();
     }
     sendRelay(source: Thread, dest: Thread, prompt: string, o: Options) {
+        this.permissions.revokeAcp(source);
         dest.relayFrom = { thread: source.id, turn: this.limits.last(source)?.turnId ?? '' };
         source.relayTo = dest.id;
+        delete source.resetOnce;
         try {
             return this.deliveries.send({ kind: 'relay', thread: dest.id, source: source.id }, prompt, o);
         } catch (e) {
             delete source.relayTo;
             delete dest.relayFrom;
             this.db.save();
+            // The failed receipt was published before these provisional links were rolled back.
+            this.pushIndex();
             throw e;
         }
     }
+    private relaySource(id: string) {
+        const th = this.thread(id);
+        if (th.task || this.assignmentThread(th)) {
+            const { t, a } = assignmentIdentity(this, th);
+            for (const r of a.attempts) {
+                if (!r.thread && !r.turns.length) continue;
+                const source = this.thread(r.thread);
+                check(
+                    source.assignment === a.id &&
+                        source.task === t.id &&
+                        source.project === t.project &&
+                        !source.role &&
+                        !source.delegatedFrom &&
+                        !source.council &&
+                        !source.externalOrigin,
+                    tr('relay.relayOnlyFromTheCurrentAssignment'),
+                );
+            }
+        }
+        return th;
+    }
     relayDraft(id: string) {
-        return relayDraft(this, id);
+        const th = this.relaySource(id);
+        const draft = relayDraft(this, id);
+        if (th.task && th.assignment) {
+            const task = this.tasks.task(th.task);
+            const context = this.tasks.relayNotes(task, this.tasks.assignment(task, th.assignment));
+            // A previous assistant reply may echo an older appendix. Never
+            // present obsolete permissions or a prompt to browse the source chat.
+            let body = draft.text.slice(0, draft.text.length - draft.appendix.length);
+            const marker = '\n\n## ' + tr('relay.assignmentPaths') + '\n';
+            const echo = body.lastIndexOf(marker);
+            if (echo >= 0) {
+                const end = body.indexOf('\n\n## ', echo + marker.length);
+                body = body.slice(0, echo) + (end >= 0 ? body.slice(end) : '');
+            }
+            draft.text =
+                body
+                    .replaceAll(tr('relay.readSource'), '')
+                    .split('\n')
+                    .filter(line => !line.startsWith('[coopland:scope]'))
+                    .join('\n') + draft.appendix;
+            if (!draft.appendix) {
+                draft.appendix = '\n\n' + assignmentContext(this.tasks.assignment(task, th.assignment));
+                draft.text += draft.appendix;
+            }
+            // Preview in the read-only appendix. At delivery launch rebuilds it
+            // from the current decisions, ahead of the editable conversation.
+            if (context) {
+                const section = reviewAppendix(context);
+                draft.appendix += section;
+                draft.text += section;
+            }
+        }
+        return draft;
     }
     relay(id: string, island: string, msg: string, o: Options) {
+        const th = this.relaySource(id);
+        if (th.task && th.assignment && typeof msg === 'string') {
+            const task = this.tasks.task(th.task);
+            const a = this.tasks.assignment(task, th.assignment);
+            msg = withoutReviewAppendix(msg, this.tasks.relayNotes(task, a));
+            if (!assignmentHandoff(a, '')) msg = msg.replaceAll('\n\n' + assignmentContext(a), '');
+        }
         return relay(this, id, island, msg, o);
     }
-    resume(id: string, p: { auto?: boolean; now?: true }) {
+    resume(id: string, p: { auto?: boolean; now?: true; resetOnce?: { turn: string; at: number | null } }) {
         const t = this.thread(id);
         check(
             p &&
@@ -1371,7 +1638,18 @@ export class Service {
                 Object.keys(p).length === 1 &&
                 this.limits.waiting(t),
         );
-        if (Object.hasOwn(p, 'now')) {
+        if (Object.hasOwn(p, 'resetOnce')) {
+            const request = p.resetOnce;
+            check(
+                request &&
+                    typeof request === 'object' &&
+                    !Array.isArray(request) &&
+                    Object.keys(request).length === 2 &&
+                    typeof request.turn === 'string' &&
+                    (request.at === null || Number.isSafeInteger(request.at)),
+            );
+            this.limits.schedule(t, request.turn, request.at);
+        } else if (Object.hasOwn(p, 'now')) {
             check(p.now === true);
             this.limits.resume(t);
         } else {
@@ -1381,19 +1659,11 @@ export class Service {
                 tr('thread.acpIslandsCanOnlyResumeManually'),
             );
             t.autoResume = p.auto;
-            const item = this.monitor.box.items.find(
-                i => i.thread === id && i.kind === 'limit' && i.state === 'open',
-            );
-            if (item && !t.resumeHold) {
-                Object.assign(item, fields('detail', this.limits.detail(t)));
-                this.monitor.box.save();
-            }
-            this.db.save();
-            this.pushIndex();
+            this.limits.saveSchedule(t);
         }
     }
     detect(i: Island) {
-        validIsland(i);
+        validIsland(i, this.models[i.id]);
         return detect(canonicalIsland(this.db.root, i)).then(out => {
             // Only the saved command's version belongs to the island; an unsaved edit may point at another file.
             const saved = this.db.settings.islands.find(x => x.id === i.id),
@@ -1415,16 +1685,17 @@ export class Service {
         // Persist coalesced terminal output before rejecting new provider events.
         for (const p of this.pool.values()) if (p instanceof Codex) p.flushOutputs();
         this.closing = true;
+        this.external.close();
+        this.summaries.close();
         for (const p of this.probes.values()) p.ctl.abort();
         this.collab.close();
         this.verifier.close();
-        for (const slot of this.reservedClaude.values()) {
-            slot.release?.();
-            slot.wait = undefined;
-        }
+
+        this.turns.releaseReservations();
         if (this.deliveries.rows.map(settle).some(Boolean)) this.db.save();
         for (const ctl of this.preparing.values()) ctl.abort();
         this.limits.close();
         for (const p of this.pool.values()) p.close();
+        this.db.flushLogs();
     }
 }

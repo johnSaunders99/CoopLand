@@ -6,8 +6,7 @@ import { command, stopTree } from './wire';
 // Match CLI diagnostics, not incidental words in a model group's description.
 const unsupported =
     /(?:unknown|unrecognized|unrecognised|unsupported|invalid|unexpected|no such)\s+(?:(?:sub)?commands?|arguments?)?[:\s'"`-]*usage\b|\busage['"`]?\s+(?:is\s+)?(?:not (?:a |an )?(?:recognized |valid )?(?:sub)?command|(?:sub)?command not found)/i;
-// agy answers HTTP 403 "Verify your account to continue" when Google wants the account checked. Reading again keeps
-// hitting the account, so automatic reads pause until the user refreshes by hand.
+// Distinguish agy's HTTP 403 account verification prompt from an unsupported usage command.
 export class AgyVerify extends MessageError {}
 const verify = /verify your account|\b403\b/i;
 export function agyFailure(

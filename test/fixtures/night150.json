@@ -1,0 +1,716 @@
+{
+  "fixtures": {
+    "board97x26": {
+      "formal": {
+        "rounds": [
+          20,
+          18,
+          16,
+          16,
+          16,
+          11
+        ]
+      },
+      "pendingRows": [
+        {
+          "key": "P01",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P02",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P03",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P04",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P05",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P06",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P07",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P08",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P09",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P10",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P11",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P12",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P13",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P14",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P15",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P16",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P17",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P18",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P19",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P20",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P21",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P22",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P23",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "P24",
+          "dependsOn": [
+            "F097"
+          ]
+        },
+        {
+          "key": "151-RESULT",
+          "dependsOn": [
+            "P24"
+          ]
+        },
+        {
+          "key": "151-QA",
+          "dependsOn": [
+            "151-RESULT",
+            "P23"
+          ],
+          "baselineDependsOn": [
+            "151-RESULT"
+          ]
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "TABLE-01",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_patch_task_round"
+            }
+          },
+          {
+            "call": {
+              "name": "coopland_patch_task_round"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "TABLE-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-05",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-06",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-07",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-08",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-09",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-10",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-11",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-12",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-13",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-14",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "TABLE-15",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-05",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-06",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-07",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "REC-08",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "REC-09",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-02",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          },
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "WIRE-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-05",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_patch_task_round"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "WIRE-06",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-07",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-08",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "WIRE-09",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-10",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-11",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-12",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-13",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-14",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-15",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "WIRE-16",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          },
+          {
+            "call": {
+              "name": "coopland_task_status"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "WIRE-17",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-05",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_request_scope"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "GRANT-06",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-07",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-08",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-09",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-10",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "GRANT-11",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_request_scope"
+            }
+          },
+          {
+            "call": {
+              "name": "coopland_request_scope"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "PANEL-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PANEL-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PANEL-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PANEL-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PANEL-05",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "QUOTA-01",
+      "when": {
+        "steps": [
+          {
+            "call": {
+              "name": "coopland_list_islands"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "QUOTA-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "QUOTA-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "HUMAN-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "HUMAN-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "HUMAN-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-03",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-04",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-05",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-06",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-07",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-08",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-09",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-10",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "PROV-11",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "CONT-01",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "CONT-02",
+      "when": {
+        "steps": []
+      }
+    },
+    {
+      "id": "CONT-03",
+      "when": {
+        "steps": []
+      }
+    }
+  ]
+}

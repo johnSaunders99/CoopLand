@@ -1,4 +1,5 @@
-﻿import fs from 'node:fs';
+import { writeFixture } from '../fixtures/write-fixture';
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { test, expect, vi, afterEach } from 'vitest';
@@ -10,7 +11,7 @@ import { launchArgs, shimTarget } from '../../src/main/providers/shim';
 import { Wire, locate, codexVersion, compareVersions, pickCodex } from '../../src/main/providers/wire';
 import { Service } from '../../src/main/service';
 import { outfits } from '../../src/shared/island-art';
-import { history, money } from '../../src/shared/history';
+import { history, turnCost } from '../../src/shared/history';
 import { tempDir } from '../fixtures/temp-dir';
 const temp = () => tempDir(path.resolve('.cache/test/agent-catalog-'));
 const fakeShim = path.resolve('test/fakes/fake-acp.cmd');
@@ -26,7 +27,7 @@ afterEach(() => {
 });
 test('catalog sources, ACP argv, character overrides and exact external destinations', () => {
     const i = defaults().islands[0];
-    expect(new Set(agents.map(a => a.id)).size).toBe(15);
+    expect(new Set(agents.map(a => a.id)).size).toBe(16);
     for (const a of agents) {
         expect(a.verified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(a.source).toMatch(/^https:\/\//);
@@ -77,7 +78,8 @@ test('isolated catalog scanner exercises the version executable and all four sta
 test('npm cmd-shim exact Node templates: reject changed grammar, escape paths, and ambiguous targets', () => {
     const dir = temp(),
         shim = path.join(dir, 'tool.cmd');
-    const store = (text: string) => fs.writeFileSync(shim, text);
+    // Avoid racing Windows file scanners by writing each invalid shim once.
+    let sample = 0;
     for (const text of [modern, legacy, latest]) {
         expect(shimTarget(text)).toBe('fake-acp.mjs');
         for (const bad of [
@@ -86,11 +88,12 @@ test('npm cmd-shim exact Node templates: reject changed grammar, escape paths, a
             text.replace('fake-acp.mjs', 'a.js" "b.mjs'),
             text.replace('fake-acp.mjs', '..\\outside.mjs'),
         ]) {
-            store(bad);
-            expect(() => launchArgs(shim, [])).toThrow();
+            const candidate = path.join(dir, 'bad-' + sample++ + '.cmd');
+            fs.writeFileSync(candidate, bad);
+            expect(() => launchArgs(candidate, [])).toThrow();
         }
     }
-    store(modern);
+    fs.writeFileSync(shim, modern);
     fs.writeFileSync(path.join(dir, 'fake-acp.mjs'), '');
     expect(() => launchArgs(shim, [], [])).toThrow(/Node\.js/);
     fs.writeFileSync(path.join(dir, 'node.exe'), '');
@@ -137,21 +140,21 @@ test('direct exe wrappers preserve argv without Node and reject other target typ
         shim = path.join(dir, 'tool.cmd');
     fs.mkdirSync(sub, { recursive: true });
     for (const src of [fixture('legacy-exe'), fixture('direct-exe')]) {
-        fs.writeFileSync(shim, src);
+        writeFixture(shim, src);
         const exe = path.join(sub, 'tool.exe');
-        fs.writeFileSync(exe, '');
+        writeFixture(exe, '');
         expect(launchArgs(shim, ['acp'], [])).toEqual({ exe, args: ['acp'] });
         for (const name of ['tool.cmd', 'tool.bat', 'tool.ps1', 'tool', 'tool.js']) {
-            fs.writeFileSync(path.join(sub, name), '');
-            fs.writeFileSync(shim, src.replace('tool.exe', name));
+            writeFixture(path.join(sub, name), '');
+            writeFixture(shim, src.replace('tool.exe', name));
             expect(() => launchArgs(shim, [], [])).toThrow();
         }
         expect(() => shimTarget(src + 'echo extra')).toThrow();
     }
     const outside = temp();
-    fs.writeFileSync(path.join(outside, 'tool.exe'), '');
+    writeFixture(path.join(outside, 'tool.exe'), '');
     fs.symlinkSync(outside, path.join(dir, 'linked'), 'junction');
-    fs.writeFileSync(shim, fixture('direct-exe').replace('node_modules\\sample\\bin', 'linked'));
+    writeFixture(shim, fixture('direct-exe').replace('node_modules\\sample\\bin', 'linked'));
     expect(() => launchArgs(shim, [], [])).toThrow();
 });
 // npm's .cmd shims exist only on Windows; on macOS npm links the script itself.
@@ -305,7 +308,7 @@ test('endpoint reveal accepts only UUIDs and physical files beneath the endpoint
     fs.symlinkSync(v.home, path.join(dirs, link), 'junction');
     expect(() => endpointFile(root, link)).toThrow();
 });
-test('endpoint turn keeps tokens, suppresses native quota and USD, then prices only by the configured model', async () => {
+test('endpoint turn keeps tokens, suppresses native quota and USD, does not invent a cost', async () => {
     const root = temp();
     vi.stubEnv('COOPLAND_DATA', root);
     const svc = new Service(new Store(root), () => {});
@@ -325,20 +328,7 @@ test('endpoint turn keeps tokens, suppresses native quota and USD, then prices o
         const r = history(svc.snapshot()).find(r => r.thread === t.id)!;
         expect(r.cliCostUsd).toBeUndefined();
         expect(r.counts?.output).toBeGreaterThan(0);
-        expect(money(r, [])).toEqual({ unpriced: true });
-        expect(
-            money(r, [
-                {
-                    id: i.id,
-                    provider: 'claude',
-                    model: r.model,
-                    input: 1,
-                    output: 1,
-                    cacheRead: 1,
-                    cacheWrite: 1,
-                },
-            ]).priced,
-        ).toBeGreaterThan(0);
+        expect(turnCost(r)).toBe('');
         expect(svc.limits.values[i.id]).toBeUndefined();
         const failed = svc.send(t.id, '[[fake:endpoint-auth]]', t.options);
         await vi.waitFor(() =>

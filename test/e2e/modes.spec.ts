@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { test, enterIsland, base, screens } from './desktop';
+import { expectTip } from './tip';
 import { defaults } from '../../src/main/store';
 import { t } from '../../src/shared/i18n';
 const root = () => fs.mkdtempSync(path.join(base, 'modes-'));
@@ -61,14 +62,14 @@ test('fresh scan, room chat, folder, approval, thread selection and mode continu
         title = '[[fake:plain]] ' + 'Island notes '.repeat(4);
     await expect(T('room')).toHaveAttribute('data-room', 'claude');
     const toggle = B(p, 'modes.options'),
-        effort = chat.getByLabel('effort', { exact: true });
+        effort = chat.getByLabel(t('zh-TW', 'stats.effort'), { exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(effort).toHaveCount(0);
     await toggle.click();
     await effort.selectOption('low');
     await toggle.click();
     await expect(toggle.locator('.option-dot')).toBeVisible();
-    await expect(toggle).toHaveAttribute('title', /low/);
+    await expectTip(toggle, t('zh-TW', 'stats.effort') + t('zh-TW', 'punct.colon') + 'low');
     await input.fill(title);
     await expect(B(p, 'chat.send')).toBeDisabled();
     await B(p, 'modes.folder').click();

@@ -63,15 +63,11 @@ test('24c: a newer CLI, a model missing from the list and Codex fallback metadat
     await p.screenshot({ path: path.join(screens, '24c-fallback-and-missing-zh-TW.png') });
     await picker.selectOption('fixture');
     await expect(p.getByTestId('model-missing')).toHaveCount(0);
-    // The Claude conversation shows the newer CLI in its status line, with the details on hover.
+    // Even a known newer CLI belongs in island settings, never in the chat composer.
     await select(p, 'Newer CLI');
-    const newer = p.getByTestId('cli-newer');
-    await expect(newer).toHaveText(zh('cli.newerShort', { version: '9.1.0' }));
-    await expect(newer).toHaveAttribute(
-        'title',
-        zh('cli.newer', { version: '9.1.0', verified: verifiedCli.claude }),
-    );
-    // Island settings say the same.
+    await expect(p.locator('.compose .status')).toBeVisible();
+    await expect(p.locator('.compose')).not.toContainText('9.1.0');
+    await expect(p.getByTestId('cli-newer')).toHaveCount(0);
     await p.locator('.prefs').click();
     await p.getByTestId('settings-tab-islands').click();
     await p

@@ -1,6 +1,6 @@
 import { t } from './i18n';
 import { duration } from './i18n/format';
-import { resetAt } from './quota';
+import { resetAt, quotaForIsland, quotaForModel, quotaRoute, reservationQuota } from './quota';
 import { plainModel } from './model-name';
 import { compactDeadline, threadWatch } from './watch';
 import { categories, type Snapshot, type Thread, type Event } from './types';
@@ -164,10 +164,15 @@ export function pose(
         }
     }
     if (w?.state === 'limit' && th) {
-        const reset = resetAt(s.quota?.[th.island]);
-        if (reset) {
+        const q = s.quota?.[th.island];
+        const island = s.settings.islands.find(i => i.id === th.island);
+        const scope =
+            island &&
+            quotaForModel(quotaForIsland(island, q), quotaRoute(s, island, th.options.model, now).model);
+        const reset = q?.source ? resetAt(reservationQuota(scope, now)) : q?.rejectedReset;
+        if (reset && reset > now) {
             due(reset);
-            if (reset > now) due(reset - (Math.ceil((reset - now) / 60000) - 1) * 60000);
+            due(reset - (Math.ceil((reset - now) / 60000) - 1) * 60000);
             return result(4, 'sleep', 'z', t(lang, 'arch.reset', { remaining: duration(lang, reset - now) }));
         }
         return result(4, 'sleep', 'z');

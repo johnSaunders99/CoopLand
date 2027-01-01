@@ -5,11 +5,12 @@ import { test, enterIsland, base, screens } from './desktop';
 import { t } from '../../src/shared/i18n';
 const root = () => fs.mkdtempSync(path.join(base, 'rooms-'));
 const shot = (p: Page, name: string) => p.screenshot({ path: path.join(screens, '19-' + name + '.png') });
-async function enter(p: Page, id: string, skin: string) {
+// An empty room (a life island lounge before anyone joins a group) has nobody to click.
+async function enter(p: Page, id: string, skin: string, occupied = true) {
     await p.getByTestId('open-islands').click();
     await enterIsland(p, p.getByTestId('island-' + id));
     await expect(p.getByTestId('room')).toHaveAttribute('data-room', skin);
-    await expect(p.locator('.room-hit').first()).toBeVisible();
+    if (occupied) await expect(p.locator('.room-hit').first()).toBeVisible();
 }
 async function thread(p: Page, island: string, name: string) {
     return p.evaluate(
@@ -172,4 +173,53 @@ test('live appearance overrides, theme pairing, scale, locale and reduced motion
         await expect(p.locator('.room-header h1')).toHaveText(t(language, 'room.claude'));
         await shot(p, language === 'de' ? 'room-claude-de' : 'room-claude-3x');
     }
+});
+
+test('island residents live and wander together; dock lounge scales past six; new group starts empty', async ({
+    desktop,
+}) => {
+    test.setTimeout(60000);
+    const p = await desktop.open(root(), 'plain', true);
+    const { settings } = await p.evaluate(() => window.coop.snapshot()),
+        claude = settings.islands.find(i => i.provider === 'claude')!;
+    // 1. Claude room hosts Fable (main) plus Opus, Sonnet and Haiku as wandering residents.
+    await enter(p, claude.id, 'claude');
+    await expect(p.getByTestId('room-main')).toBeVisible();
+    for (const k of ['opus', 'sonnet', 'haiku']) {
+        await expect(p.getByTestId('room-resident-' + k)).toBeVisible();
+    }
+    await shot(p, 'room-residents-zh-TW');
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(p.getByTestId('room')).toHaveAttribute('data-loop', 'off');
+    await p.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // 2. Expand to 8 idle islands and verify dock lounge seats all 8 (beyond the old 6-seat cap).
+    await p.evaluate(async () => {
+        const api = window.coop,
+            s = await api.snapshot(),
+            seed = s.settings.islands[0];
+        const extras = Array.from({ length: 6 }, (_, n) => ({
+            ...seed,
+            id: crypto.randomUUID(),
+            name: 'Guest ' + (n + 1),
+        }));
+        await api.settings({ ...s.settings, islands: [...s.settings.islands, ...extras] });
+    });
+    await enter(p, 'dock', 'shared');
+    await expect(p.locator('[data-testid^="room-guest-"]')).toHaveCount(8);
+    await shot(p, 'room-dock-expanded-zh-TW');
+
+    // 3. Life island lounge & new group chat start empty (no default members), then respond to add/remove.
+    await enter(p, 'life-island', 'shared', false);
+    await expect(p.locator('[data-testid^="room-guest-"]')).toHaveCount(0);
+    await p.getByTestId('group-new').click();
+    await expect(p.getByTestId('group-empty-members')).toBeVisible();
+    await expect(p.getByTestId('group-send')).toBeDisabled();
+    await p.getByTestId('group-family-haiku').first().check();
+    await expect(p.getByTestId('group-member-haiku')).toBeVisible();
+    await expect(p.locator('[data-testid^="room-guest-"]')).toHaveCount(1);
+    await shot(p, 'room-life-picked-zh-TW');
+    await p.getByTestId('group-member-remove-haiku').click();
+    await expect(p.getByTestId('group-member-haiku')).toHaveCount(0);
+    await expect(p.locator('[data-testid^="room-guest-"]')).toHaveCount(0);
 });

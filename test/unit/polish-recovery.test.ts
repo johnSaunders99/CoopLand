@@ -31,7 +31,7 @@ function thread() {
     s.db.add(t.id, u, 'turn.ended', { status: 'completed' });
     return t;
 }
-const totals = () => aggregate(history(s.snapshot()), []);
+const totals = () => aggregate(history(s.snapshot()));
 test('two locked deletions survive repeated restarts; other threads remain usable and each retry preserves totals', () => {
     const [a, b, c] = [thread(), thread(), thread()],
         before = totals();

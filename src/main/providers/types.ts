@@ -1,9 +1,14 @@
 import { tr, fields, type Msg } from '../../shared/i18n';
-import { type Decision, type Island, type Options, type Thread, type Snapshot } from '../../shared/types';
+import type { Counts, Decision, Island, Options, Thread, Snapshot } from '../../shared/types';
 import { Normalizer } from './normalize';
 import type { SlashCommand } from '../../shared/slash';
+import type { ChatImage } from '../../shared/attachments';
 export interface Run {
+    // The task preference is sampled per run; it never becomes a thread default.
+    preferFast?: boolean;
     compact?: boolean;
+    // Isolated discovery for an interactive cold start, not a saved setting or an authorization.
+    acpCatalog?: Snapshot['models'][string][number];
     getMcp?: () => Promise<import('../collab-mcp').Endpoint> | undefined;
     collab?: import('../collab-mcp').Endpoint;
     dispatching?: boolean;
@@ -11,15 +16,24 @@ export interface Run {
     backgroundAuto?: boolean;
     fixtureHold?: boolean;
     handoff?: () => void;
+    // Last synchronous boundary before a provider can receive work.
+    beforePrompt?: () => void;
+    // undefined = existing rules, false = denied, string = this exact one-time file decision only.
+    scopeWrite?: (paths: string[], incomplete: boolean) => string | false | undefined;
+    // Evidence for the matching tool completion, never consulted by permission checks.
+    scopeFileDecisions?: Map<string, string>;
     accepted?: () => void;
     thread: Thread;
     island: Island;
     cwd: string;
+    // The project's extra folders that exist now (see shared/extra.ts).
+    extraDirs?: string[];
     // Only ordinary commands covered by a live assignment or worker grant.
     autoAllow?: (c: { command: string; cwd?: string }) => boolean;
     // True when this command would change the project's own node_modules through a worktree's shared link.
     sharedModules?: (c: { command: string; cwd?: string }) => boolean;
     text: string;
+    images?: ChatImage[];
     options: Options;
     n: Normalizer;
     budget?: import('../../shared/quota').Budget;
@@ -38,14 +52,13 @@ export interface Run {
 }
 export interface Hooks {
     commands?: (id: string, commands: SlashCommand[]) => void;
-    prices?: () => import('../../shared/quota').Price[];
     auto?: (previous: Run) => Run;
     workIssue?: (r: Run, id: string) => void;
     serverChanged?: () => void;
-    refresh?: (id: string) => Promise<unknown>;
     quota?: (id: string, source: import('../../shared/quota').Quota['source'], raw: any) => void;
     raw: (id: string, d: string, m: any) => void;
     save: () => void;
+    saveBaseline?: (thread: Thread, total: Counts) => void;
     models: (id: string, list: Snapshot['models'][string], modes?: string[]) => void;
     // 24c: the CLI version a handshake reported.
     version?: (id: string, version: string) => void;
@@ -92,8 +105,23 @@ export function approval(
     preview?: import('../../shared/flow').Preview,
     context: Record<string, string> = {},
     command?: { command: string; cwd?: string },
+    write?: { paths: string[]; incomplete?: boolean },
 ) {
-    const canAllowCommand = !!command?.command && !context.allowUnavailable;
+    const paths = [
+        ...(write?.paths ?? []),
+        ...(preview?.files.flatMap(f => (f.movePath ? [f.path, f.movePath] : [f.path])) ?? []),
+    ];
+    const ticket = () =>
+        (write || preview) && r.scopeWrite
+            ? r.scopeWrite(paths, !!(write?.incomplete || preview?.truncated || !paths.length))
+            : undefined;
+    const initial = ticket();
+    if (initial === false) {
+        answer('deny');
+        return;
+    }
+    if (initial) session = false;
+    const canAllowCommand = !initial && !!command?.command && !context.allowUnavailable;
     if (canAllowCommand && r.autoAllow?.(command)) {
         answer('allow');
         r.n.emit('permission.auto', {
@@ -107,9 +135,17 @@ export function approval(
     const resolve = (d: Decision) => {
         if (d === 'allow' && context.allowUnavailable) throw Error(tr('provider.noMatchingApprovalOption'));
         if (d === 'session' && !session) throw Error(tr('provider.cannotGrantThreadWidePermissionForThis'));
+        const changed = d !== 'deny' && initial !== ticket();
+        if (changed) d = 'deny';
         answer(d);
+        if (initial && d === 'allow') (r.scopeFileDecisions ??= new Map()).set(context.origin || id, initial);
         r.approvals.delete(id);
-        r.n.emit('approval.resolved', { id, decision: d, by: 'user' });
+        r.n.emit('approval.resolved', {
+            id,
+            decision: d,
+            by: changed ? 'auto' : 'user',
+            ...(initial && { scopeRequest: initial }),
+        });
     };
     // Keep eligibility on the live request, not on a renderer-supplied flag or a historical log entry.
     resolve.command = canAllowCommand;

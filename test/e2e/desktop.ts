@@ -80,8 +80,10 @@ export const test = baseTest.extend<{ desktop: Desktop }>({
                 throw Error('Unsafe test root');
             roots.add(root);
             dataRoot = root;
-            const cwd = path.join(root, 'project');
+            const cwd = path.join(root, 'project'),
+                extra = path.join(root, 'extra');
             fs.mkdirSync(cwd, { recursive: true });
+            fs.mkdirSync(extra, { recursive: true });
             const cfg = path.join(root, 'settings.json');
             if (!clock.firstRun && !fs.existsSync(cfg))
                 fs.writeFileSync(
@@ -97,6 +99,8 @@ export const test = baseTest.extend<{ desktop: Desktop }>({
                 COOPLAND_LANG: clock.language ?? 'zh-TW',
                 COOPLAND_DATA: root,
                 COOPLAND_TEST_PROJECT: cwd,
+                // The folder the system dialog would return when a test adds an extra folder.
+                COOPLAND_TEST_EXTRA: extra,
                 COOPLAND_FAKE: '1',
                 COOPLAND_SCENARIO: scenario,
                 CODEX_HOME: path.join(root, 'codex'),

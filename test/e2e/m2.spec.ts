@@ -43,20 +43,24 @@ async function seed(page: Page, brief: string, file?: string) {
         { brief, file },
     );
     await page.getByRole('button', { name: new RegExp('● ' + title) }).click();
+    await page.getByTestId('board-more').click();
 }
 test('蜂群主流程與逐串對帳', async ({ desktop }) => {
     await session(desktop, async p => {
-        await p.getByRole('button', { name: '＋ 新增專案' }).click();
-        await p.locator('.project-row .row-more').click();
-        await p.getByRole('menuitem', { name: '＋ 新任務' }).click();
+        await p.getByRole('button', { name: '新增專案' }).click();
+        await p.getByTestId('sidebar-add').click();
+        await p.getByRole('menuitem', { name: '新任務' }).click();
         await p.getByLabel('任務標題').fill('並行交付');
         await p.getByLabel('任務目標').fill('[[fake:plan]] 驗證分工');
         await p.getByLabel('協調者島').selectOption({ label: 'Claude 島' });
+        // The coordinator's access appears once a coordinator is chosen; asking stays the default.
+        await expect(p.getByTestId('coordinator-access-new')).toHaveValue('ask');
         await p.getByRole('button', { name: '建立任務' }).click();
         await p.getByRole('button', { name: '請協調者拆分' }).click();
         const cards = p.locator('fieldset');
         await expect(cards).toHaveCount(3);
         const b = cards.nth(1);
+        await b.locator('.assignment-toggle').click();
         await b.getByLabel('寫入區（一行一項）').fill('docs/');
         await expect(b).toContainText('和 A 可能同時寫');
         await b.getByLabel('A', { exact: true }).check();
@@ -75,7 +79,8 @@ test('蜂群主流程與逐串對帳', async ({ desktop }) => {
         await expect(p.getByLabel('派工 A')).toBeChecked();
         await expect(p.getByLabel('派工 B')).toBeChecked();
         await p.getByRole('button', { name: '核准並派工' }).click();
-        await expect(card(p, 'A')).toContainText('進行中');
+        await p.getByTestId('board-more').click();
+        await expect(card(p, 'A').locator('.work-status')).toHaveText(/進行中|需要你/);
         await expect(card(p, 'B')).toContainText('進行中');
         await expect(card(p, 'C')).toContainText('等 A、B');
         await expect(card(p, 'A')).toContainText('等你批准');
@@ -90,6 +95,8 @@ test('蜂群主流程與逐串對帳', async ({ desktop }) => {
         await card(p, 'A').scrollIntoViewIfNeeded();
         await snap(p, 'running');
         await card(p, 'A').getByRole('button', { name: '允許', exact: true }).click();
+        await expect(p.getByTestId('ended-toggle')).toHaveAttribute('aria-expanded', 'false');
+        await p.getByTestId('ended-toggle').click();
         await expect(card(p, 'C').locator('.work-status')).toHaveText('完成');
         await expect(card(p, 'C').locator('.usage-lines small')).toHaveCount(2);
         await card(p, 'C').locator('.card-more summary').click();
@@ -151,6 +158,7 @@ test('失敗保留到手動重派', async ({ desktop }) => {
         const b = card(p, 'B');
         await expect(b).toContainText('失敗');
         await b.getByRole('button', { name: '重派' }).click();
+        await p.getByTestId('ended-toggle').click();
         await expect(b).toContainText('完成');
         await b.locator('.card-more summary').click();
         await b.getByRole('button', { name: '詳情' }).click();
@@ -189,6 +197,7 @@ test('重開不派工，保留正式用量及起點', async ({ desktop }) => {
         desktop,
         async p => {
             await p.getByRole('button', { name: /● 蜂群驗證/ }).click();
+            await p.getByTestId('board-more').click();
             await expect(card(p, 'B')).toContainText('已停止');
             const q = await p.evaluate(async () => (await window.coop.snapshot()).state.tasks[0]);
             expect(q.assignments.map(a => a.attempts.map(r => r.startedAt))).toEqual(before);

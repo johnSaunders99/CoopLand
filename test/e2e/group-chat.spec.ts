@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test, base, screens, enterIsland } from './desktop';
 import { defaults } from '../../src/main/store';
 import { t } from '../../src/shared/i18n';
+import type { Island } from '../../src/shared/types';
 
 // F1 群聊島 v1 with the simulated Claude CLI (test/fakes/fake-chat.mjs): no real CLI, no real quota.
 const islands = () => {
@@ -11,7 +12,7 @@ const islands = () => {
     return [
         { ...d.islands[0], id: crypto.randomUUID() },
         { ...d.islands[1], id: crypto.randomUUID() },
-        { ...d.islands[1], id: crypto.randomUUID(), name: 'Opus', character: 'opus' },
+        { ...d.islands[1], id: crypto.randomUUID(), name: 'Second', character: 'opus' },
         {
             ...d.islands[0],
             id: crypto.randomUUID(),
@@ -22,6 +23,36 @@ const islands = () => {
         },
     ];
 };
+
+async function expectGuests(p: Page, ...keys: string[]) {
+    await expect(p.getByTestId(/^room-guest-/)).toHaveCount(keys.length);
+    for (const key of keys) await expect(p.getByTestId('room-guest-' + key)).toBeVisible();
+}
+
+async function newGroup(p: Page) {
+    await p.getByTestId('group-new').click();
+    await expect(p.getByTestId('group-empty-members')).toBeVisible();
+    const picker = p.getByTestId('group-chat').getByTestId('group-family');
+    await expect(picker).toBeVisible();
+    await expect(picker.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(p.getByTestId('group-chatter')).toBeDisabled();
+    await expectGuests(p);
+}
+
+async function pick(p: Page, island: Island, character: string) {
+    // Both Claude islands offer the same characters. Select by source island, not row order.
+    const option = p
+        .getByTestId('group-chat')
+        .getByTestId('group-family')
+        .locator('label')
+        .filter({ hasText: island.name })
+        .getByTestId('group-family-' + character);
+    await option.click();
+    await expect(option).toBeChecked();
+    await expect(p.getByTestId('group-member-' + character)).toBeVisible();
+    return option;
+}
+
 test('life island: the lounge, a group, an @ reply with its tokens, and a masked PNG', async ({
     desktop,
 }) => {
@@ -37,20 +68,23 @@ test('life island: the lounge, a group, an @ reply with its tokens, and a masked
     const chat = p.getByTestId('group-chat');
     await expect(chat).toBeVisible();
     await expect(p.getByTestId('room')).toHaveAttribute('data-room', 'shared');
-    await expect(p.getByTestId('room-guest-' + list[2].id)).toBeVisible();
+    await expectGuests(p);
     // The first-use notice blocks sending until it is acknowledged, once.
     await expect(p.getByTestId('group-notice')).toBeVisible();
-    await p.getByTestId('group-new').click();
-    await expect(p.getByTestId('group-send')).toBeDisabled();
-    await p.getByTestId('group-notice').getByRole('button').click();
-    await expect(p.getByTestId('group-notice')).toHaveCount(0);
-    // 12/11: Antigravity chats too, like the Codex and Claude islands.
-    await expect(p.getByTestId('group-member-gemini')).toHaveAttribute('data-state', 'awake');
-    await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state', 'awake');
-    await expect(p.getByTestId('group-member-opus')).toBeEnabled();
+    await newGroup(p);
+    const opus = list[2].id + '/opus';
+    await pick(p, list[2], 'opus');
+    await expectGuests(p, opus);
+    await p.getByTestId('group-family-add').click();
     await p.getByTestId('group-member-opus').click();
     const box = chat.getByRole('textbox');
     await expect(box).toHaveValue('@Opus ');
+    await expect(p.getByTestId('group-send')).toBeDisabled();
+    await expect(p.getByTestId('group-chatter')).toBeDisabled();
+    await p.getByTestId('group-notice').getByRole('button').click();
+    await expect(p.getByTestId('group-notice')).toHaveCount(0);
+    await expect(p.getByTestId('group-send')).toBeEnabled();
+    await expect(p.getByTestId('group-chatter')).toBeEnabled();
     await box.pressSequentially(t('zh-TW', 'group.title') + ' D:\\work\\alpha\\notes.txt');
     await box.press('Enter');
     const reply = p.getByTestId('group-msg-member');
@@ -83,6 +117,7 @@ test('life island: the lounge, a group, an @ reply with its tokens, and a masked
     await enterIsland(again, again.getByTestId('island-life-island'));
     await expect(again.getByTestId('group-msg-member')).toHaveCount(1);
     await expect(again.getByTestId('group-notice')).toHaveCount(0);
+    await expectGuests(again, opus);
 });
 // 12/11: a Claude island brings Haiku: the picker under the members, an @Haiku reply on its own model, a lounge seat.
 test('a Claude island brings a family member into the chat', async ({ desktop }) => {
@@ -105,16 +140,19 @@ test('a Claude island brings a family member into the chat', async ({ desktop })
     const p = await desktop.open(root, 'plain', true);
     await enterIsland(p, p.getByTestId('island-life-island'));
     const chat = p.getByTestId('group-chat');
-    await p.getByTestId('group-new').click();
-    await expect(p.getByTestId('group-family')).toHaveCount(0);
-    await p.getByTestId('group-family-add').click();
-    // The Fable island offers Opus, Sonnet and Haiku; the Opus island offers Fable, Sonnet and Haiku.
-    await expect(p.getByTestId('group-family').locator('label')).toHaveCount(6);
-    await p.getByTestId('group-family-haiku').first().check();
-    await expect.poll(() => stored().family).toEqual({ [list[1].id]: ['haiku'] });
-    await expect(p.getByTestId('room-guest-' + haiku)).toBeVisible();
-    await p.getByTestId('group-member-haiku').click();
+    await newGroup(p);
     const box = chat.getByRole('textbox');
+    await box.fill('@Haiku');
+    await expect(p.getByTestId('group-send')).toBeDisabled();
+    await box.press('Enter');
+    await expect(box).toHaveValue('@Haiku');
+    await expect(p.getByTestId('group-msg-user')).toHaveCount(0);
+    await box.clear();
+    const option = await pick(p, list[1], 'haiku');
+    await expect.poll(() => stored().groups?.[0]?.members).toEqual([haiku]);
+    expect(stored().family).toEqual({});
+    await expectGuests(p, haiku);
+    await p.getByTestId('group-member-haiku').click();
     await expect(box).toHaveValue('@Haiku ');
     await box.pressSequentially('早安');
     await box.press('Enter');
@@ -135,9 +173,14 @@ test('a Claude island brings a family member into the chat', async ({ desktop })
         character: 'haiku',
     });
     // Unticked: Haiku leaves the member bar and the lounge.
-    await p.getByTestId('group-family-haiku').first().uncheck();
+    await option.click();
+    await expect(option).not.toBeChecked();
     await expect(p.getByTestId('group-member-haiku')).toHaveCount(0);
-    await expect(p.getByTestId('room-guest-' + haiku)).toHaveCount(0);
+    await expect(p.getByTestId('group-empty-members')).toBeVisible();
+    await expect(p.getByTestId('group-chatter')).toBeDisabled();
+    await expectGuests(p);
+    await expect.poll(() => stored().groups?.[0]?.members).toEqual([]);
+    await expect(p.getByTestId('group-msg-member')).toContainText('Haiku 收到');
 });
 // 12/11: a Codex island answers too (test/fakes/fake-codex-chat.mjs), its persona as Codex's base instructions.
 test('a Codex island answers in the group', async ({ desktop }) => {
@@ -151,7 +194,10 @@ test('a Codex island answers in the group', async ({ desktop }) => {
     fs.writeFileSync(path.join(root, 'group-chat.json'), JSON.stringify({ noticeSeen: true, groups: [] }));
     const p = await desktop.open(root, 'plain', true);
     await enterIsland(p, p.getByTestId('island-life-island'));
-    await p.getByTestId('group-new').click();
+    await newGroup(p);
+    await pick(p, list[0], 'astra');
+    await expectGuests(p, list[0].id + '/astra');
+    await expect(p.getByTestId('group-member-astra')).toHaveAttribute('data-state', 'awake');
     await p.getByTestId('group-member-astra').click();
     const box = p.getByTestId('group-chat').getByRole('textbox');
     await expect(box).toHaveValue('@Astra ');
@@ -192,7 +238,10 @@ test('Antigravity and DeepSeek islands answer in the group', async ({ desktop })
     fs.writeFileSync(path.join(root, 'group-chat.json'), JSON.stringify({ noticeSeen: true, groups: [] }));
     const p = await desktop.open(root, 'plain', true);
     await enterIsland(p, p.getByTestId('island-life-island'));
-    await p.getByTestId('group-new').click();
+    await newGroup(p);
+    await pick(p, list[3], 'gemini');
+    await expectGuests(p, list[3].id + '/gemini');
+    await expect(p.getByTestId('group-member-gemini')).toHaveAttribute('data-state', 'awake');
     const box = p.getByTestId('group-chat').getByRole('textbox'),
         replies = p.getByTestId('group-msg-member');
     await p.getByTestId('group-member-gemini').click();
@@ -201,6 +250,9 @@ test('Antigravity and DeepSeek islands answer in the group', async ({ desktop })
     await box.press('Enter');
     await expect(replies.first()).toContainText('Gemini 收到：@Gemini 晚安');
     await expect(replies.first().getByTestId('group-cost')).toContainText('token');
+    await expect(p.getByTestId('group-typing')).toHaveCount(0);
+    await pick(p, list[4], 'deepseek');
+    await expectGuests(p, list[3].id + '/gemini', list[4].id + '/deepseek');
     await p.getByTestId('group-member-deepseek').click();
     await expect(box).toHaveValue('@DeepSeek ');
     await box.pressSequentially('早安');
@@ -232,16 +284,23 @@ test('AGENT mode lists groups in the sidebar and opens the same panel', async ({
     // With no group the sidebar keeps its rows for conversations; the list appears once a group exists.
     const nav = p.getByTestId('group-nav');
     await expect(nav).toHaveCount(0);
-    await p.evaluate(() => window.coop.group.create('第一群'));
+    await p.evaluate(() => window.coop.group.create({ title: '第一群', members: [] }));
     await expect(nav.getByTestId('group-nav-item')).toHaveCount(1);
     await nav.getByTestId('group-nav-item').click();
     await expect(p.getByTestId('group-chat')).toBeVisible();
+    await expect(p.getByTestId('group-empty-members')).toBeVisible();
+    await p.getByTestId('group-family-add').click();
+    await p.getByTestId('group-family-astra').click();
+    await expect(p.getByTestId('group-member-astra')).toBeVisible();
     await nav.getByRole('button', { name: t('zh-TW', 'group.new') }).click();
     await expect(nav.getByTestId('group-nav-item')).toHaveCount(2);
+    await expect(p.getByTestId('group-empty-members')).toBeVisible();
+    await expect(p.getByTestId('group-member-astra')).toHaveCount(0);
     await p.getByTestId('open-stats').click();
     await expect(p.getByTestId('group-chat')).toHaveCount(0);
     await nav.getByTestId('group-nav-item').first().click();
     await expect(p.getByTestId('group-chat')).toBeVisible();
+    await expect(p.getByTestId('group-member-astra')).toBeVisible();
 });
 test('the group chat settings tab saves the sleepy threshold and a persona card, and resets the card', async ({
     desktop,

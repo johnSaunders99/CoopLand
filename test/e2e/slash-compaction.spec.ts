@@ -6,7 +6,7 @@ import { base, screens, test } from './desktop';
 async function conversation(p: Page, label: string) {
     await p.getByRole('button', { name: '新增專案' }).first().click();
     await p.getByLabel('島', { exact: true }).selectOption({ label });
-    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
     return p.getByRole('textbox', { name: '訊息', exact: true });
 }
 
@@ -92,7 +92,7 @@ test('Claude: fallback, keyboard and pointer completion, local actions and folde
     );
     await box.fill('/clear');
     await box.press('Enter');
-    await expect(p.locator('.slash-feedback')).toContainText('＋ 新對話');
+    await expect(p.locator('.slash-feedback')).toContainText('新對話');
     await box.fill('/MPA');
     await expect(choices.locator('strong')).toHaveText('mpa');
     await box.press('Enter');

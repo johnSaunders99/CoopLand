@@ -1,3 +1,4 @@
+import { expectAgyMeter } from './quota-view';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -17,7 +18,7 @@ async function setup(d: Desktop, mode = 'plain') {
     await p.getByRole('button', { name: '儲存設定' }).click();
     await p.locator('.addProject').click();
     await p.getByLabel('島', { exact: true }).selectOption({ label: 'Antigravity' });
-    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
     return { p, root };
 }
 async function send(p: Page, mode: string) {
@@ -29,7 +30,7 @@ test('ACP 設定、模型選項、估算換正式用量、獨立上下文與方�
     await p.getByRole('button', { name: '選項', exact: true }).click();
     await expect(p.getByLabel('模式', { exact: true })).toBeVisible();
     await expect(p.getByLabel('權限', { exact: true })).toHaveCount(0);
-    await p.getByLabel('effort', { exact: true }).selectOption('low');
+    await p.getByTestId('effort-picker').selectOption('low');
     await send(p, 'plain');
     await p.getByTestId('usage-chip').click();
     await expect(p.locator('.popover .meter .grid')).toContainText('≈');
@@ -37,10 +38,17 @@ test('ACP 設定、模型選項、估算換正式用量、獨立上下文與方�
     await expect(p.locator('.conversation')).toContainText('coopland-m5');
     await expect(p.locator('.popover')).toContainText(/上下文.*1,048,576/);
     await p.keyboard.press('Escape');
+    await p.evaluate(async () => {
+        const island = (await window.coop.snapshot()).settings.islands.find(i => i.preset === 'antigravity')!;
+        await window.coop.quota(island.id, 'refresh');
+    });
     const quota = p.locator('.quota-nav button').filter({ hasText: 'Antigravity' });
-    await expect(quota).toContainText('Google AI Pro');
-    await expect(quota).toContainText('Gemini Models');
-    await expect(quota).toContainText('%');
+    await expect(quota).not.toContainText('Gemini Models');
+    await quota.click();
+    const detail = p.locator('dialog.quota-popover');
+    await expect(detail).toContainText('Google AI Pro');
+    await expectAgyMeter(p, 'Antigravity', detail);
+    await p.keyboard.press('Escape');
     await expect(p.locator('[data-testid="model-picker"] option[value="gemini-4-neon"]')).toHaveCount(1);
     await p.screenshot({ path: path.join(screens, 'm5-acp-thread.png') });
 });
@@ -67,7 +75,7 @@ test('ACP 等批准時停止並自動結案', async ({ desktop }) => {
 test('ACP 重開後在原串接回並重新套用 low', async ({ desktop }) => {
     const { p, root } = await setup(desktop, 'resume');
     await p.getByRole('button', { name: '選項', exact: true }).click();
-    await p.getByLabel('effort', { exact: true }).selectOption('low');
+    await p.getByTestId('effort-picker').selectOption('low');
     await send(p, 'resume');
     await expect(p.locator('.receipt')).toContainText('完成');
     const thread = await p.evaluate(async () => (await window.coop.snapshot()).state.threads.at(-1)!.id);
@@ -124,6 +132,8 @@ test('ACP 與 Codex 兩份分工各自完成並顯示 token', async ({ desktop }
         await api.task({ op: 'approve', task: id });
     });
     await p.getByRole('button', { name: /● 雙島並行/ }).click();
+    await p.getByTestId('board-more').click();
+    await p.getByTestId('ended-toggle').click();
     for (const key of ['A', 'B']) {
         const card = p.locator(`.workcard[data-key="${key}"]`);
         await expect(card.locator('.work-status')).toContainText('完成');

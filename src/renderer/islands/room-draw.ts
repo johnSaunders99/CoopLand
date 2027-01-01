@@ -1,4 +1,4 @@
-﻿import { manifest, frames, type Atlas } from './assets';
+﻿import { manifest, frames, skinImage, type Atlas } from './assets';
 import { sign } from './draw';
 import { sampleFigure, type Figure, type RoomScene } from './room-scene';
 import type { Anim } from './model';
@@ -41,8 +41,10 @@ export function drawRoom(
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, ...(room.size as [number, number]));
     ctx.drawImage(img[room.image], 0, 0);
+    // A real worker, a status glyph or a delivery always paints in front of decor.
+    for (const { image, left, top } of scene.decor) ctx.drawImage(img[image], left, top);
     const sprites = scene.figures.map(f => ({ f, ...sampleFigure(f, now) })).sort((a, b) => a.y - b.y);
-    for (const { f, x, y, frame } of sprites) {
+    for (const { f, x, y, frame, flip } of sprites) {
         place?.(f, x, y);
         ctx.save();
         ctx.translate(x, y);
@@ -63,11 +65,16 @@ export function drawRoom(
                 useLife = l && row;
             const sheet = useLife ? l.sheet : c.sheet,
                 idx = (useLife ? row : frames(c.meta, fallback[f.anim] ?? (f.anim as Anim)))[frame];
+            const image = skinImage(img, c.key, sheet);
+            if (!image) {
+                ctx.restore();
+                continue;
+            }
             const [w, h] = c.cell;
             ctx.save();
-            if (f.flip) ctx.scale(-1, 1);
+            if (flip) ctx.scale(-1, 1);
             ctx.drawImage(
-                img[sheet],
+                image,
                 (idx % 4) * w,
                 Math.floor(idx / 4) * h,
                 w,

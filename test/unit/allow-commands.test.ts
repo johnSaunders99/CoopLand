@@ -1,3 +1,4 @@
+import { taskCatalog } from '../fixtures/effort-catalog';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -11,6 +12,7 @@ import { current, fresh, status } from '../../src/shared/tasks';
 import type { Decision } from '../../src/shared/types';
 
 // 2a with the fake Claude: its [[fake:approval]] turn asks once (a file write); commands go through approval() directly.
+vi.mock('../../src/main/stamp', () => ({ readStamp: async () => ({ error: 'notRepo' }) }));
 const services: Service[] = [];
 afterEach(() => {
     for (const s of services.splice(0)) s.close();
@@ -33,6 +35,7 @@ function setup() {
     db.settings.checkpoints.enabled = false;
     db.configure(db.settings);
     const s = new Service(db, () => {});
+    taskCatalog(s);
     services.push(s);
     const project = s.project(cwd),
         island = db.settings.islands.find(i => i.provider === 'claude')!.id;

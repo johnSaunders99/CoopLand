@@ -1,3 +1,4 @@
+import { taskCatalog } from '../fixtures/effort-catalog';
 import { say } from '../../src/shared/i18n';
 import { tempDir } from '../fixtures/temp-dir';
 import { test, expect, vi, afterEach } from 'vitest';
@@ -23,6 +24,7 @@ import { ledger, overview, combine } from '../../src/renderer/ledger';
 import { Normalizer } from '../../src/main/providers/normalize';
 import { view } from '../../src/renderer/view';
 import type { Event } from '../../src/shared/types';
+vi.mock('../../src/main/stamp', () => ({ readStamp: async () => ({ error: 'notRepo' }) }));
 const scratch = () => tempDir(path.resolve('.cache/test/m2-'));
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -39,6 +41,7 @@ function setup(checkpoints = false) {
     const s = new Service(db, () => {}),
         project = s.project(cwd),
         island = db.settings.islands[0].id;
+    taskCatalog(s);
     const key = s.tasks.command({
         op: 'create',
         title: '整合',
@@ -76,10 +79,12 @@ test('路徑與間接依賴、解析最後一段草案', () => {
     expect(warnings([a, { ...b, dependsOn: [], writeScope: ['docs2/a'] }], a)).toEqual([]);
     for (const p of ['../out', 'C:/out', '/out', 'a/*', 'a/../../b']) expect(() => cleanPath(p)).toThrow();
     expect(cleanPath('a\\b/../c')).toBe('a/c');
+    const islands = [{ id: 'i', provider: 'codex' as const }];
+    const catalog = { i: [{ model: 'fixture', default: true, efforts: ['high'] }] };
     const raw = (x: Input[]) => '```json\n' + JSON.stringify({ assignments: x }) + '\n```';
-    expect(parsePlan(raw([]) + raw([a, b, c]), ['i']).problems).toEqual([]);
-    expect(parsePlan('沒有', ['i']).problems.length).toBe(1);
-    expect(parsePlan('```json { ```', ['i']).problems.length).toBe(1);
+    expect(parsePlan(raw([]) + raw([a, b, c]), islands, [], undefined, catalog).problems).toEqual([]);
+    expect(parsePlan('沒有', islands, [], undefined, catalog).problems.length).toBe(1);
+    expect(parsePlan('```json { ```', islands, [], undefined, catalog).problems.length).toBe(1);
     expect(
         parsePlan(raw([a]), [])
             .problems.map(m => say('zh-TW', m))
@@ -87,12 +92,12 @@ test('路徑與間接依賴、解析最後一段草案', () => {
     ).toContain('島');
     a.dependsOn = ['C'];
     expect(
-        parsePlan(raw([a, b, c]), ['i'])
+        parsePlan(raw([a, b, c]), islands, [], undefined, catalog)
             .problems.map(m => say('zh-TW', m))
             .join(),
     ).toContain('循環');
     expect(
-        validate([a], ['i'])
+        validate([a], islands, [], undefined, catalog)
             .map(m => say('zh-TW', m))
             .join(),
     ).toContain('找不到前項');

@@ -6,6 +6,31 @@ import { test, enterIsland, base, screens } from './desktop';
 import { defaults } from '../../src/main/store';
 import { t } from '../../src/shared/i18n';
 
+test('native defaults affect new chats only and the full access notice times out', async ({ desktop }) => {
+    const root = fs.mkdtempSync(path.join(base, 'access-'));
+    const p = await desktop.open(root, 'plain', true);
+    await p.locator('.addProject').click();
+    await p.getByLabel('島', { exact: true }).selectOption({ label: 'Claude 島' });
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
+    await p.locator('.prefs').click();
+    const permission = p.getByTestId('default-permission');
+    await expect(permission).toBeInViewport();
+    await expect(p.locator('.settings .tabs [aria-pressed="true"]')).toHaveText('Claude 島');
+    await permission.selectOption('full');
+    await p.getByRole('button', { name: '儲存設定' }).click();
+    const access = p.getByTestId('permission');
+    await p.getByRole('button', { name: '選項', exact: true }).click();
+    await expect(access).toHaveValue('ask');
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
+    await expect(access).toHaveValue('full');
+    await expect(p.locator('.compose .turbo-warning')).toBeVisible();
+    await expect(p.locator('.compose .turbo-warning')).toHaveCount(0, { timeout: 7000 });
+    await expect(access).toHaveValue('full');
+    await access.selectOption('read');
+    await access.selectOption('full');
+    await expect(p.locator('.compose .turbo-warning')).toBeVisible();
+});
+
 for (const language of ['zh-TW', 'de'] as const)
     test(`fresh catalogs, custom IDs and conversation-only Turbo (${language})`, async ({ desktop }) => {
         const root = fs.mkdtempSync(path.join(base, 'models-')),
@@ -26,7 +51,7 @@ for (const language of ['zh-TW', 'de'] as const)
         const p = await desktop.open(root, 'plain', true, { language }),
             chat = p.getByTestId('island-chat'),
             picker = chat.getByTestId('model-picker'),
-            effort = chat.getByLabel('effort', { exact: true }),
+            effort = chat.getByLabel(t(language, 'stats.effort'), { exact: true }),
             button = (key: string) => p.getByRole('button', { name: t(language, key), exact: true }),
             shot = (name: string) => p.screenshot({ path: path.join(screens, `23-${name}-${language}.png`) });
         for (const [island, model] of [
@@ -80,6 +105,10 @@ for (const language of ['zh-TW', 'de'] as const)
         await input.fill('[[fake:twice]]');
         await button('chat.send').click();
         const audits = chat.locator('details.turbo-record');
+        await expect(chat.getByTestId('activity-log').first()).toBeVisible();
+        await expect(audits).toHaveCount(0);
+        for (const summary of await chat.locator('details.activity-log:not([open]) > summary').all())
+            await summary.click();
         await expect(audits).toHaveCount(2);
         await expect(chat.locator('.approval')).toHaveCount(0);
         await audits.last().locator('summary').click();

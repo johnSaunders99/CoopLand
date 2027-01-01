@@ -1,4 +1,4 @@
-import { manifest, frames, type Atlas } from './assets';
+import { manifest, frames, skinImage, type Atlas } from './assets';
 import { adjacent, cloudRect, type layout, type Spot } from './layout';
 import type { Anim, Route } from './model';
 import { ambience } from './ambience';
@@ -69,7 +69,7 @@ export function sign(
     x -= Math.floor(glyph[0].length / 2);
     ctx.fillStyle = '#fffcf3';
     ctx.fillRect(x - 2, y - 2, glyph[0].length + 4, glyph.length + 4);
-    pixels(ctx, glyph, x, y, ['', ['!', '×'].includes(mark) ? '#b73a41' : ink]);
+    pixels(ctx, glyph, x, y, ['', mark === '×' ? '#b73a41' : ink]);
 }
 function sprite(
     ctx: CanvasRenderingContext2D,
@@ -106,10 +106,17 @@ function sprite(
         [ax, ay] = a.character.anchor,
         dx = habit?.dx ?? 0,
         dy = habit?.dy ?? 0;
-    ctx.fillStyle = { normal: '#ffffff99', yellow: '#ffd14d', red: '#f26550' }[a.band];
+    // Mark 70% with an outline and 90% with a filled ring using the sprite palette.
+    // The band names belong to the shared model, not the UI colours.
+    ctx.fillStyle = a.band === 'red' ? ink : '#ffffff99';
     ctx.beginPath();
     ctx.ellipse(s.x + fx + dx, s.y + fy, 11, 3.5, 0, 0, 2 * Math.PI);
     ctx.fill();
+    if (a.band !== 'normal') {
+        ctx.strokeStyle = a.band === 'red' ? '#fffcf3' : ink;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
     const [w, h] = a.character.cell;
     let sheet = a.character.sheet,
         index = frames(a.character.meta, anim)[frame];
@@ -117,10 +124,12 @@ function sprite(
         sheet = habit.sheet ?? sheet;
         index = habit.sheet ? habit.cell : frames(a.character.meta, habit.anim)[habit.frame];
     }
+    const image = skinImage(img, a.character.key, sheet);
+    if (!image) return;
     ctx.save();
     ctx.translate(s.x + fx + dx, s.y + fy + dy);
     if (habit?.flip) ctx.scale(-1, 1);
-    ctx.drawImage(img[sheet], (index % 4) * w, Math.floor(index / 4) * h, w, h, -ax, -ay, w, h);
+    ctx.drawImage(image, (index % 4) * w, Math.floor(index / 4) * h, w, h, -ax, -ay, w, h);
     ctx.restore();
     const p = head(s);
     sign(ctx, a.pose.sign, p.x, p.y - 6, t, moving);
@@ -259,10 +268,12 @@ function visitor(ctx: CanvasRenderingContext2D, img: Atlas, live: Spot[], v: Vis
         const cloud = img[manifest.props.clouds[6].image];
         ctx.drawImage(cloud, p.x - 15, p.y - 7);
     }
+    const image = skinImage(img, c.key, sheet);
+    if (!image) return;
     ctx.save();
     ctx.translate(p.x, p.y);
     if (flip) ctx.scale(-1, 1);
-    ctx.drawImage(img[sheet], (index % 4) * w, Math.floor(index / 4) * h, w, h, -ax, -ay, w, h);
+    ctx.drawImage(image, (index % 4) * w, Math.floor(index / 4) * h, w, h, -ax, -ay, w, h);
     ctx.restore();
 }
 export function draw(

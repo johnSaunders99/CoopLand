@@ -68,6 +68,9 @@ export const setLanguage = (lang: Lang) => {
 };
 export const language = () => active;
 export const tr = (key: string, args?: Msg['args']) => t(active, key, args);
+// Protocol IDs stay unchanged in selections, records and provider requests.
+export const effortMessage = (value: string) => (value === 'persistent' ? msg('effort.persistent') : value);
+export const effortLabel = (value: string, lang: Lang = active) => say(lang, effortMessage(value));
 export const resumeMessage = (lang: Lang, s: string) =>
     languages.some(l => t(l, 'quota.resumeText') === s) ? t(lang, 'quota.resumeText') : s;
 export const htmlLanguage = (l: Lang) => (l === 'zh-TW' ? 'zh-Hant-TW' : l === 'zh-CN' ? 'zh-Hans-CN' : l);

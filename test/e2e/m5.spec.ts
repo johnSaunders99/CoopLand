@@ -20,7 +20,7 @@ for (const provider of ['codex', 'claude'])
             await p
                 .getByLabel('島', { exact: true })
                 .selectOption({ label: provider === 'codex' ? 'Codex 島' : 'Claude 島' });
-            await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+            await p.getByRole('button', { name: '新對話', exact: true }).click();
             const send = async (mode: string) => {
                 await p.getByLabel('訊息', { exact: true }).fill(`[[fake:${mode}]]`);
                 await p.getByRole('button', { name: '送出 ↑' }).click();

@@ -94,6 +94,7 @@ async function pack() {
     });
     fs.renameSync(path.join(folder, 'LICENSE'), path.join(folder, 'LICENSE.electron.txt'));
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(folder, 'LICENSE'));
+    fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.txt'), path.join(folder, 'THIRD-PARTY-NOTICES.txt'));
     fs.copyFileSync(
         path.join(root, 'src/renderer/assets/island/CREDITS.md'),
         path.join(folder, 'CREDITS.md'),
@@ -115,10 +116,12 @@ async function pack() {
             'CoopLand stores your data in %APPDATA%\\CoopLand, not beside the executable.',
             'This release is unsigned. Windows SmartScreen may warn on first launch.',
             'Verify the official ZIP and its SHA-256 before deciding whether to run it.',
+            'The MIT license covers the code. Art has separate terms, including noncommercial licenses. See CREDITS.md.',
             '',
             '請完整解壓縮，再開啟 CoopLand.exe；不要把執行檔單獨移出資料夾。',
             '資料預設存在 %APPDATA%\\CoopLand。程式未簽章，首次開啟可能出現 SmartScreen 提醒。',
             '請先比對官方 ZIP 的 SHA-256，再決定是否執行。',
+            '程式碼採 MIT 授權。美術素材另有授權條款，部分僅限非商業用途，詳見 CREDITS.md。',
             '',
         ].join('\r\n'),
     );
@@ -129,7 +132,10 @@ async function pack() {
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            "$ErrorActionPreference='Stop'; Compress-Archive -LiteralPath $env:COOPLAND_PACK_DIR -DestinationPath $env:COOPLAND_PACK_ZIP -CompressionLevel Optimal",
+            // Node can pass a PowerShell 7 module path to Windows PowerShell 5.1.
+            // Load the archive module shipped with this child process, not the parent's.
+            "$ErrorActionPreference='Stop'; $env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules'); " +
+                'Compress-Archive -LiteralPath $env:COOPLAND_PACK_DIR -DestinationPath $env:COOPLAND_PACK_ZIP -CompressionLevel Optimal',
         ],
         {
             stdio: 'inherit',

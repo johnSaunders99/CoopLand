@@ -78,7 +78,8 @@
     outline-offset: -2px;
 }
 .room-hit[aria-expanded='true'] {
-    outline: 2px solid #e8b757;
+    outline: 2px solid var(--paper);
+    box-shadow: 0 0 0 4px var(--ink);
 }
 .room-page .room-bubble {
     position: absolute;

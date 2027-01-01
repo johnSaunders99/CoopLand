@@ -1,4 +1,5 @@
 import { marker, toolReply } from './collab.mjs';
+import { boardProbe } from './board-probe.mjs';
 import { codexQuota, exhaust } from './quota.mjs';
 import { uid, send, scenario, rows, listen, Tape, remember, recall } from './tape.mjs';
 const base = rows('codex-appserver-plain'),
@@ -52,6 +53,22 @@ function workTurn(f, mode) {
         reportTotal(f);
         end(f, 'completed');
     };
+    if (mode === 'async-question') {
+        event('item/completed', {
+            item: {
+                type: 'agentMessage',
+                id,
+                delivery: 'async',
+                text: '',
+                questions: [
+                    { title: 'Pick one', options: ['A', 'B'] },
+                    { title: 'Any notes?', options: null },
+                ],
+            },
+        });
+        f.steer = text => reply('received ' + text);
+        return;
+    }
     if (mode === 'steer') {
         f.steer = text => reply('one ' + text);
         f.burn = setTimeout(() => reply('one'), delay * 5);
@@ -148,7 +165,7 @@ const sample = rows('codex-mcp-elicitation').find(
 ).msg;
 const eliciting = new Map();
 let elicitationId = sample.id;
-function askMcp(f, tool, params, server, properties, after, mode = 'form') {
+function askMcp(f, tool, params, server, properties, after, mode = 'form', caller = f) {
     const id = elicitationId++,
         base = sample.params;
     const _meta = {
@@ -168,8 +185,8 @@ function askMcp(f, tool, params, server, properties, after, mode = 'form') {
         id,
         params: {
             ...base,
-            threadId: f.threadId,
-            turnId: f.turnId,
+            threadId: caller.threadId,
+            turnId: caller.turnId,
             serverName: server,
             mode,
             _meta,
@@ -222,6 +239,7 @@ function planTurn(f) {
     });
 }
 function play(f) {
+    if (f.opt.mode === 'board-probe') return boardProbe.start(f, endpoints.get(f.threadId), askMcp, end);
     if (f.opt.mode.startsWith('elicit-')) {
         const k = f.opt.mode.slice(7);
         send({
@@ -273,6 +291,7 @@ function play(f) {
         return;
     }
     const scenario = f.opt.mode;
+    if (scenario === 'async-question') return workTurn(f, scenario);
     if (['subagent', 'bg', 'bgleave', 'bghold', 'bgint', 'steer', 'longfg'].includes(scenario))
         return workTurn(f, scenario);
     const mode =
@@ -320,7 +339,7 @@ function play(f) {
         if (m.method === 'account/rateLimits/updated') p.rateLimits = codexQuota().rateLimits;
         if (m.method === 'turn/completed') {
             if (scenario === 'interrupt') return false;
-            const plan = finish(f.opt, dirs.get(f.threadId));
+            const plan = finish(f.opt, dirs.get(f.threadId), 'north');
             if (plan)
                 send({
                     method: 'item/completed',
@@ -465,6 +484,7 @@ listen(m => {
         bad = () => send({ id: m.id, error: { code: -32601, message: 'Unknown request' } }),
         p = m.params || {};
     if (!m.method) {
+        if (boardProbe.answer(m)) return;
         const gate = eliciting.get(m.id);
         if (gate) {
             eliciting.delete(m.id);
@@ -539,6 +559,7 @@ listen(m => {
                 sums.set(id, saved);
             } else remember('codex', id, {});
             endpoints.set(id, p.config?.['mcp_servers.coopland']);
+            if (!p.threadId) boardProbe.register(id, p.dynamicTools);
             dirs.set(id, p.cwd);
             ok({ ...r, thread: { ...r.thread, id }, instructionSources: [p.cwd + '\\AGENTS.md'] });
             break;
@@ -558,11 +579,14 @@ listen(m => {
             break;
         }
         case 'turn/start': {
+            // The first item may be an extra-folder notice rather than the user's message.
+            const prompt = p.input?.at(-1)?.text ?? '';
             const f = {
                 threadId: p.threadId,
                 turnId: uid(),
-                prompt: p.input?.[0]?.text ?? '',
-                opt: options(p.input?.[0]?.text || '', scenario),
+                prompt,
+                opt: options(prompt, scenario),
+                ask: p.approvalPolicy === 'untrusted',
             };
             frames.set(f.threadId, f);
             ok({ turn: { id: f.turnId, status: 'inProgress' } });
@@ -578,6 +602,10 @@ listen(m => {
                         approvalPolicy: p.approvalPolicy,
                         effort: p.effort ?? null,
                         model: p.model ?? null,
+                        ...(p.serviceTierForTurn !== undefined
+                            ? { serviceTierForTurn: p.serviceTierForTurn }
+                            : {}),
+                        ...(p.serviceTier !== undefined ? { serviceTier: p.serviceTier } : {}),
                     }) + '\n',
                 );
             if (p.collaborationMode?.mode === 'plan') return planTurn(f);

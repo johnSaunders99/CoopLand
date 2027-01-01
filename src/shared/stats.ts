@@ -1,6 +1,5 @@
 import { aggregate, type TurnRow } from './history';
 import { tokenSum } from './ledger';
-import type { Price } from './quota';
 import type { InboxItem, Thread } from './types';
 import type { Lang } from './i18n';
 
@@ -28,7 +27,6 @@ function median(values: number[]) {
 }
 export function stats(
     rows: TurnRow[],
-    prices: Price[],
     inbox: InboxItem[],
     threads: Pick<Thread, 'id' | 'project' | 'island'>[],
     islandIds: string[],
@@ -46,17 +44,17 @@ export function stats(
             r.endedAt <= now,
     );
     const selected = year.filter(r => r.endedAt! >= start);
-    const total = aggregate(selected, prices);
+    const total = aggregate(selected);
     const grouped = (key: 'island' | 'model') =>
         [...groups(selected, r => r[key])]
-            .map(([key, list]) => ({ key, ...aggregate(list, prices) }))
+            .map(([key, list]) => ({ key, ...aggregate(list) }))
             .sort((a, b) => (tokenSum(b.counts) ?? -1) - (tokenSum(a.counts) ?? -1));
     const byDay = groups(year, r => String(midnight(r.endedAt!)));
     const weekStart = lang === 'en' || lang === 'ja' || lang === 'ko' ? 0 : 1,
         inset = (new Date(first).getDay() - weekStart + 7) % 7;
     const heat = Array.from({ length: 365 }, (_, i) => {
         const at = offset(first, i),
-            a = aggregate(byDay.get(String(at)) ?? [], prices);
+            a = aggregate(byDay.get(String(at)) ?? []);
         return {
             at,
             ...a,
@@ -91,7 +89,7 @@ export function stats(
             median: median(ns),
             mean: ns.reduce((a, b) => a + b, 0) / ns.length,
             duration: median(rs.map(r => r.endedAt! - r.startedAt)),
-            ...aggregate(rs, prices),
+            ...aggregate(rs),
         };
     });
     const comparisons = islandIds.map(island => {

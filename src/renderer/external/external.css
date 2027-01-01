@@ -1,0 +1,343 @@
+.ext-picker[open] {
+    display: flex;
+    flex-direction: column;
+    width: min(740px, 94vw);
+    max-height: min(840px, 94vh);
+    padding: 0;
+    background: var(--card);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow);
+    overflow-wrap: anywhere;
+}
+.ext-picker::backdrop {
+    background: light-dark(
+        color-mix(in srgb, var(--ink) 40%, transparent),
+        color-mix(in srgb, var(--side) 72%, transparent)
+    );
+}
+.ext-picker :where(p, h2, h3),
+.ext-origin :where(p) {
+    margin: 0;
+}
+.ext-picker h2 {
+    font-size: var(--fs-xl);
+}
+.ext-picker h3 {
+    font-size: var(--fs-base);
+}
+.ext-picker :is(small, .ext-controls span, .ext-context span),
+.ext-origin small {
+    font-size: var(--fs-sm);
+    color: var(--muted);
+}
+.ext-picker small,
+.ext-origin small {
+    display: block;
+}
+.ext-picker button,
+.ext-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-3);
+    min-width: 0;
+    padding-block: 5px;
+}
+.ext-picker :is(select, input, textarea),
+.ext-copy textarea {
+    min-width: 0;
+    max-width: 100%;
+}
+.ext-picker textarea,
+.ext-copy textarea {
+    padding: var(--sp-4) var(--sp-5);
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    resize: vertical;
+    max-height: 30vh;
+}
+.ext-picker .ic,
+.ext-origin .ic {
+    width: 1.1em;
+    height: 1.1em;
+    flex: none;
+}
+.ext-head,
+.ext-context,
+.ext-nav,
+.ext-controls,
+.ext-actions,
+.ext-foot,
+.ext-title,
+.ext-ack {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-4);
+}
+.ext-head,
+.ext-context,
+.ext-foot,
+.ext-nav,
+.ext-picker [role='status'],
+.ext-picker [role='alert'] {
+    padding: var(--sp-5) var(--sp-7);
+}
+.ext-head {
+    padding-block: var(--sp-6) var(--sp-4);
+}
+.ext-head small,
+.ext-state b {
+    background: var(--active);
+    color: var(--accent);
+    font-size: var(--fs-sm);
+    padding: var(--sp-1) var(--sp-3);
+    border-radius: var(--r-sm);
+}
+.ext-head button,
+.ext-nav button:not(:first-child),
+.ext-foot button + button,
+.ext-actions button:nth-child(2) {
+    margin-left: auto;
+}
+.ext-context {
+    padding-top: 0;
+    border-bottom: 1px solid var(--line);
+}
+.ext-context select {
+    max-width: 48%;
+    font-weight: 600;
+}
+.ext-context span,
+.ext-toggle span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ext-nav {
+    padding-block: var(--sp-4);
+    background: var(--paper);
+    flex-wrap: wrap;
+}
+.ext-nav .subtle {
+    padding-left: 0;
+    color: var(--accent);
+}
+.ext-nav .ic {
+    transform: rotate(180deg);
+}
+.ext-nav strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.ext-content {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-6) var(--sp-7);
+}
+.ext-content > * + *,
+.ext-history article + article {
+    margin-top: var(--sp-5);
+}
+.ext-content > p,
+.ext-history p {
+    white-space: pre-wrap;
+}
+.ext-islands {
+    display: grid;
+    gap: var(--sp-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+}
+.ext-islands button {
+    text-align: start;
+    padding: var(--sp-5);
+    gap: var(--sp-5);
+    line-height: var(--lh-ui);
+}
+.ext-islands button:hover:not(:disabled) {
+    background: var(--active);
+    border-color: var(--accent);
+}
+.ext-islands button .ic {
+    margin-left: auto;
+    color: var(--muted);
+}
+.ext-islands .island-icon {
+    --icon-size: 28px;
+}
+.ext-islands span {
+    font-weight: 600;
+}
+.ext-islands small {
+    font-weight: 400;
+}
+.ext-controls input {
+    flex: 1;
+}
+.ext-picker form .ext-controls {
+    margin-top: var(--sp-3);
+}
+.ext-list article {
+    padding: var(--sp-5) 0;
+    border-top: 1px solid var(--line);
+}
+.ext-title {
+    align-items: flex-start;
+    justify-content: space-between;
+}
+.ext-title strong {
+    font-size: var(--fs-lg);
+}
+.ext-title small {
+    margin-top: var(--sp-1);
+}
+.ext-state {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--sp-3);
+    font-size: var(--fs-sm);
+    color: var(--accent);
+    max-width: 45%;
+    flex: none;
+}
+.ext-state .ext-blocked {
+    color: var(--alert);
+    font-weight: 600;
+}
+.ext-actions {
+    margin-top: var(--sp-4);
+    flex-wrap: wrap;
+}
+.ext-actions button,
+.ext-nav button {
+    font-size: var(--fs-sm);
+}
+.ext-actions + small {
+    margin-top: var(--sp-3);
+}
+.ext-none {
+    padding-block: var(--sp-6);
+    text-align: center;
+    color: var(--muted);
+}
+.ext-note,
+.ext-ack,
+.ext-usage {
+    background: var(--side);
+    padding: var(--sp-5);
+    border-radius: var(--r-md);
+}
+.ext-note p + p {
+    margin-top: var(--sp-3);
+}
+.ext-ack {
+    align-items: flex-start;
+    cursor: pointer;
+}
+.ext-ack input {
+    flex: none;
+    accent-color: var(--accent);
+    width: 1.1em;
+    height: 1.1em;
+}
+.ext-history article {
+    padding-left: var(--sp-5);
+    border-left: 3px solid var(--line);
+}
+.ext-history strong {
+    color: var(--accent);
+}
+.ext-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3);
+}
+.ext-foot {
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+}
+.ext-foot .primary {
+    margin-left: auto;
+}
+.ext-picker [role='alert'],
+.ext-origin [role='status'] {
+    color: var(--alert);
+    background: var(--tone-error-soft);
+}
+.ext-origin,
+.ext-copy {
+    order: -1;
+    flex: 0 1 auto;
+    min-height: 34px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+    font-size: var(--fs-sm);
+    max-height: 42%;
+    overflow: auto;
+    overflow-wrap: anywhere;
+}
+.ext-origin [role='status'],
+.ext-body,
+.ext-copy {
+    padding: var(--sp-4) var(--sp-6);
+}
+.ext-toggle {
+    position: sticky;
+    top: 0;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    text-align: start;
+    background: var(--side);
+    min-height: 34px;
+}
+.ext-toggle span {
+    flex: 1;
+}
+.ext-toggle strong {
+    color: var(--accent);
+    flex: none;
+    max-width: 40%;
+}
+.ext-body dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 16px;
+    margin: 0;
+}
+.ext-body dt {
+    color: var(--muted);
+}
+.ext-body dd {
+    margin: 0;
+}
+.ext-body > * + * {
+    margin-top: var(--sp-4);
+}
+.ext-usage {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+    gap: var(--sp-4);
+    font-variant-numeric: tabular-nums;
+}
+.chat-main:has(> .ext-origin) .conversation > .empty {
+    display: none;
+}
+.chat-main:has(> .conversation > .empty) > .ext-origin {
+    max-height: 100%;
+}
+@media (max-height: 660px) {
+    .ext-head,
+    .ext-foot,
+    .ext-content,
+    .ext-picker [role='alert'] {
+        padding-block: var(--sp-4);
+    }
+}

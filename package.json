@@ -1,7 +1,7 @@
 {
   "name": "coopland",
   "productName": "CoopLand",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A local desktop workspace for coding agents on pixel-art islands.",
   "license": "MIT",
   "private": true,
@@ -21,7 +21,9 @@
   "dependencies": {
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "react-markdown": "9.0.1"
+    "react-markdown": "9.0.1",
+    "rehype-highlight": "7.0.2",
+    "remark-gfm": "4.0.1"
   },
   "devDependencies": {
     "@playwright/test": "1.49.1",

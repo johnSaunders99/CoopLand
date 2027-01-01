@@ -41,22 +41,31 @@ test('Codex background command: the delete menu explains it, the panel stops it,
     await p.getByRole('menuitem', { name: zh('work.openPanel') }).click();
     const panel = p.getByTestId('work-panel');
     await expect(panel).toBeVisible();
-    await expect(panel.locator('.panel-item')).toContainText(zh('work.cpu', { n: 3.5 }));
-    await expect(panel.locator('.panel-item')).toContainText(zh('work.memory', { n: 2 }));
+    const item = panel.getByTestId('panel-item'),
+        detail = panel.getByTestId('panel-detail');
+    await item.locator('.panel-pick').click();
+    await expect(item.locator('.panel-pick')).toHaveAttribute('aria-pressed', 'true');
+    await expect(detail).toContainText(zh('work.cpu', { n: 3.5 }));
+    await expect(detail).toContainText(zh('work.memory', { n: 2 }));
     await p.screenshot({ path: path.join(screens, '24-codex-panel-zh-TW.png') });
-    await panel
-        .locator('.panel-item')
-        .getByRole('button', { name: zh('chat.stop') })
-        .click();
+    await item.getByRole('button', { name: zh('chat.stop'), exact: true }).click();
     await expect(row).toHaveAttribute('data-status', 'stopped');
-    await expect(panel.locator('.panel-item')).toContainText(zh('work.stopped'));
+    await expect(detail).toContainText(zh('work.stopped'));
     await menu(p);
     await expect(p.locator('#thread-lock')).toHaveCount(0);
     await expect(p.getByRole('menuitem', { name: zh('polish.delete') })).toBeEnabled();
     await p.keyboard.press('Escape');
-    await launch(p, 'codex', 'Interrupted command', 'bgint');
+    const interrupted = await launch(p, 'codex', 'Interrupted command', 'bgint');
     await select(p, 'Interrupted command');
-    await expect(p.locator('footer .stop')).toBeVisible();
+    // A stop button is already visible during startup, before the fake terminal exists.
+    await expect
+        .poll(() =>
+            p.evaluate(
+                async id => (await window.coop.snapshot()).logs[id]?.some(e => e.kind === 'tool.started'),
+                interrupted,
+            ),
+        )
+        .toBe(true);
     await p.locator('footer .stop').click();
     const lost = p.locator('.conversation .work-line').first();
     await expect(lost).toHaveAttribute('data-status', 'unknown', { timeout: 20000 });
@@ -120,6 +129,12 @@ test('usage waits behind a chip; themes and text size apply at once; agent messa
     expect(await avatar.evaluate(el => getComputedStyle(el).backgroundImage)).toMatch(/\.png/);
     await p.locator('.prefs').click();
     await p.getByTestId('settings-tab-general').click();
+    // Windows only: which PowerShell Codex and Claude Code will use; this machine may or may not have PowerShell 7.
+    const shell = p.getByTestId('shell-note');
+    if (process.platform === 'win32') {
+        await expect(shell).toContainText(zh('shell.title'));
+        await expect(shell.locator('p').first()).toContainText('PowerShell');
+    } else await expect(shell).toHaveCount(0);
     for (const [theme, paper] of [
         ['light', 'rgb(255, 255, 255)'],
         ['dark', 'rgb(18, 18, 18)'],

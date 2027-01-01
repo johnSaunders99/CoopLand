@@ -1,18 +1,23 @@
-import { floatSnapshot } from '../shared/log-memory';
+import { floatSnapshot, packSnapshot } from '../shared/log-memory';
 import { agentFor, allowedAgentLink, installCommand } from '../shared/agents';
 import { loadShellPath, mergePath } from './providers/shell-path';
 import { probeCatalog } from './agent-catalog';
 import { createEndpoint, endpointFile } from './endpoints';
 import { pickLanguage } from '../shared/i18n/system';
 import { tr, setLanguage } from '../shared/i18n';
-import { app, BrowserWindow, dialog, clipboard, ipcMain, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, clipboard, ipcMain, powerMonitor, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { FloatWindow } from './float';
-import { revealTarget } from './reveal';
+import { applyWindowTheme } from './window-theme';
+import { WindowRecovery } from './window-recovery';
+import { StreamPump } from './stream-pump';
+import { threadFiles } from './relay';
 import { ProjectView } from './project-view';
-import { place } from './worktree';
+import { projectFileActions } from './project-file-actions';
+import { readImages } from './chat-images';
+import { openProjectFolder } from './project-folder';
 import { allowedAction } from './float-rules';
 import type { FloatTarget } from '../shared/types';
 import { Store, check } from './store';
@@ -20,6 +25,8 @@ import { DesktopShell } from './desktop-shell';
 import type { InboxItem, Options } from '../shared/types';
 import { Service } from './service';
 import { fake, locate } from './providers/wire';
+import { proxySource } from './providers/system-proxy';
+import { validProxyMode } from '../shared/cli-proxy';
 import { workCounts } from '../shared/work';
 import { byteSize } from '../shared/bytes';
 import type { StorageInfo } from '../shared/types';
@@ -37,8 +44,12 @@ import {
     usage,
 } from './data-folder';
 import { buyLife, lifeState } from './life';
+import { readTown, placeTown, rememberTown, setTownFestivals } from './town';
+import { TeaRoom } from './tea';
 import { exportJournal, readJournal, writeJournal } from './journal';
 import { GroupChat, pngBytes, pngName } from './group-chat';
+import { shellInfo } from './shell-info';
+
 import appIcon from '../../build/icon.png?asset';
 // COOPLAND_DATA fixes the data folder (tests, trials). Otherwise the default folder's location.json may point
 // elsewhere; a pointed folder that is gone is reported and never recreated empty.
@@ -73,15 +84,18 @@ if (!start.missing) {
 }
 if (process.platform === 'win32') app.setAppUserModelId('CoopLand');
 const mac = process.platform === 'darwin';
-const dev = process.env.NODE_ENV === 'development' && process.env.ELECTRON_RENDERER_URL;
+const dev = !app.isPackaged && process.env.NODE_ENV === 'development' && process.env.ELECTRON_RENDERER_URL;
 const page = new URL(dev || pathToFileURL(path.join(__dirname, '../renderer/index.html')).href).href;
 const preload = path.join(__dirname, '../preload/index.js');
 let float: FloatWindow | undefined;
+let recovery: WindowRecovery | undefined;
+let updates: StreamPump | undefined;
 let win: BrowserWindow | null = null,
     svc: Service,
     desktop: DesktopShell | undefined;
 const focused = () =>
     !(fake() && process.env.COOPLAND_NOTIFY_UNFOCUSED === '1') &&
+    !!recovery?.usable &&
     !!win?.isVisible() &&
     !win.isMinimized() &&
     win.isFocused();
@@ -99,14 +113,17 @@ if (start.missing) {
 } else if (!locked) {
     app.quit();
 } else {
+    const lifetime = new AbortController();
+    let pendingShow = false;
+    const activate = () => {
+        if (lifetime.signal.aborted) return;
+        if (!desktop) pendingShow = true;
+        else if (win && !win.isDestroyed()) desktop.show();
+    };
     app.on('web-contents-created', (_e, contents) =>
         contents.session.on('will-download', e => e.preventDefault()),
     );
-    app.on('second-instance', () => {
-        win?.show();
-        win?.restore();
-        win?.focus();
-    });
+    app.on('second-instance', activate);
     app.whenReady()
         .then(async () => {
             setLanguage(pickLanguage(app.getPreferredSystemLanguages()));
@@ -115,35 +132,75 @@ if (start.missing) {
                 const extra = await loadShellPath();
                 if (extra) process.env.PATH = mergePath(process.env.PATH ?? '', extra);
             }
-            svc = new Service(
-                new Store(root, () => app.getPreferredSystemLanguages()),
+            updates = new StreamPump(
                 u => {
                     if (win && !win.isDestroyed()) {
-                        win.webContents.send('coop:update', u);
+                        recovery?.send('coop:update', u);
                         if ('index' in u) desktop?.update();
                     }
                     float?.update(u);
                 },
+                id => {
+                    const viewing = svc?.monitor?.target;
+                    return (
+                        viewing?.type === 'thread' &&
+                        viewing.id === id &&
+                        !!win &&
+                        !win.isDestroyed() &&
+                        win.isVisible() &&
+                        !win.isMinimized()
+                    );
+                },
+            );
+            const storeStart = performance.now();
+            const db = await Store.open(root, () => app.getPreferredSystemLanguages(), lifetime.signal);
+            if (lifetime.signal.aborted) return;
+            const serviceStart = performance.now();
+            svc = new Service(
+                db,
+                updates.push,
                 focused,
                 i => (desktop ? desktop.notices.add(i) : early.push(i)),
+                () => (win && !win.isDestroyed() ? win.webContents.mainFrame : undefined),
             );
+            const panel = svc.authority.attachPanel();
+            svc.authority.resetPanel();
+            const startup = {
+                ...db.startup,
+                storeMs: serviceStart - storeStart,
+                serviceMs: performance.now() - serviceStart,
+            };
             session.defaultSession.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
             session.defaultSession.setPermissionCheckHandler(() => false);
+            const backgroundColor = applyWindowTheme(svc.db.settings.appearance?.theme);
             // Simulation only: macOS shrinks windows to the screen, and CI screens are smaller than the sizes the tests set.
-            win = new BrowserWindow({
+            const theme = db.settings.appearance?.theme ?? 'light';
+            const mainWindow = new BrowserWindow({
                 title: tr('brand.name'),
+                show: false,
                 width: 1240,
                 height: 810,
                 minWidth: 820,
                 minHeight: 600,
                 enableLargerThanScreen: fake(),
-                backgroundColor: '#f6f6f0',
+                backgroundColor,
                 // Window and taskbar icon on Windows and Linux; the Mac app uses the bundle's icon.
                 icon: appIcon,
                 autoHideMenuBar: true,
-                webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload },
+                webPreferences: {
+                    contextIsolation: true,
+                    nodeIntegration: false,
+                    sandbox: true,
+                    preload,
+                    additionalArguments: [`--coopland-ui=${db.settings.language}:${theme}`],
+                },
             });
-            desktop = new DesktopShell(svc, win, focused, () => float?.ignoring ?? true);
+            win = mainWindow;
+            recovery = new WindowRecovery(mainWindow, page, options =>
+                dialog.showMessageBox(mainWindow, options),
+            );
+            desktop = new DesktopShell(svc, win, focused, () => float?.ignoring ?? true, recovery);
+            powerMonitor.on('resume', () => void svc.limits.tick(Date.now()));
             early.filter(i => i.kind !== 'delivery').forEach(i => desktop!.notices.add(i));
             win.removeMenu();
             win.webContents.setWindowOpenHandler(({ url }) => {
@@ -154,6 +211,13 @@ if (start.missing) {
                 if (url !== page) e.preventDefault();
             });
             win.webContents.on('will-attach-webview', e => e.preventDefault());
+            const resetDocument = () => {
+                svc.external.reset();
+                svc.authority.resetPanel();
+            };
+            win.webContents.on('did-start-loading', resetDocument);
+            win.webContents.on('render-process-gone', resetDocument);
+            win.webContents.on('destroyed', resetDocument);
             const showFile = (file: string) => {
                 if (fake()) {
                     svc.revealed.push(file);
@@ -178,11 +242,23 @@ if (start.missing) {
                 snapshot: () => svc.snapshot(),
                 quota: (id, info) => svc.limits.update(id, 'claude-event', info),
                 push: v => {
-                    if (win && !win.isDestroyed()) win.webContents.send('coop:group', v);
+                    recovery?.send('coop:group', v);
                 },
             });
-            app.on('before-quit', () => chat.close());
-            const view = new ProjectView(svc);
+            const tea = new TeaRoom(root, {
+                snapshot: () => svc.index(),
+                push: round => {
+                    recovery?.send('coop:tea', round);
+                },
+            });
+            app.on('before-quit', () => {
+                tea.close();
+                chat.close();
+            });
+            const view = new ProjectView(
+                svc,
+                projectFileActions(win!, shell, dialog, fake() ? showFile : undefined),
+            );
             const storage = {
                 'storage.info': [0, storageInfo],
                 'storage.move': [
@@ -211,6 +287,10 @@ if (start.missing) {
                         movable();
                         check(readLocation(home).moveFrom);
                         check(!svc.active.size && !workCounts(svc.work()).n, tr('storage.restartBusy'));
+                        check(
+                            !tea.read()?.seats.some(seat => seat.status === 'speaking'),
+                            tr('storage.restartBusy'),
+                        );
                         app.relaunch();
                         app.quit();
                     },
@@ -295,6 +375,25 @@ if (start.missing) {
                         return d;
                     },
                 ],
+                // The park is local. Only a separately previewed and confirmed tea.start can run seats.
+                'town.read': [0, () => readTown(root)],
+                'town.festivals': [1, (settings: unknown) => setTownFestivals(root, settings)],
+                'town.place': [
+                    2,
+                    (id: unknown, slot: unknown) => {
+                        const next = placeTown(root, id, slot);
+                        svc.pushIndex();
+                        return next;
+                    },
+                ],
+                'town.remember': [
+                    1,
+                    (event: unknown) => rememberTown(root, event, svc.db.settings, svc.models, chat.view()),
+                ],
+                'tea.read': [0, () => tea.read()],
+                'tea.preview': [1, (draft: unknown) => tea.preview(draft)],
+                'tea.start': [1, (confirm: unknown) => tea.start(confirm)],
+                'tea.stop': [1, (id: unknown) => tea.stop(id)],
                 'group.read': [0, () => chat.view()],
                 'group.create': [1, (title: unknown) => chat.create(title)],
                 'group.rename': [2, (id: unknown, title: unknown) => chat.rename(id, title)],
@@ -319,7 +418,8 @@ if (start.missing) {
                         return true;
                     },
                 ],
-                'group.send': [2, (id: unknown, text: unknown) => chat.send(id, text)],
+                'group.send': [3, chat.send.bind(chat)],
+                'group.images': [2, chat.images.bind(chat)],
                 'group.chatter': [1, (id: unknown) => chat.chatter(id)],
                 'group.stop': [1, (id: unknown) => chat.stop(id)],
                 'group.pin': [
@@ -347,12 +447,18 @@ if (start.missing) {
                 ],
                 'files.list': [1, (thread: string) => view.list(thread)],
                 'files.read': [2, (thread: string, file: unknown) => view.read(thread, file)],
+                'files.image': [2, (thread: string, file: unknown) => view.image(thread, file)],
+                'files.action': [
+                    3,
+                    (thread: string, file: unknown, action: unknown) => view.action(thread, file, action),
+                ],
                 'files.changes': [1, (thread: string) => svc.checkpoints.changes(thread)],
                 'files.sides': [
                     3,
                     (thread: string, turn: string, file: string) => svc.checkpoints.sides(thread, turn, file),
                 ],
                 allowCommands: [2, (thread: string, request: string) => svc.allowCommands(thread, request)],
+                acpCommands: [2, (thread: string, ticket: string | null) => svc.acpCommands(thread, ticket)],
                 stopAllowing: [2, (task: string, a: string) => svc.stopAllowing(task, a)],
                 stopWorkerCommands: [1, (thread: string) => svc.stopWorkerCommands(thread)],
                 'worktree.available': [1, (project: string) => svc.worktrees.available(project)],
@@ -386,7 +492,9 @@ if (start.missing) {
                     (project: string, value: Parameters<Service['verifier']['configure']>[1]) =>
                         svc.verifier.configure(project, value),
                 ],
+                refreshThreadModels: [2, svc.refreshThreadModels.bind(svc)],
                 refreshModels: [2, svc.refreshModels.bind(svc)],
+                refreshRouteModels: [2, (id: string, model: string) => svc.refreshModels(id, true, model)],
                 steer: [3, svc.steer.bind(svc)],
                 workAction: [3, svc.workAction.bind(svc)],
                 workProcesses: [1, svc.workProcesses.bind(svc)],
@@ -427,13 +535,11 @@ if (start.missing) {
                     },
                 ],
                 revealEndpoint: [1, (id: unknown) => showFile(endpointFile(root, id))],
-                receipt: [2, svc.deliveries.action.bind(svc.deliveries)],
+                receipt: [2, svc.receipt.bind(svc)],
                 reveal: [
                     2,
                     (thread: string, file: string) => {
-                        const th = svc.thread(thread),
-                            project = svc.db.state.projects.find(p => p.id === th.project)!;
-                        const target = revealTarget(place(svc, th).cwd || project.path, file);
+                        const target = threadFiles(svc, svc.thread(thread)).reveal(file);
                         showFile(target.path);
                         return { revealed: target.revealed };
                     },
@@ -477,10 +583,23 @@ if (start.missing) {
                 answer: [3, svc.answer.bind(svc)],
                 viewing: [1, svc.monitor.viewing.bind(svc.monitor)],
                 inbox: [2, svc.monitor.action.bind(svc.monitor)],
-                shortcut: [1, desktop.shortcut.bind(desktop)],
-                task: [1, svc.tasks.command.bind(svc.tasks)],
+                shortcut: [1, (action: string) => desktop!.shortcut(action)],
+                task: [1, svc.taskCommand.bind(svc)],
+                taskAuthority: [1, panel.command.bind(panel)],
+                previewRecovery: [1, svc.tasks.recovery.preview.bind(svc.tasks.recovery)],
+                confirmRecovery: [1, svc.tasks.recovery.confirm.bind(svc.tasks.recovery)],
+                taskSummary: [1, svc.summaries.generate.bind(svc.summaries)],
+                cancelTaskSummary: [1, svc.summaries.cancel.bind(svc.summaries)],
+                council: [1, svc.council.command.bind(svc.council)],
                 files: [2, svc.tasks.files.bind(svc.tasks)],
-                snapshot: [0, () => svc.snapshot()],
+                roundProducts: [1, svc.tasks.roundProducts.bind(svc.tasks)],
+                revealProduct: [
+                    2,
+                    (task: string, key: string) => svc.tasks.revealProduct(task, key, showFile),
+                ],
+                windowStage: [2, recovery.signal.bind(recovery)],
+                snapshot: [0, () => ({ ...svc.snapshot(), startup })],
+                bootSnapshot: [0, () => packSnapshot({ ...svc.snapshot(), startup })],
                 project: [
                     0,
                     async () => {
@@ -499,10 +618,67 @@ if (start.missing) {
                     },
                 ],
                 create: [3, svc.create.bind(svc)],
+                'external.open': [3, svc.external.open.bind(svc.external)],
+                'external.more': [1, svc.external.more.bind(svc.external)],
+                'external.identify': [2, svc.external.identify.bind(svc.external)],
+                'external.view': [2, svc.external.view.bind(svc.external)],
+                'external.attach': [2, svc.external.attach.bind(svc.external)],
+                'external.handoff': [3, svc.external.handoff.bind(svc.external)],
+                'external.cancel': [1, svc.external.cancel.bind(svc.external)],
                 archive: [2, svc.archive.bind(svc)],
+                setThreadInSidebar: [2, svc.setThreadInSidebar.bind(svc)],
                 remove: [1, svc.remove.bind(svc)],
+                removeProject: [1, svc.removeProject.bind(svc)],
+                openProjectFolder: [
+                    1,
+                    (key: unknown) =>
+                        openProjectFolder(svc.db.state.projects, key, shell, fake() ? showFile : undefined),
+                ],
+                projectExtra: [
+                    2,
+                    (project: string, folders: unknown) => svc.setExtraFolders(project, folders),
+                ],
+                taskNextPlan: [1, (task: string) => svc.tasks.nextPlan(task)],
+                pickFolder: [
+                    0,
+                    async () => {
+                        // Tests choose a folder inside their own data folder instead of opening the system dialog.
+                        if (fake() && process.env.COOPLAND_TEST_EXTRA) {
+                            const dir = fs.realpathSync.native(process.env.COOPLAND_TEST_EXTRA);
+                            check(dir.startsWith(fs.realpathSync.native(root) + path.sep));
+                            return dir;
+                        }
+                        const result = await dialog.showOpenDialog(win!, {
+                            title: tr('extra.pick'),
+                            properties: ['openDirectory'],
+                        });
+                        return result.canceled ? null : fs.realpathSync.native(result.filePaths[0]);
+                    },
+                ],
+                shellInfo: [0, () => shellInfo()],
                 rename: [2, svc.rename.bind(svc)],
+                sendDraft: [5, svc.sendDraft.bind(svc)],
                 send: [3, svc.interactive.bind(svc)],
+                sendImages: [4, svc.interactive.bind(svc)],
+                chatImages: [
+                    2,
+                    (thread: string, turn: string) => {
+                        const t = svc.thread(thread);
+                        if (t.council) {
+                            check(
+                                svc.db.logs[thread]?.some(
+                                    row =>
+                                        row.turnId === turn &&
+                                        row.kind === 'message.done' &&
+                                        row.data.role === 'user' &&
+                                        row.data.images?.length,
+                                ),
+                            );
+                            return readImages(svc.db.root, svc.thread(t.council.origin).id, t.council.id);
+                        }
+                        return readImages(svc.db.root, t.id, turn);
+                    },
+                ],
                 stop: [1, svc.stop.bind(svc)],
                 stopTurn: [2, svc.stopTurn.bind(svc)],
                 decide: [3, svc.decide.bind(svc)],
@@ -524,6 +700,14 @@ if (start.missing) {
                         )
                             throw Error(tr('tray.cancel'));
                         svc.settings(value, ids);
+                        applyWindowTheme(svc.db.settings.appearance?.theme);
+                    },
+                ],
+                proxySource: [
+                    1,
+                    (mode: unknown) => {
+                        check(validProxyMode(mode));
+                        return proxySource(mode);
                     },
                 ],
                 detect: [1, svc.detect.bind(svc)],
@@ -542,10 +726,25 @@ if (start.missing) {
                         tr('app.unauthorizedSource'),
                     );
                     check(args.length === count);
+                    if (name === 'taskAuthority' || name === 'council') {
+                        check(
+                            source === 'main' && frame === event.sender.mainFrame,
+                            tr('app.unauthorizedSource'),
+                        );
+                        if (name === 'taskAuthority') return panel.command(frame, args[0]);
+                        // A task grant requires the reviewed, one-use board command.
+                        if (args[0]?.op === 'preauthorize') check(!svc.thread(args[0].origin).task);
+                    }
+                    if (name === 'windowStage') check(frame === event.sender.mainFrame);
                     if (source === 'float' && name === 'snapshot') return floatSnapshot(svc.snapshot());
                     return (fn as Function)(...args);
                 });
-            await win.loadURL(page);
+            win.on('closed', () => {
+                win = null;
+            });
+            // A rejected or stuck page load must not quit the service or block the float.
+            void recovery.start();
+            if (pendingShow) desktop.show();
             desktop.notices.recovered(early);
             // Checkpoint cleanup: a minute after start, then daily. Tests run it directly instead.
             if (!fake()) {
@@ -554,27 +753,27 @@ if (start.missing) {
                 setInterval(prune, 86_400_000).unref();
             }
             float = new FloatWindow(win, svc, page, preload);
-            float.sync();
-            win.on('closed', () => {
-                win = null;
-            });
+            // Initial show: false isn't a user hide. The float also syncs on show/hide/minimize.
+            if (db.settings.float.when === 'always' || win.isVisible()) float.sync();
         })
         .catch(e => {
+            if (lifetime.signal.aborted) return;
             dialog.showErrorBox(tr('app.cooplandCouldNotOpen'), String(e.message));
             app.quit();
         });
     app.on('before-quit', () => {
+        lifetime.abort();
+        recovery?.close();
         float?.close();
         float = undefined;
         desktop?.close();
         desktop = undefined;
         svc?.close();
+        updates?.flush();
     });
     app.on('window-all-closed', () => {
         if (!svc?.db.settings.notify.closeToTray) app.quit();
     });
     // Clicking the Dock icon brings the window back after it was closed to the menu bar.
-    app.on('activate', () => {
-        if (win && !win.isDestroyed()) desktop?.show();
-    });
+    app.on('activate', activate);
 }

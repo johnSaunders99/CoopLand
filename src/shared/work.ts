@@ -1,14 +1,20 @@
 import type { Event, Snapshot, Thread } from './types';
+import { staleNativeWork } from './work-order';
+import { keepWorkName } from './work-title';
 import { pose } from './pose';
 export interface WorkItem {
     // Task board assignment workers shown in the coordinator's panel: the board's own status label and where to stop it.
     stateLabel?: string;
     taskRef?: { task: string; assignment: string };
     workerStatus?: string;
+    workAttempt?: number;
+    workerTurn?: string;
     verify?: { status: import('./verify').VerifyStatus; exitCode?: number | null };
     worker?: string;
     island?: string;
     id: string;
+    // Display projection only: the original ID when an archived row needs a navigation alias.
+    nativeId?: string;
     type: 'command' | 'subagent';
     origin: string;
     turnId: string;
@@ -38,12 +44,27 @@ export interface WorkProcess {
     rssKb: number | null;
 }
 export function replaceWork(rows: WorkItem[], w: WorkItem) {
-    return rows.some(i => i.id === w.id) ? rows.map(i => (i.id === w.id ? w : i)) : [...rows, w];
+    const named = rows.find(i => i.id === w.id);
+    if (!named) return [...rows, w];
+    // Provider call IDs may restart at each turn (notably ACP). Keep the
+    // active launch first for the provider's existing id-only controls.
+    let previous = named;
+    if (!w.worker && w.type === 'subagent' && named.turnId !== w.turnId) {
+        const exact = rows.find(i => i.id === w.id && i.turnId === w.turnId);
+        if (!exact) return [w, ...rows];
+        previous = exact;
+    }
+    if (staleNativeWork(previous, w)) return rows;
+    const item = keepWorkName(previous, w);
+    return rows.map(i => (i === previous ? item : i));
 }
 export const changesWork = (e: Event) =>
     e.kind === 'work.updated' || (e.kind === 'tool.output' && e.data.workOutput === true);
 export function applyWork(rows: WorkItem[], e: Event) {
-    if (e.kind === 'work.updated') return replaceWork(rows, e.data as WorkItem);
+    if (e.kind === 'work.updated') {
+        const w = e.data as WorkItem;
+        return replaceWork(rows, !w.turnId && e.turnId ? { ...w, turnId: e.turnId } : w);
+    }
     return rows.map(w =>
         w.id === e.data.id && w.turnId === e.turnId
             ? { ...w, outputTail: ((w.outputTail ?? '') + e.data.text).slice(-2000) }

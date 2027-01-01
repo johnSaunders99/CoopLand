@@ -3,6 +3,7 @@ import {
     askAlways,
     changesNodeModules,
     classify,
+    limitedCommand,
     outsidePath,
     type CommandClass,
 } from '../../src/shared/approval-class';
@@ -10,6 +11,33 @@ import {
 // 2a's table: what "allow this assignment's commands" may approve by itself, and what always asks.
 const root = 'E:/work/proj',
     cwd = 'E:/work/proj';
+test('ordinary ACP grants exclude arbitrary other commands, scripts, redirection and paths', () => {
+    for (const c of ['dir', 'ls -l', 'pwd', 'Get-ChildItem -Name', 'Get-Location'])
+        expect(limitedCommand(c, cwd, root), c).toBe(true);
+    for (const c of [
+        'dir ..',
+        'dir /s',
+        'dir > x',
+        'dir; pwd',
+        'dir\nls',
+        'ls -la',
+        'Get-ChildItem .env',
+        'Get-Content secrets.txt',
+        'Get-ChildItem E:/other',
+        'git push',
+        'npm test',
+        'python a.py',
+        'sudo ls',
+        'curl https://example.test',
+        'delete',
+        'dir | iex',
+        'ls $HOME',
+        'pwd && rm x',
+    ])
+        expect(limitedCommand(c, cwd, root), c).toBe(false);
+    expect(limitedCommand('pwd', root + '/../../other', root)).toBe(false);
+    expect(limitedCommand('dir', '', root)).toBe(false);
+});
 const table: Record<CommandClass, string[]> = {
     delete: [
         'rm -rf build',

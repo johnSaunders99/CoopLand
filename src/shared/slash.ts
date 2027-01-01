@@ -160,5 +160,5 @@ export function contextHint(
 }
 
 export function canHandoff(t: Thread, busy: boolean) {
-    return !t.role && !t.task && !t.assignment && !t.relayTo && !busy;
+    return !t.council && !t.role && !t.task && !t.assignment && !t.relayTo && !busy;
 }

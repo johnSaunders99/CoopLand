@@ -260,6 +260,9 @@ test('purchases: never past the balance; a gift raises affinity, decor stores a 
     expect(d.placements).toEqual([{ item: 'books', island: claude.id, at: at(5, 12) }]);
     expect(d.announcements).toHaveLength(3);
     expect(() => purchase(d, 'books', claude.id, ctx(99))).toThrow(tr('life.alreadyPlaced'));
+    expect(() => purchase({ ...d, placements: [] }, 'books', claude.id, ctx(99))).toThrow(
+        tr('life.alreadyPlaced'),
+    );
     expect(() => purchase(d, 'bench', 'nowhere', ctx(99))).toThrow(tr('life.invalid'));
     expect(() => purchase(d, 'telescope', codex.id, ctx(79))).toThrow(tr('life.notEnough'));
     expect(balance(10, spent(d))).toBe(-75);

@@ -161,6 +161,7 @@ test('expand a real assignment, zoom the approval wait, restore the time axis', 
         await a.task({ op: 'approve', task });
     });
     await p.getByRole('button', { name: /● 時間軸驗證/ }).click();
+    await p.getByTestId('board-more').click();
     const card = p.locator('.workcard[data-key="A"]');
     const allow = card.getByRole('button', { name: '允許', exact: true });
     await expect(allow).toBeVisible();
@@ -170,6 +171,7 @@ test('expand a real assignment, zoom the approval wait, restore the time axis', 
         Date.now = () => base() + 180000;
     });
     await allow.click();
+    await p.getByTestId('ended-toggle').click();
     await expect(card.locator('.work-status')).toHaveText('完成');
     await p.locator('.taskmore summary').filter({ hasText: '時間軸' }).click();
     const toggle = p.locator('.lane-toggle').first();

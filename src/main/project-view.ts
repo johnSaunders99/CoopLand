@@ -1,5 +1,4 @@
-// The read-only project view: lists the project's files and reads one file. It never writes, never follows a link
-// out of the project, and runs only `git ls-files` (read-only) on the project's own repository.
+// Listing and previews are read-only. Native file actions have a separate, stricter live-workspace guard.
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +7,12 @@ import { check } from './store';
 import { gitPath, safeGitEnv } from './shadow';
 import { inside } from './reveal';
 import { textOf } from './file-text';
+import { checkedImage } from './chat-images';
+import { imageMax, type ChatImage } from '../shared/attachments';
+import { projectFile, sameFile, type FileActions } from './project-file-actions';
 import {
+    canOpenFile,
+    canTrashFile,
     fileMax,
     listMax,
     relativePath,
@@ -81,7 +85,10 @@ export async function walkFiles(root: string, max = listMax) {
 }
 
 export class ProjectView {
-    constructor(private s: Service) {}
+    constructor(
+        private s: Service,
+        private actions?: FileActions,
+    ) {}
     root(thread: string) {
         const t = this.s.thread(thread),
             p = this.s.db.state.projects.find(x => x.id === t.project);
@@ -116,5 +123,64 @@ export class ProjectView {
         if (!st.isFile()) return { missing: true };
         if (st.size > fileMax) return { tooBig: st.size };
         return textOf(await fs.readFile(real));
+    }
+    async image(thread: string, raw: unknown): Promise<ChatImage> {
+        const { file, stat } = projectFile(this.root(thread), raw);
+        const ext = path.extname(file).toLowerCase();
+        check(['.png', '.jpg', '.jpeg', '.webp'].includes(ext), tr('fileAction.noOpen'));
+        check(stat.size <= BigInt(imageMax), tr('attach.tooLarge'));
+        const bytes = Buffer.alloc(Number(stat.size));
+        try {
+            // Bound the read even if another process is still appending to the image.
+            const handle = await fs.open(file, 'r');
+            try {
+                check(sameFile(stat, await handle.stat({ bigint: true })));
+                for (let offset = 0; offset < bytes.length;) {
+                    const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset);
+                    check(bytesRead > 0);
+                    offset += bytesRead;
+                }
+                const current = projectFile(this.root(thread), raw);
+                check(file === current.file && sameFile(stat, current.stat));
+            } finally {
+                await handle.close();
+            }
+        } catch {
+            throw Error(tr('fileAction.unavailable'));
+        }
+        return checkedImage({
+            name: path.basename(file),
+            mime: ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg',
+            data: bytes.toString('base64'),
+        });
+    }
+    async action(thread: string, raw: unknown, action: unknown): Promise<boolean> {
+        check(action === 'reveal' || action === 'open' || action === 'openWith' || action === 'trash');
+        check(this.actions, tr('fileAction.failed'));
+        const target = () => {
+            if (action === 'trash') {
+                const workspace = place(this.s, this.s.thread(thread));
+                check(
+                    !this.s.closing && !this.s.checkpoints.exclusive.has(workspace.key),
+                    tr('thread.aRestoreOrCleanupIsInProgress'),
+                );
+            }
+            return projectFile(this.root(thread), raw);
+        };
+        const { file, rel, stat } = target();
+        if (action === 'open' || action === 'openWith') {
+            check(canOpenFile(rel), tr('fileAction.noOpen'));
+        } else if (action === 'trash') {
+            check(canTrashFile(rel), tr('fileAction.noOpen'));
+            if (!(await this.actions.confirmTrash(file))) return false;
+            const current = target();
+            check(file === current.file && sameFile(stat, current.stat), tr('fileAction.unavailable'));
+        }
+        try {
+            await this.actions.run(action, file);
+            return true;
+        } catch {
+            throw Error(tr('fileAction.failed'));
+        }
     }
 }

@@ -4,6 +4,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { tempDir } from '../fixtures/temp-dir';
 import { Store } from '../../src/main/store';
 import { Service } from '../../src/main/service';
+import { view } from '../../src/renderer/view';
+import { AsyncQuestions, asyncReply } from '../../src/renderer/inbox';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 // Codex Plan mode with the fake app server: a read-only plan turn that asks, a plan card, then back to the chosen access.
 const services: Service[] = [];
@@ -46,6 +50,31 @@ function setup() {
 }
 const ended = (s: Service, id: string, n: number) =>
     until(() => !s.active.has(id) && (s.db.logs[id] ?? []).filter(e => e.kind === 'turn.ended').length >= n);
+
+test('non-blocking Codex questions with empty text accept choices and free text in the same turn', async () => {
+    const { s, db, project, codex, turns } = setup();
+    const t = s.thread(s.create(project, codex.id));
+    const turn = s.send(t.id, '[[fake:async-question]]', t.options);
+    const question = () => view(db.logs[t.id]).cards.find(c => c.d.questions)?.d;
+    await until(() => question());
+    const { questions, seq } = question()!;
+    expect(s.active.get(t.id)!.inputs.size).toBe(0);
+    expect(s.monitor.box.items.some(i => i.kind === 'question')).toBe(false);
+    const html = renderToStaticMarkup(createElement(AsyncQuestions, { questions, send: async () => {} }));
+    expect(html).toContain('Pick one');
+    expect(html).toContain('Any notes?');
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(2);
+    expect(html.match(/<input/g)).toHaveLength(2);
+    const reply = asyncReply(questions, { '1. Pick one': 'B', '2. Any notes?': '/clear' });
+    expect(reply).toBe('1. B\n2. /clear');
+    await expect(s.steer(t.id, turn, { text: reply, replyTo: seq + 1 })).rejects.toThrow();
+    await s.steer(t.id, turn, { text: reply, replyTo: seq });
+    await ended(s, t.id, 1);
+    expect(question()!.answered).toBe(true);
+    expect(turns()).toHaveLength(1);
+    expect(db.logs[t.id].some(e => e.data.text === 'received ' + reply)).toBe(true);
+    await expect(s.steer(t.id, turn, { text: reply, replyTo: seq })).rejects.toThrow();
+});
 
 test('Plan mode: listed by Codex, read-only, asks on the question card, proposes a plan, and the next turn leaves it once', async () => {
     const { s, db, project, codex, claude, turns } = setup();

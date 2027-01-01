@@ -22,8 +22,14 @@ export function islandPreset(i: Island) {
         ?.toLowerCase()
         .replace(/\.(exe|cmd|bat)$/, '');
     return (
-        agents.find(a => a.kind === 'acp' && a.id !== 'antigravity' && a.bin && a.bin === executable)?.id ??
-        'custom-acp'
+        agents.find(
+            a =>
+                a.kind === 'acp' &&
+                a.id !== 'antigravity' &&
+                a.id !== 'qoder' &&
+                a.bin &&
+                a.bin === executable,
+        )?.id ?? 'custom-acp'
     );
 }
 export const available = (a: Agent, scan: Scan) =>
@@ -36,11 +42,16 @@ export function retainedIslands(s: Snapshot) {
         i.provider === (n === 0 ? 'codex' : n === 1 ? 'claude' : undefined) &&
         !i.home &&
         !i.exe &&
+        !i.residents &&
+        !i.workerModel &&
         !i.character &&
+        !i.sidebarIcon &&
         !i.theme &&
         !i.room &&
         !i.model &&
         !i.effort &&
+        !i.defaultPermission &&
+        !i.proxyMode &&
         languages.some(l => t(l, 'island.' + i.provider) === i.name);
     return s.settings.islands.filter(
         (i, n) =>
@@ -80,6 +91,14 @@ export async function catalogIsland(
         room: '',
         args: [...a.args],
         exe: a.kind === 'acp' ? (row?.exe ?? '') : '',
+        // Both catalog entry points use the first island as a template.
+        proxyMode: undefined,
+        defaultPermission: undefined,
+        defaultMode: undefined,
+        workerModel: undefined,
+        residents: undefined,
+        workerMemory: undefined,
+        sidebarIcon: undefined,
         model: '',
         effort: '',
     };

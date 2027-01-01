@@ -1,10 +1,15 @@
 import { tempDir } from '../fixtures/temp-dir';
-import { overview } from '../../src/shared/ledger';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { UsagePage } from '../../src/renderer/quota';
+import { percentage } from '../../src/renderer/compaction';
+import { overview, ledger, usdAmount } from '../../src/shared/ledger';
 import { test, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Store, uuid, validSettings, defaults } from '../../src/main/store';
 import { Service } from '../../src/main/service';
+import { Codex } from '../../src/main/providers/codex';
 import { Normalizer } from '../../src/main/providers/normalize';
 import {
     normalizeQuota,
@@ -15,12 +20,22 @@ import {
     countdown,
     observedAge,
 } from '../../src/shared/quota';
-import { aggregate, prediction, priceFor, book, type TurnRow, history } from '../../src/shared/history';
+import {
+    aggregate,
+    prediction,
+    costText,
+    turnCost,
+    book,
+    type TurnRow,
+    history,
+} from '../../src/shared/history';
 import { threadWatch } from '../../src/shared/watch';
 import { summary } from '../../src/main/relay';
 import type { Event, Thread } from '../../src/shared/types';
 import { fresh, current, status } from '../../src/shared/tasks';
 import type { Run } from '../../src/main/providers/types';
+// Assignment completion also probes repository metadata. Quota tests need no Git process.
+vi.mock('../../src/main/stamp', () => ({ readStamp: async () => ({ error: 'notRepo' }) }));
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
@@ -116,7 +131,8 @@ test('實錄的四個來源、白名單、稀疏更新與跨桶', () => {
         primary: { usedPercent: 100, windowDurationMins: 300, resetsAt: 200 },
     };
     for (const allowed of [true, false, null]) {
-        const c = normalizeQuota('i', 'codex-read', { ...raw, ordinaryUsageAllowed: allowed });
+        const at = raw.rateLimits.primary.resetsAt * 1000 - 60000;
+        const c = normalizeQuota('i', 'codex-read', { ...raw, ordinaryUsageAllowed: allowed }, undefined, at);
         expect(c).toMatchObject({ allowed, resetCredits: 1, plan: 'prolite' });
         const u = normalizeQuota(
             'i',
@@ -126,6 +142,7 @@ test('實錄的四個來源、白名單、稀疏更新與跨桶', () => {
                 ordinaryUsageAllowed: true,
             },
             c,
+            at,
         );
         expect(u.allowed).toBe(allowed);
         expect(u.windows).toHaveLength(2);
@@ -138,7 +155,8 @@ test('實錄的四個來源、白名單、稀疏更新與跨桶', () => {
             resetsAt: 200000,
         });
         expect(resetAt(u)).toBe(u.windows[0].resetsAt);
-        expect(confirmNeeded(u, 'max')).toBe(true);
+        expect(confirmNeeded(u, 'max', at)).toBe(true);
+        expect(confirmNeeded(u, 'max', at + 60000)).toBe(false);
     }
 });
 test('提醒的最高級、按週期去重、關閉、保留安全 raw 與讀取錯誤', async () => {
@@ -233,25 +251,94 @@ test('估計僅最近二十個完成回合、不足退回同島同 effort', () =
         ),
     ).toMatchObject({ median: 14.5, max: 24, n: 20 });
 });
-test('價目表優先序、CLI 優先、空值與本地日期篩選', () => {
-    const ps = ['*', 'model-v1', 'm*', 'model-*', 'model-v1'].map((model, i) => ({
-        id: uuid(),
-        model,
-        provider: i < 2 ? ('any' as const) : ('codex' as const),
-        input: i + 1,
-        cacheRead: 0,
-        cacheWrite: 0,
-        output: 1,
-    }));
-    for (const [n, index] of [
-        [5, 4],
-        [4, 3],
-        [3, 2],
-        [2, 1],
-        [1, 0],
-    ])
-        expect(priceFor(ps.slice(0, n), 'model-v1', 'codex')).toBe(ps[index]);
-    expect(priceFor(ps, '', 'codex')).toBeUndefined();
+test('只顯示回報金額，舊分攤與無費用回合仍保留 token', () => {
+    const unknown = row(1),
+        free = row(2, { cliCostUsd: 0 }),
+        old = row(3, { cliCostUsd: 9, costEstimated: true });
+    expect(turnCost(unknown)).toBe('');
+    expect(turnCost(free)).toContain('US$ 0');
+    expect(turnCost(old)).toBe('');
+    expect(aggregate([unknown, old]).cli).toBeUndefined();
+    expect(costText(aggregate([unknown]))).toBe('');
+    expect(aggregate([unknown, free, old])).toMatchObject({ reported: 1, cli: 0, counts: { input: 6 } });
+    expect(costText(aggregate([unknown, free, old]))).toContain('1 回合有回報費用');
+    expect(prediction([unknown, free, old], 'i', 'max', 'chat')?.usd).toBe(0);
+    const l = ledger([
+        {
+            kind: 'usage',
+            threadId: 't',
+            turnId: 'a',
+            at: 1,
+            seq: 1,
+            data: { input: 2, costUsd: 3, costEstimated: true },
+        },
+    ]);
+    expect(l.total).toEqual({ input: 2 });
+    expect(l.live.costUsd).toBeUndefined();
+    const costOnly = row(4, { counts: undefined, unreported: true, cliCostUsd: 0.123456 });
+    expect(turnCost(costOnly)).toContain('0.1235');
+    expect(aggregate([costOnly])).toMatchObject({ reported: 1, cli: 0.123456, missing: 1 });
+});
+test('舊價目表保留但不計價；帳本呈現費用涵蓋回合與百分比', () => {
+    const { s, db, th, dir, i } = setup();
+    try {
+        const prices = [
+            {
+                id: uuid(),
+                model: 'fixture',
+                provider: 'any' as const,
+                input: 100,
+                output: 100,
+                cacheRead: 0,
+                cacheWrite: 0,
+            },
+        ];
+        db.configure({ ...db.settings, prices });
+        expect(testStore(dir).settings.prices).toEqual(prices);
+        for (const usage of [{ input: 1000000 }, { output: 1, costUsd: 0.125 }]) {
+            const turn = uuid();
+            db.add(th.id, turn, 'turn.started', {});
+            db.add(th.id, turn, 'model', { name: 'fixture' });
+            db.add(th.id, turn, 'usage', usage);
+            db.add(th.id, turn, 'turn.ended', { status: 'completed' });
+        }
+        const snap = s.snapshot();
+        expect(i.provider).toBe('codex');
+        snap.quota = {
+            [i.id]: normalizeQuota(i.id, 'claude-event', {
+                status: 'allowed',
+                unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 100 } },
+            }),
+        };
+        const page = () => renderToStaticMarkup(createElement(UsagePage, { s: snap }));
+        expect(page()).not.toContain('71%');
+        snap.quota[i.id] = normalizeQuota(i.id, 'codex-read', read(29, Date.now() - 1));
+        expect(page()).not.toContain('71%');
+        snap.quota[i.id] = normalizeQuota(i.id, 'codex-read', read(29, Date.now() + 3600000));
+        const html = page();
+        expect(html).not.toMatch(/未定價|價目表|價表估算/);
+        expect(html).toContain('71%');
+        expect(html).toContain('回報費用的回合數');
+        expect(html).toContain('<td>1,000,001</td><td>0.13</td><td>1</td>');
+    } finally {
+        s.close();
+    }
+});
+test('額度百分比及美元只在顯示時取位', () => {
+    const q = normalizeQuota('i', 'claude-event', {
+        status: 'allowed',
+        unifiedWindows: { five_hour: { utilization: 0.29, resetsAt: 100 } },
+    });
+    expect(percentage(q.windows[0].usedPct)).toBe('29%');
+    expect(q.windows[0].usedPct).toBe(0.29 * 100);
+    expect(percentage(100 / 3)).toBe('33.3%');
+    expect(usdAmount(0.000001)).toBe('< 0.0001');
+    expect(turnCost(row(1, { cliCostUsd: 0.000001 }))).toContain('< US$ 0.0001');
+    expect(usdAmount(0.00019, true)).toBe('0.0002');
+    expect(usdAmount(1.234567, true)).toBe('1.23');
+    expect(usdAmount(1.23)).toBe('1.23');
+});
+test('CLI 費用、空值與本地日期篩選', () => {
     const now = new Date(2026, 11, 6, 12),
         rows = [
             row(1, { endedAt: +now, counts: { input: 1e6, reasoning: 100 } }),
@@ -259,12 +346,12 @@ test('價目表優先序、CLI 優先、空值與本地日期篩選', () => {
             row(3, { endedAt: +now, model: '' }),
             row(4, { endedAt: +now - 86400000, counts: undefined, unreported: true }),
         ];
-    expect(aggregate(rows, ps)).toMatchObject({ n: 4, cli: 0.2, priced: 5.0001, unpriced: 1, missing: 1 });
-    expect(book(rows, ps, 1, 'model', now).groups.map(r => [r.label, r.n])).toEqual([
+    expect(aggregate(rows)).toMatchObject({ n: 4, cli: 0.2, reported: 1, missing: 1 });
+    expect(book(rows, 1, 'model', now).groups.map(r => [r.label, r.n])).toEqual([
         ['model-v1', 2],
         ['未知模型', 1],
     ]);
-    expect(book(rows, ps, 7, 'project', now).total.n).toBe(4);
+    expect(book(rows, 7, 'project', now).total.n).toBe(4);
 });
 test.each(['stop', 'warn'] as const)('正式用量才觸發回合上限：%s', action => {
     const { s, start, th } = setup();
@@ -323,6 +410,8 @@ test('倒數和觀測時間依分鐘、小時、天切換', () => {
 function taskSetup() {
     const f = setup(),
         { s, project, i } = f;
+    // The fake provider supports fresh()'s high on its default route.
+    s.models[i.id] = [{ model: 'fixture', default: true, efforts: ['high'] }];
     const id = s.tasks.command({
             op: 'create',
             project,
@@ -394,24 +483,32 @@ test('交付物沿用起點，重派要求重寫', () => {
     expect(current(a)?.status).toBe('missing');
     s.close();
 });
-test.each([true, false, null, 'error'] as const)('重置後使用新讀取結果：%s', async allowed => {
+test.each([true, false, null, 'error'] as const)('已授權續跑僅保留未到限流阻擋：%s', async allowed => {
     const { s, i, th, start } = setup(),
         at = Date.now();
     s.limits.update(i.id, 'codex-read', read(100, at - 100000, false));
     start().n.end('limit');
-    const refresh = vi.spyOn(s.limits, 'refresh').mockResolvedValue({
-        ...s.limits.values[i.id],
-        allowed: typeof allowed === 'boolean' ? allowed : null,
-        ...(allowed === 'error' ? { error: '失敗' } : {}),
+    const refresh = vi.spyOn(s.limits, 'refresh');
+    Object.assign(s.pool.get(i.id)!, {
+        read: async () => {
+            if (allowed === 'error') throw Error('失敗');
+            s.limits.update(
+                i.id,
+                'codex-read',
+                read(allowed === false ? 100 : 10, Date.now() + 3600000, allowed),
+            );
+        },
     });
     await s.limits.tick(at + 6001);
-    expect(refresh).toHaveBeenCalledWith(i.id, true);
-    expect(s.active.has(th.id)).toBe(allowed === true);
-    if (allowed === true) {
+    expect(refresh).not.toHaveBeenCalled();
+    expect(s.active.size).toBe(0);
+    await s.quota(i.id, 'refresh');
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(s.active.has(th.id)).toBe(allowed !== false);
+    if (allowed !== false) {
         expect(s.db.logs[th.id].at(-2)?.kind).toBeDefined();
         expect(s.db.logs[th.id].filter(e => e.data.auto === 'resume')).toHaveLength(1);
-    } else if (allowed !== false)
-        expect(s.monitor.box.items.find(i => i.kind === 'limit')?.detail).toContain('請手動續跑');
+    } else expect(s.limits.executionHeld(i.id)).toBe(true);
     s.close();
 });
 test('重開重建、停用、24 小時 3 次限制及接力取消', async () => {
@@ -434,6 +531,8 @@ test('重開重建、停用、24 小時 3 次限制及接力取消', async () =>
     expect(refresh).not.toHaveBeenCalled();
     next.resume(t.id, { auto: true });
     await next.limits.tick(now + 10000);
+    expect(refresh).not.toHaveBeenCalled();
+    await next.quota(i.id, 'refresh');
     expect(next.monitor.box.items.find(i => i.kind === 'limit')?.detail).toContain('已達 3 次');
     const d = next.relayDraft(t.id);
     for (const kind of ['budget', 'failed'] as const)
@@ -447,7 +546,7 @@ test('重開重建、停用、24 小時 3 次限制及接力取消', async () =>
     expect(next.db.logs[id].find(e => e.data.auto === 'relay')?.data.text).toBe('編輯後');
     next.close();
 });
-test('自動派工等額度；恢復才推進', async () => {
+test('額度變化本身不觸發派工，既有工作在下一個排程事件推進', async () => {
     const {
         s,
         t,
@@ -460,10 +559,12 @@ test('自動派工等額度；恢復才推進', async () => {
     expect(current(a)).toBeUndefined();
     s.limits.update(i.id, 'codex-read', read(10, Date.now() + 60000, true));
     await Promise.resolve();
+    expect(current(a)).toBeUndefined();
+    s.tasks.advance(t);
     expect(current(a)?.status).toBe('running');
     s.close();
 });
-test('無重置時間的 turn-limit：等主動確認，每 30 分鐘重讀', async () => {
+test('無重置時間的 turn-limit：只等手動確認，不在背景輪詢', async () => {
     const {
         s,
         t,
@@ -488,7 +589,8 @@ test('無重置時間的 turn-limit：等主動確認，每 30 分鐘重讀', as
     await limits.tick(start + 29 * min);
     expect(readQuota).not.toHaveBeenCalled();
     await limits.tick(start + 30 * min);
-    expect(readQuota).toHaveBeenCalledWith(i.id, true);
+    expect(readQuota).not.toHaveBeenCalled();
+    await s.quota(i.id, 'refresh');
     expect(current(a)).toBeUndefined();
     limits.update(i.id, 'codex-updated', read(5, null, true));
     s.tasks.advance(t);
@@ -497,6 +599,8 @@ test('無重置時間的 turn-limit：等主動確認，每 30 分鐘重讀', as
     await limits.tick(start + 59 * min);
     expect(readQuota).toHaveBeenCalledTimes(1);
     await limits.tick(start + 60 * min);
+    expect(readQuota).toHaveBeenCalledTimes(1);
+    await s.quota(i.id, 'refresh');
     expect(readQuota).toHaveBeenCalledTimes(2);
     expect(current(a)?.status).toBe('running');
     s.close();
@@ -567,6 +671,25 @@ const waitFor = async (check: () => boolean) => {
         await new Promise(r => setTimeout(r, 15));
     }
 };
+test('Codex starts without a quota query; a manual refresh still reads the account', async () => {
+    const { s, i, th } = setup();
+    s.pool.clear();
+    vi.stubEnv('COOPLAND_SCENARIO', 'plain');
+    const query = vi.spyOn(Codex.prototype, 'read');
+    try {
+        s.send(th.id, 'fixture', th.options);
+        await waitFor(() => !s.active.size);
+        expect(query).not.toHaveBeenCalled();
+        s.hooks.quota?.(i.id, 'codex-updated', read(28, Date.now() + 3600000));
+        expect(s.limits.values[i.id].windows.find(w => w.id === 'primary')?.usedPct).toBe(28);
+        expect(query).not.toHaveBeenCalled();
+        await s.quota(i.id, 'refresh');
+        expect(query).toHaveBeenCalledTimes(1);
+        expect(s.limits.values[i.id].source).toBe('codex-read');
+    } finally {
+        s.close();
+    }
+});
 test.each(['claude', 'codex'] as const)(
     '完整轉接器：主動讀取不開回合、預算中斷、同串續跑：%s',
     async provider => {
@@ -603,6 +726,8 @@ test.each(['claude', 'codex'] as const)(
             expect(s.limits.values[i.id]).toMatchObject({ source: 'turn-limit', allowed: false });
             await new Promise(r => setTimeout(r, 240));
             await s.limits.tick(Date.now() + 61000);
+            expect(s.limits.waiting(t)).toBe(true);
+            await s.quota(i.id, 'refresh');
             await waitFor(() => !s.active.has(t.id));
             expect(db.logs[t.id].filter(e => e.data.auto === 'resume')).toHaveLength(1);
             expect(s.limits.last(t)?.data.status).toBe('completed');
@@ -630,6 +755,7 @@ test('分工跨島接力保留原串用量、起點與前一 attempt', () => {
     const first = current(a)!;
     expect(first.status).toBe('paused');
     const dest = db.settings.islands[1];
+    s.models[dest.id] = [{ model: 'fixture', default: true, efforts: ['high'] }];
     const th = s.thread(old);
     const receiver = s.relay(old, dest.id, '編輯後的交接', { ...th.options, permission: 'read' });
     expect(s.thread(receiver).options.permission).toBe('read');
@@ -670,6 +796,9 @@ test('重開後依暫停時間排隊；同島一份新回應可用於兩串', as
     await next.limits.tick(at + 4900);
     expect(order).toEqual([]);
     await next.limits.tick(at + 5200);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(order).toEqual([]);
+    await next.quota(i.id, 'refresh');
     expect(order).toEqual([th.id, t2.id]);
     expect(refresh).toHaveBeenCalledTimes(1);
     next.close();

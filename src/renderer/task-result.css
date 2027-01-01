@@ -1,0 +1,297 @@
+.round-delivery,
+.delivery-head,
+.delivery-dialog header,
+.delivery-dialog footer,
+.delivery-dialog .actions,
+.delivery-dialog footer button,
+.delivery-file {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--sp-4) var(--sp-5);
+}
+.round-delivery {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--fs-md);
+}
+.delivery-progress {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: var(--sp-3) var(--sp-4);
+    font-variant-numeric: tabular-nums;
+    max-width: 100%;
+    min-width: min(100%, 10rem);
+}
+.delivery-progress > span,
+.delivery-summary,
+.delivery-dialog header > span,
+.delivery-file small {
+    color: var(--muted);
+    font-size: var(--fs-sm);
+}
+.delivery-progress progress {
+    grid-column: 1/-1;
+    width: 100%;
+    height: 4px;
+    appearance: none;
+    border: 0;
+}
+.delivery-progress progress::-webkit-progress-bar {
+    background: var(--line);
+    border-radius: 4px;
+}
+.delivery-progress progress::-webkit-progress-value {
+    background: var(--accent);
+    border-radius: 4px;
+}
+.delivery-summary,
+.delivery-name {
+    flex: 1 1 7rem;
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.delivery-name {
+    font-weight: 600;
+    text-align: end;
+}
+.delivery-head h1 {
+    font-size: var(--fs-lg);
+    margin: 0;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.delivery-front {
+    width: min(100%, 54rem);
+    margin: 0 auto;
+    padding-block: clamp(12px, 6vh, 52px);
+}
+.delivery-front .round-delivery {
+    margin-top: var(--sp-6);
+    border-block: 1px solid var(--line);
+    padding-block: var(--sp-6);
+}
+.delivery-front .delivery-head h1 {
+    font-size: clamp(1.25rem, 2vw, 1.6rem);
+    line-height: 1.3;
+}
+.delivery-front .delivery-progress {
+    min-width: min(16rem, 100%);
+    row-gap: var(--sp-4);
+}
+.delivery-front .delivery-progress > span {
+    text-align: end;
+}
+.delivery-front .round-delivery {
+    padding-block: clamp(1.5rem, 4vh, 3rem);
+}
+.delivery-front .round-delivery > button {
+    min-height: var(--ctl-lg);
+    padding-inline: var(--sp-6);
+}
+.delivery-front .panel-entry {
+    margin-top: var(--sp-6);
+}
+.delivery-front .delivery-name {
+    font-size: var(--fs-lg);
+}
+.delivery-front button,
+.round-delivery button,
+.delivery-dialog button {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+    max-width: 100%;
+}
+.delivery-front button,
+.round-delivery > button {
+    flex: none;
+}
+.delivery-dialog[open] {
+    width: min(31rem, 94vw);
+    padding: 0;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    color: var(--ink);
+    background: var(--card);
+    overflow: hidden;
+    font-size: var(--fs-md);
+}
+.delivery-dialog header,
+.delivery-dialog footer {
+    flex: none;
+    padding: var(--sp-5) var(--sp-6);
+}
+.delivery-dialog header h2 {
+    font-size: var(--fs-lg);
+    margin: 0;
+    outline: none;
+}
+.delivery-dialog header > button {
+    margin-inline-start: auto;
+}
+.delivery-dialog footer {
+    border-top: 1px solid var(--line);
+    justify-content: flex-end;
+}
+.delivery-dialog footer button {
+    gap: var(--sp-3);
+}
+.delivery-dialog .delivery-content {
+    overflow: auto;
+    min-height: 0;
+    padding: var(--sp-2) var(--sp-6) var(--sp-6);
+    overscroll-behavior: contain;
+    display: grid;
+    gap: var(--sp-4);
+}
+.delivery-dialog .delivery-content > * {
+    min-width: 0;
+}
+.delivery-dialog .delivery-file {
+    width: 100%;
+    text-align: start;
+    flex-wrap: wrap;
+    padding: var(--sp-5);
+    gap: var(--sp-4);
+    color: var(--ink);
+}
+.delivery-file > .ic {
+    height: 1.5em;
+    width: 1.5em;
+    flex: none;
+    color: var(--accent);
+}
+.delivery-file > span:first-of-type {
+    flex: 1 1 9em;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+}
+.delivery-file > span:last-of-type {
+    color: var(--accent);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+}
+.delivery-file small {
+    display: block;
+    font-weight: 400;
+}
+.delivery-dialog .scope-board {
+    margin: 0;
+    overflow: auto;
+}
+.delivery-dialog .scope-board article {
+    border: none;
+    padding: 0;
+}
+.delivery-dialog .scope-board summary {
+    cursor: pointer;
+    margin-block: var(--sp-3);
+}
+.delivery-dialog .scope-board .actions {
+    margin-top: var(--sp-5);
+}
+.delivery-activity > summary {
+    cursor: pointer;
+}
+.delivery-activity section {
+    max-height: 14rem;
+    overflow: auto;
+}
+.delivery-activity code {
+    display: block;
+    overflow-wrap: anywhere;
+    unicode-bidi: isolate;
+}
+.delivery-activity section > button {
+    margin-block: var(--sp-4);
+}
+@container task (max-width:32rem) {
+    .delivery-front .delivery-progress {
+        width: 100%;
+    }
+    .delivery-front .delivery-name {
+        text-align: start;
+    }
+    .delivery-front .delivery-progress span {
+        text-align: end;
+    }
+    .round-delivery {
+        gap: var(--sp-4);
+    }
+    .round-delivery .delivery-summary:empty {
+        display: none;
+    }
+    .round-delivery > button {
+        margin-inline-start: auto;
+    }
+}
+
+.taskpage .delivery-head {
+    border: 0;
+    padding: 0;
+    background: none;
+}
+.taskpage .delivery-dialog header {
+    background: none;
+    border: 0;
+}
+.delivery-dialog .delivery-content .scope-board > article {
+    border: none;
+    padding-inline: 0;
+}
+.compose .status:empty {
+    display: none;
+}
+.activity-log > summary,
+.activity-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--sp-2);
+    color: var(--muted);
+    font-size: var(--fs-sm);
+    min-height: 28px;
+    min-width: 28px;
+    border-radius: 6px;
+    padding: var(--sp-1) var(--sp-3);
+    font-variant-numeric: tabular-nums;
+}
+.activity-log > summary {
+    cursor: pointer;
+    list-style: none;
+}
+.activity-log > summary::-webkit-details-marker {
+    display: none;
+}
+.activity-log > summary:hover,
+.activity-log[open] > summary,
+.activity-log > summary:focus-visible {
+    background: var(--state-hover);
+    color: var(--ink);
+}
+.activity-log .ic,
+.activity-chip .ic,
+.model-refresh .ic {
+    width: 16px;
+    height: 16px;
+}
+.approval-preview {
+    margin-block: var(--sp-4);
+    min-width: 0;
+}
+.approval-preview summary {
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.approval-preview .change-preview {
+    max-height: 35vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+}

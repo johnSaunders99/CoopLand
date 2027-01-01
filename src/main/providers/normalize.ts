@@ -1,10 +1,34 @@
 import { tr, msg, fields, concat, type Msg, isAuthored } from '../../shared/i18n';
+import { boardQuery, boardReadTool, boardReadRequest } from '../collab-mcp';
+import { claudeRate } from '../../shared/quota';
 import { pathFor, escapes } from '../path-for';
-import { estimate, zero, plus, type Counts, type Emit } from '../../shared/types';
-import type { ContextUsage } from '../../shared/ledger';
-import { todoList } from '../../shared/todos';
+import { imageDiagnostic } from './image-input';
+import { estimate, zero, plus, type Counts, type Emit, type Question } from '../../shared/types';
+import type { ContextUsage, SessionCost } from '../../shared/ledger';
+import { checklist, ClaudeTasks, snapshot } from './plan-tracker';
 import type { TokenUsageBreakdown } from './codex/protocol/TokenUsageBreakdown';
 import type { RateLimitWindow } from './codex/protocol/RateLimitWindow';
+
+// Unlike item/tool/requestUserInput, these arrive on a non-blocking agentMessage.
+// There is no RPC to resolve: a reply is a new user message or a steer.
+function asyncQuestions(value: unknown): Question[] {
+    if (!Array.isArray(value)) return [];
+    const questions: Question[] = [];
+    for (const q of value) {
+        if (q?.isSecret || typeof q?.title !== 'string' || !q.title.trim()) continue;
+        const labels = new Set<string>();
+        if (Array.isArray(q.options))
+            for (const label of q.options)
+                if (typeof label === 'string' && label.trim() && label.length <= 2000) labels.add(label);
+        questions.push({
+            question: value.length > 1 ? `${questions.length + 1}. ${q.title}` : q.title,
+            header: '',
+            multiSelect: false,
+            options: [...labels].map(label => ({ label, description: '' })),
+        });
+    }
+    return questions;
+}
 // Cached input and reasoning are subsets of Codex's input/output. Store disjoint buckets.
 export const codexCounts = (v: TokenUsageBreakdown): Counts => ({
     input: Math.max(0, (v.inputTokens || 0) - (v.cachedInputTokens || 0) - (v.cacheWriteInputTokens || 0)),
@@ -39,19 +63,7 @@ export function safeCodexRate(raw: any) {
             );
     return out;
 }
-export function safeClaudeRate(raw: any) {
-    return {
-        status: raw.status,
-        resetsAt: raw.resetsAt,
-        rateLimitType: raw.rateLimitType,
-        unifiedWindows: Object.fromEntries(
-            Object.entries(raw.unifiedWindows ?? {}).map(([k, v]: [string, any]) => [
-                k,
-                { utilization: v?.utilization, resetsAt: v?.resetsAt, status: v?.status },
-            ]),
-        ),
-    };
-}
+export const safeClaudeRate = claudeRate;
 export function codexRate(island: string, raw: any) {
     return {
         island,
@@ -71,13 +83,39 @@ export function codexRate(island: string, raw: any) {
 }
 export function category(info: unknown) {
     const s = JSON.stringify(info) ?? '';
-    return /usageLimitExceeded|rateLimitExceeded|sessionBudgetExceeded|rate.limit|quota/i.test(s)
-        ? 'limit'
-        : /auth|unauthorized|login/i.test(s)
-          ? 'auth'
-          : /network|connection/i.test(s)
-            ? 'network'
-            : 'other';
+    // Match provider diagnostics, not words like "author", "login.test" or "quota.ts".
+    if (
+        /proxy\.(?:missing|fixedInvalid)|proxy authentication|\b407\b|\b(?:https?|socks|connect) proxy\b|proxy[_ -]?(?:error|connection|failed)|tunneling socket/i.test(
+            s,
+        )
+    )
+        return 'proxy';
+    if (
+        /usageLimitExceeded|rateLimitExceeded|sessionBudgetExceeded|rate[ _-]limit(?:ed|[_ -]error| exceeded| reached)|quota (?:exhausted|exceeded)|resource_exhausted|quota_exceeded|\b429\b/i.test(
+            s,
+        )
+    )
+        return 'limit';
+    if (
+        /\b401\b|unauthori[sz]ed|unauthenticated|recovery\.auth|auth(?:entication)?[_ -]?(?:required|error|failed)|not (?:logged|signed) in|please (?:log ?in|sign in|run \/login)|login required|invalid[_ -](?:api[_ -]?key|token|grant)|(?:oauth[_ -]?|access[_ -]?|refresh[_ -]?)?(?:credentials?|token|session)(?: has| have| is)?[_ -]+(?:been[_ -]+)?(?:expired|revoked)|(?:expired|revoked)[_ -]+(?:oauth[_ -]?|access[_ -]?|refresh[_ -]?)?(?:credentials?|token|session)|token[_ -]revoked|re-?authenticate/i.test(
+            s,
+        )
+    )
+        return 'auth';
+    if (
+        /model[_ -]?(?:not[_ -]?found|unavailable|unsupported)|(?:invalid|unknown|unsupported) model|model\b.{0,100}(?:does not exist|not available|not supported|not found|unavailable)|tea\.model|agentDoesNotOfferThisSetting|selectedModelDoesNotSupport/i.test(
+            s,
+        )
+    )
+        return 'model';
+    if (/executableNotFound|spawn .*ENOENT|command not found|processExited/i.test(s)) return 'cli';
+    if (
+        /\b(?:ETIMEDOUT|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH)\b|network[_ -]?(?:error|failure|unreachable)|connection (?:lost|failed|error|reset|refused|timed out)|fetch failed/i.test(
+            s,
+        )
+    )
+        return 'network';
+    return 'other';
 }
 function commands(input: any): string {
     return Array.isArray(input?.commandActions)
@@ -134,13 +172,11 @@ function tool(id: string, name: string, input: any, cwd: string) {
         input?.url ||
         input?.tool ||
         name;
-    const change = preview(name, input, cwd),
-        todos = todoList(input?.todos);
+    const change = preview(name, input, cwd);
     return {
         id,
         type,
         target,
-        ...(todos ? { todos } : {}),
         ...(type === 'agent' && typeof input?.prompt === 'string' ? { prompt: input.prompt } : {}),
         ...(change ? { preview: change } : {}),
         ...(paths.length
@@ -170,7 +206,6 @@ export class Normalizer {
     counts = zero();
     known = new Set<keyof Counts>();
     track(v: any, codex = false, reset = false) {
-        if (reset) this.known.clear();
         const names = codex
             ? [
                   v?.inputTokens,
@@ -186,21 +221,26 @@ export class Normalizer {
                   v?.output_tokens,
                   v?.output_tokens_details?.thinking_tokens,
               ];
+        if (!names.some(n => n != null) || names.some(n => n != null && (!Number.isSafeInteger(n) || n < 0)))
+            return false;
+        if (reset) this.known.clear();
         (Object.keys(zero()) as (keyof Counts)[]).forEach((k, i) => {
-            if (Number.isFinite(names[i])) this.known.add(k);
+            if (names[i] != null) this.known.add(k);
         });
+        return true;
     }
     private extra = new Map<string, Counts>();
     private finalCost?: number;
-    costEstimated = false;
+    private sessionCost?: SessionCost;
     includesBackground = false;
-    costShare = 0;
-    hasFinalCost() {
-        return this.finalCost !== undefined;
-    }
-    allocateCost(share: number) {
-        this.finalCost = (this.finalCost ?? 0) + share;
-        this.costEstimated = true;
+    // A resumed session may include history from an older checkpoint. Its delta is unknown.
+    private claudePeriod(cumulative: unknown) {
+        return typeof cumulative === 'number' &&
+            Number.isFinite(cumulative) &&
+            this.costBase !== null &&
+            cumulative >= this.costBase
+            ? cumulative - this.costBase
+            : undefined;
     }
     childUsage(id: string, value: Counts) {
         this.extra.set(id, value);
@@ -230,6 +270,8 @@ export class Normalizer {
     private agents = new Set<string>();
     private childLastText = new Map<string, string>();
     private startedItems = new Map<string, any>();
+    private claudeTasks = new ClaudeTasks();
+    private codexPlanTurn?: string;
     private batches = new Map<string, { chunks: string[]; timer?: NodeJS.Timeout }>();
     batchOutput(id: string) {
         this.batches.set(id, { chunks: [] });
@@ -254,9 +296,29 @@ export class Normalizer {
         this.batches.delete(id);
         if (b.chunks.length) this.emit('tool.output', { id, text: b.chunks.join(''), workOutput: true });
     }
+    // A spawn can supply its prompt before it knows the receiver thread.
+    spawnPrompt(id: string) {
+        const item = this.startedItems.get(id);
+        return item?.type === 'collabAgentToolCall' && item.tool === 'spawnAgent' ? item.prompt : undefined;
+    }
     approvalCommand(p: any): string | undefined {
         const command = p.command ?? this.startedItems.get(p.itemId)?.command;
         return typeof command === 'string' ? command : undefined;
+    }
+    approvalFiles(p: any) {
+        const changes = this.startedItems.get(p.itemId)?.changes;
+        const paths: string[] = typeof p.path === 'string' ? [p.path] : [];
+        let incomplete = !!p.grantRoot;
+        if (Array.isArray(changes))
+            for (const c of changes) {
+                if (typeof c?.path !== 'string') incomplete = true;
+                else paths.push(c.path);
+                if (c?.kind?.move_path) {
+                    incomplete = true;
+                    paths.push(c.kind.move_path);
+                }
+            }
+        return { paths, incomplete };
     }
     approvalPreview(id: string) {
         const item = this.startedItems.get(id);
@@ -281,7 +343,14 @@ export class Normalizer {
         public baseline = zero(),
         public costBase: number | null = 0,
         public cwd = '',
-    ) {}
+    ) {
+        // Codex relays a child's normalized tool events through the parent's emit with
+        // parent set. Its plan belongs to the child, not the worker's single checklist.
+        this.emit = (kind, data) => {
+            if (kind === 'tool.updated' && data.parent && data.todoSource === 'codex-plan') return;
+            emit(kind, data);
+        };
+    }
     start(prompt: string) {
         this.emit('turn.started', {});
         this.emit('message.done', { role: 'user', text: prompt, id: 'prompt' });
@@ -319,11 +388,11 @@ export class Normalizer {
             ...(approximate && reported ? { reported } : {}),
             estimated: approximate,
             scope: final ? 'final' : 'live',
+            ...(final && !this.ended && this.sessionCost ? { sessionCost: this.sessionCost } : {}),
             ...(costUsd === undefined
                 ? {}
                 : {
                       costUsd,
-                      ...(this.costEstimated ? { costEstimated: true } : {}),
                       ...(this.includesBackground ? { includesBackground: true } : {}),
                   }),
         });
@@ -367,7 +436,7 @@ export class Normalizer {
         this.finalCost = cost;
         if (err)
             this.emit('error', {
-                ...fields('message', isAuthored(err) ? err : String(err.message ?? err)),
+                ...fields('message', isAuthored(err) ? err : imageDiagnostic(String(err.message ?? err))),
                 category: cat || category(err),
                 willRetry: false,
             });
@@ -376,6 +445,7 @@ export class Normalizer {
             this.emit('usage', {
                 scope: 'final',
                 unreported: true,
+                ...(this.sessionCost ? { sessionCost: this.sessionCost } : {}),
                 ...(cost === undefined ? {} : { costUsd: cost }),
                 ...(this.inputEstimate > 0 ? { estimatedInput: this.inputEstimate } : {}),
             });
@@ -423,7 +493,7 @@ export class Normalizer {
             ...(this.used != null ? { after: this.used } : {}),
         });
     }
-    codex(m: any, manual = false) {
+    codex(m: any, manual = false, boardDelivered?: boolean) {
         const p = m.params || {},
             i = p.item || {},
             k = m.method;
@@ -440,19 +510,19 @@ export class Normalizer {
             }
             return;
         }
+        if (k === 'item/started' && i.type === 'userMessage') this.codexPlanTurn = p.turnId;
         // Codex's own to-do list (update_plan). Each update is the whole list; it is not a tool call of its own.
         if (k === 'turn/plan/updated') {
-            const todos = todoList(p.plan);
-            if (todos)
-                this.emit('tool.updated', {
-                    id: 'codex-plan',
-                    type: 'other',
-                    target: 'plan',
-                    todos,
-                    ...(typeof p.explanation === 'string' && p.explanation.trim()
-                        ? { todoNote: p.explanation.trim().slice(0, 2000) }
-                        : {}),
-                });
+            const todos = checklist(p.plan);
+            if (!todos || this.ended || (this.codexPlanTurn && p.turnId !== this.codexPlanTurn)) return;
+            this.codexPlanTurn = p.turnId;
+            this.emit('tool.updated', {
+                id: 'codex-plan',
+                type: 'other',
+                target: 'plan',
+                ...snapshot(todos, 'codex-plan'),
+                todoNote: typeof p.explanation === 'string' ? p.explanation.trim().slice(0, 2000) : '',
+            });
             return;
         }
         if (k === 'item/agentMessage/delta') this.delta(p.itemId, p.delta);
@@ -468,7 +538,15 @@ export class Normalizer {
                 item = { ...started, ...i };
             this.startedItems.delete(i.id);
             if (i.type === 'agentMessage') {
-                if (i.text?.trim()) this.emit('message.done', { role: 'assistant', id: i.id, text: i.text });
+                const questions = asyncQuestions(i.questions);
+                const text = typeof i.text === 'string' ? i.text : '';
+                if (text.trim() || questions.length)
+                    this.emit('message.done', {
+                        role: 'assistant',
+                        id: i.id,
+                        text: text.trim() ? text : questions.map(q => q.question).join('\n'),
+                        ...(questions.length ? { questions } : {}),
+                    });
             }
             // Plan mode's proposed plan: the completed item, not its deltas, is the plan.
             else if (i.type === 'plan') {
@@ -477,11 +555,31 @@ export class Normalizer {
             } else if (!['userMessage', 'reasoning', 'plan'].includes(i.type)) {
                 const data = tool(i.id, i.type, item, this.cwd);
                 if (data.preview && !started?.changes?.length) this.emit('tool.updated', data);
+                // A local policy rejection is a tool outcome, not a transport failure.
+                // Never echo an arbitrary provider error or board payload to the card.
+                const denied =
+                    (item.type === 'dynamicToolCall' &&
+                        item.tool === boardReadTool.name &&
+                        item.success === false) ||
+                    (item.type === 'mcpToolCall' &&
+                        item.server === 'coopland' &&
+                        (item.tool === boardReadRequest.name || boardQuery(item.tool)) &&
+                        (item.result?.structuredContent?.code === 'board_read_denied' ||
+                            item.error?.message === 'user rejected MCP tool call'));
+                const undelivered =
+                    item.type === 'mcpToolCall' &&
+                    item.server === 'coopland' &&
+                    item.tool === boardReadRequest.name &&
+                    boardDelivered !== true;
                 this.emit('tool.done', {
                     ...data,
-                    output: i.aggregatedOutput,
+                    output: denied
+                        ? tr('collab.boardDenied')
+                        : undelivered
+                          ? tr('collab.boardUndelivered')
+                          : i.aggregatedOutput,
                     exitCode: i.exitCode,
-                    status: i.status,
+                    status: denied || undelivered ? 'failed' : i.status,
                 });
             }
         } else if (/\/outputDelta$/.test(k)) this.output(p.itemId, p.delta);
@@ -500,13 +598,13 @@ export class Normalizer {
             }
             this.context(used);
             if (!p.tokenUsage.total) return;
-            this.track(p.tokenUsage.total, true, true);
+            if (!this.track(p.tokenUsage.total, true, true)) return;
             this.lastTotal = codexCounts(p.tokenUsage.total);
             const increment = plus(this.lastTotal, this.baseline, -1);
             if (Object.values(increment).some(n => n > 0)) this.set(increment);
         } else if (k === 'error')
             this.emit('error', {
-                message: p.error.message,
+                message: imageDiagnostic(p.error.message),
                 category: category(p.error),
                 willRetry: !!p.willRetry,
             });
@@ -530,11 +628,12 @@ export class Normalizer {
                 u.input_tokens + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0),
             );
     }
-    claude(m: any, endpointAuth = false) {
+    claude(m: any, endpointAuth = false, batchedResults = false) {
         const e = m.event || {},
             d = e.delta || {};
         const parent = typeof m.parent_tool_use_id === 'string' ? m.parent_tool_use_id : undefined;
         const owner = parent ? { parent } : {};
+        const trackSteps = !parent && !m.agent_id && !m.isReplay && !this.ended;
         if (!parent && m.type === 'system') {
             if (m.subtype === 'init') this.claudeModel(m.model);
             if (m.subtype === 'status') {
@@ -578,15 +677,15 @@ export class Normalizer {
                 this.messageId = e.message.id;
                 this.claudePrevious = this.official ? this.counts : zero();
                 this.claudeMessage = e.message.usage;
-                this.track(this.claudeMessage);
                 this.claudeContext(e.message);
-                this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)));
+                if (this.track(this.claudeMessage))
+                    this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)));
             } else if (d.type === 'text_delta') this.delta(this.messageId, d.text);
             else if (d.type === 'thinking_delta') this.delta(this.messageId, d.thinking, true);
             else if (e.type === 'message_delta') {
                 this.claudeMessage = { ...this.claudeMessage, ...e.usage };
-                this.track(this.claudeMessage);
-                this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)), d.stop_reason === null);
+                if (this.track(this.claudeMessage))
+                    this.set(plus(this.claudePrevious, clCounts(this.claudeMessage)), d.stop_reason === null);
             }
         } else if (m.type === 'assistant') {
             // Without partial messages Claude supplies occupancy only on the complete assistant frame.
@@ -610,12 +709,30 @@ export class Normalizer {
                     this.seenTools.add(b.id);
                     const data = tool(b.id, b.name, b.input, this.cwd);
                     if (data.type === 'agent') this.agents.add(b.id);
-                    this.emit('tool.started', { ...data, ...owner });
+                    if (trackSteps) this.claudeTasks.call(b.id, b.name, b.input);
+                    const todos =
+                        trackSteps && b.name === 'TodoWrite' ? checklist(b.input?.todos) : undefined;
+                    this.emit('tool.started', {
+                        ...data,
+                        ...owner,
+                        ...(todos ? snapshot(todos, 'claude-todo') : {}),
+                    });
                 }
         } else if (m.type === 'user' && Array.isArray(m.message?.content)) {
             for (const b of m.message.content)
                 if (b.type === 'tool_result') {
-                    const output = typeof b.content === 'string' ? b.content : JSON.stringify(b.content);
+                    // Claude Read can return the entire image. Only its text belongs in the tool log.
+                    const hasImage =
+                        Array.isArray(b.content) && b.content.some((v: any) => v?.type === 'image');
+                    const output =
+                        typeof b.content === 'string'
+                            ? b.content
+                            : hasImage
+                              ? b.content
+                                    .filter((v: any) => v?.type === 'text')
+                                    .map((v: any) => v.text)
+                                    .join('\n')
+                              : JSON.stringify(b.content);
                     // Some versions return the child's final text only in the structured hand-back.
                     if (this.agents.has(b.tool_use_id) && Array.isArray(m.tool_use_result?.content)) {
                         const reply = m.tool_use_result.content
@@ -630,19 +747,35 @@ export class Normalizer {
                                 text: reply,
                             });
                     }
-                    this.emit('tool.output', { ...owner, id: b.tool_use_id, text: output });
+                    if (!hasImage || output)
+                        this.emit('tool.output', { ...owner, id: b.tool_use_id, text: output });
                     this.emit('tool.done', {
                         ...owner,
                         id: b.tool_use_id,
                         status: b.is_error ? 'failed' : 'completed',
                     });
+                    if (trackSteps) {
+                        const ambiguous = batchedResults || m.message.content.length !== 1;
+                        const list = this.claudeTasks.result(
+                            b.tool_use_id,
+                            b.is_error || ambiguous,
+                            m.tool_use_result,
+                        );
+                        if (list)
+                            this.emit('tool.updated', {
+                                id: 'claude-tasks',
+                                type: 'other',
+                                target: 'plan',
+                                ...list,
+                            });
+                    }
                 }
         } else if (m.type === 'rate_limit_event') {
-            const r = m.rate_limit_info;
+            const r = safeClaudeRate(m.rate_limit_info);
             this.limit ||= r.status === 'rejected';
             this.emit('rateLimit', {
                 island: this.island,
-                raw: safeClaudeRate(r),
+                raw: r,
                 status: r.status,
                 windows: Object.entries(r.unifiedWindows || {}).map(([name, w]: [string, any]) => ({
                     name,
@@ -651,6 +784,7 @@ export class Normalizer {
                 })),
             });
         } else if (m.type === 'result') {
+            if (parent || this.ended) return;
             const models = m.modelUsage ?? {},
                 names = Object.keys(models);
             const main =
@@ -663,16 +797,11 @@ export class Normalizer {
             }
             const stopped =
                 m.terminal_reason === 'aborted_streaming' || m.terminal_reason?.type === 'aborted_streaming';
-            if (!stopped && m.usage) {
-                this.track(m.usage, false, true);
-                this.set(clCounts(m.usage));
-            }
+            if (!stopped && this.track(m.usage, false, true)) this.set(clCounts(m.usage));
             const failed = !stopped && (m.is_error || m.subtype !== 'success');
-            const cumulative = m.total_cost_usd;
-            const cost =
-                typeof cumulative === 'number' && this.costBase !== null
-                    ? cumulative - (cumulative < this.costBase ? 0 : this.costBase) - this.costShare
-                    : undefined;
+            if (Number.isFinite(m.total_cost_usd) && m.total_cost_usd >= 0)
+                this.sessionCost = { source: 'claude-result', amount: m.total_cost_usd, currency: 'USD' };
+            const cost = this.claudePeriod(m.total_cost_usd);
             this.end(
                 stopped ? 'interrupted' : failed ? (this.limit ? 'limit' : 'failed') : 'completed',
                 failed
@@ -682,7 +811,11 @@ export class Normalizer {
                           m.result ||
                           msg('provider.providerReportedAFailure')
                     : undefined,
-                this.limit ? 'limit' : endpointAuth ? 'auth' : category(m.errors),
+                this.limit
+                    ? 'limit'
+                    : endpointAuth
+                      ? 'auth'
+                      : category(m.errors?.length ? m.errors : m.result),
                 cost,
                 stopped,
             );

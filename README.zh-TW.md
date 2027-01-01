@@ -12,15 +12,15 @@
 
 - **agent 都在同一個地方。** 直接用你已經安裝、登入好的 CLI。碼嶼負責啟動它們、顯示它們在做什麼，從不保存你的金鑰。
 - **島和島可以合作。** agent 可以把工作派給另一座島，等結果回來再接著做。每次派工都要你批准。
-- **token 花在哪裡一目了然。** 每個回合、每份分工、每座島的 token 即時顯示，還有額度和用量帳本。
+- **token 花在哪裡一目了然。** 在用量帳本查看每個回合、每份分工和每座島用了多少 token。供應者有回報時，才會顯示額度讀數。
 - **需要你的時候會叫你。** 批准、提問和疑似卡住，都會集中到收件匣，也會跳系統通知。
 
 ## 開始使用
 
 1. 使用 Windows 10／11 **x64**，或 macOS 12 以上的 Apple 晶片或 Intel Mac（預覽版）。至少安裝並登入一個 agent：Claude Code、Codex（ChatGPT 桌面 App 隨附的 CLI）、Antigravity 或 DeepSeek Harness。
-2. 從[最新發佈頁](https://github.com/johnSaunders99/CoopLand/releases/latest)下載符合你系統的 zip，和發佈說明比對 SHA-256。
-   - **Windows：**把 `CoopLand-1.4.0-win-x64.zip` **完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時 SmartScreen 可能會提醒你。
-   - **macOS：**解壓縮 `CoopLand-1.4.0-mac-arm64.zip`（Apple 晶片）或 `CoopLand-1.4.0-mac-x64.zip`（Intel），開啟 `CoopLand.app`。App 沒有簽章，也沒有經過公證：先開一次，再到**系統設定 › 隱私權與安全性**按**強制打開**。碼嶼會從你的登入 shell 讀取 `PATH`，所以找得到用 Homebrew、npm 或官方安裝腳本裝的 CLI。
+2. 從[1.5.0 發佈頁](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0)下載符合你系統的 zip，和發佈說明比對 SHA-256。若是從舊版升級，請先結束碼嶼，完整備份「資料存放」中顯示的資料夾，再開啟新版。
+   - **Windows：**把 `CoopLand-1.5.0-win-x64.zip` **完整解壓縮**後開啟 `CoopLand.exe`。執行檔未簽章，第一次開啟時 SmartScreen 可能會提醒你。
+   - **macOS：**解壓縮 `CoopLand-1.5.0-mac-arm64.zip`（Apple 晶片）或 `CoopLand-1.5.0-mac-x64.zip`（Intel），開啟 `CoopLand.app`。macOS 預覽版只有臨時簽章，沒有 Apple Developer ID 簽章，也未經公證。首次開啟時，macOS 可能會阻擋程式。碼嶼會從你的登入 shell 讀取 `PATH`，所以找得到用 Homebrew、npm 或官方安裝腳本裝的 CLI。
 3. 第一次開啟時，碼嶼會檢查本機裝了哪些 agent，只執行 `--version`。勾選想要的，每個都會變成一座島。
 4. 點一座島，打開它的房間，就能在旁邊聊天。第一則訊息會請你選專案資料夾。找不到 CLI 的話，可以在「島設定」指定執行檔。
 
@@ -72,7 +72,7 @@
 - 碼嶼不讀取、不保存、不擷取金鑰或登入資料，也不改動任何 CLI 自己的設定檔。經 Claude Code 接入的 DeepSeek、GLM、Kimi 島，各有一份自己的設定檔，金鑰由你貼進去，碼嶼不會讀取。
 - 島際協作用的本機伺服器只聽 127.0.0.1，也只回應碼嶼自己的對話。
 - 碼嶼對專案的 Git 儲存庫只讀不寫。只有你確認還原時，才會改動你選定的工作檔案。
-- Windows x64 完整支援。macOS 版是預覽版：只在 GitHub 的 macOS 建置機器上測過，還沒在真的 Mac 上試過。兩個版本都沒有簽章，也不會自動更新。用 AI Pro 方案登入 Antigravity 可能有服務條款風險，App 裡有提醒。
+- Windows x64 完整支援。macOS 版是預覽版：只在 GitHub 的 macOS 建置機器上測過，還沒在真的 Mac 上試過。兩個版本都不會自動更新。用 AI Pro 方案登入 Antigravity 可能有服務條款風險，App 裡有提醒。
 
 ## 從原始碼建置
 
@@ -82,6 +82,6 @@
 
 ## 美術和授權
 
-碼嶼採 [MIT 授權](LICENSE)。浮島和角色參考 [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) 的風格，由 GPT Image 生成，再做像素後製。詳見[美術署名和 MIT 條文](src/renderer/assets/island/CREDITS.md)。
+碼嶼的程式碼採 [MIT 授權](LICENSE)。部分角色美術僅供非商業用途，部分改作須以相同條件分享。各項素材的使用條件及 [meow-ai-arena](https://github.com/chen-006/meow-ai-arena) 等來源的署名，詳見[美術來源與授權](src/renderer/assets/island/CREDITS.md)。
 
 > 角色形象设计参考：小叶子XIYZ（B 站）；美术和制作：喵了个猫了个咪了个猫

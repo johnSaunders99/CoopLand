@@ -4,9 +4,17 @@ import { language as activeLang } from './i18n';
 import { locale, date } from './i18n/format';
 import { tr, text } from './i18n';
 import { keys, type Event, type Snapshot } from './types';
-import { current, type Assignment, type Task } from './tasks';
+import { estimateOutputs } from './log-memory';
+import { current, taskThreadLog, type Assignment, type Task } from './tasks';
 export const fields = [...keys, 'costUsd'] as const;
 export type Values = Partial<Record<(typeof fields)[number], number>>;
+// A provider session can include pre-attachment history and child sessions. This
+// snapshot deliberately does not participate in Values, combine or task budgets.
+export interface SessionCost {
+    source: 'acp-usage-update' | 'claude-result';
+    amount: number;
+    currency?: string;
+}
 export interface ContextUsage {
     model?: string;
     used?: number;
@@ -30,6 +38,8 @@ function read(rows: Event[]) {
             delta: number;
         }[] = [];
     const context: ContextUsage = { boundary: 0 };
+    let sessionCost: (SessionCost & { at: number; turnId?: string }) | undefined;
+    let costSeq = -1;
     let latestTurn: string | undefined,
         live: Values = {},
         estimated = false,
@@ -53,7 +63,14 @@ function read(rows: Event[]) {
         if (e.kind === 'turn.started' || e.kind === 'turn.ended') busy = e.kind === 'turn.started';
         if (d.type === 'fileChange' && Array.isArray(d.fullPaths))
             for (const p of d.relativePaths ?? d.fullPaths) writes.add(p);
-        if (e.kind === 'context') {
+        if (e.kind === 'context' || e.kind === 'usage') {
+            if (d.parent) continue;
+            if (d.sessionCost !== undefined && e.seq > costSeq) {
+                costSeq = e.seq;
+                sessionCost = d.sessionCost == null ? undefined : { ...d.sessionCost, at: e.at, turnId: k };
+            }
+        }
+        if (e.kind === 'context' && d.used != null) {
             context.model = d.model;
             context.used = d.used;
             context.size = d.size;
@@ -75,18 +92,24 @@ function read(rows: Event[]) {
             estimated = false;
         }
         if (e.kind !== 'usage') continue;
+        // Historical price-weighted allocations are not CLI-reported amounts.
+        const usage = d.costEstimated ? { ...d, costUsd: undefined } : d;
         if (!latestTurn || k === latestTurn) {
-            live = d.unreported ? (d.costUsd == null ? {} : { costUsd: d.costUsd }) : d;
+            live = d.unreported ? (usage.costUsd == null ? {} : { costUsd: usage.costUsd }) : usage;
             estimated = !!d.estimated;
             changedAt = e.at;
         }
-        if (d.output != null) ticks.push({ at: e.at, turn: k, out: d.output });
+        if (d.output != null) {
+            ticks.push({ at: e.at, turn: k, out: d.output });
+            if (e.estimateSamples) estimateOutputs(e, (at, out) => ticks.push({ at, turn: k, out }));
+        }
         const v = d.reported ?? (!d.estimated && !d.unreported ? d : undefined);
         if (v || d.unreported || d.costUsd != null) {
             const prev = turns.get(k) || {},
                 next: Values = {};
             if (!d.unreported) for (const f of fields) if ((v ?? prev)[f] != null) next[f] = (v ?? prev)[f];
-            if (d.costUsd != null) next.costUsd = d.costUsd;
+            if (d.costEstimated) delete next.costUsd;
+            else if (d.costUsd != null) next.costUsd = d.costUsd;
             if (d.unreported) {
                 missing.add(k);
                 if (Number.isFinite(d.estimatedInput) && d.estimatedInput > 0)
@@ -112,6 +135,7 @@ function read(rows: Event[]) {
         estimatedInput: [...estimates.values()].reduce((n, v) => n + v, 0),
         points,
         context,
+        sessionCost,
         ctx:
             context.used == null
                 ? ''
@@ -186,7 +210,7 @@ function taskGroups(t: Task, s: Snapshot) {
 export function overview(t: Task, s: Snapshot) {
     const { groups, threads } = taskGroups(t, s);
     return [...groups, { name: tr('ledger.total'), threads }].map(g => {
-        const ls = g.threads.map(th => ledger(s.logs[th.id]));
+        const ls = g.threads.map(th => ledger(taskThreadLog(t, th.id, s.logs[th.id])));
         return {
             name: g.name,
             counts: combine(ls.map(l => l.total)),
@@ -198,7 +222,7 @@ export function overview(t: Task, s: Snapshot) {
 export function cumulative(t: Task, s: Snapshot) {
     const { groups } = taskGroups(t, s);
     const series = groups.map(({ id, name, threads }) => {
-        const ls = threads.map(th => ledger(s.logs[th.id]));
+        const ls = threads.map(th => ledger(taskThreadLog(t, th.id, s.logs[th.id])));
         return {
             id,
             name,
@@ -216,5 +240,13 @@ export function cumulative(t: Task, s: Snapshot) {
         });
     return { series, steps };
 }
-export const display = (n: number | undefined, usd = false) =>
-    n == null ? '—' : usd ? n.toFixed(5) : n.toLocaleString(locale(activeLang()));
+export function usdAmount(n: number, total = false, label = (value: string) => value) {
+    const tiny = n > 0 && n < 0.0001;
+    const amount = (tiny ? 0.0001 : n).toLocaleString(locale(activeLang()), {
+        minimumFractionDigits: total ? 2 : 0,
+        maximumFractionDigits: total && (n === 0 || n >= 0.01) ? 2 : 4,
+    });
+    return (tiny ? '< ' : '') + label(amount);
+}
+export const display = (n: number | undefined, usd: boolean | 'total' = false) =>
+    n == null ? '—' : usd ? usdAmount(n, usd === 'total') : n.toLocaleString(locale(activeLang()));

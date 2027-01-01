@@ -41,6 +41,7 @@ test('the coordinator work panel lists assignment workers and stops them', async
         await api.task({ op: 'approve', task: id });
     });
     await p.getByRole('button', { name: /● 面板收斂/ }).click();
+    await p.getByTestId('board-more').click();
     const b = p.locator('.workcard[data-key="B"]');
     await expect(b).toContainText(t('zh-TW', 'task.awaitingApproval'));
     await b.getByRole('button', { name: t('zh-TW', 'inbox.openThread') }).click();

@@ -238,16 +238,19 @@ export type Item = (typeof shop)[number];
 export type ItemId = Item['id'];
 export type GiftId = Extract<Item, { kind: 'gift' }>['id'];
 export type DecorId = Extract<Item, { kind: 'decor' }>['id'];
+export const roomSlots = ['room-left', 'room-right'] as const;
+export type RoomSlot = (typeof roomSlots)[number];
+export const isRoomSlot = (value: unknown): value is RoomSlot => roomSlots.some(slot => slot === value);
 export const item = (id: unknown) => shop.find(i => i.id === id);
 // The Codex chat prop sheet piece (manifest.daily) that pictures each decor item, for the island drawing.
-export const decorPiece: Record<DecorId, string> = {
+export const decorPiece = {
     books: 'books',
     flowerPot: 'pot-bloom',
     teaTable: 'teatable',
     bench: 'bench',
     campfire: 'fire-1',
     telescope: 'telescope',
-};
+} as const satisfies Record<DecorId, string>;
 
 export interface Purchase {
     id: string;
@@ -262,6 +265,8 @@ export interface Placement {
     item: DecorId;
     island: string;
     at: number;
+    // Projected only in the island index, never part of life.json or the purchase price.
+    room?: RoomSlot;
 }
 // Structured, text-free records for a later group chat. No model call makes or reads them here.
 export type Announcement =
@@ -278,6 +283,20 @@ export interface LifeAPI {
     buy(item: ItemId, target: string): Promise<LifeData>;
 }
 export const emptyLife = (): LifeData => ({ purchases: [], affinity: {}, placements: [], announcements: [] });
+// Old saves can have a receipt but no display placement, or the reverse. Show either as
+// owned, but don't mint a receipt for a legacy display-only object or change the ledger.
+export function ownedDecor(life: LifeData): Placement[] {
+    const placements = [...life.placements];
+    const known = new Set(placements.map(p => p.item + ':' + p.island));
+    for (const { item: id, island, character, at } of life.purchases) {
+        const piece = item(id);
+        if (!island || character || piece?.kind !== 'decor') continue;
+        const key = id + ':' + island;
+        if (!known.has(key)) placements.push({ item: piece.id, island, at });
+        known.add(key);
+    }
+    return placements;
+}
 export const announcementCap = 500;
 // Small hearts on the 生活 page: one per 3 points of affinity, at most 5.
 export const hearts = (points: number) => Math.min(5, Math.floor(Math.max(0, points) / 3));
@@ -344,7 +363,10 @@ export function purchase(
         };
     }
     if (!ctx.islands.some(i => i.id === target)) return fail('life.invalid');
-    if (d.placements.some(p => p.item === it.id && p.island === target)) return fail('life.alreadyPlaced');
+    // An item on loan to the park still belongs to the island that paid for it. Respect older placements
+    // without a matching purchase too, but never charge a second time if the projection is missing.
+    const here = (p: Purchase | Placement) => p.item === it.id && p.island === target;
+    if (d.placements.some(here) || d.purchases.some(here)) return fail('life.alreadyPlaced');
     if (ctx.balance < it.price) return fail('life.notEnough');
     return {
         ...d,

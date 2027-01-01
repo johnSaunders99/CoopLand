@@ -1,12 +1,17 @@
+import { Tip } from './tip';
+import { Icon, StatusBadge, toneOfThread } from './status-badge';
 import React, { useEffect, useRef, useState } from 'react';
-import { characters, outfits, helperFigure, effectiveModel, modelCharacter } from '../shared/island-art';
-import { url, frames } from './islands/assets';
+import { characters, outfits, helperFigure, effectiveModel, turnFigure } from '../shared/island-art';
+import { url, frames, manifest } from './islands/assets';
 import type { Anim } from '../shared/pose';
-import type { Snapshot, Thread } from '../shared/types';
-import { threadWatch } from '../shared/watch';
+import type { Snapshot } from '../shared/types';
+import type { threadWatch } from '../shared/watch';
 
 export type Character = (typeof characters)[number];
-export const islandCharacter = (s: Snapshot, island?: string): Character | undefined =>
+export const islandCharacter = (
+    s: Pick<Snapshot, 'settings' | 'models'>,
+    island?: string,
+): Character | undefined =>
     island ? outfits(s.settings.islands, s.models).find(o => o.island.id === island)?.character : undefined;
 export const workerCharacter = (s: Snapshot, island?: string, model?: string) => {
     const c = islandCharacter(s, island);
@@ -16,10 +21,12 @@ export const workerCharacter = (s: Snapshot, island?: string, model?: string) =>
 export const turnCharacter = (s: Snapshot, island?: string, model?: string): Character | undefined => {
     const own = islandCharacter(s, island),
         i = s.settings.islands.find(x => x.id === island);
-    if (!i || !model || i.character || model === effectiveModel(i, s.models[i.id])) return own;
-    return modelCharacter(model) ?? own;
+    if (!i || (!i.residents && model === effectiveModel(i, s.models[i.id]))) return own;
+    return turnFigure(i, model, s.models[i.id]) ?? own;
 };
 
+// Keep the reviewed eye windows for all four groups. A missing entry uses V2 standing height.
+const faceCenters: Partial<Record<string, number[]>> = manifest.faceCenters;
 // A head crop of the character sheet (4×4 cells of 48 px). Large avatars use 2× pixels, small ones 1×.
 export function Avatar({
     character,
@@ -36,8 +43,12 @@ export function Avatar({
     const cells = frames(character.meta, anim) ?? frames(character.meta, 'idle'),
         small = size === 'sm',
         scale = small ? 1 : 2,
-        cx = small ? 9 : 11,
-        cy = small ? 4 : 9;
+        [eyeX, eyeY] = faceCenters[character.key] ?? [21, character.figureHeight <= 39 ? 28 : 23],
+        half = small ? 16 : 12,
+        // Leave room for hair in the 32px crop. Keep both frames on the same crop as the head dips.
+        dip = anim === 'sleep' ? 5 : anim === 'type' ? 2 : 0,
+        cx = Math.max(0, eyeX + (small ? 2 : 0) - half),
+        cy = Math.max(0, eyeY + dip - (small ? 3 : 0) - half);
     const at = (n: number) => `${-((n % 4) * 48 + cx) * scale}px ${-(Math.floor(n / 4) * 48 + cy) * scale}px`;
     const style = {
         backgroundImage: `url(${url(character.sheet)})`,
@@ -114,24 +125,44 @@ export function Popover({
     );
 }
 
-export const stateTone = (state: string) =>
-    ['failed', 'stuck', 'loop', 'limit'].includes(state)
-        ? 'bad'
-        : ['approval', 'question'].includes(state)
-          ? 'wait'
-          : ['running', 'thinking', 'quiet'].includes(state)
-            ? 'busy'
-            : 'idle';
-export function StatusChip({ s, t, now }: { s: Snapshot; t: Thread; now: number }) {
-    const w = threadWatch(s, t, now);
+export function activityIcon(w: { state: string; code?: string }) {
+    const thinking = w.state === 'thinking' || (w.state === 'running' && w.code === 'activity.thinking');
+    const tool =
+        w.state === 'running' &&
+        [
+            'activity.runningTests',
+            'activity.running',
+            'activity.editing',
+            'activity.reading',
+            'activity.searching',
+            'activity.lookingUpInformation',
+        ].includes(w.code ?? '');
+    return thinking ? 'thought' : tool ? 'tools' : undefined;
+}
+export function StatusChip({ watch: w }: { watch: ReturnType<typeof threadWatch> }) {
+    const icon = activityIcon(w);
+    if (icon)
+        return (
+            <Tip text={w.label}>
+                <span
+                    tabIndex={0}
+                    role="img"
+                    aria-label={w.label}
+                    data-testid="status-chip"
+                    className="flow-icon activity-chip"
+                >
+                    <Icon name={icon} />
+                </span>
+            </Tip>
+        );
     return (
-        <span
-            className={'chip status-chip tone-' + stateTone(w.state)}
+        <StatusBadge
+            {...toneOfThread(w)}
+            spin={w.state === 'running' || w.state === 'thinking'}
+            className="status-chip"
             data-testid="status-chip"
             title={w.label}
-        >
-            <i aria-hidden="true" />
-            {('short' in w && w.short) || w.label}
-        </span>
+            label={('short' in w && w.short) || w.label}
+        />
     );
 }

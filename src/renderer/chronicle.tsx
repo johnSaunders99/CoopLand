@@ -4,7 +4,7 @@ import type { TurnRow } from '../shared/history';
 import { chronicle } from '../shared/chronicle';
 import { dayKey, journalMax, setNote, type Journal } from '../shared/journal';
 import { tokens } from '../shared/i18n';
-import { date, duration, num } from '../shared/i18n/format';
+import { date, duration, num, tokenSummary } from '../shared/i18n/format';
 import { threadTitle } from '../shared/i18n/legacy';
 import { useT } from './language';
 
@@ -65,6 +65,9 @@ export function ChronicleDay({
         };
     }, []);
     useEffect(() => () => void flush(), [key]);
+    const usage = tokenSummary(lang, c.tokens, value =>
+        t('chronicle.tokens', { tokens: tokens(c.tokens, value) }),
+    );
     const lines =
         c.turns || c.first != null
             ? [
@@ -74,7 +77,7 @@ export function ChronicleDay({
                       failed: n(c.failed),
                       limit: n(c.limit),
                   }),
-                  c.tokens > 0 && t('chronicle.tokens', { tokens: tokens(c.tokens, n(c.tokens)) }),
+                  c.tokens > 0 && usage,
                   c.assignments > 0 && t('chronicle.assignments', { n: n(c.assignments) }),
                   c.files > 0 && t('chronicle.files', { n: n(c.files) }),
                   (c.workers > 0 || c.relays > 0) &&
@@ -87,7 +90,7 @@ export function ChronicleDay({
                   c.first != null &&
                       c.last != null &&
                       t('chronicle.span', { first: clock(c.first), last: clock(c.last) }),
-              ].filter((x): x is string => !!x)
+              ].filter((x): x is string | typeof usage => !!x)
             : [];
     const note = notes?.[key] ?? '',
         noteShown = !!notes && (lines.length > 0 || today || !!note);
@@ -116,9 +119,15 @@ export function ChronicleDay({
             </div>
             {lines.length ? (
                 <ul>
-                    {lines.map(x => (
-                        <li key={x}>{x}</li>
-                    ))}
+                    {lines.map(x =>
+                        typeof x === 'string' ? (
+                            <li key={x}>{x}</li>
+                        ) : (
+                            <li key="tokens" title={x.title}>
+                                {x.text}
+                            </li>
+                        ),
+                    )}
                 </ul>
             ) : (
                 <p>{t('chronicle.empty')}</p>

@@ -125,10 +125,22 @@ test('child card precedes only the parent reply; total includes child', async ({
 for (const provider of ['claude', 'codex'] as const)
     test('steer without a second turn · ' + provider, async ({ desktop }) => {
         const p = await desktop.open(root(), 'plain', true, { minuteMs: 2000 });
+        await desktop.application().evaluate(({ BrowserWindow }) => {
+            const win = BrowserWindow.getAllWindows()[0];
+            win.setContentSize(1024, 749);
+            win.webContents.setZoomFactor(1.25);
+        });
         const id = await launch(p, provider, 'One turn', 'steer');
         await select(p, 'One turn');
         await p.locator('textarea').fill('STEERED');
-        await p.getByRole('button', { name: t('zh-TW', 'work.steer'), exact: true }).click();
+        const controls = p.locator('.compose .turn-actions');
+        const steer = controls.getByRole('button', { name: t('zh-TW', 'work.steer'), exact: true });
+        const stop = controls.getByRole('button', { name: t('zh-TW', 'chat.stop'), exact: true });
+        await expect(steer).toBeInViewport({ ratio: 1 });
+        await expect(stop).toBeInViewport({ ratio: 1 });
+        const [a, b] = await Promise.all([steer.boundingBox(), stop.boundingBox()]);
+        expect(Math.abs(a!.y + a!.height / 2 - b!.y - b!.height / 2)).toBeLessThan(1);
+        await steer.click();
         await expect(p.locator('.bubble.user').last()).toContainText(t('zh-TW', 'work.steer'));
         await expect(p.locator('.bubble.assistant')).toContainText('one STEERED');
         expect(

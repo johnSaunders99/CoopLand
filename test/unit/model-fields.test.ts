@@ -39,27 +39,30 @@ test('the Claude default label resolves from the catalog, without a second selec
     const items = options(models);
     expect(items[0]).toEqual({
         id: '',
-        label: t(language(), 'collab.knownDefault', { value: 'Opus 5.5' }),
+        label: t(language(), 'r61Cap.cli') + ' · Opus 5.5',
         selected: true,
     });
-    expect(items.filter(i => i.label === 'Opus 5.5').map(i => i.id)).toEqual(['opus']);
+    expect(
+        items.filter(i => i.label === 'Opus 5.5 · ' + t(language(), 'r61Cap.alias') + ' opus').map(i => i.id),
+    ).toEqual(['opus']);
     expect(items.some(i => i.id === 'claude-opus-5-5')).toBe(false);
 });
-test('remaining names are disambiguated across groups; unique names stay unchanged', () => {
+test('matching family labels across groups never replace the fixed version or alias', () => {
     const list = models.map(m =>
         m.model === 'claude-opus-5' ? { ...m, name: 'Opus 5.5', group: 'legacy' } : m,
     );
     const items = options(list);
-    for (const id of ['opus', 'claude-opus-5'])
-        expect(items.find(i => i.id === id)?.label).toBe(
-            t(language(), 'relay.value1Value2', { value1: 'Opus 5.5', value2: id }),
-        );
-    expect(items.find(i => i.id === 'sonnet')?.label).toBe('Sonnet 5.5');
+    const label = (id: string) => items.find(i => i.id === id)?.label;
+    expect(label('opus')).toBe('Opus 5.5 · ' + t(language(), 'r61Cap.alias') + ' opus');
+    expect(label('claude-opus-5')).toBe('Opus 5 · ' + t(language(), 'r61Cap.fixed') + ' claude-opus-5');
+    expect(label('sonnet')).toBe('Sonnet 5.5 · ' + t(language(), 'r61Cap.alias') + ' sonnet');
 });
 test('a saved resolved ID stays selected as a current-value option before Other model', () => {
     const id = 'claude-opus-5-5',
         items = options(models, id);
-    expect(items.filter(i => i.selected)).toEqual([{ id, label: id, selected: true }]);
+    expect(items.filter(i => i.selected)).toEqual([
+        { id, label: 'Opus 5.5 · ' + t(language(), 'r61Cap.fixed') + ' ' + id, selected: true },
+    ]);
     expect(items.at(-2)?.id).toBe(id);
     expect(items.at(-1)?.label).toBe(t(language(), 'models.other'));
 });

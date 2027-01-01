@@ -39,11 +39,14 @@ export function codexQuota() {
     return v;
 }
 export function claudeQuota() {
-    const x = state('claude'),
-        v = rows('claude-get-usage').at(-1).msg.response.response;
+    const x = state('claude');
+    return Object.hasOwn(x, 'getUsage') ? x.getUsage : namedUsage(x);
+}
+function namedUsage(x) {
+    const v = rows('claude-get-usage').at(-1).msg.response.response;
     v.rate_limits_available = x.allowed !== null;
     v.rate_limits.five_hour.resets_at = new Date(
-        (Math.floor(Date.now() / 18000000) + 1) * 18000000,
+        x.fiveHourResetsAt ?? (Math.floor(Date.now() / 18000000) + 1) * 18000000,
     ).toISOString();
     Object.assign(v.rate_limits.seven_day, {
         utilization: x.usedPct,
@@ -54,7 +57,7 @@ export function claudeQuota() {
     return v;
 }
 export function claudeEvent() {
-    const q = claudeQuota(),
+    const q = namedUsage(state('claude')),
         w = q.rate_limits.seven_day;
     return {
         type: 'rate_limit_event',

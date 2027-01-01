@@ -42,6 +42,17 @@ test('24b: set the verification command in Settings › Projects, run it from th
         .poll(() => p.evaluate(async () => (await window.coop.snapshot()).state.projects[0].verify))
         .toEqual({ command: 'node check.cjs fail', timeoutMin: 2 });
     await p.screenshot({ path: path.join(screens, '24b-settings-projects-zh-TW.png') });
+    // Extra folders: chosen in the system dialog (a test folder here), saved right away, removable.
+    const extras = p.getByTestId('project-extra');
+    await expect(extras).toContainText(zh('extra.none'));
+    await extras.getByTestId('extra-add').click();
+    await expect(extras.locator('code')).toHaveCount(1);
+    await expect
+        .poll(() => p.evaluate(async () => (await window.coop.snapshot()).state.projects[0].extra?.length))
+        .toBe(1);
+    await p.screenshot({ path: path.join(screens, '30-extra-folders-zh-TW.png') });
+    await extras.getByTestId('extra-remove').click();
+    await expect(extras).toContainText(zh('extra.none'));
     await p.getByRole('button', { name: zh('tray.cancel') }).click();
     await select(p);
     await expect(run).toHaveAttribute('title', zh('verify.runTitle', { command: 'node check.cjs fail' }));

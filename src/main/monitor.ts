@@ -1,10 +1,12 @@
+import { blockedByIssue } from '../shared/task-issues';
+import { humanReviewKey } from '../shared/task-result';
 import { counted } from '../shared/i18n';
 import { tr, fields, msg, concat, text as localText, language, type Msg } from '../shared/i18n';
 import { createHash } from 'node:crypto';
 import type { Service } from './service';
 import { Inbox, seen, type Entry } from './inbox';
-import { watch } from '../shared/watch';
-import { allDone, current, status, signature } from '../shared/tasks';
+import { pendingRequest, watch } from '../shared/watch';
+import { allDone, current, pendingScope, status, signature } from '../shared/tasks';
 import {
     firstThreadTitle,
     removalPending,
@@ -20,7 +22,14 @@ export class Monitor {
     box: Inbox;
     target: Target = { type: 'other' };
     waits: Record<string, number> = {};
+    // Inbound frames (including unnormalised keep-alives) are connection
+    // evidence only. They cannot resolve a reminder or acknowledge delivery.
+    lastContact: Record<string, number> = {};
     private episodes = new Map<string, number>();
+    private stalled = new Map<string, { turn: string; seq: number }>();
+    get hasStall() {
+        return this.stalled.size > 0;
+    }
     constructor(
         private s: Service,
         readonly minute: number,
@@ -66,9 +75,13 @@ export class Monitor {
             quietMinutes: this.s.island(t.island).quietMinutes,
             loopRepeats: this.s.db.settings.loopRepeats,
             waitUntil: this.waits[t.id],
+            work: this.s.work(t.id),
+            contactAt: this.lastContact[t.id],
         });
     }
     signal(t: Thread, turn: string, now: number) {
+        // A routable background request may outlive its originating turn.
+        if (pendingRequest(this.box.items, t.id)) return false;
         const w = this.derived(t, now);
         if (w.state !== 'stuck' && w.state !== 'loop') return false;
         let suffix = w.signature ? digest(w.signature) : String((this.episodes.get(t.id) || 0) + 1);
@@ -85,25 +98,37 @@ export class Monitor {
             ...this.titleFields(t),
             ...fields('detail', w.label),
         });
-        if (added && w.state === 'stuck') this.episodes.set(t.id, Number(suffix));
+        if (added && w.state === 'stuck') {
+            this.episodes.set(t.id, Number(suffix));
+            this.stalled.set(t.id, { turn, seq: w.progressSeq });
+        }
         return added;
     }
-    event(t: Thread, turn: string, kind: Event['kind'], d: Event['data']) {
-        // A quota update reaches every conversation on the island, so it neither closes a stuck card nor ends
-        // "keep waiting" (see watch()).
+    progress(thread: string, turn: string, kind: Event['kind']) {
+        const stalled = this.stalled.get(thread);
+        let dirty = false;
+        // Only re-evaluate the journal while a reminder or its snooze is live.
+        // Compare sequence numbers: progress can share a clock tick with a heartbeat.
         if (
-            (kind === 'activity' && d.labelMsg?.code !== 'activity.compacting') ||
-            kind === 'call' ||
-            kind === 'rateLimit'
-        )
-            return false;
+            stalled &&
+            (kind === 'turn.started' ||
+                (stalled.turn === turn &&
+                    (kind === 'turn.ended' ||
+                        this.derived(this.s.thread(thread), Date.now()).progressSeq !== stalled.seq)))
+        ) {
+            this.stalled.delete(thread);
+            dirty = this.box.close(i => i.thread === thread && i.kind === 'stuck');
+            if (this.waits[thread]) {
+                delete this.waits[thread];
+                dirty = true;
+            }
+        }
+        return dirty;
+    }
+    event(t: Thread, turn: string, kind: Event['kind'], d: Event['data']) {
         const thread = t.id,
             base = { thread, turn, ...this.titleFields(t) };
-        let dirty = this.box.close(i => i.thread === thread && i.kind === 'stuck');
-        if (this.waits[thread]) {
-            delete this.waits[thread];
-            dirty = true;
-        }
+        let dirty = this.progress(thread, turn, kind);
         if (kind === 'turn.started') this.episodes.delete(thread);
         if (kind === 'approval.requested' || kind === 'input.requested') {
             const k = kind === 'input.requested' ? 'question' : 'approval';
@@ -138,6 +163,7 @@ export class Monitor {
                 ) || dirty;
         if (kind === 'tool.done') dirty = this.signal(t, turn, Date.now()) || dirty;
         if (kind === 'turn.ended') {
+            if (!this.s.active.has(thread)) delete this.lastContact[thread];
             dirty =
                 this.box.close(
                     i =>
@@ -154,7 +180,7 @@ export class Monitor {
                       : d.status === 'limit'
                         ? 'limit'
                         : null;
-            if (k && !t.task)
+            if (k && !t.task && !t.council)
                 dirty =
                     this.add({
                         ...base,
@@ -162,13 +188,26 @@ export class Monitor {
                         key: `${k}:${thread}:${turn}`,
                         ...fields(
                             'detail',
-                            k === 'limit' ? this.s.limits.detail(t) : this.derived(t, Date.now()).label,
+                            k === 'limit'
+                                ? this.s.limits.detail(t)
+                                : k === 'done'
+                                  ? msg('chat.done')
+                                  : this.derived(t, Date.now()).label,
                         ),
                     }) || dirty;
         }
         return dirty;
     }
+    // Construction may publish several saves while reconciling different
+    // tasks. Do not alert about obsolete scope waits in the middle of it.
+    private restoring = true;
+    restored() {
+        this.restoring = false;
+        this.tasks();
+    }
     tasks() {
+        if (this.restoring) return;
+        this.s.tasks.scope.refreshAll();
         const wanted = new Set<string>();
         for (const t of this.s.db.state.tasks) {
             const put = (
@@ -183,6 +222,11 @@ export class Monitor {
             for (const a of t.assignments) {
                 const r = current(a);
                 if (!r) continue;
+                const scopeFollowup =
+                    r.errorMsg?.code === 'scope.pending' &&
+                    !t.halted &&
+                    !r.stopRequested &&
+                    !pendingScope(t, a);
                 const st = status(t, a),
                     k =
                         st === 'review'
@@ -191,7 +235,7 @@ export class Monitor {
                               ? 'missing'
                               : st === 'failed'
                                 ? 'failed'
-                                : st === 'stopped' && r.errorMsg?.code === 'appClosed'
+                                : st === 'stopped' && (r.errorMsg?.code === 'appClosed' || scopeFollowup)
                                   ? 'interrupted'
                                   : null;
                 if (r.status === 'paused') {
@@ -223,14 +267,49 @@ export class Monitor {
                 if (k)
                     put(
                         k,
-                        k + ':' + r.id,
+                        k +
+                            ':' +
+                            r.id +
+                            (scopeFollowup && k === 'interrupted'
+                                ? ':' + r.turns.at(-1)
+                                : k === 'review' && r.decisions?.length && r.reviewVersion
+                                  ? ':' + r.reviewVersion
+                                  : ''),
                         msg('inbox.value1Value2Value3', {
                             value1: a.key,
                             value2: a.title,
-                            value3: { code: kindLabels[k] },
+                            value3:
+                                scopeFollowup && k === 'interrupted'
+                                    ? { code: 'scope.followup' }
+                                    : { code: kindLabels[k] },
                         }),
                         { assignment: a.id, attempt: r.id },
                     );
+            }
+            for (const i of t.issues ?? []) {
+                const review = humanReviewKey(t, i);
+                if (review) put('review', review, msg('track.verify'));
+                if (i.state !== 'pending') continue;
+                put(
+                    'review',
+                    'issue:' + t.id + ':' + i.id + ':' + i.history.length,
+                    concat(
+                        msg('track.pending'),
+                        ' · ',
+                        { code: 'track.' + i.history.at(-1)!.action },
+                        ' · ',
+                        t.assignments.find(a => a.id === i.source)?.key ?? i.source,
+                    ),
+                );
+            }
+            for (const q of t.scopeRequests ?? []) {
+                if (q.state !== 'pending') continue;
+                const a = t.assignments.find(x => x.id === q.assignment);
+                if (a && pendingScope(t, a) === q)
+                    put('review', 'scope:' + q.id, concat(msg('scope.title'), ' · ', q.reason), {
+                        assignment: a.id,
+                        attempt: q.attempt,
+                    });
             }
             if (t.phase === 'draft' && t.draft && t.draftTurn)
                 put('draft', `draft:${t.id}:${t.draftTurn}`, msg('inbox.assignmentDraftReady'));
@@ -247,11 +326,12 @@ export class Monitor {
             if (i.kind === 'delivery' || i.kind === 'budget' || !i.task || wanted.has(i.key)) return false;
             const task = this.s.db.state.tasks.find(t => t.id === i.task);
             if (i.kind === 'draft') return task?.phase !== 'draft';
-            if (i.kind === 'taskDone') return !task;
+            if (i.kind === 'taskDone') return !task || blockedByIssue(task);
             return true;
         });
     }
     tick(now = Date.now()) {
+        if (this.s.tasks.scope.refreshAll()) this.s.changed();
         void this.s.limits.tick(now);
         if (!this.s.active.size) return;
         let dirty = false;
@@ -269,6 +349,8 @@ export class Monitor {
     }
     forget(thread: string, receipts: Set<string>) {
         delete this.waits[thread];
+        delete this.lastContact[thread];
+        this.stalled.delete(thread);
         this.episodes.delete(thread);
         if (this.target.type === 'thread' && this.target.id === thread) this.target = { type: 'other' };
         this.box.forget(thread, receipts);

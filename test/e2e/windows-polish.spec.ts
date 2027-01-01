@@ -1,5 +1,7 @@
+import { expectAgyMeter } from './quota-view';
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { test, base, screens } from './desktop';
 import { t } from '../../src/shared/i18n';
@@ -46,6 +48,7 @@ for (const lang of ['zh-TW', 'de'] as const)
             s.checkpoints.enabled = false;
             await window.coop.settings(s);
         });
+        await p.getByTestId('sidebar-add').click();
         await p.getByTestId('sidebar-new-chat').click();
         const id = await p.evaluate(async () => (await window.coop.snapshot()).state.threads[0].id);
         await p.evaluate(async id => {
@@ -71,7 +74,7 @@ for (const lang of ['zh-TW', 'de'] as const)
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
         await toggle.click();
         await expect(p.locator('nav .thread')).toHaveCount(0);
-        await expect(p.getByTestId('sidebar-new-chat')).toBeVisible();
+        await expect(p.getByTestId('sidebar-add')).toBeVisible();
         await toggle.click();
         const row = p.locator('nav .thread').filter({ hasText: 'Navigation fixture' });
         await row.click({ button: 'right' });
@@ -124,26 +127,31 @@ for (const lang of ['zh-TW', 'de'] as const)
         const panel = p
             .locator('article.panel')
             .filter({ has: p.getByRole('heading', { name: 'Antigravity', exact: true }) });
-        await panel.getByRole('button', { name: text('ledger.refresh') }).click();
-        await expect(panel.locator('.quota-line')).toHaveCount(4);
-        await expect(panel).toContainText(text('polish.inactive'));
+        await panel.getByTestId('quota-refresh').click();
+        await expectAgyMeter(p, 'Antigravity', panel);
+        await expect(panel).not.toContainText(text('polish.inactive'));
         await panel.scrollIntoViewIfNeeded();
         await p.screenshot({ path: path.join(screens, `17-quota-${lang}.png`) });
     });
 test('Antigravity reports the usage subcommand error', async ({ desktop }) => {
     const p = await desktop.open(root(), 'usage-error');
-    await addAgy(p);
+    const id = await addAgy(p);
     await p.locator('.quota-nav button').first().click();
     const panel = p
         .locator('article.panel')
         .filter({ has: p.getByRole('heading', { name: 'Antigravity', exact: true }) });
-    await panel.getByRole('button').click();
-    await expect(panel.getByRole('alert')).toContainText('Unsupported usage command');
-    await expect(panel.getByRole('alert')).toContainText('需要較新的 agy');
+    await panel.getByTestId('quota-refresh').click();
+    await panel.locator('.quota-sources > summary').click();
+    await expect(panel.getByRole('status')).toContainText(t('zh-TW', 'delivery.queryError'));
+    await expect(panel.locator('progress')).toHaveCount(0);
+    const error = await p.evaluate(async id => (await window.coop.snapshot()).quota?.[id].error, id);
+    expect(error).toContain('Unsupported usage command');
+    expect(error).toContain('需要較新的 agy');
 });
 test('protected running and task rows explain disabled deletion', async ({ desktop }) => {
     const p = await desktop.open(root(), 'approval');
     await p.locator('.addProject').click();
+    await p.getByTestId('sidebar-add').click();
     await p.getByTestId('sidebar-new-chat').click();
     const id = await p.evaluate(async () => {
         const s = await window.coop.snapshot(),
@@ -281,6 +289,7 @@ test('startup isolates an unfinished deletion and allows a retry from its menu',
     const dir = root();
     let p = await desktop.open(dir, 'plain', true);
     await p.locator('.addProject').click();
+    await p.getByTestId('sidebar-add').click();
     await p.getByTestId('sidebar-new-chat').click();
     const th = await p.evaluate(async () => (await window.coop.snapshot()).state.threads[0]);
     await desktop.close();
@@ -309,4 +318,132 @@ test('startup isolates an unfinished deletion and allows a retry from its menu',
         .click();
     await expect(row).toHaveCount(0);
     await expect(p.locator('[data-kind=removal]')).toHaveCount(0);
+});
+
+test('project ⋯ opens its own root and edits only its own extra folders, even for duplicate names', async ({
+    desktop,
+}) => {
+    const dir = root();
+    const projects = ['one', 'two'].map(parent => {
+        const folder = path.join(dir, parent, 'work');
+        fs.mkdirSync(folder, { recursive: true });
+        return { id: randomUUID(), name: 'work', path: fs.realpathSync.native(folder) };
+    });
+    fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ projects, tasks: [], threads: [] }));
+    const p = await desktop.open(dir, 'plain', true);
+    const more = p.locator('.project-row .row-more').nth(1);
+    await more.click();
+    await expect(p.getByRole('menuitem')).toHaveText([
+        t('zh-TW', 'project.openFolder'),
+        t('zh-TW', 'project.manageExtras'),
+        t('zh-TW', 'project.remove'),
+    ]);
+    await p.getByTestId('project-open-folder').click();
+    await expect
+        .poll(() => desktop.application().evaluate(() => (globalThis as any).coopTest().revealed))
+        .toEqual([projects[1].path]);
+    await more.click();
+    await p.getByTestId('project-manage-extras').click();
+    const dialog = p.getByRole('dialog');
+    await expect(dialog).toContainText(t('zh-TW', 'extra.hint'));
+    await expect(dialog.locator('.path')).toHaveText(projects[1].path);
+    await dialog.getByTestId('extra-add').click();
+    const folders = () =>
+        p.evaluate(async () => (await window.coop.snapshot()).state.projects.map(x => x.extra ?? []));
+    await expect.poll(folders).toEqual([[], [fs.realpathSync.native(path.join(dir, 'extra'))]]);
+    await p.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await more.click();
+    await p.getByTestId('project-manage-extras').click();
+    await dialog.getByTestId('extra-remove').click();
+    await expect.poll(folders).toEqual([[], []]);
+    await dialog.getByRole('button', { name: t('zh-TW', 'chat.close') }).click();
+    await expect(dialog).toHaveCount(0);
+});
+
+test('project row: + offers a conversation or a task; ⋯ removes the project from CoopLand and keeps its files', async ({
+    desktop,
+}) => {
+    const p = await desktop.open(root(), 'plain', true);
+    await p.locator('.addProject').click();
+    const add = p.getByTestId('sidebar-add');
+    await add.click();
+    await expect(p.getByRole('menuitem')).toHaveText([
+        t('zh-TW', 'chat.newThread'),
+        t('zh-TW', 'chat.newTask'),
+    ]);
+    await p.keyboard.press('Escape');
+    await expect(p.getByRole('menuitem')).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await add.click();
+    await p.getByTestId('sidebar-new-chat').click();
+    const folder = await p.evaluate(async () => {
+        const s = await window.coop.snapshot();
+        return s.state.threads.length === 1 ? s.state.projects[0].path : '';
+    });
+    expect(folder).not.toBe('');
+    fs.writeFileSync(path.join(folder, 'keep.txt'), 'mine');
+    await p
+        .getByRole('button', { name: t('zh-TW', 'chat.projectMore', { name: path.basename(folder) }) })
+        .click();
+    await p.getByTestId('project-remove').click();
+    const dialog = p.getByRole('dialog');
+    await expect(dialog).toContainText(t('zh-TW', 'project.removeFiles'));
+    await expect(dialog).toContainText(t('zh-TW', 'project.removeCount', { threads: '1', tasks: '0' }));
+    await p.screenshot({ path: path.join(screens, '17-project-remove-zh-TW.png') });
+    await dialog.getByTestId('project-remove-confirm').click();
+    await expect(p.locator('.project-row')).toHaveCount(0);
+    await expect
+        .poll(() => p.evaluate(async () => (await window.coop.snapshot()).state.projects.length))
+        .toBe(0);
+    expect(fs.readFileSync(path.join(folder, 'keep.txt'), 'utf8')).toBe('mine');
+});
+
+test('a hidden sidebar comes back from every page: task, inbox, stats, settings and the conversation', async ({
+    desktop,
+}) => {
+    const p = await desktop.open(root(), 'plain', true);
+    await p.locator('.addProject').click();
+    await p.evaluate(async () => {
+        const api = window.coop,
+            project = (await api.snapshot()).state.projects[0].id;
+        await api.task({ op: 'create', project, title: '側欄測試', goal: 'g' });
+    });
+    const aside = p.locator('.app > aside'),
+        show = p.getByTestId('sidebar-show');
+    const pages: [string, () => Promise<unknown>][] = [
+        [
+            'task',
+            () =>
+                p
+                    .getByRole('button', { name: /側欄測試/ })
+                    .first()
+                    .click(),
+        ],
+        ['inbox', () => p.locator('.inboxlink').click()],
+        ['stats', () => p.getByRole('button', { name: t('zh-TW', 'stats.title'), exact: true }).click()],
+        ['settings', () => p.locator('.prefs').click()],
+    ];
+    for (const [name, open] of pages) {
+        await open();
+        await p.locator('.sidebar-hide').click();
+        await expect(aside, name).toBeHidden();
+        await expect(show, name).toBeVisible();
+        if (name === 'task')
+            await p.screenshot({ path: path.join(screens, '17-sidebar-hidden-taskpage-zh-TW.png') });
+        await show.click();
+        await expect(aside, name).toBeVisible();
+    }
+    await p.getByRole('button', { name: t('zh-TW', 'tray.cancel') }).click();
+    // The conversation keeps its own button in the header, and Ctrl+B works anywhere.
+    await p.getByTestId('sidebar-add').click();
+    await p.getByTestId('sidebar-new-chat').click();
+    await p.locator('.sidebar-hide').click();
+    await expect(show).toHaveCount(1);
+    await show.click();
+    await expect(aside).toBeVisible();
+    await p.keyboard.press('Control+b');
+    await expect(aside).toBeHidden();
+    await p.keyboard.press('Control+b');
+    await expect(aside).toBeVisible();
 });

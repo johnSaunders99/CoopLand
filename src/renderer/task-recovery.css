@@ -1,0 +1,189 @@
+.island-waits {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+}
+.wait-toggle {
+    display: none;
+}
+@container task (max-width: 760px) {
+    .island-waits {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .island-waits .wait-toggle {
+        display: block;
+        text-align: start;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: var(--fs-sm);
+        min-height: 32px;
+    }
+    .taskpage .wait-toggle[aria-expanded='false'] ~ .island-wait:not(:has([role='alert'])) {
+        display: none;
+    }
+}
+.taskpage :is(.island-wait, .recovery-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    overflow-wrap: anywhere;
+    font-size: var(--fs-sm);
+    border-inline-start: 3px solid var(--tone-wait);
+}
+.island-wait header,
+.recovery-panel header,
+.wait-line,
+.wait-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+}
+.island-wait header,
+.recovery-panel header {
+    justify-content: space-between;
+    padding: 0 0 8px;
+}
+.island-wait header strong,
+.recovery-panel h3 {
+    font-size: var(--fs-base);
+    margin: 0;
+}
+.island-wait small,
+.recovery-panel small {
+    color: var(--muted);
+    font-size: var(--fs-sm);
+}
+.wait-tools {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+}
+.wait-tools summary {
+    cursor: pointer;
+    min-height: 28px;
+    padding-block: 4px;
+    line-height: 1.4;
+}
+.wait-tools details[open] {
+    flex: 1 0 100%;
+    min-width: 0;
+}
+.wait-tools details[open] summary {
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+.wait-tools .quota-timers > strong {
+    display: none;
+}
+.taskpage :is(.island-wait, .recovery-panel) :is(button, input, select, fieldset, label, .badge) {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.taskpage :is(.island-wait, .recovery-panel) button {
+    font-size: var(--fs-sm);
+    padding: 4px 10px;
+}
+.wait-line span:not(.badge, .t) {
+    flex: 1 1 12em;
+}
+.wait-line button,
+.wait-tools button {
+    margin-inline-start: auto;
+}
+.recovery-destination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+}
+.recovery-destination > .recovery-hint {
+    flex: 1 0 100%;
+    margin: 0 0 2px;
+    font-size: var(--fs-sm);
+    color: var(--muted);
+}
+.recovery-destination label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 12em;
+}
+.recovery-panel article {
+    display: grid;
+    gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--side);
+    border-radius: var(--r-md);
+    padding: 10px;
+}
+.recovery-panel article button {
+    margin-inline-start: 8px;
+}
+.recovery-panel article label {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+}
+.recovery-panel article input {
+    flex-shrink: 0;
+}
+@container task (max-width:460px) {
+    .taskpage :is(.workcard, .recovery-panel, .island-wait) :is(button, summary, select) {
+        min-height: 32px;
+    }
+    .wait-line button,
+    .wait-tools button {
+        margin-inline-start: 0;
+    }
+}
+
+.taskpage .queue-board {
+    min-width: 0;
+    padding: 10px 14px;
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+}
+.queue-board summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+.queue-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    margin-top: 10px;
+    padding-top: 10px;
+}
+.queue-item pre {
+    margin: 0;
+    max-height: 16em;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: inherit;
+    padding: 10px;
+    background: var(--bg);
+    border-radius: 6px;
+}
+.queue-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+.queue-line > * {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+}
+.queue-line label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}

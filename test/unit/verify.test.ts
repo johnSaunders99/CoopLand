@@ -1,3 +1,4 @@
+import { taskCatalog } from '../fixtures/effort-catalog';
 import fs from 'node:fs';
 import path from 'node:path';
 import { request } from 'node:http';
@@ -12,6 +13,7 @@ import { view } from '../../src/renderer/view';
 import { tempDir } from '../fixtures/temp-dir';
 
 // 24b: the project verification command. Every command here is a small local script, never a model.
+vi.mock('../../src/main/stamp', () => ({ readStamp: async () => ({ error: 'notRepo' }) }));
 const services: Service[] = [];
 afterEach(() => {
     for (const s of services.splice(0)) s.close();
@@ -53,6 +55,7 @@ function setup(minute?: string) {
     db.settings.checkpoints.enabled = false;
     db.configure(db.settings);
     const s = new Service(db, () => {});
+    taskCatalog(s);
     services.push(s);
     const project = s.project(cwd),
         set = (mode: string, timeoutMin = 10) =>
@@ -82,7 +85,21 @@ test('24b: only one line and 1–240 minutes are accepted, clearing removes it, 
     s.verifier.configure(project, null);
     expect(db.state.projects[0].verify).toBeUndefined();
     expect(validVerify({ command: 'npm test', timeoutMin: 10 })).toBe(true);
-    expect(tools.some(t => /verif/i.test(t.name + JSON.stringify(t.inputSchema)))).toBe(false);
+    // A requirements description can mention verification. No tool may expose a configuration field.
+    expect(
+        tools.some(t =>
+            /verif/i.test(
+                t.name +
+                    JSON.stringify(t.inputSchema, (k, v) =>
+                        k === 'description' &&
+                        typeof v === 'string' &&
+                        v.startsWith('Required capabilities, not permissions:')
+                            ? undefined
+                            : v,
+                    ),
+            ),
+        ),
+    ).toBe(false);
     expect(plainOutput('\x1b[31mred\x1b[0m\r\nnext')).toBe('red\nnext');
 });
 

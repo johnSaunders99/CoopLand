@@ -1,0 +1,58 @@
+.reply-image {
+    display: inline-block;
+    max-width: 100%;
+    margin-block: 0.3em;
+    margin-inline-end: 0.45em;
+    vertical-align: middle;
+}
+.reply-image .picture-preview {
+    display: grid;
+    place-items: center;
+    width: 280px;
+    max-width: 100%;
+    height: 176px;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+    padding: 0;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    cursor: zoom-in;
+}
+.reply-image .picture-preview:hover {
+    border-color: var(--accent);
+}
+.reply-image .picture-preview[aria-busy='true'] {
+    cursor: progress;
+}
+.reply-image .picture-placeholder {
+    padding: 10px;
+    color: var(--muted);
+}
+.reply-image-note {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    max-width: 100%;
+    margin-block: 0.2em;
+    margin-inline-end: 0.45em;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--tone-soft);
+    color: var(--ink);
+    font-size: 0.9em;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+}
+.reply-image .reply-image-note {
+    margin: 0;
+}
+.reply-image-note button {
+    min-height: 26px;
+    margin-inline-start: 0;
+    padding: 2px 8px;
+    color: var(--accent);
+}

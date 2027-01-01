@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { base, screens, test } from './desktop';
+import { islandPng } from '../../src/main/island-png';
 const root = () => fs.mkdtempSync(path.join(base, 'files-'));
 async function chat(p: Page, message: string) {
     await p.getByRole('button', { name: '新增專案', exact: false }).first().click();
     await p.getByLabel('島', { exact: true }).selectOption({ label: 'Claude 島' });
-    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await p.locator('button.new-thread').click();
     await p.getByRole('textbox', { name: '訊息', exact: true }).fill(message);
     await p.getByRole('button', { name: '送出 ↑' }).click();
 }
@@ -50,4 +51,31 @@ test('project view: the tree marks the new file, the code marks its lines, and a
     await expect(panel.locator('.code-line[data-line="1"]')).toHaveAttribute('data-mark', 'added');
     // Read-only: the file is exactly what the turn left.
     expect(fs.readFileSync(notes, 'utf8')).toBe('beta\n');
+});
+
+test('project images, text and annotated lines enter the draft without sending', async ({ desktop }) => {
+    const dir = root();
+    const p = await desktop.open(dir, 'plain', true);
+    const project = path.join(dir, 'project');
+    fs.writeFileSync(path.join(project, 'island.png'), islandPng(16));
+    fs.writeFileSync(path.join(project, 'sample.md'), 'one\ntwo\nthree');
+    await chat(p, 'hello');
+    await p.getByTestId('files-open').click();
+    const panel = p.getByTestId('files-panel');
+    await panel.locator('[data-path="island.png"]').click();
+    await expect(panel.getByTestId('file-image')).toBeVisible();
+    await expect(p.locator('.draft-parts')).toHaveCount(0);
+    await panel.getByTestId('file-attach').click();
+    await p.locator('.draft-parts .picture-preview').click();
+    await expect(p.locator('.picture-full[open]')).toBeVisible();
+    await p.keyboard.press('Escape');
+    await panel.locator('[data-path="sample.md"]').click();
+    await panel.getByTestId('file-attach').click();
+    await panel.locator('[data-line="2"] .ln').click();
+    await panel.locator('textarea').fill('調整第二行');
+    await panel.getByTestId('file-quote').click();
+    await expect(p.locator('.draft-parts .part')).toHaveCount(3);
+    await expect(p.locator('.draft-parts')).toContainText('sample.md:2–2');
+    await expect(p.locator('.bubble.user')).toHaveCount(1);
+    expect(fs.readFileSync(path.join(project, 'sample.md'), 'utf8')).toBe('one\ntwo\nthree');
 });

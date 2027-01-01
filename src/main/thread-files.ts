@@ -35,6 +35,16 @@ export function removalFiles(root: string, t: Thread) {
             }
         }
     if (dir) dirs.push(refs);
+    const attachments = ['attachments', t.id],
+        saved = entry(attachments, true);
+    if (saved) {
+        for (const name of fs.readdirSync(saved)) {
+            check(name.endsWith('.json') && id(name.slice(0, -5)));
+            const parts = [...attachments, name];
+            if (entry(parts, false)) files.push(parts);
+        }
+        dirs.push(attachments);
+    }
     for (const folder of ['raw', 'threads']) {
         const parts = [folder, t.id + '.jsonl'];
         if (entry(parts, false)) files.push(parts);

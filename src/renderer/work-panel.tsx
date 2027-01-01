@@ -1,27 +1,30 @@
+import { Icon } from './status-badge';
+import { Tip } from './tip';
 import React, { useEffect, useState } from 'react';
+import { currentWork, linkedWorker } from '../shared/work-state';
 import type { WorkItem, WorkProcess } from '../shared/work';
+import { workName, workTitle } from '../shared/work-title';
 import type { Provider, Snapshot, Thread } from '../shared/types';
-import { tr } from '../shared/i18n';
+import { delegatedFigure } from '../shared/island-art';
+import { countText, tr } from '../shared/i18n';
 import { threadTitle } from '../shared/i18n/legacy';
 import { Stop, age, usage, anchor, workerInfo, WorkerApprovals } from './work';
 import { Avatar, islandCharacter, workerCharacter } from './chat-chrome';
 import { verifyState } from './verify';
-import { panelWork, stopWork } from './assignment-work';
+import { panelWork, panelSections, stopWork, workerReport, type PanelItem } from './assignment-work';
+import { threadWatch } from '../shared/watch';
+import type { Card } from './view';
 
-const mark: Record<WorkItem['status'], string> = {
-    running: '',
-    completed: '✓',
-    failed: '✕',
-    stopped: '■',
-    lost: '?',
-    unknown: '?',
-};
 export function StateMark({ w }: { w: WorkItem }) {
     return w.status === 'running' ? (
         <span className="spin" aria-hidden="true" />
     ) : (
         <span className={'work-mark mark-' + w.status} aria-hidden="true">
-            {mark[w.status]}
+            {w.status === 'completed' || w.status === 'failed' || w.status === 'stopped' ? (
+                <Icon name={w.status === 'completed' ? 'done' : w.status === 'failed' ? 'error' : 'stop'} />
+            ) : (
+                <i className="ring" />
+            )}
         </span>
     );
 }
@@ -54,28 +57,23 @@ function WorkIcon({ w, s, thread }: { w: WorkItem; s: Snapshot; thread: Thread }
                 ▣
             </span>
         );
-    const child = w.worker ? s.state.threads.find(x => x.id === w.worker) : undefined;
+    const child = linkedWorker(s, thread.id, w);
+    const target = w.worker ? s.settings.islands.find(i => i.id === (child?.island ?? w.island)) : undefined;
+    const role = delegatedFigure(target, child?.options.model || w.model, s.models);
     return (
         <Avatar
             size="sm"
-            character={child ? islandCharacter(s, child.island) : workerCharacter(s, thread.island, w.model)}
+            character={
+                role ??
+                (child ? islandCharacter(s, child.island) : workerCharacter(s, thread.island, w.model))
+            }
             anim={w.status === 'running' ? 'think' : 'idle'}
         />
     );
 }
 // 24a: where a finished worker's report is: waiting for the parent's next turn, delivered, or needing you.
 export function reportText(w: WorkItem, s: Snapshot, thread: Thread) {
-    if (!w.worker || w.status === 'running') return undefined;
-    if (thread.workerReports?.some(x => typeof x !== 'string' && x.worker === w.worker && !x.receipt))
-        return tr('flow.reportWaiting');
-    const r = s.state.receipts
-        ?.filter(x => x.kind === 'worker' && x.thread === thread.id && x.source === w.worker)
-        .at(-1);
-    if (r) return tr('flow.reportState', { state: tr('flow.' + r.state) });
-    const child = s.state.threads.find(x => x.id === w.worker);
-    return child?.workerReadTurn && child.workerReadTurn === child.workerEndedTurn
-        ? tr('flow.reportState', { state: tr('flow.accepted') })
-        : undefined;
+    return workerReport(w, s, thread)?.label;
 }
 export function processText(p?: WorkProcess) {
     if (!p) return '';
@@ -108,7 +106,9 @@ export function WorkRow({
     openWorker: (t: Thread) => void;
     children?: React.ReactNode;
 }) {
-    const info = workerInfo(s, w),
+    w = currentWork(s, thread.id, w);
+    const title = workTitle(thread.id, w);
+    const info = workerInfo(s, w, thread.id),
         { child } = info;
     const meta =
         w.status === 'running'
@@ -121,7 +121,7 @@ export function WorkRow({
                   tools(w),
                   usage(w),
                   age(w, now),
-                  firstLine(w.summary),
+                  workName(w, firstLine(w.summary)),
               ];
     const detail = meta.filter(Boolean).join(' · ');
     return (
@@ -131,11 +131,11 @@ export function WorkRow({
             data-status={w.status}
             data-testid="work-line"
         >
-            <button className="work-open" title={w.command ?? w.title} onClick={() => open(w.id)}>
+            <button className="work-open" title={title} onClick={() => open(w.id)}>
                 <WorkIcon w={w} s={s} thread={thread} />
                 <StateMark w={w} />
                 <b>{typeText(w)}</b>
-                <span className="work-title">{w.title}</span>
+                <span className="work-title">{title}</span>
                 <span className="work-meta" title={detail}>
                     {detail}
                 </span>
@@ -152,7 +152,73 @@ export function WorkRow({
     );
 }
 
-// The side panel that lists this conversation's subagents and background commands.
+function hasWorkAnchor(cards: Card[], threadId: string, target: string): boolean {
+    for (const c of cards) {
+        if (c.kind === 'work' && anchor(threadId, c.d.id) === target) return true;
+        if (c.children?.length && hasWorkAnchor(c.children, threadId, target)) return true;
+    }
+    return false;
+}
+
+// Collapsible summary for 2+ adjacent completed work items in the same turn and parent level.
+// Children remain anchored inside the native details element so deep links unfold and locate them.
+export function WorkRun({
+    jobs,
+    threadId,
+    revealAnchor,
+    renderWork,
+}: {
+    jobs: Card[];
+    threadId: string;
+    revealAnchor?: string;
+    renderWork: (c: Card) => React.ReactNode;
+}) {
+    const targeted = !!revealAnchor && hasWorkAnchor(jobs, threadId, revealAnchor);
+    const [open, setOpen] = useState(false);
+    useEffect(() => {
+        if (targeted) setOpen(true);
+    }, [targeted, revealAnchor]);
+    const label = countText('work.completedGroup', jobs.length);
+    const preview =
+        workName(jobs.at(-1)?.d ?? {}, firstLine(jobs.at(-1)?.d.summary)) ||
+        jobs
+            .map(c => workTitle(threadId, c.d))
+            .filter(Boolean)
+            .slice(-3)
+            .join(' · ');
+    const expanded = open || targeted;
+    return (
+        <details
+            className="work-run"
+            data-testid="work-run"
+            open={expanded}
+            onToggle={e => setOpen(e.currentTarget.open)}
+        >
+            <summary title={[label, preview].filter(Boolean).join(' · ')}>
+                <Icon name="chevron" />
+                <span className="work-mark mark-completed" aria-hidden="true">
+                    <Icon name="done" />
+                </span>
+                <span className="work-run-title">{label}</span>
+                {preview && <span className="work-meta">{preview}</span>}
+            </summary>
+            <div className="work-run-body">{jobs.map(renderWork)}</div>
+        </details>
+    );
+}
+
+const pageSize = 20;
+const groupPage = 6;
+export type WorkHistory = Record<string, number>;
+
+// Paginate summaries and their contents independently. Pin deep links outside
+// the current page instead of eagerly mounting the entire history up to them.
+export function workPage<T>(items: T[], count: number, selected?: T) {
+    const page = items.slice(0, count);
+    if (selected && !page.includes(selected)) page.push(selected);
+    return page;
+}
+
 export function WorkPanel({
     s,
     thread,
@@ -163,6 +229,12 @@ export function WorkPanel({
     close,
     detail,
     openThread,
+    locate,
+    history = {},
+    setHistory,
+    openTask,
+    reveal,
+    answer,
 }: {
     s: Snapshot;
     thread: Thread;
@@ -173,13 +245,17 @@ export function WorkPanel({
     close: () => void;
     detail: (id: string) => React.ReactNode;
     openThread: (t: Thread) => void;
+    locate?: number;
+    history?: WorkHistory;
+    setHistory: (next: WorkHistory) => void;
+    openTask: (ref: NonNullable<WorkItem['taskRef']>) => void;
+    reveal: (id: string) => void;
+    answer: (id: string) => void;
 }) {
-    const items = panelWork(s, thread),
-        running = items.filter(w => w.status === 'running'),
-        ended = items
-            .filter(w => w.status !== 'running')
-            .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))
-            .slice(0, 40);
+    const items = React.useMemo(() => panelWork(s, thread), [s, thread]),
+        sections = React.useMemo(() => panelSections(items, s.logs[thread.id] ?? []), [items, s, thread]);
+    // Stop and process polling are based on provider execution, never the row's section.
+    const running = items.filter(w => w.status === 'running' && w.workerStatus !== 'resuming');
     const [procs, setProcs] = useState<Record<string, WorkProcess>>({}),
         [procError, setProcError] = useState(''),
         [busy, setBusy] = useState(false),
@@ -230,50 +306,72 @@ export function WorkPanel({
             !!w.controlError ||
             (provider === 'codex' && w.type === 'command' && !!procError));
     const current = items.find(w => w.id === selected);
-    const row = (w: WorkItem) => {
-        const { permission, activity } = workerInfo(s, w);
+    const child = current && linkedWorker(s, thread.id, current);
+    const target = React.useRef<HTMLButtonElement>(null);
+    const group = current && sections.history.find(g => g.items.includes(current));
+    const groups = workPage(sections.history, history.groups ?? groupPage, group);
+    useEffect(() => {
+        target.current?.scrollIntoView({ block: 'nearest' });
+    }, [selected, locate, current?.section, group?.key]);
+    const row = (w: PanelItem) => {
+        const worker = linkedWorker(s, thread.id, w);
+        const watch =
+            w.section === 'running' && w.status === 'running' && worker
+                ? threadWatch(s, worker, now)
+                : undefined;
+        const activity =
+            watch && ['running', 'quiet', 'stuck', 'loop'].includes(watch.state)
+                ? watch.label
+                : workName(w, w.activity);
+        const description = [
+            typeText(w),
+            w.section !== 'closed' && w.round?.label,
+            activity && w.section === 'running' ? activity : statusText(w),
+            w.section === 'waiting' && w.taskRef && activity,
+        ]
+            .filter(Boolean)
+            .join(' · ');
         return (
             <div
                 key={w.id}
                 className={'panel-item' + (w.id === selected ? ' on' : '')}
                 data-testid="panel-item"
                 data-status={w.status}
+                data-work={w.id}
             >
-                <button className="panel-pick" aria-pressed={w.id === selected} onClick={() => select(w.id)}>
+                <button
+                    className="panel-pick"
+                    ref={w.id === selected ? target : undefined}
+                    title={w.title}
+                    aria-pressed={w.id === selected}
+                    onClick={() => select(w.id)}
+                >
                     <WorkIcon w={w} s={s} thread={thread} />
                     <span>
                         <b>{w.title}</b>
-                        <small>
-                            {[
-                                typeText(w),
-                                w.model,
-                                permission,
-                                w.status === 'running' ? undefined : statusText(w),
-                                verifyText(w),
-                                reportText(w, s, thread),
-                                age(w, now),
-                                usage(w),
-                                processText(procs[w.id]),
-                            ]
-                                .filter(Boolean)
-                                .join(' · ')}
-                        </small>
-                        {w.status === 'running' && activity && <small>{activity}</small>}
+                        <small>{description}</small>
                     </span>
                 </button>
                 <span className="panel-actions">
+                    {w.request && (
+                        <button onClick={() => answer(w.request!.id)}>{tr('inbox.needsAttention')}</button>
+                    )}
+                    {!w.request && w.taskRef && w.section === 'attention' && (
+                        <button onClick={() => openTask(w.taskRef!)}>{tr('inbox.openTask')}</button>
+                    )}
                     <Stop w={w} thread={thread.id} provider={provider} />
                     {dismissable(w) && (
-                        <button
-                            title={tr('work.dismissHint')}
-                            onClick={() =>
-                                window.coop
-                                    .workAction(thread.id, w.id, 'dismiss')
-                                    .catch(e => setError(String(e)))
-                            }
-                        >
-                            {tr('work.dismiss')}
-                        </button>
+                        <Tip text={tr('work.dismissHint')}>
+                            <button
+                                onClick={() =>
+                                    window.coop
+                                        .workAction(thread.id, w.id, 'dismiss')
+                                        .catch(e => setError(String(e)))
+                                }
+                            >
+                                {tr('work.dismiss')}
+                            </button>
+                        </Tip>
                     )}
                 </span>
             </div>
@@ -294,10 +392,19 @@ export function WorkPanel({
                         {tr('work.stopAll')}
                     </button>
                 )}
-                <button aria-label={tr('chat.close')} onClick={close}>
-                    ✕
-                </button>
+                <Tip text={tr('chat.close')}>
+                    <button className="flow-icon" type="button" aria-label={tr('chat.close')} onClick={close}>
+                        <Icon name="error" />
+                    </button>
+                </Tip>
             </div>
+            {thread.relayTo && (
+                <p className="panel-note">
+                    {tr('relay.oldSegment', {
+                        island: s.settings.islands.find(i => i.id === thread.island)?.name ?? '',
+                    })}
+                </p>
+            )}
             {(error || procError) && (
                 <p className="panel-note" role="alert">
                     {error || procError}
@@ -305,38 +412,124 @@ export function WorkPanel({
             )}
             <div className="panel-list">
                 {!items.length && <p className="panel-note">{tr('work.none')}</p>}
-                {running.length > 0 && (
-                    <>
-                        <h3>
-                            {tr('work.running')} · {running.length}
-                        </h3>
-                        {running.map(row)}
-                    </>
+                {(
+                    [
+                        ['attention', 'inbox.needsAttention'],
+                        ['running', 'work.running'],
+                        ['waiting', 'work.waiting'],
+                    ] as const
+                ).map(
+                    ([key, label]) =>
+                        sections[key].length > 0 && (
+                            <section key={key} data-section={key}>
+                                <h3>
+                                    {tr(label)} · {sections[key].length}
+                                </h3>
+                                {sections[key].map(row)}
+                            </section>
+                        ),
                 )}
-                {ended.length > 0 && (
-                    <>
+                {sections.closed.length > 0 && (
+                    <section className="panel-history" data-section="closed">
                         <h3>
-                            {tr('work.ended')} · {ended.length}
+                            {tr('work.closed')} · {sections.closed.length}
                         </h3>
-                        {ended.map(row)}
-                    </>
+                        {sections.closed.length === items.length && !sections.closed[0].taskRef && (
+                            <button className="latest-result" onClick={() => select(sections.closed[0].id)}>
+                                {tr('work.latest')} · {sections.closed[0].title}
+                            </button>
+                        )}
+                        {groups.map(g => {
+                            const pinned = group === g;
+                            const count = history[g.key] || (pinned ? pageSize : 0);
+                            const page = workPage(g.items, count, pinned ? current : undefined);
+                            const show = (n: number) => setHistory({ ...history, [g.key]: n });
+                            return (
+                                <div key={g.key} data-group={g.key}>
+                                    <button
+                                        className="history-toggle"
+                                        aria-expanded={!!count}
+                                        onClick={() => {
+                                            if (pinned) select('');
+                                            show(count ? 0 : pageSize);
+                                        }}
+                                    >
+                                        <Icon name="chevron" /> {g.label} · {g.items.length}
+                                    </button>
+                                    {page.map(row)}
+                                    {count > 0 && page.length < g.items.length && (
+                                        <button onClick={() => show(count + pageSize)}>
+                                            {tr('work.earlier')}
+                                        </button>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {groups.length < sections.history.length && (
+                            <button
+                                onClick={() =>
+                                    setHistory({
+                                        ...history,
+                                        groups: (history.groups ?? groupPage) + groupPage,
+                                    })
+                                }
+                            >
+                                {tr('work.earlier')}
+                            </button>
+                        )}
+                    </section>
                 )}
             </div>
             {current && (
-                <section className="panel-detail" data-testid="panel-detail">
+                <section key={current.id} className="panel-detail" data-testid="panel-detail">
                     <h3>{current.title}</h3>
-                    <code>{current.command ?? current.title}</code>
-                    {current.controlError && <small role="alert">{current.controlError}</small>}
+                    {!current.taskRef && (
+                        <small>{tr('r61Work.id', { id: current.nativeId ?? current.id })}</small>
+                    )}
+                    <small>
+                        {[
+                            ...new Set(
+                                [
+                                    statusText(current),
+                                    current.model,
+                                    current.effort,
+                                    workerInfo(s, current, thread.id).permission,
+                                    verifyText(current),
+                                    reportText(current, s, thread),
+                                    tools(current),
+                                    usage(current),
+                                    age(current, now),
+                                    processText(procs[current.id]),
+                                ].filter(Boolean),
+                            ),
+                        ].join(' · ')}
+                    </small>
+                    {current.command && current.command.trim() !== current.title.trim() && (
+                        <code>{current.command}</code>
+                    )}
+                    {current.taskRef ? (
+                        <button onClick={() => openTask(current.taskRef!)}>{tr('inbox.openTask')}</button>
+                    ) : (
+                        <button onClick={() => reveal(current.id)}>{tr('work.source')}</button>
+                    )}
+                    {current.status === 'running' && current.controlError && (
+                        <small role="alert">{current.controlError}</small>
+                    )}
                     {current.dismissed && <small>{tr('work.dismissHint')}</small>}
-                    {current.worker &&
-                        (() => {
-                            const child = s.state.threads.find(x => x.id === current.worker);
-                            return child ? (
-                                <button onClick={() => openThread(child)}>
-                                    {tr('collab.open')} · {threadTitle(s.settings.language, s.state, child)}
-                                </button>
-                            ) : null;
-                        })()}
+                    {child ? (
+                        <button onClick={() => openThread(child)}>
+                            {tr('collab.open')} · {threadTitle(s.settings.language, s.state, child)}
+                        </button>
+                    ) : current.worker ? (
+                        <small>{tr('r5Work.unavailable')}</small>
+                    ) : null}
+                    {current.type === 'command' && !current.worker && <small>{tr('r61Work.command')}</small>}
+                    {current.type === 'subagent' && !current.worker && !current.taskRef && (
+                        <small>
+                            {tr('r5Work.native')}
+                            {current.activity && ' · ' + current.activity}
+                        </small>
+                    )}
                     {current.type === 'subagent' ? (
                         <div className="panel-steps">
                             {detail(current.id)}

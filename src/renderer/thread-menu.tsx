@@ -1,10 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { tr } from '../shared/i18n';
 import { removalPending, type Snapshot, type Thread } from '../shared/types';
-import { ledger } from '../shared/ledger';
-import { workCounts } from '../shared/work';
-import { workspaceKey } from '../shared/tasks';
-export type Anchor = { id: string; el: HTMLElement; x: number; y: number };
+import { priorTaskThread, threadMutationLock } from '../shared/thread-lock';
+export type Anchor = { id: string; el: HTMLElement; x: number; y: number; earlier?: boolean };
 export function ThreadMenu({
     anchor,
     t,
@@ -12,10 +10,13 @@ export function ThreadMenu({
     s,
     close,
     rename,
+    hidePrior,
     remove,
     archive,
     relay,
+    promote,
     showWork,
+    showDelivery,
 }: {
     anchor: Anchor;
     t: Thread;
@@ -23,28 +24,22 @@ export function ThreadMenu({
     s: Snapshot;
     close: () => void;
     rename: () => void;
+    hidePrior: (replacement: Thread) => void;
     remove: () => void;
     archive: () => void;
     relay?: () => void;
+    promote?: () => void;
     showWork: () => void;
+    showDelivery: (id: string) => void;
 }) {
     const [confirm, C] = useState(false),
         box = useRef<HTMLDivElement>(null);
     const pending = removalPending(s.state, t.id);
-    const working = workCounts(s.work?.[t.id] ?? []).n;
-    const why = t.task
-        ? 'polish.task'
-        : working
-          ? 'polish.work'
-          : ledger(s.logs[t.id]).busy || s.checkpointQueue?.includes(workspaceKey(s.state, t))
-            ? 'polish.busy'
-            : s.state.receipts?.some(
-                    r =>
-                        (r.thread === t.id || r.source === t.id) &&
-                        !['accepted', 'dismissed', 'resent'].includes(r.state),
-                )
-              ? 'polish.pending'
-              : '';
+    const segment = !!(t.relayTo || t.relayFrom);
+    const island = s.settings.islands.find(i => i.id === t.island)?.name ?? '';
+    const old = !confirm && !anchor.earlier ? priorTaskThread(s, t) : undefined;
+    const { why, working, receipt } = old ?? threadMutationLock(s, t);
+    const delivery = receipt && s.inbox.find(i => i.state === 'open' && i.receipt === receipt.id);
     useLayoutEffect(() => {
         const root = box.current!;
         if (!confirm) {
@@ -57,7 +52,7 @@ export function ThreadMenu({
               )
             : [];
         background.forEach(el => (el.inert = true));
-        root.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+        (root.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? root).focus();
         function outside(e: PointerEvent) {
             if (!confirm && !root.contains(e.target as Node)) close();
         }
@@ -84,6 +79,7 @@ export function ThreadMenu({
             return;
         }
         const buttons = Array.from(box.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+        if (!buttons.length) return;
         let idx = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (e.key === 'Tab' || (!confirm && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key))) {
             e.preventDefault();
@@ -110,9 +106,11 @@ export function ThreadMenu({
                 onKeyDown={keys}
             >
                 <h2 id="remove-title">{title}</h2>
+                {segment && <p>{tr('relay.eraseSegment', { island })}</p>}
                 <p>{tr('polish.erase')}</p>
                 <p>{tr('polish.keep')}</p>
-                {!pending && <p>{tr('polish.permanent')}</p>}
+                {!pending && !segment && <p>{tr('polish.permanent')}</p>}
+                {why && <p role="status">{tr(why, { n: working })}</p>}
                 <div>
                     <button onClick={close}>{tr('tray.cancel')}</button>{' '}
                     <button className="danger" disabled={!!why} onClick={remove}>
@@ -127,25 +125,38 @@ export function ThreadMenu({
             ref={box}
             className="thread-menu"
             role="menu"
+            tabIndex={-1}
             aria-label={tr('polish.menu')}
             onKeyDown={keys}
         >
-            {!pending && (
+            {!pending && !anchor.earlier && (
                 <>
                     <button role="menuitem" onClick={rename}>
                         {tr('chat.rename')}
                     </button>
-                    <button
-                        role="menuitem"
-                        disabled={!!why}
-                        aria-describedby={why ? 'thread-lock' : undefined}
-                        onClick={archive}
-                    >
-                        {tr(t.archivedAt ? 'polish.unarchive' : 'polish.archive')}
-                    </button>
-                    {relay && (
+                    {!old && (
+                        <button
+                            role="menuitem"
+                            disabled={!!why}
+                            aria-describedby={why ? 'thread-lock' : undefined}
+                            onClick={archive}
+                        >
+                            {tr(t.archivedAt ? 'polish.unarchive' : 'polish.archive')}
+                        </button>
+                    )}
+                    {!old && relay && (
                         <button role="menuitem" onClick={relay}>
                             {tr('chat.relayToAnotherIsland')}
+                        </button>
+                    )}
+                    {!old && promote && (
+                        <button
+                            role="menuitem"
+                            onClick={promote}
+                            disabled={!!why}
+                            aria-describedby={why ? 'thread-lock' : undefined}
+                        >
+                            {tr('promote.action')}
                         </button>
                     )}
                 </>
@@ -153,12 +164,25 @@ export function ThreadMenu({
             <button
                 role="menuitem"
                 disabled={!!why}
-                aria-describedby={why ? 'thread-lock' : undefined}
-                onClick={() => C(true)}
+                aria-describedby={why ? 'thread-lock' : old ? 'sidebar-history' : undefined}
+                onClick={() => (old ? hidePrior(old.replacement) : C(true))}
             >
-                {tr('polish.delete')}
+                {tr(old ? 'polish.hidePrior' : segment ? 'relay.deleteSegment' : 'polish.delete')}
             </button>
+            {old && !why && (
+                <small id="sidebar-history">
+                    {tr('polish.keepPrior', {
+                        details: tr('task.assignmentDetails'),
+                        history: tr('task.attemptHistory'),
+                    })}
+                </small>
+            )}
             {why && <small id="thread-lock">{tr(why, { n: working })}</small>}
+            {why === 'polish.pending' && delivery && (
+                <button role="menuitem" onClick={() => showDelivery(delivery.id)}>
+                    {tr('flow.delivery')}
+                </button>
+            )}
             {working > 0 && (
                 <button role="menuitem" onClick={showWork}>
                     {tr('work.openPanel')}

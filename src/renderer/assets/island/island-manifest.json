@@ -13,9 +13,9 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 45,
+   "figureHeight": 43,
    "match": [
     "codex",
     "gpt",
@@ -24,7 +24,8 @@
    ],
    "defaultFor": "codex",
    "alternateOf": null,
-   "sub": "sol"
+   "sub": "sol",
+   "group": "core"
   },
   {
    "key": "fable",
@@ -36,9 +37,9 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 43,
    "match": [
     "claude",
     "anthropic",
@@ -46,10 +47,12 @@
    ],
    "defaultFor": "claude",
    "alternateOf": null,
-   "sub": "opus"
+   "sub": "opus",
+   "group": "core"
   },
   {
    "key": "gemini",
+   "displayName": "Helium",
    "sheet": "characters/gemini.png",
    "meta": "characters/gemini.json",
    "cell": [
@@ -58,18 +61,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 39,
    "match": [
-    "gemini",
-    "antigravity",
-    "agy",
-    "google"
+    "helium"
    ],
    "defaultFor": "antigravity",
    "alternateOf": null,
-   "sub": "gemini_s"
+   "sub": "gemini_s",
+   "group": "core"
   },
   {
    "key": "sol",
@@ -81,13 +82,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
-   "match": ["-sol"],
+   "figureHeight": 43,
+   "match": [
+    "sol"
+   ],
    "defaultFor": null,
    "alternateOf": "astra",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "opus",
@@ -99,7 +103,7 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 43,
    "match": [
@@ -107,7 +111,8 @@
    ],
    "defaultFor": null,
    "alternateOf": "fable",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "gemini_s",
@@ -119,15 +124,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 39,
    "match": [
     "hydrogen"
    ],
    "defaultFor": null,
    "alternateOf": "gemini",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "grok",
@@ -139,7 +145,7 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [
@@ -148,7 +154,8 @@
    ],
    "defaultFor": null,
    "alternateOf": null,
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "glm",
@@ -160,7 +167,7 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [
@@ -170,7 +177,8 @@
    ],
    "defaultFor": null,
    "alternateOf": null,
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "deepseek",
@@ -181,16 +189,41 @@
     48
    ],
    "anchor": [
-    20.0,
-    47.0
+    20,
+    47
    ],
-   "figureHeight": 43,
+   "figureHeight": 44,
    "match": [
     "deepseek"
    ],
    "defaultFor": "deepseek",
    "alternateOf": null,
-   "sub": "deepseek_s"
+   "sub": "deepseek_s",
+   "group": "core"
+  },
+  {
+   "key": "deepseek_pro",
+   "sheet": "characters/deepseek_pro.png",
+   "meta": "characters/deepseek_pro.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [
+    "deepseek-pro",
+    "deepseek-v4-pro",
+    "deepseek-v4.1-pro",
+    "deepseek pro"
+   ],
+   "defaultFor": null,
+   "alternateOf": "deepseek",
+   "sub": "deepseek_s",
+   "group": "core"
   },
   {
    "key": "deepseek_s",
@@ -202,13 +235,14 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [],
    "defaultFor": null,
    "alternateOf": "deepseek",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "kimi",
@@ -220,16 +254,17 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 45,
+   "figureHeight": 44,
    "match": [
     "kimi",
     "moonshot"
    ],
    "defaultFor": null,
    "alternateOf": null,
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "qwen",
@@ -241,7 +276,7 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [
@@ -250,7 +285,8 @@
    ],
    "defaultFor": null,
    "alternateOf": null,
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "mimo",
@@ -262,7 +298,7 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [
@@ -271,7 +307,8 @@
    ],
    "defaultFor": null,
    "alternateOf": null,
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "terra",
@@ -283,15 +320,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 38,
    "match": [
     "terra"
    ],
    "defaultFor": null,
    "alternateOf": "astra",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "luna",
@@ -303,15 +341,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 38,
    "match": [
     "luna"
    ],
    "defaultFor": null,
    "alternateOf": "astra",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "sonnet",
@@ -323,15 +362,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 44,
+   "figureHeight": 38,
    "match": [
     "sonnet"
    ],
    "defaultFor": null,
    "alternateOf": "fable",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "haiku",
@@ -343,15 +383,16 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 42,
+   "figureHeight": 38,
    "match": [
     "haiku"
    ],
    "defaultFor": null,
    "alternateOf": "fable",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "neon",
@@ -363,27 +404,28 @@
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
-   "figureHeight": 43,
+   "figureHeight": 44,
    "match": [
     "neon"
    ],
    "defaultFor": null,
    "alternateOf": "gemini",
-   "sub": null
+   "sub": null,
+   "group": "core"
   },
   {
    "key": "carbon",
-   "sheet": "characters/gemini.png",
-   "meta": "characters/gemini.json",
+   "sheet": "characters/carbon.png",
+   "meta": "characters/carbon.json",
    "cell": [
     48,
     48
    ],
    "anchor": [
     24,
-    47.0
+    47
    ],
    "figureHeight": 44,
    "match": [
@@ -391,7 +433,730 @@
    ],
    "defaultFor": null,
    "alternateOf": "gemini",
-   "sub": "gemini_s"
+   "sub": "gemini_s",
+   "group": "core"
+  },
+  {
+   "key": "astra_star",
+   "sheet": "characters/astra_star.png",
+   "meta": "characters/astra_star.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "dragon_astra",
+   "sheet": "characters/dragon_astra.png",
+   "meta": "characters/dragon_astra.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "sol_sun",
+   "sheet": "characters/sol_sun.png",
+   "meta": "characters/sol_sun.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "dragon_sol",
+   "sheet": "characters/dragon_sol.png",
+   "meta": "characters/dragon_sol.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "dragon_terra",
+   "sheet": "characters/dragon_terra.png",
+   "meta": "characters/dragon_terra.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "dragon_luna",
+   "sheet": "characters/dragon_luna.png",
+   "meta": "characters/dragon_luna.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "gpt_dragon",
+   "sheet": "characters/gpt_dragon.png",
+   "meta": "characters/gpt_dragon.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "deepseek_relay",
+   "sheet": "characters/deepseek_relay.png",
+   "meta": "characters/deepseek_relay.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 38,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "deepseek_bow",
+   "sheet": "characters/deepseek_bow.png",
+   "meta": "characters/deepseek_bow.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "gemini_relay",
+   "sheet": "characters/gemini_relay.png",
+   "meta": "characters/gemini_relay.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "neon_relay",
+   "sheet": "characters/neon_relay.png",
+   "meta": "characters/neon_relay.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "gemini_long",
+   "sheet": "characters/gemini_long.png",
+   "meta": "characters/gemini_long.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "grok_moon",
+   "sheet": "characters/grok_moon.png",
+   "meta": "characters/grok_moon.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "glm_new",
+   "sheet": "characters/glm_new.png",
+   "meta": "characters/glm_new.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "kimi_star",
+   "sheet": "characters/kimi_star.png",
+   "meta": "characters/kimi_star.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "qwen_hat",
+   "sheet": "characters/qwen_hat.png",
+   "meta": "characters/qwen_hat.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "mimo_hood",
+   "sheet": "characters/mimo_hood.png",
+   "meta": "characters/mimo_hood.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "wardrobe"
+  },
+  {
+   "key": "fable_classic",
+   "sheet": "characters/fable_classic.png",
+   "meta": "characters/fable_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "opus_classic",
+   "sheet": "characters/opus_classic.png",
+   "meta": "characters/opus_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "qwen_classic",
+   "sheet": "characters/qwen_classic.png",
+   "meta": "characters/qwen_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "glm_classic",
+   "sheet": "characters/glm_classic.png",
+   "meta": "characters/glm_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "kimi_classic",
+   "sheet": "characters/kimi_classic.png",
+   "meta": "characters/kimi_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "deepseek_classic",
+   "sheet": "characters/deepseek_classic.png",
+   "meta": "characters/deepseek_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "deepseek_s_classic",
+   "sheet": "characters/deepseek_s_classic.png",
+   "meta": "characters/deepseek_s_classic.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "classic"
+  },
+  {
+   "key": "minimax",
+   "sheet": "characters/minimax.png",
+   "meta": "characters/minimax.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "minimax_press",
+   "sheet": "characters/minimax_press.png",
+   "meta": "characters/minimax_press.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "mistral",
+   "sheet": "characters/mistral.png",
+   "meta": "characters/mistral.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "xiaochun",
+   "sheet": "characters/xiaochun.png",
+   "meta": "characters/xiaochun.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "hunyuan",
+   "sheet": "characters/hunyuan.png",
+   "meta": "characters/hunyuan.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "step_tux",
+   "sheet": "characters/step_tux.png",
+   "meta": "characters/step_tux.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "step_sailor",
+   "sheet": "characters/step_sailor.png",
+   "meta": "characters/step_sailor.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "ernie",
+   "sheet": "characters/ernie.png",
+   "meta": "characters/ernie.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "ernie_detective",
+   "sheet": "characters/ernie_detective.png",
+   "meta": "characters/ernie_detective.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 39,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "ling",
+   "sheet": "characters/ling.png",
+   "meta": "characters/ling.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "xing",
+   "sheet": "characters/xing.png",
+   "meta": "characters/xing.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "hunyuan_scarf",
+   "sheet": "characters/hunyuan_scarf.png",
+   "meta": "characters/hunyuan_scarf.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "llama",
+   "sheet": "characters/llama.png",
+   "meta": "characters/llama.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 44,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
+  },
+  {
+   "key": "rwkv",
+   "sheet": "characters/rwkv.png",
+   "meta": "characters/rwkv.json",
+   "cell": [
+    48,
+    48
+   ],
+   "anchor": [
+    24,
+    47
+   ],
+   "figureHeight": 43,
+   "match": [],
+   "defaultFor": null,
+   "alternateOf": null,
+   "sub": null,
+   "group": "world"
   }
  ],
  "islands": [
@@ -794,7 +1559,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "opus": {
@@ -806,7 +1571,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "astra": {
@@ -818,7 +1583,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "sol": {
@@ -830,7 +1595,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "gemini": {
@@ -842,7 +1607,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "gemini_s": {
@@ -854,7 +1619,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "deepseek": {
@@ -866,7 +1631,19 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
+    ]
+   },
+   "deepseek_pro": {
+    "sheet": "characters/deepseek_pro_life.png",
+    "meta": "characters/deepseek_pro_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
     ]
    },
    "deepseek_s": {
@@ -878,7 +1655,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "grok": {
@@ -890,7 +1667,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "glm": {
@@ -902,7 +1679,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "kimi": {
@@ -914,7 +1691,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "qwen": {
@@ -926,7 +1703,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "mimo": {
@@ -938,7 +1715,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "terra": {
@@ -950,7 +1727,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "luna": {
@@ -962,7 +1739,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "sonnet": {
@@ -974,7 +1751,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "haiku": {
@@ -986,7 +1763,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "neon": {
@@ -998,19 +1775,475 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "carbon": {
-    "sheet": "characters/gemini_life.png",
-    "meta": "characters/gemini_life.json",
+    "sheet": "characters/carbon_life.png",
+    "meta": "characters/carbon_life.json",
     "cell": [
      48,
      48
     ],
     "anchor": [
      24,
-     47.0
+     47
+    ]
+   },
+   "astra_star": {
+    "sheet": "characters/astra_star_life.png",
+    "meta": "characters/astra_star_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_astra": {
+    "sheet": "characters/dragon_astra_life.png",
+    "meta": "characters/dragon_astra_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "sol_sun": {
+    "sheet": "characters/sol_sun_life.png",
+    "meta": "characters/sol_sun_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_sol": {
+    "sheet": "characters/dragon_sol_life.png",
+    "meta": "characters/dragon_sol_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_terra": {
+    "sheet": "characters/dragon_terra_life.png",
+    "meta": "characters/dragon_terra_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_luna": {
+    "sheet": "characters/dragon_luna_life.png",
+    "meta": "characters/dragon_luna_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gpt_dragon": {
+    "sheet": "characters/gpt_dragon_life.png",
+    "meta": "characters/gpt_dragon_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_relay": {
+    "sheet": "characters/deepseek_relay_life.png",
+    "meta": "characters/deepseek_relay_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_bow": {
+    "sheet": "characters/deepseek_bow_life.png",
+    "meta": "characters/deepseek_bow_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gemini_relay": {
+    "sheet": "characters/gemini_relay_life.png",
+    "meta": "characters/gemini_relay_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "neon_relay": {
+    "sheet": "characters/neon_relay_life.png",
+    "meta": "characters/neon_relay_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gemini_long": {
+    "sheet": "characters/gemini_long_life.png",
+    "meta": "characters/gemini_long_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "grok_moon": {
+    "sheet": "characters/grok_moon_life.png",
+    "meta": "characters/grok_moon_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "glm_new": {
+    "sheet": "characters/glm_new_life.png",
+    "meta": "characters/glm_new_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "kimi_star": {
+    "sheet": "characters/kimi_star_life.png",
+    "meta": "characters/kimi_star_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "qwen_hat": {
+    "sheet": "characters/qwen_hat_life.png",
+    "meta": "characters/qwen_hat_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "mimo_hood": {
+    "sheet": "characters/mimo_hood_life.png",
+    "meta": "characters/mimo_hood_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "fable_classic": {
+    "sheet": "characters/fable_classic_life.png",
+    "meta": "characters/fable_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "opus_classic": {
+    "sheet": "characters/opus_classic_life.png",
+    "meta": "characters/opus_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "qwen_classic": {
+    "sheet": "characters/qwen_classic_life.png",
+    "meta": "characters/qwen_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "glm_classic": {
+    "sheet": "characters/glm_classic_life.png",
+    "meta": "characters/glm_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "kimi_classic": {
+    "sheet": "characters/kimi_classic_life.png",
+    "meta": "characters/kimi_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_classic": {
+    "sheet": "characters/deepseek_classic_life.png",
+    "meta": "characters/deepseek_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_s_classic": {
+    "sheet": "characters/deepseek_s_classic_life.png",
+    "meta": "characters/deepseek_s_classic_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "minimax": {
+    "sheet": "characters/minimax_life.png",
+    "meta": "characters/minimax_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "minimax_press": {
+    "sheet": "characters/minimax_press_life.png",
+    "meta": "characters/minimax_press_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "mistral": {
+    "sheet": "characters/mistral_life.png",
+    "meta": "characters/mistral_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "xiaochun": {
+    "sheet": "characters/xiaochun_life.png",
+    "meta": "characters/xiaochun_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "hunyuan": {
+    "sheet": "characters/hunyuan_life.png",
+    "meta": "characters/hunyuan_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "step_tux": {
+    "sheet": "characters/step_tux_life.png",
+    "meta": "characters/step_tux_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "step_sailor": {
+    "sheet": "characters/step_sailor_life.png",
+    "meta": "characters/step_sailor_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ernie": {
+    "sheet": "characters/ernie_life.png",
+    "meta": "characters/ernie_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ernie_detective": {
+    "sheet": "characters/ernie_detective_life.png",
+    "meta": "characters/ernie_detective_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ling": {
+    "sheet": "characters/ling_life.png",
+    "meta": "characters/ling_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "xing": {
+    "sheet": "characters/xing_life.png",
+    "meta": "characters/xing_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "hunyuan_scarf": {
+    "sheet": "characters/hunyuan_scarf_life.png",
+    "meta": "characters/hunyuan_scarf_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "llama": {
+    "sheet": "characters/llama_life.png",
+    "meta": "characters/llama_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "rwkv": {
+    "sheet": "characters/rwkv_life.png",
+    "meta": "characters/rwkv_life.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
     ]
    }
   }
@@ -1060,7 +2293,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "fable": {
@@ -1072,7 +2305,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "gemini": {
@@ -1084,7 +2317,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "sol": {
@@ -1096,7 +2329,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "opus": {
@@ -1108,7 +2341,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "gemini_s": {
@@ -1120,7 +2353,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "grok": {
@@ -1132,7 +2365,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "glm": {
@@ -1144,7 +2377,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "deepseek": {
@@ -1156,7 +2389,19 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
+    ]
+   },
+   "deepseek_pro": {
+    "sheet": "characters/deepseek_pro_habit.png",
+    "meta": "characters/deepseek_pro_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
     ]
    },
    "deepseek_s": {
@@ -1168,7 +2413,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "kimi": {
@@ -1180,7 +2425,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "qwen": {
@@ -1192,7 +2437,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "mimo": {
@@ -1204,7 +2449,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "terra": {
@@ -1216,7 +2461,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "luna": {
@@ -1228,7 +2473,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "sonnet": {
@@ -1240,7 +2485,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "haiku": {
@@ -1252,7 +2497,7 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "neon": {
@@ -1264,19 +2509,475 @@
     ],
     "anchor": [
      24,
-     47.0
+     47
     ]
    },
    "carbon": {
-    "sheet": "characters/gemini_habit.png",
-    "meta": "characters/gemini_habit.json",
+    "sheet": "characters/carbon_habit.png",
+    "meta": "characters/carbon_habit.json",
     "cell": [
      48,
      48
     ],
     "anchor": [
      24,
-     47.0
+     47
+    ]
+   },
+   "astra_star": {
+    "sheet": "characters/astra_star_habit.png",
+    "meta": "characters/astra_star_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_astra": {
+    "sheet": "characters/dragon_astra_habit.png",
+    "meta": "characters/dragon_astra_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "sol_sun": {
+    "sheet": "characters/sol_sun_habit.png",
+    "meta": "characters/sol_sun_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_sol": {
+    "sheet": "characters/dragon_sol_habit.png",
+    "meta": "characters/dragon_sol_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_terra": {
+    "sheet": "characters/dragon_terra_habit.png",
+    "meta": "characters/dragon_terra_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "dragon_luna": {
+    "sheet": "characters/dragon_luna_habit.png",
+    "meta": "characters/dragon_luna_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gpt_dragon": {
+    "sheet": "characters/gpt_dragon_habit.png",
+    "meta": "characters/gpt_dragon_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_relay": {
+    "sheet": "characters/deepseek_relay_habit.png",
+    "meta": "characters/deepseek_relay_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_bow": {
+    "sheet": "characters/deepseek_bow_habit.png",
+    "meta": "characters/deepseek_bow_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gemini_relay": {
+    "sheet": "characters/gemini_relay_habit.png",
+    "meta": "characters/gemini_relay_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "neon_relay": {
+    "sheet": "characters/neon_relay_habit.png",
+    "meta": "characters/neon_relay_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "gemini_long": {
+    "sheet": "characters/gemini_long_habit.png",
+    "meta": "characters/gemini_long_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "grok_moon": {
+    "sheet": "characters/grok_moon_habit.png",
+    "meta": "characters/grok_moon_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "glm_new": {
+    "sheet": "characters/glm_new_habit.png",
+    "meta": "characters/glm_new_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "kimi_star": {
+    "sheet": "characters/kimi_star_habit.png",
+    "meta": "characters/kimi_star_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "qwen_hat": {
+    "sheet": "characters/qwen_hat_habit.png",
+    "meta": "characters/qwen_hat_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "mimo_hood": {
+    "sheet": "characters/mimo_hood_habit.png",
+    "meta": "characters/mimo_hood_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "fable_classic": {
+    "sheet": "characters/fable_classic_habit.png",
+    "meta": "characters/fable_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "opus_classic": {
+    "sheet": "characters/opus_classic_habit.png",
+    "meta": "characters/opus_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "qwen_classic": {
+    "sheet": "characters/qwen_classic_habit.png",
+    "meta": "characters/qwen_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "glm_classic": {
+    "sheet": "characters/glm_classic_habit.png",
+    "meta": "characters/glm_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "kimi_classic": {
+    "sheet": "characters/kimi_classic_habit.png",
+    "meta": "characters/kimi_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_classic": {
+    "sheet": "characters/deepseek_classic_habit.png",
+    "meta": "characters/deepseek_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "deepseek_s_classic": {
+    "sheet": "characters/deepseek_s_classic_habit.png",
+    "meta": "characters/deepseek_s_classic_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "minimax": {
+    "sheet": "characters/minimax_habit.png",
+    "meta": "characters/minimax_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "minimax_press": {
+    "sheet": "characters/minimax_press_habit.png",
+    "meta": "characters/minimax_press_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "mistral": {
+    "sheet": "characters/mistral_habit.png",
+    "meta": "characters/mistral_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "xiaochun": {
+    "sheet": "characters/xiaochun_habit.png",
+    "meta": "characters/xiaochun_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "hunyuan": {
+    "sheet": "characters/hunyuan_habit.png",
+    "meta": "characters/hunyuan_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "step_tux": {
+    "sheet": "characters/step_tux_habit.png",
+    "meta": "characters/step_tux_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "step_sailor": {
+    "sheet": "characters/step_sailor_habit.png",
+    "meta": "characters/step_sailor_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ernie": {
+    "sheet": "characters/ernie_habit.png",
+    "meta": "characters/ernie_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ernie_detective": {
+    "sheet": "characters/ernie_detective_habit.png",
+    "meta": "characters/ernie_detective_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "ling": {
+    "sheet": "characters/ling_habit.png",
+    "meta": "characters/ling_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "xing": {
+    "sheet": "characters/xing_habit.png",
+    "meta": "characters/xing_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "hunyuan_scarf": {
+    "sheet": "characters/hunyuan_scarf_habit.png",
+    "meta": "characters/hunyuan_scarf_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "llama": {
+    "sheet": "characters/llama_habit.png",
+    "meta": "characters/llama_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
+    ]
+   },
+   "rwkv": {
+    "sheet": "characters/rwkv_habit.png",
+    "meta": "characters/rwkv_habit.json",
+    "cell": [
+     48,
+     48
+    ],
+    "anchor": [
+     24,
+     47
     ]
    }
   }
@@ -1997,5 +3698,239 @@
    ]
   }
  ],
- "roomNote": "Rooms: draw at an integer scale with characters at the same scale. Points are feet positions in room pixels. Sort sprites by feet y. Characters enter and leave at door. Life sheets are a second atlas per character with the same cell and anchor."
+ "roomNote": "Rooms: draw at an integer scale with characters at the same scale. Points are feet positions in room pixels. Sort sprites by feet y. Characters enter and leave at door. Life sheets are a second atlas per character with the same cell and anchor.",
+ "faceCenters": {
+  "astra": [
+   21,
+   23
+  ],
+  "sol": [
+   21,
+   23
+  ],
+  "terra": [
+   21,
+   28
+  ],
+  "luna": [
+   21,
+   28
+  ],
+  "fable": [
+   21,
+   23
+  ],
+  "opus": [
+   21,
+   23
+  ],
+  "sonnet": [
+   21,
+   28
+  ],
+  "haiku": [
+   21,
+   28
+  ],
+  "neon": [
+   21,
+   23
+  ],
+  "carbon": [
+   21,
+   23
+  ],
+  "gemini": [
+   21,
+   28
+  ],
+  "gemini_s": [
+   21,
+   28
+  ],
+  "deepseek_pro": [
+   21,
+   23
+  ],
+  "deepseek": [
+   12,
+   25
+  ],
+  "deepseek_s": [
+   20,
+   23
+  ],
+  "grok": [
+   21,
+   23
+  ],
+  "glm": [
+   21,
+   23
+  ],
+  "kimi": [
+   21,
+   23
+  ],
+  "qwen": [
+   21,
+   23
+  ],
+  "mimo": [
+   21,
+   23
+  ],
+  "astra_star": [
+   21,
+   23
+  ],
+  "dragon_astra": [
+   21,
+   23
+  ],
+  "sol_sun": [
+   21,
+   23
+  ],
+  "dragon_sol": [
+   21,
+   23
+  ],
+  "dragon_terra": [
+   21,
+   28
+  ],
+  "dragon_luna": [
+   21,
+   28
+  ],
+  "gpt_dragon": [
+   21,
+   23
+  ],
+  "deepseek_relay": [
+   21,
+   28
+  ],
+  "deepseek_bow": [
+   21,
+   23
+  ],
+  "gemini_relay": [
+   21,
+   28
+  ],
+  "neon_relay": [
+   21,
+   23
+  ],
+  "gemini_long": [
+   21,
+   23
+  ],
+  "grok_moon": [
+   21,
+   23
+  ],
+  "glm_new": [
+   21,
+   23
+  ],
+  "kimi_star": [
+   21,
+   23
+  ],
+  "qwen_hat": [
+   21,
+   23
+  ],
+  "mimo_hood": [
+   21,
+   23
+  ],
+  "fable_classic": [
+   21,
+   23
+  ],
+  "opus_classic": [
+   21,
+   23
+  ],
+  "qwen_classic": [
+   21,
+   23
+  ],
+  "glm_classic": [
+   21,
+   23
+  ],
+  "kimi_classic": [
+   21,
+   23
+  ],
+  "deepseek_classic": [
+   21,
+   23
+  ],
+  "deepseek_s_classic": [
+   21,
+   28
+  ],
+  "minimax": [
+   21,
+   23
+  ],
+  "minimax_press": [
+   21,
+   23
+  ],
+  "mistral": [
+   21,
+   23
+  ],
+  "xiaochun": [
+   21,
+   23
+  ],
+  "hunyuan": [
+   21,
+   23
+  ],
+  "step_tux": [
+   21,
+   23
+  ],
+  "step_sailor": [
+   21,
+   28
+  ],
+  "ernie": [
+   21,
+   23
+  ],
+  "ernie_detective": [
+   21,
+   28
+  ],
+  "ling": [
+   21,
+   23
+  ],
+  "xing": [
+   21,
+   23
+  ],
+  "hunyuan_scarf": [
+   21,
+   23
+  ],
+  "llama": [
+   21,
+   23
+  ],
+  "rwkv": [
+   21,
+   23
+  ]
+ }
 }

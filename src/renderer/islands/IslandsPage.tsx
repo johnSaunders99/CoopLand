@@ -1,10 +1,13 @@
+import { inboxNow } from '../../shared/task-result';
+import { Count, inboxTone, PoseIcon, toneOfPose } from '../status-badge';
 import { DshWeb } from '../dsh-web';
+import { LongCards } from './long-cards';
 import { countLabel } from '../work';
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { t } from '../../shared/i18n';
 import { duration } from '../../shared/i18n/format';
 import type { Api, Snapshot, Target } from '../../shared/types';
-import { loadAtlas, type Atlas } from './assets';
+import { subscribeSkins, loadAtlas, type Atlas } from './assets';
 import { draw, type Flight, type Motions } from './draw';
 import { layout } from './layout';
 import { projectScene, idleFlourishes, type IdleTimes, transitions, shorten, pier } from './model';
@@ -17,6 +20,7 @@ import './islands.css';
 // F1: the life island (group chat) uses the old town terrain and has no resident; clicking it enters the shared lounge.
 const life = { id: lifeIsland, terrain: terrains.find(x => x.key === 'oldtown') ?? terrains[0] };
 type Props = {
+    openTown?: () => void;
     enter?: (id: string, reports: Record<string, number>) => void;
     s: Snapshot;
     go: (target: Target) => void;
@@ -24,7 +28,7 @@ type Props = {
     firstSeen?: ReadonlyMap<string, number>;
     sample?: (ms: number) => void;
 };
-export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
+export function IslandsPage({ s, go, enter, watch, sample, firstSeen, openTown }: Props) {
     const opened = useRef(Date.now());
     const canvas = useRef<HTMLCanvasElement>(null),
         scroll = useRef<HTMLDivElement>(null);
@@ -148,14 +152,25 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
     // F2: decor bought for each island in the 生活 shop.
     const decor = useMemo(() => {
         const m = new Map<string, string[]>();
-        for (const p of snapshot.placements ?? []) m.set(p.island, [...(m.get(p.island) ?? []), p.item]);
+        for (const p of snapshot.placements ?? [])
+            if (!p.room) m.set(p.island, [...(m.get(p.island) ?? []), p.item]);
         return m;
     }, [snapshot.placements]);
     const drawing = useRef({ map, flights, visit, decor });
-    const bridges: Flight[] = snapshot.state.threads.flatMap(t =>
-        (snapshot.work?.[t.id] ?? [])
-            .filter(w => w.worker && w.island && w.island !== t.island && w.status === 'running')
-            .map(w => ({ kind: 'relay', from: t.island, to: w.island!, at: w.startedAt, ongoing: true })),
+    const bridges: Flight[] = useMemo(
+        () =>
+            snapshot.state.threads.flatMap(t =>
+                (snapshot.work?.[t.id] ?? [])
+                    .filter(w => w.worker && w.island && w.island !== t.island && w.status === 'running')
+                    .map(w => ({
+                        kind: 'relay',
+                        from: t.island,
+                        to: w.island!,
+                        at: w.startedAt,
+                        ongoing: true,
+                    })),
+            ),
+        [snapshot.state.threads, snapshot.work],
     );
     drawing.current = { map, flights: [...bridges, ...flights], visit, decor };
     useLayoutEffect(() => {
@@ -191,12 +206,14 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
             request = requestAnimationFrame(frame);
         };
         const still = () => paint(performance.now());
+        const unsubscribe = subscribeSkins(still);
         if (moving) request = requestAnimationFrame(frame);
         else {
             still();
             pan.addEventListener('scroll', still);
         }
         return () => {
+            unsubscribe();
             cancelAnimationFrame(request);
             pan.removeEventListener('scroll', still);
         };
@@ -245,11 +262,9 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
             pan.removeEventListener('scroll', place);
         };
     }, [map, ready]);
-    const pending = snapshot.inbox.filter(i => i.state === 'open' && i.kind !== 'delivery').length;
-    // 1.5.0: the dock mailbox lights up while something waits for your approval or answer.
-    const asking = snapshot.inbox.some(
-        i => i.state === 'open' && (i.kind === 'approval' || i.kind === 'question'),
-    );
+    const decisions = inboxNow(snapshot);
+    const pending = decisions.filter(i => i.kind !== 'delivery').length;
+    const mailTone = inboxTone(decisions);
     const open = (id?: string) => {
         if (id) go({ type: 'thread', id });
     };
@@ -258,6 +273,11 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
             <div className="arch-title">
                 <span aria-hidden="true">◇</span>
                 <h1>{t(lang, 'arch.title')}</h1>
+                {openTown && (
+                    <button data-testid="open-town" onClick={openTown}>
+                        {t(lang, 'town.title')}
+                    </button>
+                )}
             </div>
             <div
                 className="arch-window"
@@ -383,14 +403,15 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                         />
                                     )}
                                     <span className="arch-tag">{name}</span>
-                                    {isDock && pending > 0 && (
-                                        <span
-                                            className={'arch-mail' + (asking ? ' lit' : '')}
+                                    {isDock && (
+                                        <Count
+                                            n={pending}
+                                            tone={mailTone}
+                                            label={t(lang, 'tray.inbox', { n: pending })}
+                                            className={'arch-mail' + (mailTone === 'wait' ? ' lit' : '')}
                                             data-testid="arch-mail"
                                             style={{ left: 88 * scale, top: 8 * scale }}
-                                        >
-                                            {pending}
-                                        </span>
+                                        />
                                     )}
                                     <div
                                         className={
@@ -399,13 +420,7 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                                 ? ' pinned'
                                                 : '')
                                         }
-                                        data-tone={
-                                            a?.pose.rank === 0 || a?.pose.rank === 1
-                                                ? 'wait'
-                                                : a?.pose.rank === 2
-                                                  ? 'alert'
-                                                  : undefined
-                                        }
+                                        data-tone={a ? toneOfPose(a.pose).tone : 'quiet'}
                                         data-below={(spot.terrain.stand[1] + 3) * scale}
                                         style={{
                                             height: 'max-content',
@@ -419,33 +434,34 @@ export function IslandsPage({ s, go, enter, watch, sample, firstSeen }: Props) {
                                         }}
                                         title={label}
                                     >
-                                        <span>{a?.pose.hint ? label : shorten(label)}</span>
+                                        <span>
+                                            {a && <PoseIcon pose={a.pose} />}
+                                            {a?.pose.hint ? label : shorten(label)}
+                                        </span>
                                         {a?.pose.hint === 'dsh.auth' && <DshWeb />}
                                         {jobs && <strong>{jobs}</strong>}
                                         {caption && <strong role="status">{caption}</strong>}
                                     </div>
                                     {cards.length > 0 && (
-                                        <div className="arch-cards">
-                                            {cards.map(c => (
-                                                <button
-                                                    key={c.key}
-                                                    onClick={() => {
-                                                        const ack = new Set(dismissed);
-                                                        ack.add(c.key);
-                                                        dismiss(ack);
-                                                        try {
-                                                            localStorage.setItem(
-                                                                'islands.ack',
-                                                                JSON.stringify([...ack]),
-                                                            );
-                                                        } catch {}
-                                                        open(c.thread);
-                                                    }}
-                                                >
-                                                    {t(lang, 'arch.long', { time: duration(lang, c.ms) })}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <LongCards
+                                            cards={cards}
+                                            logs={snapshot.logs}
+                                            lang={lang}
+                                            acknowledge={(items, thread) => {
+                                                const ack = new Set(dismissed);
+                                                for (const item of items) ack.add(item.key);
+                                                dismiss(ack);
+                                                try {
+                                                    localStorage.setItem(
+                                                        'islands.ack',
+                                                        JSON.stringify([...ack]),
+                                                    );
+                                                } catch {
+                                                    /* session only */
+                                                }
+                                                if (thread) open(thread);
+                                            }}
+                                        />
                                     )}
                                 </div>
                             );

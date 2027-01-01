@@ -1,9 +1,14 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
-import { actionable, type Preview, type Receipt } from '../shared/flow';
+﻿import { StatusBadge, toneOfReceipt } from './status-badge';
+import React, { useEffect, useRef, useState } from 'react';
+import { actionable, type Preview, type PreviewFile, type Receipt } from '../shared/flow';
 import { tr } from '../shared/i18n';
 import './flow.css';
 
-export function Reveal({ thread, path }: { thread: string; path: string }) {
+export function Reveal({
+    thread,
+    path,
+    children,
+}: React.PropsWithChildren<{ thread: string; path: string }>) {
     const [note, setNote] = useState('');
     async function show() {
         setNote('');
@@ -17,7 +22,14 @@ export function Reveal({ thread, path }: { thread: string; path: string }) {
     const title = tr('flow.reveal', { path });
     return (
         <>
-            <button type="button" className="reveal-file" aria-label={title} title={title} onClick={show}>
+            <button
+                type="button"
+                className={children ? 'md-local-file' : 'reveal-file'}
+                aria-label={children ? undefined : title}
+                title={title}
+                onClick={show}
+            >
+                {children}
                 <span aria-hidden="true">↗</span>
             </button>
             {note && <small role="status">{note}</small>}
@@ -25,8 +37,44 @@ export function Reveal({ thread, path }: { thread: string; path: string }) {
     );
 }
 
-export function ChangesPreview({ value, thread }: { value?: Preview; thread?: string }) {
+// A closed tool still needs searchable text. Keep every prefix and newline,
+// but use one styled block per run and reuse unchanged lines on clock ticks.
+const DiffLines = React.memo(function DiffLines({ lines }: Pick<PreviewFile, 'lines'>) {
+    const runs: React.ReactNode[] = [];
+    for (let i = 0; i < lines.length;) {
+        const start = i,
+            mark = lines[i].t;
+        let text = '';
+        while (i < lines.length && lines[i].t === mark) text += mark + lines[i++].s + '\n';
+        runs.push(
+            <span key={start} className={mark === '+' ? 'add diff-add' : mark === '-' ? 'del diff-del' : ''}>
+                {text}
+            </span>,
+        );
+    }
+    return <pre>{runs}</pre>;
+});
+
+export function ChangesPreview({
+    value,
+    thread,
+    disclosure,
+}: {
+    value?: Preview;
+    thread?: string;
+    disclosure?: boolean;
+}) {
     if (!value) return null;
+    if (disclosure)
+        return (
+            <details className="approval-preview">
+                <summary>
+                    {tr('delivery.paths', { n: value.files.length })}
+                    {value.truncated && ' · ' + tr('provider.truncated')}
+                </summary>
+                <ChangesPreview value={value} thread={thread} />
+            </details>
+        );
     return (
         <div className="change-preview">
             <small>{tr('flow.preview')}</small>
@@ -39,15 +87,7 @@ export function ChangesPreview({ value, thread }: { value?: Preview; thread?: st
                     · {tr('flow.kind.' + f.kind)}
                     {thread && <Reveal thread={thread} path={f.path} />}
                     {f.note && <small>{tr('flow.' + f.note)}</small>}
-                    {!!f.lines.length && (
-                        <pre>
-                            {f.lines.map((l, j) => (
-                                <span key={j} className={l.t === '+' ? 'add' : l.t === '-' ? 'del' : ''}>
-                                    {l.t + l.s + '\n'}
-                                </span>
-                            ))}
-                        </pre>
-                    )}
+                    {!!f.lines.length && <DiffLines lines={f.lines} />}
                     {f.truncated && <small>{tr('provider.truncated')}</small>}
                 </section>
             ))}
@@ -58,7 +98,12 @@ export function ChangesPreview({ value, thread }: { value?: Preview; thread?: st
 
 export function ReceiptLabel({ value }: { value?: Receipt }) {
     return value ? (
-        <small className={'delivery-label ' + value.state}>{tr('flow.' + value.state)}</small>
+        <StatusBadge
+            small
+            className={'delivery-label ' + value.state}
+            {...toneOfReceipt(value.state)}
+            label={tr('flow.' + value.state)}
+        />
     ) : null;
 }
 
@@ -77,7 +122,7 @@ export function ReceiptControls({ value: r, island, act }: ControlProps) {
                 <>
                     <button onClick={() => setConfirming(r.id)}>{tr('flow.resend')}</button>
                     <button onClick={() => act(() => window.coop.receipt(r.id, { action: 'dismiss' }))}>
-                        {tr('flow.dismiss')}
+                        {tr(r.state === 'failed' ? 'inbox.dismiss' : 'flow.dismiss')}
                     </button>
                     {confirming === r.id && (
                         <dialog

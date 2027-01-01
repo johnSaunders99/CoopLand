@@ -1,5 +1,6 @@
 import { redact } from '../collab-mcp';
 import { isAgy } from '../../shared/agents';
+import { imageDiagnostic } from './image-input';
 import { tr, msg, concat, MessageError, type Msg } from '../../shared/i18n';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import type { Island } from '../../shared/types';
 import { agentFor, isEndpoint } from '../../shared/agents';
 import { launchArgs, pathDirs, regular as file } from './shim';
 import { macDirs } from './shell-path';
+import { applyCliProxy } from './system-proxy';
 import { compareVersions, type Version as CodexVersion } from '../../shared/cli-versions';
 export { compareVersions };
 // "codex-cli 0.175.0" or "codex-cli 0.169.0-alpha.11.1"; null when the output is not a Codex version.
@@ -178,10 +180,11 @@ export function command(
         };
     }
     const exe = locate(i);
-    if (!exe) throw Error(tr('provider.executableNotFoundSetItsPathIn'));
+    if (!exe) throw new MessageError(msg('provider.executableNotFoundSetItsPathIn'));
     if (isAgy(i)) env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true';
     if (isEndpoint(i))
         for (const k of Object.keys(env)) if (/^ANTHROPIC_|^CLAUDE_CODE_OAUTH_TOKEN$/i.test(k)) delete env[k];
+    applyCliProxy(i, env);
     return { ...launchArgs(exe, args), env };
 }
 export async function detect(i: Island) {
@@ -196,6 +199,45 @@ export async function detect(i: Island) {
         ),
     );
 }
+function wireErrorMessage(m: any): { text?: string; code?: unknown } {
+    const src = m.error ?? m.response?.error;
+    const obj = src && typeof src === 'object' && !Array.isArray(src) ? src : undefined;
+    const code = m.error?.code ?? obj?.code ?? obj?.type;
+    const raw =
+        typeof m.error?.message === 'string'
+            ? m.error.message
+            : typeof src === 'string'
+              ? src
+              : obj
+                ? typeof obj.message === 'string'
+                    ? obj.message
+                    : typeof obj.error === 'string'
+                      ? obj.error
+                      : typeof obj.error?.message === 'string'
+                        ? obj.error.message
+                        : typeof code === 'string'
+                          ? code
+                          : undefined
+                : undefined;
+    if (!raw) return { code };
+    const cleaned = imageDiagnostic(
+        redact(raw)
+            .replace(/\b(?:sk-[\w-]{20,}|gh[pousr]_[\w]{20,}|Bearer\s+[\w.+/=-]{12,})/gi, '[redacted]')
+            .replace(
+                /-----BEGIN [^\n-]*PRIVATE KEY-----[\s\S]*?-----END [^\n-]*PRIVATE KEY-----/gi,
+                '[redacted]',
+            )
+            .replace(/[\\/](?:Users|home)[\\/][^\\/\s]+/gi, '/[redacted]')
+            .replace(/[\w.+-]+@[\w.-]{1,253}\.[a-z]{2,}/gi, '[redacted]')
+            .replace(
+                /\b(api[_-]?key|password|secret|authorization|(?:access_|refresh_|oauth_|id_)?token)["']?\s*[:=]\s*[^\s,;}"']+/gi,
+                '$1=[redacted]',
+            ),
+    ).trim();
+    return { text: cleaned ? cleaned.slice(0, 400) : undefined, code };
+}
+
+type OnReply = (success: boolean, result?: unknown) => void;
 export class Wire {
     child: ChildProcessWithoutNullStreams;
     dead = false;
@@ -227,7 +269,7 @@ export class Wire {
             resolve: (x: any) => void;
             reject: (e: Error) => void;
             owner: string;
-            onReply?: (success: boolean) => void;
+            onReply?: OnReply;
         }
     >();
     seq = 0;
@@ -282,7 +324,7 @@ export class Wire {
             stopTree(this.child);
         });
         createInterface({ input: this.child.stderr }).on('line', line => {
-            line = redact(line);
+            line = imageDiagnostic(redact(line));
             raw(first, 'stderr', line);
             if (line.trim()) {
                 stderr = line.slice(-400);
@@ -323,24 +365,26 @@ export class Wire {
                         : m,
                 );
                 if (p) {
-                    p.onReply?.(!m.error && m.response?.subtype !== 'error');
+                    p.onReply?.(!m.error && m.response?.subtype !== 'error', m.result);
                     this.pending.delete(String(key));
-                    if (m.error || m.response?.subtype === 'error')
+                    if (m.error || m.response?.subtype === 'error') {
+                        const err = wireErrorMessage(m);
                         p.reject(
                             Object.assign(
-                                m.error?.message || m.response?.error
-                                    ? Error(m.error?.message || m.response?.error)
+                                err.text
+                                    ? Error(err.text)
                                     : new MessageError(msg('provider.providerRejectedRequest')),
-                                { code: m.error?.code },
+                                { code: err.code },
                             ),
                         );
-                    else p.resolve(m.result ?? m.response);
+                    } else p.resolve(m.result ?? m.response);
                     return;
                 }
                 onMsg(m);
             } catch (e) {
-                raw(first, 'invalid', line);
-                die(concat(msg('provider.cannotProcessProtocolData'), String(e)));
+                const safe = imageDiagnostic(line);
+                raw(first, 'invalid', safe);
+                die(concat(msg('provider.cannotProcessProtocolData'), safe === line ? String(e) : safe));
                 stopTree(this.child);
             }
         });
@@ -351,7 +395,7 @@ export class Wire {
         this.raw(owner, 'out', JSON.parse(redact(JSON.stringify(m))));
         this.child.stdin.write(JSON.stringify(m) + '\n', flushed);
     }
-    ask(owner: string, m: any, key = m.id, onReply?: (success: boolean) => void) {
+    ask(owner: string, m: any, key = m.id, onReply?: OnReply) {
         return new Promise<any>((resolve, reject) => {
             this.pending.set(String(key), { owner, resolve, reject, onReply });
             try {
@@ -362,7 +406,7 @@ export class Wire {
             }
         });
     }
-    rpc(owner: string, method: string, params: any = {}, onReply?: (success: boolean) => void) {
+    rpc(owner: string, method: string, params: any = {}, onReply?: OnReply) {
         return this.ask(owner, { id: ++this.seq, method, params }, this.seq, onReply);
     }
     close() {

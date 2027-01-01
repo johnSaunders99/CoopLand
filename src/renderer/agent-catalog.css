@@ -1,9 +1,8 @@
 ﻿.agent-catalog {
-    border: 1px solid #ced7cd;
+    border: 1px solid var(--line);
     border-radius: 10px;
     padding: 1rem;
     margin: 0.75rem 0;
-    background: var(--panel, #fff);
 }
 .agent-catalog header,
 .agent-row,
@@ -27,7 +26,7 @@
 }
 .agent-row {
     padding: 0.5rem 0;
-    border-top: 1px solid #dbe1da;
+    border-top: 1px solid var(--line);
 }
 .agent-row summary {
     cursor: pointer;
@@ -36,15 +35,8 @@
 .agent-row summary small {
     margin-inline-start: 1rem;
 }
-.agent-row[data-state='installed'] summary small {
-    color: #24674c;
-}
-.agent-row[data-state='old'] summary small {
-    color: #934a1b;
-}
 .agent-command {
     padding: 0.55rem;
-    background: #eef2ed;
     border-radius: 5px;
     align-items: center;
 }
@@ -75,6 +67,56 @@
     margin: 0;
     border: 0;
     padding: 24px;
+}
+/* Only the picker scrolls. A long command or guide must never move the way out. */
+.welcome-dialog .agent-catalog:has(.catalog-scroll) {
+    --inset: clamp(12px, 2vw, 22px);
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+    max-height: calc(88vh - 2px);
+    padding: 0;
+}
+.welcome-dialog .agent-catalog header,
+.welcome-dialog .catalog-actions {
+    padding: 12px var(--inset);
+}
+.welcome-dialog .agent-catalog header button {
+    display: grid;
+    place-items: center;
+    min-width: var(--ctl-lg);
+    min-height: var(--ctl-lg);
+}
+.welcome-dialog .catalog-actions {
+    border-top: 1px solid var(--line);
+    flex-wrap: wrap;
+}
+.welcome-dialog .catalog-scroll {
+    padding: var(--inset);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: var(--inset);
+}
+.welcome-dialog .featured-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.welcome-dialog .featured-card {
+    overflow-wrap: anywhere;
+}
+.welcome-dialog .catalog-scroll > [role='status'] {
+    margin: 0 0 12px;
+}
+.welcome-dialog .catalog-note {
+    margin: 0;
+    padding: 0 var(--inset) 10px;
+    max-height: 12vh;
+    overflow: auto;
+}
+.catalog-help {
+    margin-top: 12px;
+}
+.catalog-help > summary {
+    cursor: pointer;
+    font-weight: 600;
 }
 .agent-catalog {
     background: var(--card);
@@ -119,8 +161,10 @@
 .featured-card .agent-command {
     flex-wrap: wrap;
 }
+/* A narrow card puts the command on its own line, with the copy button below, instead of one letter per line. */
 .featured-card .agent-command code {
     min-width: 0;
+    flex-basis: 100%;
 }
 .selection {
     display: flex;
@@ -172,10 +216,4 @@
 .agent-command {
     background: var(--side);
     color: var(--ink);
-}
-.agent-row[data-state='installed'] summary small {
-    color: var(--accent);
-}
-.agent-row[data-state='old'] summary small {
-    color: var(--warn);
 }

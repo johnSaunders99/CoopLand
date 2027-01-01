@@ -1,0 +1,175 @@
+.tea-panel.m4dialog[open] {
+    display: flex;
+    flex-direction: column;
+    width: min(760px, 95vw);
+    max-height: 92vh;
+    padding: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.tea-panel :is(h2, h3, p) {
+    margin: 0;
+}
+.tea-panel :is(h2, h3) {
+    font-size: 1.15em;
+}
+.tea-bar,
+.tea-actions,
+.tea-speaker,
+.tea-panel .tea-check {
+    display: flex;
+    align-items: center;
+    gap: 6px 10px;
+}
+.tea-bar,
+.tea-foot {
+    padding: 12px 18px;
+}
+.tea-bar {
+    justify-content: space-between;
+    background: var(--side);
+    color: var(--accent);
+    border-bottom: 1px solid var(--line);
+}
+.tea-body {
+    padding: 14px 18px;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-content: start;
+    grid-auto-rows: max-content;
+    overflow: auto;
+}
+.tea-panel small,
+.tea-panel p {
+    color: var(--muted);
+}
+.tea-panel textarea {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 8px;
+    resize: vertical;
+}
+.tea-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
+    gap: 8px;
+}
+.tea-panel .tea-seat {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 8px;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.tea-face {
+    image-rendering: pixelated;
+    flex: 0 0 48px;
+    height: 48px;
+}
+.tea-name {
+    display: grid;
+    min-width: 0;
+}
+.tea-panel :is(.tea-seat, .tea-quote):has(input:checked) {
+    border-color: var(--accent);
+    background: var(--active);
+}
+.tea-panel input[type='checkbox'] {
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+.tea-panel label:has(input:enabled) {
+    cursor: pointer;
+}
+.tea-panel label:has(input:disabled) {
+    color: var(--muted);
+    background: var(--side);
+}
+.tea-speaker {
+    margin-bottom: 6px;
+}
+.tea-speaker > small {
+    margin-inline-start: auto;
+    max-width: 45%;
+}
+.tea-body article + article {
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+}
+.tea-panel .tea-quote {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 5px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+.tea-quote label,
+.tea-text {
+    white-space: pre-wrap;
+}
+.tea-foot {
+    border-top: 1px solid var(--line);
+    max-height: 43vh;
+    overflow: auto;
+    flex-shrink: 0;
+}
+.tea-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+.tea-actions > strong,
+.tea-actions > button:first-child {
+    margin-inline-end: auto;
+}
+.tea-foot > :is(.tea-check, .tea-actions) {
+    margin-block: 6px;
+}
+.tea-panel .tea-foot select {
+    max-width: 100%;
+}
+.tea-panel [role='alert'] {
+    color: var(--alert);
+}
+.tea-panel > :is([role='status'], [role='alert']) {
+    padding: 8px 18px;
+    max-height: 13vh;
+    overflow: auto;
+}
+@media (max-width: 520px) {
+    .tea-bar,
+    .tea-body,
+    .tea-foot {
+        padding: 8px 12px;
+    }
+    .tea-foot .tea-actions button {
+        flex: 1 1 40%;
+    }
+}
+
+.tea-quote textarea {
+    min-width: 0;
+    flex: 1;
+    width: 100%;
+}
+.tea-panel .tea-actions {
+    flex-wrap: wrap;
+}
+
+.tea-files {
+    padding: 0;
+    border: none;
+    min-width: 0;
+    margin: 0;
+}
+.tea-quote label {
+    flex: 1;
+    cursor: pointer;
+}

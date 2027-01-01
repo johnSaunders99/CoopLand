@@ -248,3 +248,34 @@ test('sidebar groups nested workers under visible task parents, opens active and
     expect(tree().map(n => n.thread.id)).toEqual(['c']);
     expect(render()).toMatch(/Child.*Leaf/);
 });
+
+test('sidebar keeps selected or active sibling workers visible and collapses settled siblings under previous workers', () => {
+    const { s, parent, child } = setup();
+    const settled = Array.from({ length: 12 }, (_, i): Thread => ({
+        ...child,
+        id: 'old-' + i,
+        title: 'Settled ' + i,
+        delegatedFrom: { thread: parent.id, turn: 'parent-turn', depth: 1 },
+    }));
+    s.state.threads = [child, ...settled, parent];
+    s.logs.c = [{ kind: 'turn.started', seq: 1, threadId: child.id, turnId: 't', at: 1, data: {} }];
+    const activeHtml = renderToStaticMarkup(
+        createElement(ThreadList, { nodes: threadTree(s, 'project', '', 5), render: n => n.thread.title }),
+    );
+    expect(activeHtml).toContain('Child');
+    expect(activeHtml).toContain(tr('collab.previousWorkers', { n: 12 }));
+    expect(activeHtml).not.toContain('Settled 0');
+
+    // Selecting one historical child keeps only that path visible and folds the other 12 settled siblings.
+    s.logs.c = [];
+    const selectedHtml = renderToStaticMarkup(
+        createElement(ThreadList, {
+            nodes: threadTree(s, 'project', 'old-3', 5),
+            render: n => n.thread.title,
+        }),
+    );
+    expect(selectedHtml).toContain('Settled 3');
+    expect(selectedHtml).toContain(tr('collab.previousWorkers', { n: 12 }));
+    expect(selectedHtml).not.toContain('Settled 0');
+    expect(selectedHtml).not.toContain('Child');
+});

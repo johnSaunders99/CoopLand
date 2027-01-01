@@ -185,15 +185,15 @@
     cursor: pointer;
 }
 .stats-heat rect[data-picked] {
-    stroke: var(--accent, #2d3a33);
+    stroke: var(--accent);
     stroke-width: 1.5;
 }
 .chronicle {
     margin-top: 10px;
     padding: 10px 12px;
-    border: 1px solid var(--line, #d8dccf);
+    border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--card, #fbfaf4);
+    background: var(--card);
 }
 .chronicle-head {
     display: flex;
@@ -252,11 +252,11 @@
     overflow: auto;
 }
 .journal:hover {
-    border-color: var(--line, #d8dccf);
+    border-color: var(--line);
 }
 .journal:focus {
     border-style: solid;
-    border-color: var(--line, #d8dccf);
+    border-color: var(--line);
     background: var(--paper);
 }
 .journal::placeholder {

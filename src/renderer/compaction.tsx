@@ -1,3 +1,4 @@
+import { HintBox } from './status-badge';
 import React from 'react';
 import { language, tokens, tr } from '../shared/i18n';
 import { locale, num } from '../shared/i18n/format';
@@ -5,7 +6,7 @@ import { canHandoff, type SlashCommand } from '../shared/slash';
 import type { Event, Thread } from '../shared/types';
 
 export const percentage = (n: number) =>
-    new Intl.NumberFormat(locale(language()), { style: 'percent' }).format(n / 100);
+    new Intl.NumberFormat(locale(language()), { style: 'percent', maximumFractionDigits: 1 }).format(n / 100);
 
 export function CompactionLine({ data }: { data: Event['data'] }) {
     const { trigger, before, after, summary } = data;
@@ -45,7 +46,7 @@ export function ContextAdvice({
     dismiss: () => void;
 }) {
     return (
-        <div className="context-advice" data-testid="context-advice">
+        <HintBox className="context-advice" data-testid="context-advice">
             <span>{tr('compact.advice', { pct: percentage(percent) })}</span>
             <div>
                 {commands.some(c => c.name === 'compact') && (
@@ -62,6 +63,6 @@ export function ContextAdvice({
             <button className="context-close" aria-label={tr('chat.close')} onClick={dismiss}>
                 ×
             </button>
-        </div>
+        </HintBox>
     );
 }

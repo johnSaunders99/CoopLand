@@ -1,0 +1,92 @@
+.markdown .task-plan-card {
+    box-sizing: border-box;
+    width: min(100%, 42rem);
+    margin: 0.85em 0;
+    padding: var(--sp-5) var(--sp-6);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--card);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+.task-plan-card .plan-heading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35em 1em;
+    align-items: baseline;
+    justify-content: space-between;
+    padding-bottom: 0.65em;
+}
+.task-plan-card .plan-heading span,
+.task-plan-card .plan-hint,
+.task-plan-card .plan-assignment {
+    font-size: var(--fs-md);
+    color: var(--muted);
+}
+.task-plan-card .plan-assignment {
+    border-top: 1px solid var(--line);
+    padding: var(--sp-3) 0;
+}
+.task-plan-card .plan-assignment strong {
+    color: var(--ink);
+}
+.task-plan-card .plan-warning {
+    margin-block: 0.4em;
+    border-inline-start: 3px solid var(--tone-wait);
+    padding: 0.2em 0.7em;
+    background: color-mix(in srgb, var(--tone-wait) 9%, transparent);
+    color: var(--ink);
+}
+.task-plan-card details {
+    border-top: 1px solid var(--line);
+    padding-block: 0.6em;
+}
+.task-plan-card summary {
+    cursor: pointer;
+    font-size: var(--fs-md);
+}
+.task-plan-card.compact {
+    padding: var(--sp-4) var(--sp-5);
+}
+.task-plan-card.compact .plan-heading {
+    padding-bottom: 0;
+}
+.task-plan-card .plan-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    margin-top: 0.6em;
+}
+.task-plan-card .plan-actions > button {
+    max-width: 100%;
+    white-space: normal;
+}
+.task-plan-card .plan-toggle {
+    font-size: var(--fs-sm);
+    color: var(--muted);
+    background: transparent;
+}
+.task-plan-card .plan-heading span {
+    font-variant-numeric: tabular-nums;
+}
+
+.task-plan-card summary {
+    min-height: var(--ctl-lg);
+    padding-block: var(--sp-3);
+}
+.task-plan-card .plan-heading strong {
+    font-size: var(--fs-base);
+}
+@container chat (max-width: 760px) {
+    .markdown .task-plan-card {
+        padding: var(--sp-5);
+    }
+    .markdown .task-plan-card.compact {
+        padding: var(--sp-4);
+    }
+    .task-plan-card .plan-actions > button {
+        width: 100%;
+    }
+}

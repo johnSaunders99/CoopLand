@@ -1,3 +1,4 @@
+import { Hint, StatusBadge, toneOfVerification } from './status-badge';
 import React, { useState } from 'react';
 import { tr } from '../shared/i18n';
 import { finalVerify, verifyDefaults, type Verification, type VerifyStatus } from '../shared/verify';
@@ -19,15 +20,6 @@ export function verifyState(
             ? tr('verify.error', { error: v.error ?? '' })
             : tr('verify.' + st);
 }
-const marks: Record<VerifyStatus, string> = {
-    queued: '…',
-    running: '',
-    passed: '✓',
-    failed: '✕',
-    timeout: '⏱',
-    error: '!',
-    interrupted: '■',
-};
 
 // One row in the conversation, under the turn it checked. Output folds open.
 export function VerifyRow({ d, live }: { d: Verification; live: boolean }) {
@@ -35,21 +27,18 @@ export function VerifyRow({ d, live }: { d: Verification; live: boolean }) {
     return (
         <details className={'verify-row verify-' + st} data-testid="verify-row" data-status={st}>
             <summary>
-                {st === 'running' ? (
-                    <span className="spin" aria-hidden="true" />
-                ) : (
-                    <span className="verify-mark" aria-hidden="true">
-                        {marks[st]}
-                    </span>
-                )}
                 <b>{tr(d.auto ? 'verify.autoTitle' : 'verify.title')}</b>
-                <span>{verifyState(d, live)}</span>
+                <StatusBadge small {...toneOfVerification(st)} label={verifyState(d, live)} />
                 <code title={d.command}>{d.command}</code>
                 {d.ms != null && (
                     <small>{tr('verify.seconds', { n: Math.max(0, Math.round(d.ms / 1000)) })}</small>
                 )}
             </summary>
-            {d.others && <p className="verify-note">{tr('verify.others')}</p>}
+            {d.others && (
+                <Hint className="verify-note" tone="soft" icon="caution">
+                    {tr('verify.others')}
+                </Hint>
+            )}
             <pre>{d.output?.trim() || tr(finalVerify(st) ? 'verify.noOutput' : 'chat.noOutputYet')}</pre>
         </details>
     );

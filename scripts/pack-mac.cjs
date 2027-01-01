@@ -94,6 +94,7 @@ async function pack() {
     fs.copyFileSync(path.join(dist, 'LICENSE'), path.join(folder, 'LICENSE.electron.txt'));
     fs.copyFileSync(path.join(dist, 'LICENSES.chromium.html'), path.join(folder, 'LICENSES.chromium.html'));
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(folder, 'LICENSE'));
+    fs.copyFileSync(path.join(root, 'THIRD-PARTY-NOTICES.txt'), path.join(folder, 'THIRD-PARTY-NOTICES.txt'));
     fs.copyFileSync(
         path.join(root, 'src/renderer/assets/island/CREDITS.md'),
         path.join(folder, 'CREDITS.md'),
@@ -106,17 +107,19 @@ async function pack() {
             '',
             'Needs macOS 12 or later. This build is tested on GitHub macOS runners, not yet on a real Mac.',
             'Move CoopLand.app to Applications if you like, then open it.',
-            'It is not signed with an Apple Developer ID or notarized, so macOS blocks the first launch.',
-            'To allow it: try to open it once, then System Settings > Privacy & Security > Open Anyway.',
+            'This build uses an ad hoc signature, not an Apple Developer ID. It is not notarized.',
+            'macOS may block the first launch. See https://support.apple.com/102445 for more information.',
             'CoopLand stores your data in ~/Library/Application Support/CoopLand.',
             'Verify the official ZIP and its SHA-256 before deciding whether to run it.',
+            'The MIT license covers the code. Art has separate terms, including noncommercial licenses. See CREDITS.md.',
             '',
             `macOS ${cpu} 預覽版，需要 macOS 12 以上。目前只在 GitHub 的 macOS 測試機上跑過，還沒在實體 Mac 上測。`,
             '可以先把 CoopLand.app 移到「應用程式」再開啟。',
-            '程式沒有 Apple 開發者簽章，也沒有經過公證，第一次開啟會被 macOS 擋下。',
-            '允許方式：先開一次，再到「系統設定 > 隱私權與安全性」按「強制打開」。',
+            '本版只有臨時簽章，沒有 Apple 開發者 ID 簽章，也未經公證。',
+            'macOS 可能會阻擋首次開啟。詳見 Apple 支援：https://support.apple.com/zh-tw/102445。',
             '資料預設存在 ~/Library/Application Support/CoopLand。',
             '請先比對官方 ZIP 的 SHA-256，再決定是否執行。',
+            '程式碼採 MIT 授權。美術素材另有授權條款，部分僅限非商業用途，詳見 CREDITS.md。',
             '',
         ].join('\n'),
     );

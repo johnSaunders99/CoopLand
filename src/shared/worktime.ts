@@ -77,8 +77,7 @@ export const plainLine = (md: string, max = 280) =>
         .trim()
         .slice(0, max);
 
-// The chat renders Markdown without table support, so a table would show as raw pipes. For a short preview,
-// each table row becomes a list item and the header and divider rows go.
+/** @deprecated Lossy list conversion for legacy callers only. Render the original Markdown in previews. */
 export function flatTables(md: string) {
     const lines = md.split(/\r?\n/),
         out: string[] = [];

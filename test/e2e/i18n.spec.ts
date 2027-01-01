@@ -1,4 +1,5 @@
 import { sidebarOverflow } from './sidebar-bounds';
+import { inboxNow } from '../../src/shared/task-result';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -50,7 +51,7 @@ async function chrome(p: Page, d: Desktop, l: Lang, n = 0) {
         )
         .toBe(L('brand.name'));
     await expect(p.locator('.prefs')).toHaveText(L('chat.islandSettings'));
-    await expect(p.locator('.addProject')).toHaveText(L('chat.addProject'));
+    await expect(p.getByRole('button', { name: L('chat.addProject'), exact: true }).first()).toBeVisible();
     await expect
         .poll(() => d.application().evaluate(() => (globalThis as any).coopTest().labels))
         .toEqual([
@@ -293,37 +294,33 @@ for (const l of languages)
                 timeout: 10000,
             })
             .toBe(true);
-        await chrome(
-            p,
-            desktop,
-            l,
-            await p.evaluate(
-                async () => (await window.coop.snapshot()).inbox.filter(i => i.state === 'open').length,
-            ),
-        );
+        await chrome(p, desktop, l, inboxNow(await p.evaluate(() => window.coop.snapshot())).length);
         const thread = () =>
                 p.locator('aside button.thread').filter({ hasText: 'Inspect sample files' }).click(),
-            task = () =>
-                p
-                    .locator('aside .tasknav button')
-                    .filter({ hasText: /^● Release checklist/ })
-                    .click();
+            task = () => p.locator('aside .task-link').filter({ hasText: 'Release checklist' }).click();
         /* Director fix 2026-12-07: the task's thread button also matched */ await thread();
+        await p.getByTestId('activity-log').first().locator(':scope > summary').click();
         await expect(p.locator('details.tool').first()).toBeVisible();
         await expect(p.locator('.receipt').last()).toContainText(/token|トークン|토큰/i);
         await shot(p, l, 'thread');
         await task();
-        await expect(p.locator('.board h4 > span:first-child')).toHaveText(
-            ['board.queue', 'engine.running', 'board.ended'].map(k => t(l, k)),
-        );
+        await p.getByTestId('board-more').click();
+        await expect(p.locator('.board h4 > span:first-child')).toHaveText(t(l, 'inbox.needsAttention'));
+        const ended = p.getByTestId('ended-toggle');
+        await expect(ended).toContainText(t(l, 'board.ended'));
+        await expect(ended).toHaveAttribute('aria-expanded', 'false');
+        await ended.click();
         await expect(p.locator('[data-key=A] .work-status')).toHaveText(t(l, 'chat.done'));
         await expect(p.locator('.board section').first().locator('[data-key=B]')).toBeVisible();
         await shot(p, l, 'task');
         await p.locator('.inboxlink').click();
-        await expect(p.locator('.inboxrow').nth(1)).toBeVisible();
+        const history = p.getByTestId('inbox-history');
+        await expect(history).not.toHaveAttribute('open', '');
+        await history.locator(':scope > summary').click();
+        await expect(history.locator('.inboxrow,.inbox-done-group').first()).toBeVisible();
         await shot(p, l, 'inbox');
         await p.locator('.quota-nav button').first().click();
-        await expect(p.locator('.quota-cards')).toContainText(/\d+(?:[.,]\d+)?%/);
+        await expect(p.locator('.quota-cards')).toContainText(/\d+(?:[.,]\d+)?\s*%/);
         await shot(p, l, 'quota');
         await p.locator('.prefs').click();
         await expect(p.locator('.settings h1')).toHaveText(t(l, 'settings.islandSettings'));
@@ -373,10 +370,14 @@ test('M5 logs stay verbatim and monitor remains quiet', async ({ desktop }) => {
     await p.getByTestId('settings-tab-general').click();
     await p.locator('.settings select').first().selectOption('de');
     await expect(p.locator('html')).toHaveAttribute('lang', 'de');
-    const quota = p.locator('.quota-nav small').first();
-    await expect(quota).toContainText(t('de', 'quota.weekly'));
-    await expect(quota).toContainText(t('de', 'quota.5Hours'));
-    await expect(quota).not.toContainText(/[\u3400-\u9fff]/u);
+    const quota = p.locator('.quota-nav');
+    await expect(quota).toContainText(t('de', 'delivery.remaining'));
+    await expect(quota).not.toContainText(t('de', 'quota.weekly'));
+    await expect(quota).not.toContainText(t('de', 'quota.5Hours'));
+    await expect(quota.locator('progress')).toHaveCount(0);
+    await quota.locator('.quota-row').first().click();
+    await expect(p.locator('dialog.quota-popover')).toContainText(t('de', 'delivery.noReading'));
+    await p.keyboard.press('Escape');
     await p.locator('aside button.thread').filter({ hasText: 'Archive' }).click();
     await expect(p.locator('.status')).toHaveText(t('de', 'chat.done'));
     expect(readNotices(dir)).toHaveLength(0);

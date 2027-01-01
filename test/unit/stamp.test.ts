@@ -6,6 +6,7 @@ import { safeGitEnv } from '../../src/main/shadow';
 import { fixtureGit, seed } from '../fixtures/shadow';
 import { manifest } from '../fixtures/git-manifest';
 import { tempDir } from '../fixtures/temp-dir';
+import { taskCatalog } from '../fixtures/effort-catalog';
 test('porcelain v2 counts records (not rename source names), initial and detached HEAD', () => {
     expect(parseStamp('# branch.oid ' + 'a'.repeat(40) + '\0# branch.head main\0', 3)).toEqual({
         at: 3,
@@ -90,6 +91,7 @@ test('a finished assignment persists its stamp and includes it in the actual out
     vi.stubEnv('COOPLAND_DATA', root);
     const db = new Store(root),
         s = new Service(db, () => {});
+    taskCatalog(s);
     try {
         db.settings.checkpoints.enabled = false;
         const project = s.project(cwd),

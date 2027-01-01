@@ -63,6 +63,7 @@ test('report survives hard kill; only confirmed resend creates a second receipt'
     const before = await delivery(p);
     expect(before).toMatchObject({ open: 1, users: 1, turns: 1, rows: [{ state: 'uncertain' }] });
     await p.locator('.tasknav > div > button').filter({ hasText: title }).click();
+    await p.getByTestId('board-more').click();
     await expect(p.locator('.delivery-label')).toHaveText('不確定是否送達');
     await shot(p, 'uncertain');
     await expect(p.locator('.version-stamp')).toHaveText('不是 git 專案');
@@ -141,6 +142,7 @@ test('work card and coordinator report share the read-only stamp in five languag
     const title = 'Flow QA';
     await task(p, title);
     await p.locator('.tasknav > div > button').filter({ hasText: title }).click();
+    await p.getByTestId('board-more').click();
     const card = p.locator('.version-stamp');
     await expect(card).toContainText(commit);
     await expect(card).toContainText('1 個未提交改動');
@@ -177,7 +179,7 @@ test('work card and coordinator report share the read-only stamp in five languag
 async function chat(p: Page, provider: 'Claude' | 'Codex', message: string) {
     await p.getByRole('button', { name: '新增專案', exact: false }).first().click();
     await p.getByLabel('島', { exact: true }).selectOption({ label: provider + ' 島' });
-    await p.getByRole('button', { name: '＋ 新對話', exact: true }).click();
+    await p.getByRole('button', { name: '新對話', exact: true }).click();
     await p.getByRole('textbox', { name: '訊息', exact: true }).fill(message);
     await p.getByRole('button', { name: '送出 ↑' }).click();
 }
@@ -192,10 +194,13 @@ test('recorded Claude edit is visible before permission and in tool history; rev
     const allow = p.getByRole('button', { name: '允許', exact: true });
     await allow.click();
     const approval = p.locator('.approval').filter({ has: allow });
+    await expect(approval.locator('.change-preview')).toBeHidden();
+    await approval.locator('.approval-preview > summary').click();
     await expect(approval.locator('.change-preview')).toContainText('-alpha');
     await expect(approval.locator('.change-preview')).toContainText('+beta');
     await shot(p, 'approval-preview');
     await allow.click();
+    await p.getByTestId('activity-log').last().locator(':scope > summary').click();
     const tool = p.locator('details.tool').filter({ hasText: '-alpha' });
     await tool.locator('summary').first().click();
     await expect(tool.locator('.change-preview')).toContainText('+beta');
@@ -211,10 +216,11 @@ test('recorded Claude edit is visible before permission and in tool history; rev
 test('Codex fileChange preview and out-of-project reveal rejection', async ({ desktop }) => {
     const p = await desktop.open(root(), 'plain');
     await chat(p, 'Codex', '[[fake:preview-external]]');
+    await p.getByTestId('activity-log').last().locator(':scope > summary').click();
     const tool = p.locator('details.tool').filter({ hasText: '-alpha' });
     await tool.locator('summary').first().click();
     await expect(tool.locator('.change-preview')).toContainText('+beta');
     await tool.locator('.reveal-file').first().click();
-    await expect(tool.getByRole('status')).toHaveText('只能顯示專案資料夾內的檔案');
+    await expect(tool.getByRole('status')).toHaveText(t('zh-TW', 'flow.outside'));
     expect(await desktop.application().evaluate(() => (globalThis as any).coopTest().revealed)).toEqual([]);
 });
