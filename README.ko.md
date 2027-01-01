@@ -1,84 +1,77 @@
-# CoopLand · 碼嶼
+# <img src="build/icon.png" width="36" align="top" alt=""> CoopLand
 
-[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · **한국어**
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · **한국어**
 
-CoopLand는 Claude Code, Codex, Antigravity, DeepSeek 등 여러 코딩 에이전트를 하나로 모은 Windows용 데스크톱 앱입니다(macOS는 미리 보기). 에이전트마다 픽셀 아트 섬에 살며 자기 방을 가지고 있습니다. 한 번에 한 섬과 대화하거나, 섬끼리 일을 넘겨주게 하거나, 작업대를 열어 한 작업을 여러 에이전트에게 나눠 맡길 수 있습니다.
+CoopLand는 자주 쓰는 AI 코딩 도우미를 한 창에 모아 주는 데스크톱 앱입니다. Claude Code에 페이지 제작을 맡기고 Codex에 검토를 부탁해 보세요. 채팅창을 오가며 답변을 복사할 필요가 없습니다.
 
-**[Windows x64 또는 macOS(미리 보기)용 다운로드](https://github.com/johnSaunders99/CoopLand/releases/latest)**
+**1.5.0 다운로드** · [Windows x64](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-win-x64.zip) · macOS 미리 보기: [Apple Silicon](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-arm64.zip) / [Intel](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-x64.zip)
 
-![공용 부두를 둘러싼 Codex, Claude, Antigravity 섬.](docs/images/pixel-islands.png)
+![Claude Code의 방 옆에서 바닷가 산책 안내 페이지를 만드는 대화](docs/images/island-chat.ko.png)
 
-## CoopLand를 쓰는 이유
+## 대화에서 완성된 파일까지
 
-- **에이전트를 나란히.** 이미 설치하고 로그인한 CLI를 그대로 씁니다. CoopLand는 CLI를 실행하고 작업을 보여 줄 뿐, 키를 저장하지 않습니다.
-- **함께 일하는 섬.** 에이전트가 다른 섬에 일을 맡기고, 결과를 기다렸다가 이어서 작업할 수 있습니다. 모든 인계는 사용자가 승인합니다.
-- **토큰이 어디로 가는지 보기.** 사용량 장부에서 턴, 분담, 섬별 토큰 사용량을 확인하세요. 할당량은 제공업체가 알려 주는 경우에만 표시됩니다.
-- **나를 찾을 때 알림.** 승인, 질문, 멈춘 것 같은 작업은 받은 편지함 한곳과 시스템 알림으로 알려 줍니다.
+**아이디어 고르기.** 바닷가 산책 안내 페이지에 지도를 먼저 보여 줄까요, 길 안내를 먼저 보여 줄까요? ‘원탁 토론’에서 모델 두세 개가 각자 아이디어를 내고 서로의 제안을 익명으로 검토합니다. 마음에 드는 안을 고르세요.
+
+**일 나누기.** 대화에서 ‘작업으로 전환’을 선택하세요. 한 도우미는 카페에서 등대까지 가는 길을 웹페이지로 만들고, 다른 도우미는 휴대폰에서 경사로 위치를 쉽게 찾을 수 있는지 확인합니다.
+
+**파일 찾기.** 작업이 끝나면 ‘결과’를 누르세요. 폴더에서 최종 결과물로 지정한 `seaside-walk.html` 파일이 선택됩니다.
+
+## 다시 섬으로
+
+도우미마다 자기 섬이 있습니다. 답변이나 승인을 기다리는 일이 있으면 선착장 우편함에 불이 들어옵니다.
+
+‘마을 광장’의 공원에 벤치를 놓아 보세요. 퇴근한 주민 두 명이 나란히 앉아 책을 읽는 모습을 볼지도 모릅니다. 주민 20명을 58가지 스타일로 꾸밀 수 있습니다.
+
+<p align="center"><img src="docs/images/pixel-islands.ko.png" width="680" alt="선착장 주위에 떠 있는 Codex, Claude Code, DeepSeek, Gemini의 픽셀 아트 섬"></p>
 
 ## 시작하기
 
-1. Windows 10 또는 11 **x64**, 또는 Apple 실리콘이나 Intel의 macOS 12 이상(미리 보기)을 사용하세요. Claude Code, Codex(ChatGPT 데스크톱 앱에 포함된 CLI), Antigravity, DeepSeek Harness 중 하나 이상을 설치하고 로그인하세요.
-2. [1.5.0 릴리스](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0)에서 사용하는 시스템의 zip을 내려받고, SHA-256을 릴리스 노트와 비교하세요. 이전 버전에서 업그레이드하려면 CoopLand를 종료하고 데이터 폴더 전체를 백업한 다음 새 버전을 여세요.
-   - **Windows:** `CoopLand-1.5.0-win-x64.zip`의 **폴더 전체**를 압축 해제하고 `CoopLand.exe`를 여세요. 실행 파일에 서명이 없어 처음 실행할 때 SmartScreen이 경고할 수 있습니다.
-   - **macOS:** `CoopLand-1.5.0-mac-arm64.zip`(Apple 실리콘) 또는 `CoopLand-1.5.0-mac-x64.zip`(Intel)의 압축을 풀고 `CoopLand.app`을 여세요. macOS 미리 보기 버전에는 임시 서명만 적용되어 있습니다. Apple Developer ID 서명이나 공증을 받지 않아 macOS에서 첫 실행을 차단할 수 있습니다. CoopLand는 로그인 셸의 `PATH`를 읽으므로 Homebrew, npm, 공식 설치 스크립트로 설치한 CLI도 찾습니다.
-3. 처음 실행하면 CoopLand가 어떤 에이전트가 설치되어 있는지 확인합니다. 실행하는 것은 `--version`뿐입니다. 원하는 것을 고르면 각각 섬이 됩니다.
-4. 섬을 클릭하면 방이 열리고 그 옆에서 대화할 수 있습니다. 첫 메시지에서 프로젝트 폴더를 고릅니다. CLI를 찾지 못하면 **섬 설정**에서 실행 파일을 지정하세요.
+1. 명령줄 도구(CLI)는 **하나**만 있어도 됩니다. Claude Code, Codex, Antigravity, DeepSeek Harness 등에서 하나를 골라 설치하고 로그인하세요. 요금과 사용 한도는 각 서비스의 요금제를 따릅니다.
+2. ZIP 파일 전체를 풀고 Windows 10/11 x64에서는 `CoopLand.exe`, macOS 12 이상에서는 `CoopLand.app`을 여세요.
+3. 첫 화면에서 도우미를 고르세요. 도우미의 섬에 들어가 프로젝트 폴더를 선택하면 대화를 시작할 수 있습니다.
 
-대화와 설정은 앱 옆이 아니라 Windows에서는 `%APPDATA%\CoopLand`, macOS에서는 `~/Library/Application Support/CoopLand`에 저장됩니다. 다른 드라이브에 두려면 **섬 설정 › 데이터 및 저장 공간**의 **위치 바꾸기…**를 쓰세요. 체크포인트는 프로젝트마다 30일 또는 2048 MB를 넘으면 자동으로 정리되며, 두 한도 모두 바꿀 수 있습니다.
+**업데이트하시나요?** 새 버전을 열기 전에 CoopLand를 완전히 종료하고 데이터 폴더 전체를 백업하세요.
 
-## 기능
+<details>
+<summary>다운로드 확인, Mac 버전 선택 및 도우미 추가</summary>
 
-### 섬과 방
+압축을 풀기 전에 ZIP 파일의 SHA-256 값을 [릴리스 노트](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0)와 비교하세요. 다르면 실행하지 마세요. Mac에서는 ‘이 Mac에 관하여’를 확인하세요. M 시리즈 칩은 Apple Silicon 버전, Intel 프로세서는 Intel 버전을 선택하면 됩니다.
 
-![섬 모드: 왼쪽은 Claude Code의 방, 오른쪽은 대화.](docs/images/island-chat.png)
+Windows 버전은 서명되지 않아 처음 실행할 때 SmartScreen 경고가 표시될 수 있습니다. Mac 미리 보기 버전에는 임시 서명만 있습니다. Apple Developer ID 서명이나 공증이 없어 macOS가 첫 실행을 차단할 수 있습니다. 지금까지 Mac 테스트는 GitHub의 빌드 환경에서만 진행했습니다.
 
-- **섬 모드와 업무 모드.** 스위치 하나로 섬의 방 옆에서 하는 간단한 대화와, 프로젝트·대화·작업 보드·통계를 갖춘 작업대 사이를 오갑니다. 열어 둔 대화는 그대로 남습니다.
-- **방.** 하위 에이전트는 방에 들어와 책상에서 일하고, 주인공에게 보고서를 건넨 뒤 떠납니다. 백그라운드 명령은 기계처럼 돌아갑니다. 캐릭터나 기계를 클릭하면 무엇을 하는지 보거나, 카드를 열거나, 멈출 수 있습니다. 방은 섬의 테마를 따르거나 직접 고를 수 있습니다.
-- **섬 간 협업.** 에이전트가 다른 섬에서 작업자를 시작하고, 결과를 기다린 뒤 이어 갈 수 있습니다. 승인 카드에는 두 섬, 모델, effort, 접근 권한, 프롬프트 전문이 표시됩니다. **협업** 메뉴에는 인계, 두 번째 의견, 패널 검토, 통과할 때까지 반복의 네 가지 템플릿이 있습니다. 작업하는 동안 작업자가 원래 섬의 방을 방문하고, 종이비행기가 보고서를 가져옵니다.
-- **데스크톱 섬.** 켜 두면 다른 창에서 일하는 동안에도 데스크톱에 작은 섬 줄이 떠 있습니다. 기본 창을 열지 않고 거기서 승인에 답할 수 있습니다.
+처음 검색할 때는 설치된 CLI 버전만 확인합니다. 도구를 대신 설치하거나 로그인 여부를 확인하지 않습니다. CLI를 찾지 못하면 ‘섬 설정’에서 실행 파일의 전체 경로를 입력하세요. Mac에서는 로그인 셸의 `PATH`도 확인합니다.
 
-### 에이전트와 모델
+‘섬 추가’에서 Gemini CLI, Qwen Code, Qoder CLI, OpenCode, Kiro CLI, Kimi Code, Grok Build도 선택할 수 있습니다. 설정에서 화면 언어를 8개 중 하나로 바꿀 수 있습니다.
 
-- **추천 에이전트.** Claude Code, Codex, Antigravity, DeepSeek. DeepSeek는 DeepSeek Harness가 설치되어 있으면 그것으로, 없으면 Claude Code와 사용자의 API 키로 실행됩니다.
-- **더 많은 에이전트.** **+ 섬 추가**에는 ACP로 연결하는 Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code, Grok Build와, Claude Code를 통한 DeepSeek, GLM, Kimi가 있습니다. CoopLand는 설치된 버전을 확인하고 공식 설치 안내로 연결해 줍니다. CLI를 대신 설치하지는 않습니다.
-- **모델 선택.** 섬마다 그 CLI가 보고하는 모델과, 모델별로 지원하는 effort가 표시됩니다. 목록을 가져올 때 메시지는 보내지 않습니다.
-- **Antigravity 터보.** 터보는 Antigravity 대화 하나의 각 단계를 자동으로 허용하고, 자동 승인을 모두 대화에 기록합니다.
-- **백그라운드 작업과 하위 에이전트.** Claude와 Codex의 하위 에이전트와 백그라운드 명령은 각자의 토큰 수가 표시되는 실시간 카드로 나타나며, CLI가 지원하면 중지 버튼도 있습니다.
+[업데이트](https://github.com/johnSaunders99/CoopLand/releases/latest)는 수동으로 진행합니다. ‘섬 설정 → 데이터 및 저장 공간’에서 현재 폴더를 확인하세요. 기본 위치는 Windows에서 `%APPDATA%\CoopLand`, macOS에서 `~/Library/Application Support/CoopLand`입니다. 이전 버전을 보관하고 새 버전은 다른 폴더에 압축을 푸세요.
 
-### 작업대
+</details>
 
-![토큰 내역과 실행 타임라인이 있는 작업 보드.](docs/images/assignment-board.png)
+<details>
+<summary>공유되는 정보, 비용 및 파일 접근 권한</summary>
 
-- **대화.** 서로 다른 CLI의 대화가 같은 프로젝트 아래 함께 놓입니다. 터미널을 바꾸지 않고 대화를 이어 가거나, 제안된 작업을 검토하거나, 턴을 멈출 수 있습니다.
-- **작업 보드.** 작업을 여러 섬에 나누고, 어떤 분담이 다른 분담을 기다릴지 정합니다. 분담마다, 그리고 작업 전체의 토큰 수가 실시간으로 표시됩니다.
-- **받은 편지함.** 조용히 생각하는 중, 느린 명령, 멈춘 것 같은 상태를 서로 구분합니다. 승인, 질문, 살펴봐야 할 작업은 받은 편지함과 시스템 알림으로 옵니다.
-- **섀도 Git 체크포인트.** 턴 전후의 프로젝트를 비교하고, 복원을 적용하기 전에 미리 볼 수 있습니다. 스냅숏은 프로젝트의 Git 기록이 아니라 CoopLand 데이터 폴더에 저장됩니다.
-- **전달 확인.** 다시 시작하기 전에 보고서나 인계가 도착했는지 확인할 수 없으면 CoopLand는 자동으로 다시 보내지 않습니다. 수신 기록을 확인한 뒤 결정하세요.
+CoopLand는 대화와 설정을 이 기기에 저장하고 원격 측정 데이터를 보내지 않습니다. CLI 인증 정보도 읽거나 저장하지 않습니다. Claude Code를 통해 DeepSeek, GLM 또는 Kimi를 사용하려면 해당 섬의 별도 설정 파일에 본인의 API 키를 입력하세요. CoopLand는 이 파일을 읽지 않습니다.
 
-### 사용량과 할당량
+섬 간 협업 서비스는 `127.0.0.1`에서 CoopLand 대화의 요청만 받습니다. 각 CLI는 요청 내용과 프로젝트 정보를 서비스 제공업체로 보낼 수 있습니다.
 
-![통계: 일별 사용량과 섬·모델별 토큰.](docs/images/usage-statistics.png)
+원탁 토론에서는 각 모델이 질문과 배경 정보를 받고, 제안을 공유해 서로 검토하며 각자의 사용 한도를 소모합니다. 그룹 대화도 토큰을 사용합니다. 주민 일기는 이 기기에만 남으며 모델로 전송되지 않습니다.
 
-- **할당량과 비용.** 배정하기 전에 CLI마다 보고하는 한도를 확인하고, 끝난 턴은 사용량 장부에서 살펴볼 수 있습니다. CLI가 보고한 비용, 추정치, 가격이 없는 턴은 따로 표시합니다.
-- **통계와 타임라인.** 일별 합계와 섬·모델별 내역으로 토큰이 어디에 쓰였는지 볼 수 있습니다. 작업 타임라인은 각 분담이 언제 실행되고 언제 기다렸는지 보여 줍니다.
+사용 내역에서는 CLI가 보고한 비용만 합산합니다. 남은 한도가 표시되지 않는다고 해서 모두 쓴 것은 아닙니다.
 
-### 언어
+도우미는 파일을 바꾸고 명령을 실행할 수 있습니다. 작업을 맡기기 전에 권한을 확인하세요. Turbo를 켜면 해당 대화에서 권한 요청이 자동으로 승인됩니다. AI Pro로 Antigravity를 쓴다면 요금제 약관을 확인하세요.
 
-인터페이스는 번체 중국어, 간체 중국어, 영어, 프랑스어, 독일어, 스페인어, 일본어, 한국어로 쓸 수 있습니다. 처음 실행할 때는 시스템 언어를 따르며, 설정에서 언제든 바꿀 수 있습니다.
+‘결과’는 파일을 실행하지 않고 폴더에 표시만 합니다. Git이 설치돼 있으면 체크포인트로 변경 사항을 비교하고 복원 결과를 미리 볼 수 있습니다. 프로젝트 기록에 커밋이 추가되지는 않습니다.
 
-## 개인정보와 제한
+</details>
 
-- CoopLand는 로컬에서 실행되며 원격 측정을 보내지 않습니다. 설치된 CLI를 실행하고 출력을 읽으며, 각 CLI는 자기 제공자에 연결합니다.
-- CoopLand는 키나 로그인 정보를 읽거나 저장하거나 추출하지 않으며, CLI 자체의 설정 파일도 바꾸지 않습니다. Claude Code를 통해 실행되는 DeepSeek, GLM, Kimi 섬은 각각 전용 설정 파일을 가집니다. 키는 사용자가 거기에 붙여 넣고, CoopLand는 그것을 읽지 않습니다.
-- 섬 간 협업은 127.0.0.1에서만 연결을 받고 CoopLand 자신의 대화에만 응답하는 로컬 서버를 씁니다.
-- CoopLand는 프로젝트의 Git 저장소를 읽기만 하고 쓰지 않습니다. 복원은 사용자가 승인한 작업 파일만 바꿉니다.
-- Windows x64는 정식으로 지원합니다. macOS 빌드는 미리 보기로, GitHub의 macOS 빌드 머신에서는 테스트했지만 실제 Mac에서는 아직 확인하지 않았습니다. 두 버전 모두 자동으로 업데이트되지 않습니다. AI Pro 요금제로 Antigravity에 로그인하면 서비스 약관 위반 가능성을 앱이 경고합니다.
+<details>
+<summary>소스에서 빌드하고 테스트하기</summary>
 
-## 소스에서 빌드하기
+Node.js 24 이상에서 프로젝트 폴더를 열고 `npm ci`, `npm run build`, `npm start`를 차례로 실행하세요. Windows에서는 `npm ci` 다음에 [시작 스크립트](啟動碼嶼.cmd)를 사용해도 됩니다.
 
-Node.js 24 이상을 설치하세요. 프로젝트 폴더에서 `npm ci`를 실행한 뒤 `啟動碼嶼.cmd`를 더블클릭하거나, `npm run build`와 `npm start`를 차례로 실행하세요.
+`npm test`는 단위 테스트를, `npm run e2e`는 데스크톱 작업 흐름을, `npm run l10n`은 번역을 확인합니다. 테스트에는 모의 제공업체를 사용합니다. ZIP 파일을 만들려면 Windows에서 `npm run pack:win`, Mac에서 `npm run pack:mac`을 실행하세요.
 
-개발할 때 `npm test`는 단위 테스트, `npm run e2e`는 데스크톱 흐름, `npm run l10n`은 언어 검사를 실행합니다. 테스트는 가짜 제공자를 쓰며 실제 에이전트 CLI나 모델 서비스를 호출하지 않습니다. `npm run pack:win`은 Windows 휴대용 zip을, Mac에서 `npm run pack:mac`을 실행하면 macOS 앱 zip을 만듭니다.
+</details>
 
 ## 아트와 라이선스
 

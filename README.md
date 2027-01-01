@@ -1,84 +1,77 @@
-# CoopLand · 碼嶼
+# <img src="build/icon.png" width="36" align="top" alt=""> CoopLand
 
-**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+**English** · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-CoopLand brings Claude Code, Codex, Antigravity, DeepSeek and other coding agents into one desktop app for Windows, with a preview for macOS. Each agent lives on a pixel-art island with a room of its own. Chat with one island at a time, let islands hand work to each other, or open the workbench and split a task across several agents.
+CoopLand brings your AI coding assistants into one desktop window. Ask Claude Code to build a page and Codex to check it, without copying replies between chats.
 
-**[Download for Windows x64 or macOS (preview)](https://github.com/johnSaunders99/CoopLand/releases/latest)**
+**Download 1.5.0** · [Windows x64](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-win-x64.zip) · macOS preview: [Apple silicon](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-arm64.zip) / [Intel](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-x64.zip)
 
-![Codex, Claude and Antigravity islands around a shared dock.](docs/images/pixel-islands.png)
+![A chat about a seaside walk beside Claude Code’s pixel-art room](docs/images/island-chat.png)
 
-## Why CoopLand
+## From a chat to a finished file
 
-- **Your agents, side by side.** Use the CLIs you already have installed and signed in to. CoopLand starts them and shows their work. It never stores your keys.
-- **Islands that work together.** An agent can hand a job to another island, wait for the result and carry on. You approve every handoff.
-- **See where the tokens go.** Track token counts by turn, assignment and island in the usage ledger. Quota readings are available only when the provider reports them.
-- **Know when you are needed.** Approvals, questions and possible stalls reach you in one inbox and as system notifications.
+**Compare ideas.** Should a seaside walking guide start with a map or directions? At a **Roundtable**, two or three models propose layouts independently, then review each other’s ideas anonymously. You choose.
+
+**Split the work.** Choose **Turn into task** in the chat menu. One assistant maps the walk from the café to the lighthouse. Another checks that the ramp is easy to spot on a phone.
+
+**Find the file.** Set `seaside-walk.html` as the final product. When it’s ready, click **Results** to reveal it in its folder.
+
+## Back on the islands
+
+Each assistant has an island. When one needs an answer or your approval, the mailbox on the dock lights up.
+
+Visit the **Town square** and add a park bench. You might catch two residents reading there after work. Pick from 58 looks for the 20 residents.
+
+<p align="center"><img src="docs/images/pixel-islands.png" width="680" alt="Pixel-art islands and their residents around a shared dock"></p>
 
 ## Get started
 
-1. Use Windows 10 or 11 **x64**, or macOS 12 or later on Apple silicon or Intel (preview). Install and sign in to at least one agent: Claude Code, Codex (the CLI bundled with the ChatGPT desktop app), Antigravity or DeepSeek Harness.
-2. Download the zip for your system from the [1.5.0 release](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0) and compare its SHA-256 with the release notes. Upgrading? Quit CoopLand and back up your entire data folder before opening the new version.
-   - **Windows:** extract the **whole folder** of `CoopLand-1.5.0-win-x64.zip` and open `CoopLand.exe`. The executable is unsigned, so SmartScreen may warn on first launch.
-   - **macOS:** unzip `CoopLand-1.5.0-mac-arm64.zip` (Apple silicon) or `CoopLand-1.5.0-mac-x64.zip` (Intel) and open `CoopLand.app`. The macOS preview is signed ad hoc, without an Apple Developer ID or notarization. macOS may block the first launch. CoopLand reads `PATH` from your login shell, so it finds CLIs installed with Homebrew, npm or the official install scripts.
-3. On first launch CoopLand checks which agents are installed. It only runs `--version`. Pick the ones you want, and each becomes an island.
-4. Click an island to open its room and chat beside it. The first message asks for a project folder. If a CLI is not found, set its executable in **Island settings**.
+1. Install and sign in to **one** command-line tool (CLI), such as Claude Code, Codex, Antigravity or DeepSeek Harness. Your provider’s charges and limits apply.
+2. Extract the whole ZIP. Open `CoopLand.exe` on Windows 10/11 x64 or `CoopLand.app` on macOS 12 or later.
+3. Pick an assistant on the welcome screen. Visit its island and choose a project folder to start chatting.
 
-Conversations and settings are stored in `%APPDATA%\CoopLand` on Windows and `~/Library/Application Support/CoopLand` on macOS, not beside the app. To keep them on another drive, use **Change location…** under **Island settings › Data & storage**. Checkpoints are cleaned up automatically after 30 days or 2048 MB per project; both limits can be changed.
+**Upgrading?** Quit CoopLand and back up the entire data folder before opening the new version.
 
-## Features
+<details>
+<summary>Verify the ZIP, choose a Mac build or add more assistants</summary>
 
-### Islands and rooms
+Before extracting, compare the ZIP’s SHA-256 with the [release notes](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0). If it doesn’t match, don’t run it. On a Mac, open **About This Mac**: choose Apple silicon for an M-series chip or Intel for an Intel processor.
 
-![Island mode: Claude Code's room on the left, the chat on the right.](docs/images/island-chat.png)
+Windows builds are unsigned and may trigger SmartScreen. The Mac previews are signed ad hoc, without an Apple Developer ID or notarization. macOS may block the first launch. Mac testing has been on GitHub’s runners only.
 
-- **Island mode and Work mode.** One switch moves between a plain chat beside an island's room and the full workbench with projects, threads, the task board and statistics. The conversation you have open stays open.
-- **Rooms.** Subagents walk into the room, work at a desk, hand their report to the main character and leave. Background commands run as machines. Click a character or a machine to see what it is doing, open its card or stop it. Each room follows its island's theme, or you can pick one.
-- **Island collaboration.** An agent can start a worker on another island, wait for its result and continue. The approval card shows both islands, the model, effort, access and the full prompt. The **Collaborate** menu has four templates: Handoff, Second opinion, Panel review and Iterate until passing. While the work is out, the worker visits the parent's room, and a paper plane brings the report back.
-- **Desktop islands.** Turn them on to keep a compact strip of islands on the desktop while you work in other windows. Answer an approval there without opening the main window.
+CoopLand checks installed CLI versions. It doesn’t install tools or verify your login during that scan. If it misses a CLI, enter its full path under **Island settings**. On macOS, CoopLand also checks your login shell’s `PATH`.
 
-### Agents and models
+**Add island** lists more tools, including Gemini CLI, Qwen Code, Qoder CLI, OpenCode, Kiro CLI, Kimi Code and Grok Build. You can switch between eight interface languages in settings.
 
-- **Featured agents.** Claude Code, Codex, Antigravity and DeepSeek. DeepSeek runs through DeepSeek Harness when it is installed, or through Claude Code with your own API key.
-- **More agents.** **+ Add island** lists Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code and Grok Build over ACP, plus DeepSeek, GLM and Kimi through Claude Code. CoopLand checks the installed version and links to the official install steps. It never installs a CLI for you.
-- **Model pickers.** Every island lists the models its CLI reports, with the efforts each model supports. Fetching the list sends no message.
-- **Antigravity Turbo.** Turbo allows each step of one Antigravity conversation automatically and records every automatic approval in the conversation.
-- **Background work and subagents.** Claude and Codex subagents and background commands show as live cards with their own token counts, and a stop button where the CLI supports one.
+[Get updates](https://github.com/johnSaunders99/CoopLand/releases/latest) manually. Find your active folder under **Island settings → Data and storage**. The defaults are `%APPDATA%\CoopLand` on Windows and `~/Library/Application Support/CoopLand` on macOS. Extract new versions separately and keep the old app until you’re ready to switch.
 
-### Workbench
+</details>
 
-![A task board with a token breakdown and an execution timeline.](docs/images/assignment-board.png)
+<details>
+<summary>What gets shared, what costs tokens and who can edit files</summary>
 
-- **Conversations.** Threads from different CLIs sit together under the same project. Resume a thread, review a proposed action or stop a turn without switching terminals.
-- **Task board.** Split a task across islands and choose which assignments wait for others. Live token counts show for each assignment and for the whole task.
-- **Inbox.** Quiet thinking, a slow command and a possible stall are separate states. Approvals, questions and work that needs a look reach you in the inbox and as system notifications.
-- **Shadow Git checkpoints.** Compare a project before and after a turn, and preview a restore before applying it. Snapshots live in CoopLand's data folder, not in your project's Git history.
-- **Delivery receipts.** If CoopLand cannot confirm that a report or handoff arrived before a restart, it does not resend it automatically. Check the receipt, then decide.
+CoopLand stores chats and settings locally, sends no telemetry and doesn’t read or store your CLI credentials. To use DeepSeek, GLM or Kimi through Claude Code, put your own API key in that island’s separate settings file. CoopLand doesn’t read it.
 
-### Usage and quotas
+Island collaboration listens only on `127.0.0.1` for CoopLand chats. At a roundtable, each participant gets the question and context, shares proposals for review and uses its own quota. Group chat also uses tokens. The residents’ diary stays on this device and out of model requests.
 
-![Statistics: daily usage and tokens by island and model.](docs/images/usage-statistics.png)
+An assistant can send your prompts and project context to its provider. **Results** only reveals the file in its folder. It never runs it.
 
-- **Quotas and costs.** Check the limits each CLI reports before you dispatch, and review finished turns in the usage ledger. Costs reported by a CLI, estimates and unpriced turns are kept apart.
-- **Statistics and timeline.** Daily totals and breakdowns by island and model show where the tokens went. The task timeline shows when each assignment ran and when it waited.
+The usage ledger totals only the costs reported by the CLI. A missing quota reading doesn’t mean you’ve run out.
 
-### Languages
+Check permissions before assigning work. An assistant can change files and run commands. **Turbo** automatically approves requests in that conversation. If you use Antigravity with AI Pro, check the terms of your plan.
 
-The interface is available in Traditional Chinese, Simplified Chinese, English, French, German, Spanish, Japanese and Korean. On first launch it follows the system language, and you can change it at any time in settings.
+With Git installed, checkpoints let you compare edits and preview a restore without adding commits to your project’s history.
 
-## Privacy and limits
+</details>
 
-- CoopLand runs locally and sends no telemetry. It starts your installed CLIs and reads their output, and each CLI connects to its own provider.
-- CoopLand does not read, store or extract keys or sign-in credentials, and it does not change any CLI's own settings files. DeepSeek, GLM and Kimi islands that run through Claude Code each get a settings file of their own. You paste the key there, and CoopLand never reads it.
-- Island collaboration uses a local server that listens only on 127.0.0.1 and answers only CoopLand's own conversations.
-- CoopLand reads your project's Git repository without writing to it. A restore changes only the working files you approve.
-- Windows x64 is fully supported. The macOS build is a preview: it has been tested on GitHub's macOS build machines, not yet on a real Mac. Neither build updates itself. The app warns about a possible terms-of-service risk when you sign in to Antigravity with an AI Pro plan.
+<details>
+<summary>Build from source and run tests</summary>
 
-## Build from source
+With Node.js 24 or later, run `npm ci`, `npm run build` and `npm start` in the project folder. On Windows, you can use the [launcher](啟動碼嶼.cmd) after `npm ci`.
 
-Install Node.js 24 or later. In the project folder run `npm ci`, then double-click `啟動碼嶼.cmd`, or run `npm run build` and then `npm start`.
+`npm test` runs unit tests, `npm run e2e` tests desktop flows and `npm run l10n` checks translations. Tests use fake providers. To build a ZIP, run `npm run pack:win` on Windows or `npm run pack:mac` on a Mac.
 
-For development, `npm test` runs the unit tests, `npm run e2e` the desktop flows and `npm run l10n` the language checks. Tests use fake providers and never call a real agent CLI or model service. `npm run pack:win` builds the portable Windows zip, and `npm run pack:mac` builds the macOS app zip on a Mac.
+</details>
 
 ## Art and license
 

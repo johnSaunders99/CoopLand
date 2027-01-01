@@ -1,84 +1,77 @@
-# CoopLand · 碼嶼
+# <img src="build/icon.png" width="36" align="top" alt=""> CoopLand
 
-[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · **Français** · [Deutsch](README.de.md) · [Español](README.es.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
 
-CoopLand réunit Claude Code, Codex, Antigravity, DeepSeek et d’autres agents de programmation dans une seule application de bureau pour Windows, avec une préversion pour macOS. Chaque agent vit sur une île en pixel art, avec sa propre pièce. Discutez avec une île à la fois, laissez les îles se confier du travail, ou ouvrez l’espace de travail pour répartir une tâche entre plusieurs agents.
+CoopLand réunit vos assistants de programmation IA dans une même fenêtre. Demandez à Claude Code de créer une page et à Codex de la relire, sans copier les réponses d’une conversation à l’autre.
 
-**[Télécharger pour Windows x64 ou macOS (préversion)](https://github.com/johnSaunders99/CoopLand/releases/latest)**
+**Télécharger la version 1.5.0** · [Windows x64](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-win-x64.zip) · macOS en préversion : [puce Apple](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-arm64.zip) / [Intel](https://github.com/johnSaunders99/CoopLand/releases/download/v1.5.0/CoopLand-1.5.0-mac-x64.zip)
 
-![Les îles Codex, Claude et Antigravity autour d’un quai commun.](docs/images/pixel-islands.png)
+![À côté de la chambre de Claude Code, une conversation sur une promenade en bord de mer](docs/images/island-chat.fr.png)
 
-## Pourquoi CoopLand
+## De la conversation au fichier final
 
-- **Tous vos agents au même endroit.** Utilisez les CLI déjà installées et connectées. CoopLand les lance et affiche leur travail, sans jamais conserver vos clés.
-- **Des îles qui travaillent ensemble.** Un agent peut confier une tâche à une autre île, attendre le résultat et poursuivre. Vous approuvez chaque délégation.
-- **Voyez où partent les tokens.** Le registre indique la consommation de tokens par tour, par affectation et par île. Les quotas ne s’affichent que si le fournisseur les communique.
-- **Sachez quand on a besoin de vous.** Approbations, questions et blocages probables arrivent dans une seule boîte de réception et en notifications système.
+**Comparer les idées.** Pour une balade en bord de mer, faut-il montrer la carte ou les étapes en premier ? À la **Table ronde**, deux ou trois modèles font chacun une proposition, puis évaluent celles des autres à l’aveugle. À vous de choisir.
+
+**Répartir le travail.** Dans la conversation, choisissez **Convertir en tâche**. Un assistant prépare la page du parcours entre le café et le phare. Un autre vérifie qu’on repère facilement la rampe d’accès sur un téléphone.
+
+**Retrouver le fichier.** Désignez `seaside-walk.html` comme livrable final. Une fois le guide prêt, cliquez sur **Résultats** pour le voir dans son dossier.
+
+## Retour sur les îles
+
+Chaque assistant a son île. Quand l’un d’eux attend votre réponse ou votre accord, la boîte aux lettres du ponton s’allume.
+
+Sur la **Place du village**, installez un banc dans le parc. Vous y croiserez peut-être deux habitants en pleine lecture après le travail. Les 20 habitants ont le choix entre 58 tenues.
+
+<p align="center"><img src="docs/images/pixel-islands.fr.png" width="680" alt="Les îles de Codex, Claude Code, DeepSeek et Gemini autour du ponton, en pixel art"></p>
 
 ## Premiers pas
 
-1. Utilisez Windows 10 ou 11 **x64**, ou macOS 12 ou ultérieur sur puce Apple ou Intel (préversion). Installez au moins un agent et connectez-vous : Claude Code, Codex (la CLI fournie avec l’application de bureau ChatGPT), Antigravity ou DeepSeek Harness.
-2. Téléchargez le zip de votre système depuis la [version 1.5.0](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0) et comparez son SHA-256 avec les notes de version. Vous effectuez une mise à jour ? Quittez CoopLand et sauvegardez tout le dossier de données avant d’ouvrir la nouvelle version.
-   - **Windows :** extrayez **tout le dossier** de `CoopLand-1.5.0-win-x64.zip`, puis ouvrez `CoopLand.exe`. L’exécutable n’est pas signé : SmartScreen peut afficher un avertissement au premier lancement.
-   - **macOS :** décompressez `CoopLand-1.5.0-mac-arm64.zip` (puce Apple) ou `CoopLand-1.5.0-mac-x64.zip` (Intel), puis ouvrez `CoopLand.app`. La préversion macOS porte uniquement une signature ad hoc, sans Developer ID Apple ni notarisation. macOS peut bloquer le premier lancement. CoopLand lit le `PATH` de votre shell de connexion et trouve donc les CLI installées avec Homebrew, npm ou les scripts d’installation officiels.
-3. Au premier lancement, CoopLand vérifie quels agents sont installés en exécutant seulement `--version`. Cochez ceux que vous voulez : chacun devient une île.
-4. Cliquez sur une île pour ouvrir sa pièce et discuter à côté. Le premier message vous demande un dossier de projet. Si une CLI est introuvable, indiquez son exécutable dans **Réglages des îles**.
+1. Un outil en ligne de commande (CLI) suffit. Installez Claude Code, Codex, Antigravity ou DeepSeek Harness et connectez-vous. Les tarifs et limites de votre fournisseur s’appliquent.
+2. Décompressez toute l’archive ZIP. Ouvrez `CoopLand.exe` sous Windows 10/11 x64 ou `CoopLand.app` sous macOS 12 ou version ultérieure.
+3. Choisissez un assistant à l’accueil. Rendez-vous sur son île et sélectionnez le dossier d’un projet pour lancer la discussion.
 
-Les conversations et les réglages sont enregistrés dans `%APPDATA%\CoopLand` sous Windows et dans `~/Library/Application Support/CoopLand` sous macOS, pas à côté de l’application. Pour les placer sur un autre disque, utilisez **Changer d’emplacement…** dans **Réglages des îles › Données et stockage**. Les points de contrôle sont nettoyés automatiquement après 30 jours ou au-delà de 2048 Mo par projet ; les deux limites sont modifiables.
+**Vous mettez CoopLand à jour ?** Quittez l’application et sauvegardez tout le dossier de données avant d’ouvrir la nouvelle version.
 
-## Fonctionnalités
+<details>
+<summary>Vérifier le téléchargement, choisir la version Mac et ajouter des assistants</summary>
 
-### Îles et pièces
+Avant de décompresser le ZIP, comparez son empreinte SHA-256 à celle des [notes de version](https://github.com/johnSaunders99/CoopLand/releases/tag/v1.5.0). En cas de différence, ne lancez pas l’application. Sur Mac, « À propos de ce Mac » vous indique si vous avez une puce Apple de série M ou un processeur Intel.
 
-![Mode Îles : la pièce de Claude Code à gauche, la conversation à droite.](docs/images/island-chat.png)
+La version Windows n’est pas signée. SmartScreen peut afficher un avertissement au premier lancement. La préversion Mac porte une signature ad hoc, sans Apple Developer ID ni notarisation. macOS peut bloquer le premier lancement. Les tests sur Mac n’ont été effectués que sur les machines de compilation de GitHub.
 
-- **Mode Îles et mode Travail.** Un seul bouton bascule entre une conversation simple à côté de la pièce d’une île et l’espace de travail complet, avec les projets, les discussions, le tableau des tâches et les statistiques. La conversation ouverte reste ouverte.
-- **Pièces.** Les sous-agents entrent dans la pièce, travaillent à un bureau, remettent leur rapport au personnage principal et repartent. Les commandes en arrière-plan deviennent des machines. Cliquez sur un personnage ou une machine pour voir ce qu’il fait, ouvrir sa fiche ou l’arrêter. Chaque pièce suit le thème de son île, ou vous en choisissez une.
-- **Coopération entre îles.** Un agent peut lancer un agent d’exécution sur une autre île, attendre son résultat et continuer. La carte d’approbation indique les deux îles, le modèle, l’effort, l’accès et le prompt complet. Le menu **Collaborer** propose quatre modèles : Passation, Second avis, Avis croisés et Itérer jusqu’à validation. Pendant le travail, l’agent d’exécution rend visite à la pièce de l’île d’origine, et un avion en papier rapporte le résultat.
-- **Îles du bureau.** Activez-les pour garder une rangée compacte d’îles sur le bureau pendant que vous travaillez dans d’autres fenêtres. Répondez à une approbation sans ouvrir la fenêtre principale.
+Au démarrage, CoopLand vérifie la version des CLI présentes, sans rien installer ni vérifier votre connexion au compte. Si un outil manque à l’appel, indiquez son chemin complet dans **Réglages des îles**. Sur Mac, CoopLand consulte aussi le `PATH` de votre shell de connexion.
 
-### Agents et modèles
+**Ajouter une île** propose aussi Gemini CLI, Qwen Code, Qoder CLI, OpenCode, Kiro CLI, Kimi Code et Grok Build. Vous pouvez choisir parmi huit langues dans les réglages.
 
-- **Agents à la une.** Claude Code, Codex, Antigravity et DeepSeek. DeepSeek passe par DeepSeek Harness s’il est installé, sinon par Claude Code avec votre propre clé API.
-- **Autres agents.** **+ Ajouter une île** propose Gemini CLI, Qwen Code, OpenCode, Kiro, Kimi Code et Grok Build via ACP, ainsi que DeepSeek, GLM et Kimi via Claude Code. CoopLand vérifie la version installée et renvoie vers les instructions d’installation officielles. Il n’installe jamais de CLI à votre place.
-- **Choix du modèle.** Chaque île affiche les modèles fournis par sa CLI, avec les niveaux d’effort pris en charge par chacun. Récupérer la liste n’envoie aucun message.
-- **Turbo pour Antigravity.** Turbo autorise automatiquement chaque étape d’une conversation Antigravity et consigne chaque autorisation automatique dans la conversation.
-- **Tâches en arrière-plan et sous-agents.** Les sous-agents et les commandes en arrière-plan de Claude et de Codex apparaissent en direct sous forme de cartes, avec leurs propres tokens et un bouton d’arrêt lorsque la CLI le permet.
+Les [mises à jour](https://github.com/johnSaunders99/CoopLand/releases/latest) sont manuelles. Le dossier actif figure dans **Réglages des îles → Données et stockage**. Par défaut : `%APPDATA%\CoopLand` sous Windows et `~/Library/Application Support/CoopLand` sous macOS. Conservez l’ancienne version et décompressez la nouvelle à part.
 
-### Espace de travail
+</details>
 
-![Un tableau des tâches avec la répartition des tokens et une chronologie d’exécution.](docs/images/assignment-board.png)
+<details>
+<summary>Confidentialité, coûts et accès aux fichiers</summary>
 
-- **Discussions.** Les discussions de différentes CLI sont regroupées sous le même projet. Reprenez une discussion, examinez une action proposée ou arrêtez un tour sans changer de terminal.
-- **Tableau des tâches.** Répartissez une tâche entre plusieurs îles et indiquez quelles affectations attendent les autres. Les tokens s’affichent en direct pour chaque affectation et pour la tâche entière.
-- **Boîte de réception.** Réflexion silencieuse, commande lente et blocage probable sont des états distincts. Les approbations, les questions et le travail à vérifier arrivent dans la boîte de réception et en notifications système.
-- **Points de contrôle Git fantômes.** Comparez un projet avant et après un tour, et prévisualisez une restauration avant de l’appliquer. Les instantanés sont stockés dans le dossier de données de CoopLand, pas dans l’historique Git du projet.
-- **Accusés de remise.** Si CoopLand ne peut pas confirmer qu’un rapport ou une passation est arrivé avant un redémarrage, il ne le renvoie pas automatiquement. Consultez l’accusé, puis décidez.
+CoopLand enregistre vos conversations et réglages sur cet appareil, n’envoie aucune télémétrie et ne lit ni ne conserve les identifiants des CLI. Pour utiliser DeepSeek, GLM ou Kimi via Claude Code, placez votre clé API dans le fichier de configuration propre à l’île. CoopLand ne lit pas ce fichier.
 
-### Utilisation et quotas
+Le service local de collaboration entre îles écoute uniquement sur `127.0.0.1` et ne répond qu’aux conversations de CoopLand. Les CLI peuvent envoyer vos demandes et des informations sur le projet à leurs fournisseurs.
 
-![Statistiques : utilisation quotidienne et tokens par île et par modèle.](docs/images/usage-statistics.png)
+À la table ronde, chaque modèle reçoit la question et son contexte, partage sa proposition pour évaluation et utilise son propre quota. Les discussions de groupe consomment aussi des jetons. Le journal des habitants reste sur cet appareil et n’est pas envoyé aux modèles.
 
-- **Quotas et coûts.** Consultez les limites signalées par chaque CLI avant de répartir le travail, et vérifiez les tours terminés dans le registre d’utilisation. Les coûts signalés par une CLI, les estimations et les tours sans tarif sont présentés séparément.
-- **Statistiques et chronologie.** Les totaux quotidiens et la répartition par île et par modèle montrent où sont partis les tokens. La chronologie de la tâche indique quand chaque affectation a tourné et quand elle a attendu.
+Le total des coûts ne tient compte que des montants signalés par la CLI. L’absence de données sur un quota ne signifie pas qu’il est épuisé.
 
-### Langues
+Vérifiez les autorisations avant de répartir les tâches. Les assistants peuvent modifier des fichiers et exécuter des commandes. **Turbo** accepte automatiquement les demandes d’autorisation dans cette conversation. Pour Antigravity avec AI Pro, consultez les conditions de votre abonnement.
 
-L’interface est disponible en chinois traditionnel, chinois simplifié, anglais, français, allemand, espagnol, japonais et coréen. Au premier lancement, elle suit la langue du système ; vous pouvez la changer à tout moment dans les réglages.
+**Résultats** affiche le fichier dans son dossier sans l’exécuter. Si Git est installé, les points de contrôle permettent de comparer les modifications et de prévisualiser une restauration sans ajouter de commit à l’historique du projet.
 
-## Confidentialité et limites
+</details>
 
-- CoopLand fonctionne en local, sans télémétrie. Il lance vos CLI installées et lit leur sortie ; chaque CLI se connecte à son propre fournisseur.
-- CoopLand ne lit, ne conserve et n’extrait aucune clé ni aucun identifiant de connexion, et ne modifie pas les fichiers de configuration des CLI. Les îles DeepSeek, GLM et Kimi qui passent par Claude Code ont chacune leur propre fichier de configuration. Vous y collez la clé, et CoopLand ne le lit jamais.
-- La coopération entre îles utilise un serveur local qui écoute uniquement sur 127.0.0.1 et ne répond qu’aux conversations de CoopLand.
-- CoopLand lit le dépôt Git du projet sans y écrire. Une restauration ne modifie que les fichiers de travail que vous approuvez.
-- Windows x64 est entièrement pris en charge. La version macOS est une préversion : elle a été testée sur les machines de build macOS de GitHub, pas encore sur un vrai Mac. Aucune des deux versions ne se met à jour automatiquement. L’application signale un risque possible au regard des conditions d’utilisation lorsque vous vous connectez à Antigravity avec un abonnement AI Pro.
+<details>
+<summary>Compiler depuis les sources et lancer les tests</summary>
 
-## Compiler depuis les sources
+Avec Node.js 24 ou version ultérieure, exécutez `npm ci`, `npm run build` puis `npm start` dans le dossier du projet. Sous Windows, vous pouvez aussi utiliser le [script de lancement](啟動碼嶼.cmd) après `npm ci`.
 
-Installez Node.js 24 ou une version ultérieure. Dans le dossier du projet, exécutez `npm ci`, puis double-cliquez sur `啟動碼嶼.cmd`, ou exécutez `npm run build` puis `npm start`.
+`npm test` lance les tests unitaires, `npm run e2e` teste les parcours dans l’application et `npm run l10n` vérifie les traductions. Les tests utilisent des fournisseurs simulés. Pour créer un ZIP, exécutez `npm run pack:win` sous Windows ou `npm run pack:mac` sur Mac.
 
-Pour le développement, `npm test` lance les tests unitaires, `npm run e2e` les parcours de bureau et `npm run l10n` les vérifications de traduction. Les tests utilisent de faux fournisseurs et n’appellent jamais de vraie CLI d’agent ni de service de modèle. `npm run pack:win` crée le zip portable pour Windows, et `npm run pack:mac` crée le zip de l’app macOS sur un Mac.
+</details>
 
 ## Illustrations et licence
 
