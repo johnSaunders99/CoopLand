@@ -966,9 +966,14 @@ test.skipIf(process.platform !== 'win32')(
         const runPs = (env: NodeJS.ProcessEnv, extraArgs: string[] = []) =>
             new Promise<{ code: string | number; stdout: string; detail: string }>(resolve => {
                 const started = Date.now();
-                execFile(
+                const stages: string[] = [];
+                const abort = new AbortController();
+                let entry = false;
+                let timer = setTimeout(() => abort.abort(), 45000);
+                const child = execFile(
                     path.join(psHome, 'powershell.exe'),
                     [
+                        '-NoLogo',
                         '-NoProfile',
                         '-NonInteractive',
                         '-ExecutionPolicy',
@@ -986,7 +991,10 @@ test.skipIf(process.platform !== 'win32')(
                             ComSpec: path.join(sysRoot, 'System32', 'cmd.exe'),
                             ProgramFiles: fakePrograms,
                             USERPROFILE: user,
+                            HOMEDRIVE: path.parse(user).root.slice(0, -1),
+                            HOMEPATH: user.slice(2),
                             HOME: user,
+                            COOPLAND_SETUP_TRACE: '1',
                             APPDATA: roaming,
                             LOCALAPPDATA: local,
                             PSModulePath: [modules, path.join(psHome, 'Modules')].join(';'),
@@ -995,31 +1003,56 @@ test.skipIf(process.platform !== 'win32')(
                             TMP: dir,
                             ...env,
                         },
-                        timeout: 15000,
+                        cwd: dir,
+                        signal: abort.signal,
                         windowsHide: true,
                         encoding: 'utf8',
                     },
                     (err, stdout, stderr) => {
-                        // Don't log command lines, raw provider output or machine paths.
-                        const elapsed = Date.now() - started;
-                        const code = err ? (err.code ?? err.signal ?? 'spawn_error') : 0;
+                        clearTimeout(timer);
+                        const code = abort.signal.aborted
+                            ? entry
+                                ? 'script_timeout'
+                                : 'startup_timeout'
+                            : err
+                              ? (err.code ?? err.signal ?? 'spawn_error')
+                              : entry
+                                ? 0
+                                : 'missing_entry';
+                        // Log only fixed stage names and durations, never paths, commands or raw output.
                         const kind = stderr?.match(/FullyQualifiedErrorId\s*:\s*([a-zA-Z0-9_.-]+)/)?.[1];
-                        const detail = [
-                            'PowerShell 5.1',
-                            code,
-                            elapsed + 'ms',
-                            kind,
-                            err?.killed && elapsed >= 15000 ? 'timeout' : err?.signal,
-                        ]
+                        const detail = ['PowerShell 5.1', code, Date.now() - started + 'ms', kind, ...stages]
                             .filter(Boolean)
                             .join(' ');
                         resolve({ code, stdout: stdout || '', detail });
                     },
                 );
+                let pending = '';
+                child.stderr?.setEncoding('utf8').on('data', text => {
+                    const lines = (pending + text).split(/\r?\n/);
+                    pending = lines.pop()!;
+                    for (const line of lines) {
+                        const stage = /^setup:(entry|management|utility|pwsh|dsh|agy|json|blocked)$/.exec(
+                            line,
+                        )?.[1];
+                        if (!stage) continue;
+                        stages.push(stage + '@' + (Date.now() - started));
+                        if (stage === 'entry' && !entry) {
+                            entry = true;
+                            clearTimeout(timer);
+                            timer = setTimeout(() => abort.abort(), 15000);
+                        } else if (stage === 'blocked' && env.FAKE_DSH_BLOCK) {
+                            // Exercise the same watchdog without spending 15s in a deliberately stuck shim.
+                            clearTimeout(timer);
+                            timer = setTimeout(() => abort.abort(), 250);
+                        }
+                    }
+                });
             });
 
         // Before install: no pwsh, no winget, no dsh, no agy.
         const before = await runPs({ PATH: emptyBin });
+        if (process.env.CI) console.info(before.detail);
         expect(before.code, before.detail).toBe(0);
         expect(fs.existsSync(imported)).toBe(false);
         const beforeJson = JSON.parse(before.stdout);
@@ -1072,6 +1105,7 @@ test.skipIf(process.platform !== 'win32')(
             path.join(wrappers, 'dsh.ps1'),
             [
                 "if ($PSModuleAutoLoadingPreference -eq 'None') { throw 'Leaked discovery policy' }",
+                "if ($env:FAKE_DSH_BLOCK) { [Console]::Error.WriteLine('setup:blocked'); [Threading.Thread]::Sleep(30000) }",
                 "'dsh 0.2.2-rc.5'",
             ].join('\r\n'),
         );
@@ -1086,8 +1120,16 @@ test.skipIf(process.platform !== 'win32')(
             status: 'installed',
             version: '0.2.2-rc.5',
         });
+        const blocked = await runPs(
+            { PATH: wrappers + ';' + fakeBin + ';' + path.join(sysRoot, 'System32'), FAKE_DSH_BLOCK: '1' },
+            ['-Target', 'dsh'],
+        );
+        expect(blocked.code, blocked.detail).toBe('script_timeout');
+        expect(blocked.detail).toContain('blocked@');
         expect(fs.existsSync(imported)).toBe(false);
     },
+    // Five bounded hosts; do not charge cold process startup to the setup script.
+    120000,
 );
 
 test('all eight languages render setup guides without missing keys or placeholders, and narrow CSS rules exist', () => {

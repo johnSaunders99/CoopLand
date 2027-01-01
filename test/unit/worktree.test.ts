@@ -65,7 +65,9 @@ const until = async (f: () => unknown, ms = 60000) => {
 const read = (f: string) => fs.readFileSync(f, 'utf8');
 // deps: the project's node_modules. 'untracked' (a plain install), 'none', or 'tracked': index.js committed and then
 // changed, plus an untracked other/x.js beside it. ignored: the project's .gitignore lists node_modules/ (committed).
-function setup(o: { ignored?: boolean; deps?: 'untracked' | 'none' | 'tracked' } = {}) {
+function setup(
+    o: { ignored?: boolean; deps?: 'untracked' | 'none' | 'tracked'; holdDependent?: boolean } = {},
+) {
     const root = tempDir(path.resolve('.cache/test/worktree-')),
         cwd = path.join(root, 'project'),
         config = path.join(root, 'gitconfig');
@@ -111,7 +113,12 @@ function setup(o: { ignored?: boolean; deps?: 'untracked' | 'none' | 'tracked' }
         task: t.id,
         assignments: [
             { ...fresh(island, 'A'), title: 'A', brief: '[[fake:edit]]', permission: 'full', isolate: true },
-            { ...fresh(island, 'B'), title: 'B', brief: '[[fake:plain]]', dependsOn: ['A'] },
+            {
+                ...fresh(island, 'B'),
+                title: 'B',
+                brief: o.holdDependent ? '[[fake:worker-command]]' : '[[fake:plain]]',
+                dependsOn: ['A'],
+            },
         ],
     });
     return { root, cwd, db, s, project, t };
@@ -128,7 +135,7 @@ test('helpers: branch names are plain, and git apply errors name the refused fil
 });
 
 test('an isolated assignment works in its own worktree; you merge, undo, see conflicts and remove it', async () => {
-    const { root, cwd, s, project, t } = setup();
+    const { root, cwd, s, project, t } = setup({ holdDependent: true });
     expect(await s.worktrees.available(project)).toBe(true);
     const head = fixtureGit(cwd, 'rev-parse', 'HEAD').toString().trim(),
         readme = read(path.join(cwd, 'README.md')),
@@ -189,6 +196,8 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
         'src/fake-new.ts': 'added',
         'dist/out.js': 'added',
     });
+    const server = s.pool.get(s.key(thread));
+    const commands = vi.spyOn(s, 'sharedModules');
     // Merge: working files only, no index change, no commit.
     expect(await s.worktrees.apply(t.id, a.id)).toEqual({ applied: 4 });
     expect(read(path.join(cwd, 'README.md'))).toContain('fake edit');
@@ -203,6 +212,25 @@ test('an isolated assignment works in its own worktree; you merge, undo, see con
     expect(a.worktree!.backup).toMatch(/^[0-9a-f]{40}$/);
     expect(blockers(t, b)).toEqual([]);
     expect((await s.worktrees.diff(t.id, a.id)).merged).toHaveLength(4);
+    // Applying A starts B on the same island. The CLI still owns A's folder
+    // even though B's thread/start specifies the project. The fake echoes that
+    // per-thread cwd when it requests approval; hold there instead of racing Git.
+    await until(() => {
+        const run = current(b);
+        return run && s.active.get(run.thread)?.approvals.size;
+    });
+    const next = s.active.get(current(b)!.thread)!;
+    expect(s.pool.get(s.key(next.thread))).toBe(server);
+    expect(server).toHaveProperty('wire.folder', w.folder);
+    expect(next.cwd).toBe(cwd);
+    expect(commands.mock.calls.find(([th]) => th.id === next.thread.id)?.[1].cwd).toBe(cwd);
+    commands.mockRestore();
+    await expect(s.worktrees.remove(t.id, a.id, true)).rejects.toThrow(tr('worktree.processBusy'));
+    expect(w.state).toBe('merged');
+    expect(fs.existsSync(w.root)).toBe(true);
+    expect(fs.lstatSync(path.join(w.folder, 'node_modules')).isSymbolicLink()).toBe(true);
+    s.decide(next.thread.id, [...next.approvals.keys()][0], 'allow');
+    await until(() => status(t, b) === 'done' && !s.active.has(next.thread.id));
     // Undo puts the project folder back.
     expect(await s.worktrees.undo(t.id, a.id)).toEqual({ undone: true });
     expect(read(path.join(cwd, 'README.md'))).toBe(readme);

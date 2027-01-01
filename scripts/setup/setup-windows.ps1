@@ -11,6 +11,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Optional stage markers for diagnosing slow hosts. No command, path or
+# provider data is emitted, and stdout remains the original JSON or text.
+function Write-SetupStage([string]$Stage) {
+    if ($env:COOPLAND_SETUP_TRACE -eq '1') { [Console]::Error.WriteLine("setup:$Stage") }
+}
+Write-SetupStage 'entry'
+# Load the built-ins from this PowerShell installation without scanning
+# user-installed modules when Join-Path or ConvertTo-Json is first needed.
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Management" -Scope Local
+Write-SetupStage 'management'
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility" -Scope Local
+Write-SetupStage 'utility'
+
 function Get-SemVer {
     param([string]$Text)
     if (-not $Text) { return $null }
@@ -273,11 +286,12 @@ $report = [ordered]@{
     checks   = [ordered]@{}
 }
 
-if ($Target -eq 'all' -or $Target -eq 'pwsh') { $report.checks['pwsh'] = Check-Pwsh }
-if ($Target -eq 'all' -or $Target -eq 'dsh') { $report.checks['dsh'] = Check-Dsh }
-if ($Target -eq 'all' -or $Target -eq 'agy') { $report.checks['agy'] = Check-Agy }
+if ($Target -eq 'all' -or $Target -eq 'pwsh') { Write-SetupStage 'pwsh'; $report.checks['pwsh'] = Check-Pwsh }
+if ($Target -eq 'all' -or $Target -eq 'dsh') { Write-SetupStage 'dsh'; $report.checks['dsh'] = Check-Dsh }
+if ($Target -eq 'all' -or $Target -eq 'agy') { Write-SetupStage 'agy'; $report.checks['agy'] = Check-Agy }
 
 if ($Json) {
+    Write-SetupStage 'json'
     $report | ConvertTo-Json -Depth 6
     exit 0
 }
