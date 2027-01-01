@@ -88,12 +88,22 @@ const restart = async (root: string) => {
     service = new Service(new Store(root), () => {});
 };
 const send = async (page: Host, id: string) => {
+    const call = api.send.mock.calls.length;
+    const before = service.db.logs[id]?.at(-1)?.seq ?? 0;
     await change(
         page.find(n => n.tagName === 'TEXTAREA'),
         'test',
     );
     await click(page.button('chat.send'));
+    // The thread is also idle while the picker is rechecking a route. Wait for
+    // this click to reach the service before looking for its completed turn.
+    await act(async () => {
+        await vi.waitFor(() => expect(api.send.mock.calls[call]?.[0]).toBe(id), { timeout: 6000 });
+        await api.send.mock.results[call].value;
+    });
     await idle(id);
+    expect(api.send).toHaveBeenCalledTimes(call + 1);
+    expect(service.db.logs[id].some(e => e.seq > before && e.kind === 'turn.ended')).toBe(true);
 };
 async function setup(scenario: string, kind: Kind = 'new') {
     const root = tempDir(path.resolve('.cache/test/model-picker-'));
@@ -290,9 +300,7 @@ test.each(['new', 'cold', 'live'] as const)(
         const cursor = log().length;
         await change(page.id('effort-picker'), 'high');
         await send(page, id);
-        // Preflight is asynchronous; the provider is not busy yet while the menu is being read.
-        await vi.waitFor(() => expect(api.send).toHaveBeenCalledTimes(1), { timeout: 6000 });
-        await idle(id);
+        expect(api.send).toHaveBeenCalledTimes(1);
         const trace = log().slice(cursor);
         expect(trace.filter(r => r.scratch && r.method === 'session/new')).toHaveLength(1);
         expect(trace.filter(r => r.method === 'session/prompt')).toHaveLength(1);
@@ -305,8 +313,8 @@ test('only the settled explicit switch rechecks an unknown live option, without 
     const { id, page, log } = await setup('opencode', 'live');
     const cursor = log().length;
     for (const model of [deep, mimo, deep]) await change(page.id('model-picker'), model);
-    await vi.waitFor(() => expect(api.refreshThreadModels).toHaveBeenCalledTimes(1));
     await act(async () => {
+        await vi.waitFor(() => expect(api.refreshThreadModels).toHaveBeenCalledTimes(1));
         await api.refreshThreadModels.mock.results[0].value;
     });
     await sync();
@@ -374,21 +382,39 @@ test.each(['ack', 'reject', 'foreign', 'drift', 'upgrade', 'locked', 'denied'])(
         expect(service.db.logs[id].some(e => e.kind === 'model' && e.data.effort === 'xhigh')).toBe(false);
     },
 );
-test('Grok after restart: an affirmative flag alone is not a menu but does not revoke the exact refreshed list', async () => {
+async function grokAfterRestart(expired: boolean) {
     const { id, log, page, refresh } = await setup('grok-flaglive', 'cold');
+    const sid = service.thread(id).remote;
     await refresh();
+    expect(levels(page)).toEqual(grokLevels);
+    if (expired) {
+        const now = Date.now;
+        vi.spyOn(Date, 'now').mockImplementation(() => now() + catalogLifetime + 1);
+        await sync();
+        expect(page.id('effort-picker')?.attrs['data-state']).toBe('stale');
+        expect(levels(page)).toEqual(grokLevels);
+    }
     await change(page.id('effort-picker'), 'xhigh');
     await send(page, id);
     const actual = log().filter(r => !r.scratch);
     expect(actual.filter(r => r.configId).map(r => [r.configId, r.value])).toEqual([
         ['reasoning_effort', 'xhigh'],
     ]);
+    expect(api.refreshRouteModels).toHaveBeenCalledTimes(expired ? 2 : 1);
+    expect(api.send).toHaveBeenCalledTimes(1);
+    expect(actual.filter(r => r.method === 'session/resume').map(r => r.sessionId)).toEqual([sid]);
     expect(actual.filter(r => r.method === 'session/prompt')).toHaveLength(1);
     expect(service.db.logs[id].filter(e => e.kind === 'model').at(-1)?.data).toMatchObject({
         name: grok,
         effort: 'xhigh',
+        source: 'acp-selection',
     });
-});
+    expect(service.db.logs[id].filter(e => e.kind === 'turn.ended').at(-1)?.data.status).toBe('completed');
+}
+test('Grok after restart: an affirmative flag alone is not a menu but does not revoke the exact refreshed list', () =>
+    grokAfterRestart(false));
+test('Grok after restart: an expired menu must finish its recheck before resuming the same session', () =>
+    grokAfterRestart(true));
 
 test.each(['buildlive', 'buildid'])(
     'Grok Build %s: Auto and a nested ID-only list never invent or mask a same-model session selector',
